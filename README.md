@@ -28,6 +28,14 @@ The screenshots show Beta 1.0 in Dutch with example measurements. English is ava
 
 [![Scope waveform and spectrum centered on a 1 kHz peak](docs/beta/spectrum-analyzer.png)](docs/beta/spectrum-analyzer.png)
 
+## Themes
+
+Switch themes from the toolbar and customize the two channel colours. These three styles show the same workspace in light, navy and deep dark palettes.
+
+| Light | Dark blue | Dark mode |
+| --- | --- | --- |
+| [![Light theme with a white scope background](docs/beta/theme-light.png)](docs/beta/theme-light.png) | [![Dark blue theme with a navy control panel](docs/beta/theme-navy.png)](docs/beta/theme-navy.png) | [![Deep dark theme with a near-black scope background](docs/beta/theme-dark-mode.png)](docs/beta/theme-dark-mode.png) |
+
 ## Getting started
 
 1. On the meter, enable **Settings → Files & USB → USB Remote**.
