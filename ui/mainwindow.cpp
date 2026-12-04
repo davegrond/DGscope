@@ -1003,7 +1003,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     triggerGrid->addWidget(levelDial, 0, 0, 2, 1, Qt::AlignTop);
     auto *levelLabel = new QLabel(tr("Niveau"), triggerControls);
     levelLabel->setObjectName(QStringLiteral("scopeLevelDialLabel"));
-    levelLabel->setFixedWidth(theme::kScopeControlLabelWidth);
+    levelLabel->setFixedSize(theme::kScopeControlLabelWidth, theme::kScopeDisplayHeight);
     triggerGrid->addWidget(levelLabel, 0, 1);
     auto *levelValue = new QLabel(QStringLiteral("\u2014"), triggerControls);
     levelValue->setProperty("cls", QStringLiteral("val"));

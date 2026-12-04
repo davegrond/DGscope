@@ -550,7 +550,7 @@ QWidget *ControlDock::buildCard(int c)
     controls->addWidget(k.scaleDial, 0, 0, 2, 1, Qt::AlignTop);
     auto *scaleLabel = new QLabel(tr("V/div"), card);
     scaleLabel->setObjectName(QStringLiteral("scopeScaleLabel%1").arg(ch));
-    scaleLabel->setFixedWidth(theme::kScopeControlLabelWidth);
+    scaleLabel->setFixedSize(theme::kScopeControlLabelWidth, theme::kScopeDisplayHeight);
     controls->addWidget(scaleLabel, 0, 1);
     k.scale = value(card);
     k.scale->setProperty("dialValue", true);
@@ -929,7 +929,7 @@ HorizBar::HorizBar(ScopeDial *timeDial, QPushButton *center, QWidget *parent)
     settings->addWidget(timeDial, 0, 0, 2, 1, Qt::AlignTop);
     auto *timeLabel = new QLabel(tr("Tijd/div"), this);
     timeLabel->setObjectName(QStringLiteral("scopeTimeDialLabel"));
-    timeLabel->setFixedWidth(theme::kScopeControlLabelWidth);
+    timeLabel->setFixedSize(theme::kScopeControlLabelWidth, theme::kScopeDisplayHeight);
     settings->addWidget(timeLabel, 0, 1);
     m_tb = value(this);
     m_tb->setObjectName(QStringLiteral("scopeTimeDialValue"));

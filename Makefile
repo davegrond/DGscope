@@ -81,7 +81,7 @@ $(BUILD)/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	MSYS2_ARG_CONV_EXCL=-MT $(CXX) $(CXXFLAGS) $(CXX_INCS) -MMD -MP -MT$@ -c $< -o $@
 
-$(BUILD)/qrc_displays.cpp: ui/displays.qrc ui/zoyi-segments.ttf ui/english.json
+$(BUILD)/qrc_displays.cpp: ui/displays.qrc ui/dial-cap.png ui/zoyi-segments.ttf ui/english.json
 	@mkdir -p $(dir $@)
 	$(RCC) -name zoyi_displays $< -o $@
 

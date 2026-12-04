@@ -26,17 +26,17 @@ struct ColorRule {
 
 const ColorRule rules[] = {
     // Plot, inputs, surrounding case and control surfaces.
-    {{0x0b1120}, {0x050608, 0xfdfefe, 0x071325, 0x17191d, 0x071710, 0x140b21, 0xfffdf6, 0x000000}},
+    {{0x0b1120, 0x080d13, 0x060d1b}, {0x050608, 0xfdfefe, 0x071325, 0x17191d, 0x071710, 0x140b21, 0xfffdf6, 0x000000}},
     {{0x0d1526, 0x0d1726, 0x0e1a2b, 0x131f29, 0x172a39}, {0x11151b, 0xf5f8fc, 0x0c1c33, 0x22252a, 0x10221a, 0x21142c, 0xfaf6ea, 0x060708}},
-    {{0x131d25, 0x222d36, 0x27323c}, {0x181c22, 0xd9e3ed, 0x152846, 0x35383f, 0x18342a, 0x292039, 0xe8dcc5, 0x0a0b0d}},
+    {{0x131d25, 0x222d36, 0x27323c, 0x161f27, 0x17222b}, {0x181c22, 0xd9e3ed, 0x152846, 0x35383f, 0x18342a, 0x292039, 0xe8dcc5, 0x0a0b0d}},
     {{0x34434e}, {0x292e36, 0xf4f8fc, 0x274264, 0x4c5059, 0x294a3d, 0x413454, 0xfbf3e5, 0x101216}},
-    {{0x202b34, 0x162631, 0x122536}, {0x171b21, 0xe7eef6, 0x10213a, 0x292c33, 0x14271f, 0x261b34, 0xeee4d0, 0x07090b}},
+    {{0x202b34, 0x162631, 0x122536, 0x101e28, 0x0c1b27}, {0x171b21, 0xe7eef6, 0x10213a, 0x292c33, 0x14271f, 0x261b34, 0xeee4d0, 0x07090b}},
     {{0x132034, 0x24313a, 0x101c30}, {0x22272f, 0xf0f4f9, 0x172c48, 0x30343c, 0x1b3329, 0x302341, 0xf7eedc, 0x0e1013}},
-    {{0x1a3040, 0x233948, 0x223644, 0x294354}, {0x262d37, 0xe0e9f3, 0x1a3657, 0x3a404a, 0x1d3d30, 0x3c2a51, 0xece0c8, 0x111418}},
-    {{0x314858, 0x293a46}, {0x2d353f, 0xe4edf7, 0x254466, 0x414753, 0x224638, 0x46345b, 0xf1e7d6, 0x15181c}},
+    {{0x1a3040, 0x233948, 0x223644, 0x294354, 0x152a36}, {0x262d37, 0xe0e9f3, 0x1a3657, 0x3a404a, 0x1d3d30, 0x3c2a51, 0xece0c8, 0x111418}},
+    {{0x314858, 0x293a46, 0x263540}, {0x2d353f, 0xe4edf7, 0x254466, 0x414753, 0x224638, 0x46345b, 0xf1e7d6, 0x15181c}},
     // Button faces, edges, axis and grid lines.
     {{0x536672, 0x637681, 0x647783}, {0x3a444f, 0xfafbfd, 0x34587a, 0x4b515c, 0x345849, 0x4f3d64, 0xfff9eb, 0x24282e}},
-    {{0x394d5a, 0x465863, 0x435463}, {0x2d363f, 0xeaf0f6, 0x284667, 0x3c414c, 0x284538, 0x3e3052, 0xf5ead7, 0x1a1e23}},
+    {{0x394d5a, 0x465863, 0x435463, 0x303f49, 0x374852}, {0x2d363f, 0xeaf0f6, 0x284667, 0x3c414c, 0x284538, 0x3e3052, 0xf5ead7, 0x1a1e23}},
     {{0x2a3a46, 0x2a3943, 0x233642, 0x172a3a, 0x1b2c47}, {0x222a34, 0xd9e5f1, 0x1b3555, 0x313641, 0x1e3a2f, 0x352741, 0xe9dbc0, 0x111419}},
     {{0x4a6374}, {0x414c59, 0xcfdfef, 0x3a5e82, 0x515966, 0x3d6050, 0x57426e, 0xecd9b4, 0x292f37}},
     {{0x182630, 0x111b22, 0x111a22, 0x1e3644}, {0x0b0e13, 0xa2b4c8, 0x0a182a, 0x1d2027, 0x0d1d16, 0x1a1125, 0xb4a387, 0x040507}},
@@ -358,10 +358,10 @@ QLabel#scopeBrand {
     font-size: 11px;
 }
 QWidget#topbar QPushButton {
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #536672,stop:0.6 #394d5a,stop:1 #2a3a46);
-    border: 1px solid #536775;
-    border-top-color: #708590;
-    border-bottom: 2px solid #182630;
+    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #495a65,stop:0.26 #374852,stop:0.68 #303f49,stop:1 #17222b);
+    border: 1px solid #495a65;
+    border-top-color: #637681;
+    border-bottom: 2px solid #111a22;
     border-radius: 5px;
     padding: 2px;
     color: #eef5fa;
@@ -385,28 +385,28 @@ QWidget#topbar QPushButton:disabled {
     color: #94a5b1;
 }
 QWidget#scopeDisplay {
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #435463,stop:0.08 #24313a,stop:0.90 #202b34,stop:1 #394d5a);
+    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #394d5a,stop:0.08 #222d36,stop:0.90 #161f27,stop:1 #334651);
     border: 1px solid #495a65;
-    border-top-color: #748590;
+    border-top-color: #637681;
     border-bottom-color: #111a22;
     border-radius: 8px;
 }
 QWidget#scopeDisplayWell {
-    background: #111a22;
-    border: 2px solid #24313a;
-    border-top-color: #0b1120;
+    background: #080d13;
+    border: 2px solid #17222b;
+    border-top-color: #060d1b;
     border-left-color: #111a22;
     border-bottom-color: #637681;
     border-radius: 6px;
 }
 QWidget#scopeScreenHeader {
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #233948,stop:1 #122536);
+    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #152a36,stop:1 #0c1b27);
     border-bottom: 1px solid #334651;
 }
 QWidget#scopeScreenHeader QLabel { color: #c9dde9; font-size: 11px; }
 QWidget#scopeScreenHeader QLabel#scopeScreenChannel { color: %CH1_HEADER%; font-weight: bold; }
 QWidget#controlDock[frontPanel="true"] {
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #293a46,stop:0.13 #222d36,stop:1 #162631);
+    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #24313a,stop:0.13 #17222b,stop:1 #101e28);
     border: 1px solid #495a65;
     border-top-color: #748590;
     border-bottom-color: #111a22;
@@ -415,21 +415,21 @@ QWidget#controlDock[frontPanel="true"] {
 QWidget#controlDock[frontPanel="true"] QWidget#horiz,
 QWidget#controlDock[frontPanel="true"] QFrame#frontTriggerCard,
 QWidget#controlDock[frontPanel="true"] QFrame#card {
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #131d25,stop:0.15 #202b34,stop:0.80 #182630,stop:1 #162631);
+    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #111b22,stop:0.14 #17222b,stop:0.80 #161f27,stop:1 #101e28);
     border: 1px solid #495a65;
     border-top-color: #334651;
     border-bottom-color: #536775;
     border-radius: 5px;
 }
 QWidget#controlDock[frontPanel="true"] QFrame#scopeDetailCard {
-    background: #131f29;
+    background: #0c1b27;
     border: 1px solid #334651;
     border-top-color: #111a22;
     border-bottom-color: #637681;
     border-radius: 5px;
 }
 QWidget#controlDock[frontPanel="true"] QStackedWidget#scopeDetails QFrame#card {
-    background: #131f29;
+    background: #0c1b27;
     border: 0;
 }
 QWidget#controlDock[frontPanel="true"] QComboBox {
@@ -451,7 +451,7 @@ QSplitter#scopePanelSplitter::handle:vertical {
 }
 QSplitter#scopePanelSplitter::handle:vertical:hover { background: #355a6b; }
 QWidget[scopeBottomPanel="true"] {
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #111b22,stop:0.14 #162631,stop:1 #131d25);
+    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #0c1b27,stop:0.14 #101e28,stop:1 #111a22);
     border: 1px solid #334651;
     border-top-color: #536775;
     border-bottom-color: #182630;
@@ -489,7 +489,7 @@ QWidget#analysisPanel QPushButton,
 QWidget#decoderDock QPushButton,
 QPushButton#overviewTraceMode,
 QPushButton#measurementBarButton {
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #708590,stop:0.20 #637681,stop:0.63 #465863,stop:1 #2a3943);
+    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #637681,stop:0.23 #536775,stop:0.60 #374852,stop:1 #222d36);
     border-top: 1px solid #6b7981;
     border-bottom: 3px solid #111b22;
     padding: 2px 6px;
@@ -511,7 +511,7 @@ QPushButton#measurementBarButton:checked { background: #16634b; color: #e7fff0; 
 QWidget#controlDock[frontPanel="true"] QPushButton {
     padding: 4px 5px;
     font-size: 11px;
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #708590,stop:0.20 #637681,stop:0.63 #465863,stop:1 #2a3943);
+    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #637681,stop:0.23 #536775,stop:0.60 #374852,stop:1 #222d36);
     border-top: 1px solid #6b7981;
     border-bottom: 3px solid #111b22;
 }

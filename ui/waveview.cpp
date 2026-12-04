@@ -1374,7 +1374,7 @@ void WaveView::paintEvent(QPaintEvent *event)
     paintClock.start();
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
-    p.fillRect(rect(), theme::color(0x0b, 0x11, 0x20));
+    p.fillRect(rect(), theme::color(theme::kScopePlotBackground));
 
     const Grid g = grid();
     const int cx = g.x + g.w / 2;
@@ -1709,7 +1709,7 @@ void WaveView::drawScopeReadouts(QPainter &p, const Grid &g)
     p.save();
     p.setClipRect(QRect(g.x, g.y, g.w, g.h));
     p.setFont(font);
-    const QColor textBackground = theme::color("#0b1120");
+    const QColor textBackground = theme::color(theme::kScopePlotBackground);
     const auto drawLabel = [&](const QString &text, int x, int baseline) {
         const QRect ink = metrics.tightBoundingRect(text).translated(x, baseline);
         p.fillRect(ink.adjusted(-2, -1, 2, 1), textBackground);

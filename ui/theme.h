@@ -33,6 +33,7 @@ inline constexpr int kFunctionPanelSpacing = 7;
 inline constexpr int kFunctionControlHeight = 26;
 inline constexpr int kPlotLabelGap = 6;
 inline constexpr char kInstrumentPlotGrid[] = "#243449";
+inline constexpr char kScopePlotBackground[] = "#060d1b";
 inline constexpr char kInstrumentPlotFrame[] = "#3b506e";
 void drawInstrumentPlotBackground(QPainter &painter, const QRect &rect);
 QFont sansFont();      // IBM Plex Sans -> Segoe UI

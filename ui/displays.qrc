@@ -1,6 +1,7 @@
 <RCC>
     <qresource prefix="/displays">
         <file>zoyi-segments.ttf</file>
+        <file>dial-cap.png</file>
         <file>english.json</file>
     </qresource>
 </RCC>

@@ -76,7 +76,7 @@ $(BUILD)/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
-$(BUILD)/qrc_displays.cpp: ui/displays.qrc ui/zoyi-segments.ttf ui/english.json
+$(BUILD)/qrc_displays.cpp: ui/displays.qrc ui/dial-cap.png ui/zoyi-segments.ttf ui/english.json
 	@mkdir -p $(dir $@)
 	$(RCC) -name zoyi_displays $< -o $@
 

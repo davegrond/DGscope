@@ -3,6 +3,7 @@
 #include <QDial>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPixmap>
 #include <QTimer>
 #include <QWheelEvent>
 
@@ -14,7 +15,7 @@ class ScopeDial : public QDial {
 public:
     explicit ScopeDial(QWidget *parent) : QDial(parent)
     {
-        setFixedSize(56, 56);
+        setFixedSize(56, 62);
         setRange(0, 59);
         setWrapping(true);
         setValue(30);
@@ -90,104 +91,71 @@ protected:
     {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        const QPointF centre = QRectF(rect()).center();
-        p.translate(centre);
         const double radius = qMin(width(), height()) / 2.0;
-        const double sweep = wrapping() ? 360.0 : 240.0;
-        const double start = wrapping() ? -180.0 : -120.0;
-        const double faceRadius = radius - 5.6;
-        const QRectF disc(-faceRadius, -faceRadius, 2 * faceRadius, 2 * faceRadius);
+        p.translate(width() / 2.0, width() / 2.0);
+        const double capRadius = radius - 7.3;
+        const double rimRadius = capRadius + 2.4;
+        const int range = maximum() - minimum() + (wrapping() ? 1 : 0);
+        const double position = double(value() - minimum()) / qMax(1, range);
+        const double angle = (wrapping() ? -180.0 : -120.0) + (wrapping() ? 360.0 : 240.0) * position;
+
         QColor accent = m_channel >= 0 ? theme::channel(m_channel)
             : theme::color(m_triggerAccent ? "#fb923c" : "#eef8ff");
         if (!isEnabled())
             accent.setAlpha(190);
 
-        // A broad contact shadow under the skirt makes the cap read as raised.
-        const QRectF shadowRect = disc.adjusted(-4.2, -1.6, 4.2, 5.8);
-        QRadialGradient shadow(QPointF(0, 3.2), faceRadius + 5.5);
-        shadow.setColorAt(0.65, QColor(0, 0, 0, 235));
-        shadow.setColorAt(0.84, QColor(0, 0, 0, 205));
+        // Cast shadow falls below the mounting point, independent of the knob angle.
+        p.save();
+        p.translate(0.6, 11.0);
+        p.scale(1.0, 0.88);
+        QRadialGradient shadow(QPointF(), radius);
+        shadow.setColorAt(0.52, QColor(0, 0, 0, 242));
+        shadow.setColorAt(0.72, QColor(0, 0, 0, 185));
+        shadow.setColorAt(0.88, QColor(0, 0, 0, 73));
         shadow.setColorAt(1, Qt::transparent);
         p.setPen(Qt::NoPen);
         p.setBrush(shadow);
-        p.drawEllipse(shadowRect);
+        p.drawEllipse(QPointF(), radius, radius);
+        p.restore();
 
-        constexpr int markIntervals = 12;
-        for (int i = 0; i <= markIntervals; ++i) {
+        // A fixed light source illuminates the knurling and the recessed face.
+        // Draw the scale separately so its fine divisions stay sharp at every DPI.
+        for (int i = 0; i < 12; ++i) {
             const bool major = i % 3 == 0;
             p.save();
-            p.rotate(-120.0 + 240.0 * i / markIntervals);
-            p.setPen(QPen(theme::color(major ? "#a3b4be" : "#708590"), major ? 1.05 : 0.7,
+            p.rotate(i * 30.0);
+            p.setPen(QPen(QColor(220, 227, 231), major ? 1.15 : 0.9,
                           Qt::SolidLine, Qt::RoundCap));
-            p.drawLine(QPointF(0, -radius + (major ? 1.0 : 2.4)),
-                       QPointF(0, -radius + (major ? 5.2 : 4.7)));
+            p.drawLine(QPointF(0, -radius + 0.9), QPointF(0, -radius + (major ? 3.5 : 3.0)));
             p.restore();
         }
 
-        const QRectF skirt = disc.adjusted(-1.7, -0.8, 1.7, 3.8);
-        QLinearGradient skirtFinish(skirt.topLeft(), skirt.bottomRight());
-        skirtFinish.setColorAt(0, theme::color("#495a65"));
-        skirtFinish.setColorAt(0.36, theme::color("#27323c"));
-        skirtFinish.setColorAt(0.72, theme::color("#131d25"));
-        skirtFinish.setColorAt(1, theme::color("#0b1120"));
-        p.setBrush(skirtFinish);
-        p.setPen(QPen(theme::color("#111a22"), 0.9));
-        p.drawEllipse(skirt);
-
-        const int range = maximum() - minimum() + (wrapping() ? 1 : 0);
-        const double position = double(value() - minimum()) / qMax(1, range);
-        const double angle = start + sweep * position;
-        p.save();
-        p.translate(0, 1.5);
-        p.rotate(angle);
-        const QPen ridge(theme::color("#495a65"), 0.8, Qt::SolidLine, Qt::RoundCap);
-        const QPen groove(theme::color("#0b1120"), 1.25, Qt::SolidLine, Qt::RoundCap);
-        for (int tooth = 0; tooth < 24; ++tooth) {
-            p.setPen(groove);
-            p.drawLine(QPointF(0, -faceRadius - 1.5), QPointF(0, -faceRadius + 2.5));
-            p.setPen(ridge);
-            p.drawLine(QPointF(1.0, -faceRadius - 1.1), QPointF(1.0, -faceRadius + 1.2));
-            p.rotate(15);
-        }
-        p.restore();
-
-        const QRectF cap = disc.adjusted(1.0, 1.0, -1.0, -1.0);
-        QLinearGradient bevel(cap.topLeft(), cap.bottomRight());
-        bevel.setColorAt(0, theme::color("#a3b4be"));
-        bevel.setColorAt(0.27, theme::color("#748590"));
-        bevel.setColorAt(0.55, theme::color("#536775"));
-        bevel.setColorAt(1, theme::color("#222d36"));
-        QLinearGradient finish(0, cap.top(), 0, cap.bottom());
-        finish.setColorAt(0, theme::color("#536672"));
-        finish.setColorAt(0.24, theme::color("#394d5a"));
-        finish.setColorAt(0.50, theme::color("#202b34"));
-        finish.setColorAt(0.67, theme::color("#293a46"));
-        finish.setColorAt(0.88, theme::color("#394d5a"));
-        finish.setColorAt(1, theme::color("#495a65"));
-        p.setPen(QPen(QBrush(bevel), 1.1));
-        p.setBrush(finish);
-        p.drawEllipse(cap);
-
-        // Thin specular edge on the light-facing part of the face.
-        p.setBrush(Qt::NoBrush);
-        p.setPen(QPen(theme::color("#a3b4be"), 1.1, Qt::SolidLine, Qt::RoundCap));
-        p.drawArc(cap.adjusted(0.25, 0.25, -0.25, -0.25), 42 * 16, 107 * 16);
+        static const QPixmap face(QStringLiteral(":/displays/dial-cap.png"));
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        const qreal unit = rimRadius / 97.0;
+        p.drawPixmap(QRectF(-100 * unit, -101 * unit, 200 * unit, 208 * unit),
+                     face, QRectF(face.rect()));
+        const QRectF rim(-rimRadius, -rimRadius, rimRadius * 2, rimRadius * 2);
         if (isEnabled() && (m_triggerAccent || m_turnPulse.isActive())) {
             QColor light = accent;
-            light.setAlpha(54);
-            const QRectF ring = disc.adjusted(-1.2, -1.2, 1.2, 1.2);
-            p.setPen(QPen(light, 3.6, Qt::SolidLine, Qt::RoundCap));
+            light.setAlpha(60);
+            const QRectF ring = rim.adjusted(-0.6, -0.6, 0.6, 0.6);
+            p.setBrush(Qt::NoBrush);
+            p.setPen(QPen(light, 4.4, Qt::SolidLine, Qt::RoundCap));
             p.drawArc(ring, 4 * 16, 172 * 16);
-            p.setPen(QPen(accent, 1.25, Qt::SolidLine, Qt::RoundCap));
+            p.setPen(QPen(accent, 1.3, Qt::SolidLine, Qt::RoundCap));
             p.drawArc(ring, 4 * 16, 172 * 16);
         }
 
         p.save();
         p.rotate(angle);
-        const QLineF pointer(0, -faceRadius + 2.8, 0, -faceRadius + 15.5);
-        p.setPen(QPen(theme::color("#0b1120"), 3.6, Qt::SolidLine, Qt::RoundCap));
+        const double pointerHead = m_channel >= 0 ? -rimRadius + 0.2 : -capRadius + 1.5;
+        const QLineF pointer(0, pointerHead, 0, -capRadius + 13.9);
+        QColor halo = accent;
+        halo.setAlpha(m_channel >= 0 || m_triggerAccent ? 26 : 10);
+        p.setPen(QPen(halo, 3.8, Qt::SolidLine, Qt::RoundCap));
         p.drawLine(pointer);
-        p.setPen(QPen(accent, 2.1, Qt::SolidLine, Qt::RoundCap));
+        p.setPen(QPen(accent, 2.55, Qt::SolidLine, Qt::RoundCap));
         p.drawLine(pointer);
         p.restore();
         if (hasFocus()) {

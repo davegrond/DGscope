@@ -279,9 +279,11 @@ double AnalysisPlot::fromX(double px, const QRectF &r) const
 void AnalysisPlot::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
-    if (m_spectrum)
-        theme::drawInstrumentPlotBackground(p, rect());
-    else
+    if (m_spectrum) {
+        p.fillRect(rect(), theme::color(theme::kScopePlotBackground));
+        p.setPen(QPen(theme::color(theme::kInstrumentPlotFrame), 1));
+        p.drawRect(rect().adjusted(0, 0, -1, -1));
+    } else
         p.fillRect(rect(), theme::color(kBg));
     p.setRenderHint(QPainter::Antialiasing, !m_spectrum);
     bool any = false;
