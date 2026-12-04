@@ -7,6 +7,7 @@
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPushButton>
+#include <QVariant>
 #include <QVBoxLayout>
 #include <QWindow>
 

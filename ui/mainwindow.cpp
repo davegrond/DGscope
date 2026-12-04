@@ -212,10 +212,13 @@ QIcon languageFlag(bool english)
         // Keep the red diagonals offset from the center of the white cross.
         const QPointF center(30, 15);
         QPainterPath offset;
-        offset.addPolygon(QPolygonF{center, QPointF(60, 15), QPointF(60, 30)});
-        offset.addPolygon(QPolygonF{center, QPointF(30, 30), QPointF(0, 30)});
-        offset.addPolygon(QPolygonF{center, QPointF(0, 15), QPointF(0, 0)});
-        offset.addPolygon(QPolygonF{center, QPointF(30, 0), QPointF(60, 0)});
+        const auto addTriangle = [&offset, center](QPointF first, QPointF second) {
+            offset.addPolygon(QPolygonF(QVector<QPointF>{center, first, second}));
+        };
+        addTriangle(QPointF(60, 15), QPointF(60, 30));
+        addTriangle(QPointF(30, 30), QPointF(0, 30));
+        addTriangle(QPointF(0, 15), QPointF(0, 0));
+        addTriangle(QPointF(30, 0), QPointF(60, 0));
         painter.save();
         painter.setClipPath(offset);
         diagonals(red, 4);
