@@ -2,7 +2,7 @@
 # Windows 7 build: the official shared Qt 5.15.2 (MinGW 8.1, 64-bit), which
 # still supports Windows 7; Qt 6 needs Windows 10. CI runs it from Git Bash:
 #   QT_DIR=<Qt>/5.15.2/mingw81_64 PATH=<Qt>/Tools/mingw810_64/bin:$PATH ./build_win7.sh
-# The result is build/win7/zoyi_gui-win7/ (zoyi_gui-win7.exe plus the Qt and
+# The result is build/win7/DGscope-win7/ (DGscope.exe plus the Qt and
 # MinGW DLLs); the whole folder is needed to run it.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -19,7 +19,7 @@ if [[ -n ${ZLIB_DIR:-} ]]; then
 fi
 
 BUILD=build/win7
-OUT=$BUILD/zoyi_gui-win7
+OUT=$BUILD/DGscope-win7
 INC="-isystem $QT_DIR/include"
 for m in QtCore QtGui QtWidgets QtSerialPort QtNetwork; do INC="$INC -isystem $QT_DIR/include/$m"; done
 CXXFLAGS="-std=c++17 -O2 -g -Wall -Wextra -DQT_NO_DEBUG -DZOYI_SHARED_QT -DUNICODE -D_UNICODE \
@@ -43,7 +43,7 @@ for s in main.cpp core/*.cpp ui/*.cpp "$resource"; do
     g++ $CXXFLAGS "${ZLIB_INCLUDE[@]}" -c "$s" -o "$o"
     objs+=("$o")
 done
-g++ -mwindows -o "$OUT/zoyi_gui-win7.exe" "${objs[@]}" -L"$QT_DIR/lib" \
+g++ -mwindows -o "$OUT/DGscope.exe" "${objs[@]}" -L"$QT_DIR/lib" \
     -lQt5SerialPort -lQt5Network -lQt5Widgets -lQt5Gui -lQt5Core -ldbghelp -lwinmm "${ZLIB_LIB[@]}"
 # The files it needs, copied by hand (windeployqt 5.15 did not find the platform plugin here).
 for d in Qt5Core Qt5Gui Qt5Widgets Qt5SerialPort Qt5Network; do cp "$QT_DIR/bin/$d.dll" "$OUT/"; done

@@ -1,6 +1,8 @@
-#include "ui/language.h"
-// ZOYI ZT703S/ZT706S PC GUI.
+// DGscope desktop app for the ZOYI ZT703S and ZT706S.
 // Scaffolding + dark window. link toolbar, SCPI console, *IDN?.
+
+#include "core/version.h"
+#include "ui/language.h"
 
 #include <QAbstractButton>
 #include <QApplication>
@@ -130,7 +132,7 @@ namespace {
 // -mwindows swallows Qt's warnings (they go to a nonexistent console), and
 // they are exactly the evidence cross-thread and lifecycle bugs print
 // ("Timers cannot be started from another thread" et al). Mirror every
-// message to stderr and to %TEMP%\zoyi_gui-qt.log.
+// message to stderr and to %TEMP%\DGscope-qt.log.
 QMutex g_msgMutex;
 
 void logMessage(QtMsgType type, const QMessageLogContext &, const QString &message)
@@ -148,7 +150,7 @@ void logMessage(QtMsgType type, const QMessageLogContext &, const QString &messa
                              .arg(QDateTime::currentDateTime()
                                       .toString(QStringLiteral("HH:mm:ss.zzz")),
                                   QLatin1String(tag), message);
-    QFile f(QDir::tempPath() + QStringLiteral("/zoyi_gui-qt.log"));
+    QFile f(QDir::tempPath() + QStringLiteral("/DGscope-qt.log"));
     if (f.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text))
         f.write(line.toUtf8());
     std::fputs(line.toLocal8Bit().constData(), stderr);
@@ -157,10 +159,10 @@ void logMessage(QtMsgType type, const QMessageLogContext &, const QString &messa
 }
 
 #ifdef _WIN32
-// Crash dump: an unhandled fault writes %TEMP%\zoyi_gui-crash.dmp
+// Crash dump: an unhandled fault writes %TEMP%\DGscope-crash.dmp
 // (MiniDumpNormal plus the thread list) and a line on stderr, so a crash
 // outside gdb still leaves a stack to read. Open the dump with gdb or
-// WinDbg next to build/zoyi_gui.exe (built with -g).
+// WinDbg next to build/DGscope.exe (built with -g).
 LONG WINAPI writeCrashDump(EXCEPTION_POINTERS *info)
 {
     wchar_t dir[MAX_PATH];
@@ -169,7 +171,7 @@ LONG WINAPI writeCrashDump(EXCEPTION_POINTERS *info)
         return EXCEPTION_CONTINUE_SEARCH;
     wchar_t path[MAX_PATH];
     lstrcpyW(path, dir);
-    lstrcatW(path, L"zoyi_gui-crash.dmp");
+    lstrcatW(path, L"DGscope-crash.dmp");
     HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
                               FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file != INVALID_HANDLE_VALUE) {
@@ -182,7 +184,7 @@ LONG WINAPI writeCrashDump(EXCEPTION_POINTERS *info)
                           &mei, nullptr, nullptr);
         CloseHandle(file);
     }
-    std::fprintf(stderr, "! CRASH 0x%08lx at %p, dump in %%TEMP%%\\zoyi_gui-crash.dmp\n",
+    std::fprintf(stderr, "! CRASH 0x%08lx at %p, dump in %%TEMP%%\\DGscope-crash.dmp\n",
                  info->ExceptionRecord->ExceptionCode,
                  info->ExceptionRecord->ExceptionAddress);
     return EXCEPTION_CONTINUE_SEARCH;
@@ -244,6 +246,7 @@ int main(int argc, char **argv)
     QApplication::setAttribute(Qt::AA_UseHighDpiPixmaps);
 #endif
     QApplication app(argc, argv);
+    QApplication::setApplicationDisplayName(QLatin1String(DGSCOPE_APP_NAME));
     QApplication::setApplicationName(QStringLiteral("zt703s")); // settings key, kept from the old name
     QApplication::setOrganizationName(QStringLiteral("zoyi"));
     // Fusion renders every QSS rule; the native Windows and macOS styles fight them.
@@ -253,7 +256,7 @@ int main(int argc, char **argv)
     ButtonFeedback buttonFeedback;
     app.installEventFilter(&buttonFeedback);
 
-    // zoyi_gui [-v] [COMxx]  - -v mirrors console traffic to stderr; a port
+    // DGscope [-v] [COMxx]  - -v mirrors console traffic to stderr; a port
     // name auto-connects at startup (test runs and scripted checks).
     QString autoPort;
     bool verbose = false;

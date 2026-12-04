@@ -242,7 +242,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     : QMainWindow(parent)
     , m_verbose(verbose)
 {
-    setWindowTitle(tr("ZOYI ZT703S / ZT706S - zoyi_gui %1").arg(QLatin1String(ZOYI_GUI_VERSION)));
+    setWindowTitle(QStringLiteral("%1 %2 - ZOYI ZT703S / ZT706S")
+                       .arg(QLatin1String(DGSCOPE_APP_NAME), QLatin1String(ZOYI_GUI_VERSION)));
     setWindowFlag(Qt::FramelessWindowHint);
     setAttribute(Qt::WA_TranslucentBackground);
     const QSettings preferences;
@@ -281,7 +282,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_chip->setObjectName(QStringLiteral("stateChip"));
     m_chip->setAlignment(Qt::AlignCenter);
     setChipState(QStringLiteral("stop"), tr("OFFLINE"));
-    auto *brand = new QLabel(tr("DIGITALE SCOPE"), topbar);
+    auto *brand = new QLabel(QLatin1String(DGSCOPE_APP_NAME), topbar);
     brand->setObjectName(QStringLiteral("scopeBrand"));
     brand->installEventFilter(this);
     tlay->addWidget(brand);
@@ -1366,7 +1367,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_statCore->setToolTip(tr("Klokfrequentie van de meter. Opnemen via USB vereist het snelle klokprofiel."));
     for (QLabel *l : {m_statLed, m_statTrig, m_statAcq, m_statCore})
         sb->addWidget(l);
-    auto *appVersion = new QLabel(QStringLiteral("zoyi_gui %1").arg(QLatin1String(ZOYI_GUI_VERSION)), sb);
+    auto *appVersion = new QLabel(QStringLiteral("%1 %2").arg(QLatin1String(DGSCOPE_APP_NAME), QLatin1String(ZOYI_GUI_VERSION)), sb);
     appVersion->setToolTip(tr("Versie van deze app"));
     theme::setInlineStyle(appVersion, QStringLiteral("color:#64748b"));
     sb->addPermanentWidget(appVersion);

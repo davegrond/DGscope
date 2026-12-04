@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=ZOYI GUI
+Name=DGscope
 Comment=PC front end for the ZOYI ZT703S/ZT706S running OpenOSC
-Exec=zoyi_gui
-Icon=zoyi_gui
+Exec=DGscope
+Icon=DGscope
 Categories=Development;Electronics;
 Terminal=false

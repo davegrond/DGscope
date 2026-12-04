@@ -2,13 +2,13 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>ZoyiGUI</string>
-  <key>CFBundleDisplayName</key><string>ZOYI GUI</string>
+  <key>CFBundleName</key><string>DGscope</string>
+  <key>CFBundleDisplayName</key><string>DGscope</string>
   <key>CFBundleIdentifier</key><string>io.github.fletto2.zoyi-gui</string>
-  <key>CFBundleExecutable</key><string>zoyi_gui</string>
+  <key>CFBundleExecutable</key><string>DGscope</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleVersion</key><string>1</string>
-  <key>CFBundleShortVersionString</key><string>0.1.6</string>
+  <key>CFBundleVersion</key><string>115</string>
+  <key>CFBundleShortVersionString</key><string>1.2</string>
   <key>LSMinimumSystemVersion</key><string>@MACOS_MIN@</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
