@@ -43,16 +43,16 @@ jobs:
       - name: Package
         run: |
           mkdir -p dist
-          cp build/win/zoyi_gui.exe README.md LICENSE dist/
-          cd dist && zip ../zoyi_gui-windows.zip zoyi_gui.exe README.md LICENSE
+          cp build/win/DGscope.exe README.md LICENSE dist/
+          cd dist && zip ../DGscope-windows.zip DGscope.exe README.md LICENSE
       - uses: actions/upload-artifact@v4
         with:
-          name: zoyi_gui-windows
-          path: zoyi_gui-windows.zip
+          name: DGscope-windows
+          path: DGscope-windows.zip
       - uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
-          files: zoyi_gui-windows.zip
+          files: DGscope-windows.zip
 
   windows7:
     # Qt 6 needs Windows 10; the official shared Qt 5.15.2 (MinGW 8.1) still runs on Windows 7.
@@ -83,23 +83,23 @@ jobs:
           QT_DIR="$QT_ROOT_DIR" ZLIB_DIR="$PWD/.build-deps/zlib" ./build_win7.sh
       - name: Package
         run: |
-          cp README.md LICENSE build/win7/zoyi_gui-win7/
-          cd build/win7 && 7z a -tzip ../../zoyi_gui-windows7.zip zoyi_gui-win7
+          cp README.md LICENSE build/win7/DGscope-win7/
+          cd build/win7 && 7z a -tzip ../../DGscope-windows7.zip DGscope-win7
       - name: Check that it starts
         # Still running after 5 s (timeout gives 124) with only the deployed DLLs.
         run: |
           set +e
           env -u QT_PLUGIN_PATH -u QT_ROOT_DIR -u Qt5_DIR -u QML2_IMPORT_PATH \
-            PATH=/usr/bin:/c/Windows/system32:/c/Windows timeout 5 build/win7/zoyi_gui-win7/zoyi_gui-win7.exe
+            PATH=/usr/bin:/c/Windows/system32:/c/Windows timeout 5 build/win7/DGscope-win7/DGscope.exe
           test $? = 124
       - uses: actions/upload-artifact@v4
         with:
-          name: zoyi_gui-windows7
-          path: zoyi_gui-windows7.zip
+          name: DGscope-windows7
+          path: DGscope-windows7.zip
       - uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
-          files: zoyi_gui-windows7.zip
+          files: DGscope-windows7.zip
 
   macos:
     runs-on: macos-latest
@@ -119,24 +119,24 @@ jobs:
         run: make -j4 -f Makefile.mac zip BUILD="$PWD/build/mac" QT_DIR="$QT_ROOT_DIR" ARCHS="arm64 x86_64"
       - name: Check the minimum macOS
         run: |
-          plutil -extract LSMinimumSystemVersion raw build/mac/ZoyiGUI.app/Contents/Info.plist
-          for f in build/mac/ZoyiGUI.app/Contents/MacOS/zoyi_gui build/mac/ZoyiGUI.app/Contents/Frameworks/*.framework/Versions/A/Qt*; do
+          plutil -extract LSMinimumSystemVersion raw build/mac/DGscope.app/Contents/Info.plist
+          for f in build/mac/DGscope.app/Contents/MacOS/DGscope build/mac/DGscope.app/Contents/Frameworks/*.framework/Versions/A/Qt*; do
             lipo -info "$f"
             lipo "$f" -verify_arch arm64 x86_64
           done
-          for f in build/mac/ZoyiGUI.app/Contents/MacOS/zoyi_gui build/mac/ZoyiGUI.app/Contents/Frameworks/*.framework/Versions/A/Qt*; do
+          for f in build/mac/DGscope.app/Contents/MacOS/DGscope build/mac/DGscope.app/Contents/Frameworks/*.framework/Versions/A/Qt*; do
             echo "$f: $(otool -l "$f" | awk '/minos/ {print $2; exit}')"
           done
       - name: Package
-        run: cp build/mac/ZoyiGUI.zip zoyi_gui-macos.zip
+        run: cp build/mac/DGscope.zip DGscope-macos.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: zoyi_gui-macos
-          path: zoyi_gui-macos.zip
+          name: DGscope-macos
+          path: DGscope-macos.zip
       - uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
-          files: zoyi_gui-macos.zip
+          files: DGscope-macos.zip
 
   linux:
     # 22.04 (glibc 2.35) so the AppImage also runs on older distributions.
@@ -165,23 +165,23 @@ jobs:
         env:
           APPIMAGE_EXTRACT_AND_RUN: 1
       - name: Package
-        run: cp build/linux/zoyi_gui-x86_64.AppImage zoyi_gui-linux-x86_64.AppImage
+        run: cp build/linux/DGscope-x86_64.AppImage DGscope-linux-x86_64.AppImage
       - name: Check that it starts
         # Still running after 5 s under a virtual X server (timeout gives 124), with only the bundled Qt.
         run: |
           sudo apt-get install -y xvfb
           set +e
           env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH -u QT_ROOT_DIR -u QML2_IMPORT_PATH QT_DEBUG_PLUGINS=0 \
-            xvfb-run -a timeout 5 ./zoyi_gui-linux-x86_64.AppImage --appimage-extract-and-run
+            xvfb-run -a timeout 5 ./DGscope-linux-x86_64.AppImage --appimage-extract-and-run
           test $? = 124
       - uses: actions/upload-artifact@v4
         with:
-          name: zoyi_gui-linux
-          path: zoyi_gui-linux-x86_64.AppImage
+          name: DGscope-linux
+          path: DGscope-linux-x86_64.AppImage
       - uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
-          files: zoyi_gui-linux-x86_64.AppImage
+          files: DGscope-linux-x86_64.AppImage
 
   linux-distro:
     # Building from source against the distribution's Qt, as the README describes.

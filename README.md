@@ -1,10 +1,10 @@
-# ZOYI GUI
+# DGscope
 
 **A bilingual desktop oscilloscope, signal generator and multimeter for the ZOYI ZT703S and ZT706S.**
 
-Connect your OpenOSC-equipped scopemeter over USB and work on a larger screen. This edition of ZOYI GUI puts the controls where you would expect them on a bench oscilloscope, with dedicated channel, timebase and trigger controls next to the waveform. The app supports **English and Dutch**. Use the flag button in the toolbar to switch languages.
+Connect your OpenOSC-equipped scopemeter over USB and work on a larger screen. DGscope puts the controls where you would expect them on a bench oscilloscope, with dedicated channel, timebase and trigger controls next to the waveform. The app supports **English and Dutch**. Use the flag button in the toolbar to switch languages.
 
-**[Beta 1.1 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/zoyi_gui/releases/download/beta-1.1-windows/zoyi_gui-beta-1.1-windows-x64.exe)** · **[Beta 1.1 for Windows 7 (64-bit .zip)](https://github.com/davegrond/zoyi_gui/releases/download/beta-1.1-windows7/zoyi_gui-beta-1.1-windows7-x64.zip)** · [Release notes](https://github.com/davegrond/zoyi_gui/releases)
+**[Beta 1.2 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/beta-1.2-windows/DGscope-beta-1.2-windows-x64.exe)** · **[Beta 1.2 for Windows 7 (64-bit .zip)](https://github.com/davegrond/DGscope/releases/download/beta-1.2-windows7/DGscope-beta-1.2-windows7-x64.zip)** · [Release notes](https://github.com/davegrond/DGscope/releases)
 
 ![Oscilloscope with automatic time and voltage markers, a waveform overview and physical-style controls](docs/beta/oscilloscope.png)
 
@@ -43,7 +43,7 @@ Switch themes from the toolbar and customize the two channel colours. These thre
 3. Choose English or Dutch with the flag button. Use **AUTO** to let the scope set its initial scale and trigger.
 
 - **Windows 10 and 11:** Run the standalone 64-bit executable directly.
-- **Windows 7:** Extract the entire 64-bit ZIP and start `zoyi_gui-win7.exe` in the extracted folder. Keep the Qt and MinGW DLLs and the plugin directories with the executable.
+- **Windows 7:** Extract the entire 64-bit ZIP and start `DGscope.exe` in the extracted folder. Keep the Qt and MinGW DLLs and the plugin directories with the executable.
 
 The meter needs [OpenOSC firmware](https://github.com/bve/OpenOSC/releases) with desktop SCPI support. Check the meter's high-speed clock setting if the app connects but no waveform data arrives.
 
@@ -57,4 +57,4 @@ The app is written in C++17 and uses Qt Widgets, Serial Port, Network and zlib. 
 
 ## Credits and license
 
-This edition is a fork of [fletto2/zoyi_gui](https://github.com/fletto2/zoyi_gui) and uses [OpenOSC firmware by bve and contributors](https://github.com/bve/OpenOSC). This repository is distributed under the [MIT License](LICENSE).
+DGscope is a fork of [fletto2/zoyi_gui](https://github.com/fletto2/zoyi_gui) and uses [OpenOSC firmware by bve and contributors](https://github.com/bve/OpenOSC). This repository is distributed under the [MIT License](LICENSE).

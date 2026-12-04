@@ -27,7 +27,7 @@ endif
 RCC      ?= $(dir $(MOC))rcc
 
 BUILD    ?= build/linux
-TARGET   := $(BUILD)/zoyi_gui
+TARGET   := $(BUILD)/DGscope
 
 CXX      ?= g++
 CXXFLAGS := -std=c++17 -O2 -g -Wall -Wextra -fPIC -DQT_NO_DEBUG \
@@ -69,14 +69,14 @@ $(BUILD)/moc_%.o: $(BUILD)/moc_%.cpp
 # AppImage: linuxdeploy copies the binary, Qt's libraries and plugins (QMAKE
 # tells its Qt plugin which Qt) and the icon into an AppDir and packs it.
 APPDIR      := $(BUILD)/AppDir
-APPIMAGE    := $(BUILD)/zoyi_gui-x86_64.AppImage
+APPIMAGE    := $(BUILD)/DGscope-x86_64.AppImage
 LINUXDEPLOY ?= linuxdeploy-x86_64.AppImage # An absolute path, or one on PATH.
 
 appimage: $(TARGET)
 	rm -rf $(APPDIR) $(APPIMAGE)
-	cd $(BUILD) && QMAKE=$(if $(QT_DIR),$(QT_DIR)/bin/qmake,qmake6) OUTPUT=zoyi_gui-x86_64.AppImage \
-	  $(LINUXDEPLOY) --appdir AppDir -e zoyi_gui \
-	  -d $(CURDIR)/packaging/zoyi_gui.desktop -i $(CURDIR)/packaging/zoyi_gui.png \
+	cd $(BUILD) && QMAKE=$(if $(QT_DIR),$(QT_DIR)/bin/qmake,qmake6) OUTPUT=DGscope-x86_64.AppImage \
+	  $(LINUXDEPLOY) --appdir AppDir -e DGscope \
+	  -d $(CURDIR)/packaging/DGscope.desktop -i $(CURDIR)/packaging/DGscope.png \
 	  --plugin qt --output appimage
 
 clean:

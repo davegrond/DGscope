@@ -22,7 +22,7 @@ bool saveVerified(const QString &path, const firmwareRelease::Asset &asset, cons
 void FirmwareDialog::requestDownload(const QUrl &url, int limit, HttpResult result)
 {
     QNetworkRequest request(url);
-    request.setRawHeader("User-Agent", "zoyi_gui/OpenOSC-updater");
+    request.setRawHeader("User-Agent", "DGscope/OpenOSC-updater");
     request.setRawHeader("Accept", url.host() == QLatin1String("api.github.com")
         ? "application/vnd.github+json" : "application/octet-stream");
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::UserVerifiedRedirectPolicy);

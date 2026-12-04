@@ -4,5 +4,7 @@ build/
 moc_*.cpp
 zoyi_gui
 zoyi_gui.exe
+DGscope
+DGscope.exe
 *.log
 .DS_Store
