@@ -5,6 +5,7 @@
 #include <QEvent>
 #include <QPainter>
 #include <QPushButton>
+#include <QVariant>
 
 class InstrumentLed : public QWidget {
 public:

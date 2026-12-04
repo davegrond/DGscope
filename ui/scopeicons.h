@@ -2,7 +2,9 @@
 
 #include <QIconEngine>
 #include <QPainter>
+#include <QPolygonF>
 #include <QPushButton>
+#include <QVariant>
 #include <QVector>
 
 #include "theme.h"
@@ -38,9 +40,13 @@ private:
     QVector<QPolygonF> m_lines;
 };
 
-inline QIcon scopeIcon(std::initializer_list<QPolygonF> lines)
+inline QIcon scopeIcon(std::initializer_list<std::initializer_list<QPointF>> strokes)
 {
-    return QIcon(new ScopeIconEngine(QVector<QPolygonF>(lines)));
+    QVector<QPolygonF> lines;
+    lines.reserve(int(strokes.size()));
+    for (const auto &stroke : strokes)
+        lines.append(QPolygonF(QVector<QPointF>(stroke)));
+    return QIcon(new ScopeIconEngine(lines));
 }
 
 inline void setScopeIconButton(QPushButton *button, const QString &name, const QIcon &icon,

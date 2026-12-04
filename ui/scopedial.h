@@ -32,7 +32,7 @@ protected:
         }
 
         setFocus(Qt::MouseFocusReason);
-        m_pressPosition = event->position();
+        m_pressPosition = localPosition(event);
         m_dragY = m_pressPosition.y();
         m_dragged = false;
         event->accept();
@@ -46,7 +46,7 @@ protected:
         }
 
         constexpr int pixelsPerStep = 6;
-        const int steps = int((m_dragY - event->position().y()) / pixelsPerStep);
+        const int steps = int((m_dragY - localPosition(event).y()) / pixelsPerStep);
         if (steps != 0) {
             m_dragged = true;
             m_dragY -= steps * pixelsPerStep;
@@ -62,7 +62,7 @@ protected:
             return;
         }
 
-        if (!m_dragged && rect().contains(event->position().toPoint()))
+        if (!m_dragged && rect().contains(localPosition(event).toPoint()))
             turn(m_pressPosition.x() < width() / 2.0 ? -1 : 1);
         event->accept();
     }
@@ -160,6 +160,15 @@ protected:
     }
 
 private:
+    static QPointF localPosition(const QMouseEvent *event)
+    {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+        return event->position();
+#else
+        return event->localPos();
+#endif
+    }
+
     void turn(int steps)
     {
         if (!wrapping()) {
