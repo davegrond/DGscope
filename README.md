@@ -4,9 +4,19 @@
 
 Connect your OpenOSC-equipped scopemeter over USB and work on a larger screen. DGscope puts the controls where you would expect them on a bench oscilloscope, with dedicated channel, timebase and trigger controls next to the waveform. The app supports **English and Dutch**. Use the flag button in the toolbar to switch languages.
 
-**[Beta 1.2 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/beta-1.2-windows/DGscope-beta-1.2-windows-x64.exe)** · **[Beta 1.2 for Windows 7 (64-bit .zip)](https://github.com/davegrond/DGscope/releases/download/beta-1.2-windows7/DGscope-beta-1.2-windows7-x64.zip)** · [Release notes](https://github.com/davegrond/DGscope/releases)
+**[Beta 1.3 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/beta-1.3-windows/DGscope-beta-1.3-windows-x64.exe)** · **[Beta 1.3 for Windows 7 (64-bit .zip)](https://github.com/davegrond/DGscope/releases/download/beta-1.3-windows7/DGscope-beta-1.3-windows7-x64.zip)** · [Release notes](https://github.com/davegrond/DGscope/releases)
 
 ![Oscilloscope with automatic time and voltage markers, a waveform overview and physical-style controls](docs/beta/oscilloscope.png)
+
+## New in Beta 1.3
+
+- **Wave Sketch.** Draw a generator waveform freehand or with straight segments, edit the sample count and rate, and undo changes. Open or save OpenOSC waveform CSV files. You can also use a scope capture as a starting point. On instruments with arbitrary waveform support, **SET** transfers the waveform to the meter.
+- **Instrument Theme Editor.** The pencil icon beside the app theme button opens a colour editor in the scope area. Preview the palette on the scope, multimeter, generator and menu screens. Start from a preset, edit individual colours, then open or save an OpenOSC theme JSON file.
+- **Get current instrument theme.** Shut down the meter normally and restart it with **F2** held. Once Windows shows the OpenOSC recovery drive, open the editor and click **Get current instrument theme**. DGscope checks whether the meter was using the built-in appearance or a custom theme. This reads the meter over its recovery drive. The normal COM connection exposes measurement data and supported files. [OpenOSC desktop SCPI](https://github.com/bve/OpenOSC/blob/main/docs/SCPI_DESKTOP.md#files)
+
+| Wave Sketch | Instrument Theme Editor |
+| --- | --- |
+| [![English waveform editor with a stepped-amplitude sine wave](docs/beta/wave-sketch.png)](docs/beta/wave-sketch.png) | [![English instrument theme editor with a live colour preview](docs/beta/instrument-theme-editor.png)](docs/beta/instrument-theme-editor.png) |
 
 ## From waveform to measurement
 
@@ -18,7 +28,7 @@ Connect your OpenOSC-equipped scopemeter over USB and work on a larger screen. D
 
 ## Screenshots
 
-The screenshots show the Dutch interface with example measurements. English is also available in the app.
+These screenshots show the English interface with example measurements. The app also includes a Dutch interface. [Browse the Dutch screenshots](docs/beta/nl)
 
 | Signal generator | Multimeter |
 | --- | --- |
@@ -30,7 +40,7 @@ The screenshots show the Dutch interface with example measurements. English is a
 
 ## Themes
 
-Switch themes from the toolbar and customize the two channel colours. These three styles show the same workspace in light, navy and deep dark palettes.
+DGscope includes **nine desktop app themes** (Standard, Black, White, Dark blue, Dark gray, Dark green, Dark purple, Warm light and Dark mode). Cycle through them from the toolbar and customize the two channel colours for each theme. The screenshot examples below show White, Dark blue and Dark mode. The separate Instrument Theme Editor edits themes for the meter's own display.
 
 | Light | Dark blue | Dark mode |
 | --- | --- | --- |
