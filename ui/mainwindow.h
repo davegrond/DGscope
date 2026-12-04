@@ -14,6 +14,7 @@ class QLabel;
 class QThread;
 class QTimer;
 class QStackedWidget;
+class ScopePanelSplitter;
 class ScpiClient;
 class FramePump;
 class WaveView;
@@ -141,6 +142,8 @@ private:
     // 5/6: meter mode (SYST:MODE?) picks the page: scope, DMM or generator.
     void setMeterMode(const QString &mode, bool refresh = false);
     QLabel *m_scopeNotice = nullptr;
+    ScopePanelSplitter *m_scopeSplitter = nullptr;
+    QWidget *m_lowerPane = nullptr;
     QStackedWidget *m_scopeStack = nullptr;
     QWidget *m_generatorScreen = nullptr;
     QWidget *m_multimeterScreen = nullptr;

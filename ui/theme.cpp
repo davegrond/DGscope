@@ -427,6 +427,12 @@ QWidget#controlDock[frontPanel="true"] QFrame#genPanel QPushButton[cls="primary"
     background: #16634b;
     color: #e7fff0;
 }
+QSplitter#scopePanelSplitter::handle:vertical {
+    background: #334651;
+    border-top: 2px solid #162631;
+    border-bottom: 2px solid #162631;
+}
+QSplitter#scopePanelSplitter::handle:vertical:hover { background: #487da2; }
 QWidget[scopeBottomPanel="true"] { background: #162631; border: 1px solid #334651; border-radius: 4px; }
 QWidget#deviceInfoPage { background: #24313a; border: 1px solid #4b5a64; border-radius: 5px; }
 QWidget#deviceInfoPage QLineEdit,

@@ -561,7 +561,6 @@ AnalysisPanel::AnalysisPanel(QWidget *parent)
     setObjectName(QStringLiteral("analysisPanel"));
     setAttribute(Qt::WA_StyledBackground, true);
     setProperty("scopeBottomPanel", true);
-    setFixedHeight(theme::kBottomPanelHeight);
     auto *lay = new QVBoxLayout(this);
     lay->setContentsMargins(theme::kBottomPanelSideMargin, theme::kBottomPanelVerticalMargin,
                             theme::kBottomPanelSideMargin, theme::kBottomPanelVerticalMargin);

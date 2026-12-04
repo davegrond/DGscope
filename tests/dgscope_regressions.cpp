@@ -6,6 +6,7 @@
 #include "ui/theme.h"
 #include "ui/waveview.h"
 
+#include <QAction>
 #include <QApplication>
 #include <QDir>
 #include <QEventLoop>
@@ -15,6 +16,7 @@
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QSettings>
+#include <QSplitter>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QtPlugin>
@@ -238,6 +240,94 @@ void checkFunctionHeading(const QString &displayText)
             "closing the decoder clears the function heading");
 }
 
+void checkResizableAnalysis()
+{
+    const auto prepare = [](MainWindow &window) {
+        window.setAttribute(Qt::WA_DontShowOnScreen);
+        QObject::disconnect(&window, nullptr, nullptr, nullptr);
+        window.resize(1280, 1150);
+        window.show();
+        require(QMetaObject::invokeMethod(&window, "onOpened", Q_ARG(QString, QStringLiteral("COM6")))
+                && QMetaObject::invokeMethod(&window, "onPumpReply", Q_ARG(int, 3),
+                                             Q_ARG(QString, QStringLiteral("SCOP")),
+                                             Q_ARG(QByteArray, QByteArray())),
+                "open a simulated scope connection");
+        QApplication::processEvents();
+        auto *splitter = window.findChild<QSplitter *>(QStringLiteral("scopePanelSplitter"));
+        require(splitter && splitter->count() == 2, "scope and analysis are in a two-pane splitter");
+        return splitter;
+    };
+    const auto select = [](MainWindow &window, const QString &name) {
+        for (auto *action : window.findChildren<QAction *>()) {
+            if (action->text() == name && action->isCheckable()) {
+                require(action->isEnabled(), "analysis action is enabled");
+                action->setChecked(true);
+                QApplication::processEvents();
+                return action;
+            }
+        }
+        require(false, "analysis action exists");
+        return static_cast<QAction *>(nullptr);
+    };
+    int spectrumHeight = 0;
+    int bodeHeight = 0;
+    int decoderHeight = 0;
+    {
+        MainWindow window(QString(), false, nullptr, false);
+        auto *splitter = prepare(window);
+        auto *grip = splitter->handle(1);
+        require(!grip->isVisible(), "the splitter grip is hidden when analysis is closed");
+        const auto drag = [&](int delta) {
+            require(grip->isVisible() && !grip->toolTip().isEmpty(), "analysis offers a visible grip with a tooltip");
+            const int before = splitter->sizes().at(1);
+            const QPoint center = grip->rect().center();
+            sendMouse(*grip, QEvent::MouseButtonPress, center, Qt::LeftButton, Qt::LeftButton);
+            sendMouse(*grip, QEvent::MouseMove, center - QPoint(0, delta), Qt::NoButton, Qt::LeftButton);
+            sendMouse(*grip, QEvent::MouseButtonRelease, center, Qt::LeftButton, Qt::NoButton);
+            const int after = splitter->sizes().at(1);
+            require(after == before + delta, "dragging the grip changes the analysis height");
+            return after;
+        };
+
+        select(window, QStringLiteral("Spectrum"));
+        require(splitter->sizes().at(1) == theme::kBottomPanelHeight, "Spectrum opens at the default height");
+        spectrumHeight = drag(75);
+        select(window, QStringLiteral("Bode"));
+        require(splitter->sizes().at(1) == theme::kBottomPanelHeight, "Bode starts with its own default height");
+        bodeHeight = drag(48);
+        select(window, QStringLiteral("Seriële decoder"));
+        require(splitter->sizes().at(1) == theme::kBottomPanelHeight, "Decoder starts with its own default height");
+        decoderHeight = drag(30);
+        auto *spectrum = select(window, QStringLiteral("Spectrum"));
+        require(splitter->sizes().at(1) == spectrumHeight, "switching back restores the Spectrum height");
+
+        const QSize fullSize = window.size();
+        window.resize(fullSize.width(), window.minimumHeight());
+        QApplication::processEvents();
+        require(splitter->sizes().at(0) >= splitter->widget(0)->minimumSizeHint().height()
+                    && splitter->sizes().at(1) > 0, "both panes fit at the window minimum");
+        window.resize(fullSize);
+        QApplication::processEvents();
+        require(splitter->sizes().at(1) == spectrumHeight, "window resizes preserve the preferred height");
+
+        spectrum->setChecked(false);
+        QApplication::processEvents();
+        require(!grip->isVisible() && splitter->sizes().at(1) == 0,
+                "closing analysis returns the entire splitter to the scope");
+    }
+    {
+        MainWindow window(QString(), false, nullptr, false);
+        auto *splitter = prepare(window);
+        select(window, QStringLiteral("Spectrum"));
+        require(splitter->sizes().at(1) == spectrumHeight, "Spectrum height persists across windows");
+        select(window, QStringLiteral("Bode"));
+        require(splitter->sizes().at(1) == bodeHeight, "Bode height persists across windows");
+        select(window, QStringLiteral("Seriële decoder"));
+        require(splitter->sizes().at(1) == decoderHeight, "Decoder height persists across windows");
+    }
+    std::puts("PASS: resizable analysis panels keep independent heights");
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -258,6 +348,7 @@ int main(int argc, char **argv)
     checkTriggerDropout();
     checkOverviewDrag();
     checkMeterSave();
+    checkResizableAnalysis();
     checkFunctionHeading(QStringLiteral("Weergave"));
     language::EnglishTranslator english;
     require(app.installTranslator(&english), "load the English translations");

@@ -155,7 +155,6 @@ DecoderPanel::DecoderPanel(Request request, Command command, WaveView *view, QWi
     setObjectName(QStringLiteral("decoderDock"));
     setProperty("scopeBottomPanel", true);
     setAttribute(Qt::WA_StyledBackground, true);
-    setFixedHeight(theme::kBottomPanelHeight);
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(theme::kBottomPanelSideMargin, theme::kBottomPanelVerticalMargin,
                                theme::kBottomPanelSideMargin, theme::kBottomPanelVerticalMargin);

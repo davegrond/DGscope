@@ -46,6 +46,7 @@
 #include <QButtonGroup>
 #include <QFormLayout>
 #include <QStackedWidget>
+#include <QSplitter>
 #include <QActionGroup>
 #include <QMenu>
 #include <QAction>
@@ -186,6 +187,51 @@ constexpr QMargins kWindowCaseMargins(7, 8, 7, 7);
 constexpr QMargins kFullScreenCaseMargins(7, 3, 7, 4);
 
 } // namespace
+
+class ScopePanelSplitter : public QSplitter
+{
+public:
+    explicit ScopePanelSplitter(QWidget *parent)
+        : QSplitter(Qt::Vertical, parent)
+    {
+        setObjectName(QStringLiteral("scopePanelSplitter"));
+        setChildrenCollapsible(false);
+        setHandleWidth(7);
+        connect(this, &QSplitter::splitterMoved, this, [this] {
+            if (!m_heightKey.isEmpty())
+                m_settings.setValue(m_heightKey, sizes().value(1));
+        });
+    }
+
+    void setPanel(const QString &heightKey)
+    {
+        if (m_heightKey == heightKey)
+            return;
+        m_heightKey = heightKey;
+        widget(1)->setVisible(!m_heightKey.isEmpty());
+        restoreHeight();
+    }
+
+protected:
+    void resizeEvent(QResizeEvent *event) override
+    {
+        QSplitter::resizeEvent(event);
+        restoreHeight();
+    }
+
+private:
+    void restoreHeight()
+    {
+        if (m_heightKey.isEmpty())
+            return;
+        const int room = qMax(0, contentsRect().height() - handleWidth());
+        const int lower = qBound(0, m_settings.value(m_heightKey, theme::kBottomPanelHeight).toInt(), room);
+        setSizes({room - lower, lower});
+    }
+
+    QSettings m_settings;
+    QString m_heightKey;
+};
 
 namespace {
 
@@ -536,13 +582,16 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     timeDial->setAccessibleName(tr("Tijdbasis"));
     timeDial->setToolTip(tr("Tijd/div: klik links of rechts op de knop, sleep omhoog of omlaag, of gebruik het scrollwiel"));
     m_horiz = new HorizBar(timeDial, m_center, centerBox);
-    m_scopeStack = new QStackedWidget(centerBox);
+    m_scopeSplitter = new ScopePanelSplitter(centerBox);
+    m_scopeStack = new QStackedWidget(m_scopeSplitter);
+    m_scopeSplitter->addWidget(m_scopeStack);
+    m_scopeSplitter->setStretchFactor(0, 1);
     auto *scopeScreen = new QWidget(m_scopeStack);
     auto *scopeLayout = new QVBoxLayout(scopeScreen);
     scopeLayout->setContentsMargins(0, 0, 0, 0);
     scopeLayout->setSpacing(theme::kScopePanelGap);
     m_scopeStack->addWidget(scopeScreen);
-    clay->addWidget(m_scopeStack, 1);
+    clay->addWidget(m_scopeSplitter, 1);
     auto *screenHeader = new QWidget(scopeScreen);
     screenHeader->setObjectName(QStringLiteral("scopeScreenHeader"));
     auto *header = new QHBoxLayout(screenHeader);
@@ -1373,8 +1422,18 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     addDockWidget(Qt::RightDockWidgetArea, left);
 
     // FFT/Bode and the decoder share the space below the scope readouts.
-    m_analysis = new AnalysisPanel(centerBox);
-    clay->addWidget(m_analysis);
+    m_lowerPane = new QWidget(m_scopeSplitter);
+    m_scopeSplitter->addWidget(m_lowerPane);
+    m_scopeSplitter->setStretchFactor(1, 0);
+    auto *grip = m_scopeSplitter->handle(1);
+    grip->setToolTip(tr("Sleep omhoog of omlaag om de hoogte aan te passen."));
+    grip->setAccessibleName(tr("Hoogte van analysepaneel"));
+    m_lowerPane->hide();
+    auto *lowerLayout = new QVBoxLayout(m_lowerPane);
+    lowerLayout->setContentsMargins(0, 0, 0, 0);
+    lowerLayout->setSpacing(0);
+    m_analysis = new AnalysisPanel(m_lowerPane);
+    lowerLayout->addWidget(m_analysis);
     m_analysis->hide();
     connect(m_analysis, &AnalysisPanel::wantRequest, this, &MainWindow::wantLatestRequest);
     connect(m_analysis, &AnalysisPanel::wantSet, this, &MainWindow::wantSet);
@@ -1383,8 +1442,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         emit wantLatestRequest(tag, cmd, raw, QStringLiteral("decoder"));
     }, [this](const QString &cmd) {
         emit wantSet(cmd);
-    }, m_view, centerBox);
-    clay->addWidget(m_decoder);
+    }, m_view, m_lowerPane);
+    lowerLayout->addWidget(m_decoder);
     m_decoder->hide();
     for (auto *selected : {m_spectrumAct, m_bodeAct, m_decoderAct}) {
         connect(selected, &QAction::toggled, this, [this, selected](bool shown) {
@@ -2026,18 +2085,22 @@ bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, long *r
 
 void MainWindow::lockMinimumWindowSize()
 {
+    const bool showLowerPane = !m_lowerPane->isHidden();
     const bool showMeasurements = !m_meas->isHidden();
     const bool showDecoder = !m_decoder->isHidden();
     const bool showAnalysis = !m_analysis->isHidden();
     m_meas->show();
 
     // Reserve room for either lower panel, even when both are closed at startup.
+    m_lowerPane->show();
     m_analysis->hide();
     m_decoder->show();
+    m_scopeSplitter->refresh();
     layout()->activate();
     QSize minimum = minimumSizeHint();
     m_decoder->hide();
     m_analysis->show();
+    m_scopeSplitter->refresh();
     layout()->activate();
     minimum = minimum.expandedTo(minimumSizeHint());
     const int heightOutsideControls = height() - m_controls->height();
@@ -2048,6 +2111,7 @@ void MainWindow::lockMinimumWindowSize()
     m_decoder->setVisible(showDecoder);
     m_analysis->setVisible(showAnalysis);
     m_meas->setVisible(showMeasurements);
+    m_lowerPane->setVisible(showLowerPane);
     setMinimumSize(minimum);
 }
 
@@ -2610,15 +2674,19 @@ void MainWindow::updateLowerPanels()
     const bool spectrum = m_spectrumAct->isEnabled() && m_spectrumAct->isChecked();
     const bool bode = m_bodeAct->isEnabled() && m_bodeAct->isChecked();
     const bool analysis = !m_clean && scope && !m_meterSettingsOpen && !m_meterThemeOpen && m_online && (spectrum || bode);
-    if (analysis) {
-        m_decoder->hide();
+    const bool decoder = !analysis && !m_clean && (scope || !m_online) && m_decoderAct->isChecked()
+                         && m_scopeStack->currentWidget() == m_view->parentWidget();
+    if (analysis)
         m_analysis->setPage(bode ? AnalysisPanel::Bode : AnalysisPanel::Spectrum);
-        m_analysis->show();
-    } else {
-        m_analysis->hide();
-        m_decoder->setVisible(!m_clean && (scope || !m_online) && m_decoderAct->isChecked()
-                              && m_scopeStack->currentWidget() == m_view->parentWidget());
-    }
+    m_decoder->setVisible(decoder);
+    m_analysis->setVisible(analysis);
+
+    QString heightKey;
+    if (analysis)
+        heightKey = bode ? QStringLiteral("window/lowerPanel/bode") : QStringLiteral("window/lowerPanel/spectrum");
+    else if (decoder)
+        heightKey = QStringLiteral("window/lowerPanel/decoder");
+    m_scopeSplitter->setPanel(heightKey);
     m_analysis->setActive(analysis);
 }
 

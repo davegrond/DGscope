@@ -471,6 +471,8 @@
   "Toon alleen de grafiek (F11)": "Show graph only (F11)",
   "Toon de Bode-grafiek en de sweepbediening onder de meting.": "Show the Bode graph and sweep controls below the scope.",
   "Toon de frequentie als tweede meetwaarde": "Show frequency as a second reading",
+  "Sleep omhoog of omlaag om de hoogte aan te passen.": "Drag up or down to resize.",
+  "Hoogte van analysepaneel": "Analysis panel height",
   "Toon het frequentiespectrum onder de meting.": "Show the frequency spectrum below the scope.",
   "Toon of verberg CH%1": "Show or hide CH%1",
   "Tot": "To",
