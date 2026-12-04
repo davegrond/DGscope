@@ -827,5 +827,17 @@
   "Kanaal 2": "Channel 2",
   "Referentie": "Reference",
   "Taal": "Language",
-  "Het ingebouwde meterthema is actief en is geladen.": "The built-in instrument theme is active and has been loaded."
+  "Het ingebouwde meterthema is actief en is geladen.": "The built-in instrument theme is active and has been loaded.",
+  "Afbeeldingen converteren": "Convert images",
+  "OpenOSC-PNG opslaan": "Save OpenOSC PNG",
+  "Afbeeldingen kiezen": "Choose images",
+  "Gekozen afbeeldingen": "Selected images",
+  "Metervoorbeeld · 320 × 240": "Instrument preview · 320 × 240",
+  "Sla de PNG op in openosc/SCREENSHOTS op de Recovery-schijf. Open hem daarna op de meter via Bestanden en USB → Schermopnamen.": "Save the PNG to openosc/SCREENSHOTS on the recovery drive. Then open it on the meter under Files & USB → Screenshots.",
+  "Kies een afbeelding om het voorbeeld te zien.": "Choose an image to see the preview.",
+  "Afbeeldingen (%1)": "Images (%1)",
+  "Deze afbeelding kan niet worden geopend.": "This image could not be opened.",
+  "Kies een bestandsnaam die eindigt op .png.": "Choose a filename ending in .png.",
+  "De OpenOSC-PNG kon niet worden opgeslagen.": "The OpenOSC PNG could not be saved.",
+  "OpenOSC-PNG opgeslagen als %1.": "OpenOSC PNG saved as %1."
 }

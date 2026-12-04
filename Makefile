@@ -51,12 +51,13 @@ vpath %.h core ui .
 # top-level Qt libs explicit (a .prl lists only dependencies), then the
 # .prl closure, minus libraries this kit lists but does not need.
 PRL_LIBS := $(shell sh prl-libs.sh $(QT_PREFIX) $(QT_LIBDIR) $(QT_PLUGINS) \
-    $(QT_PLUGINS)/platforms/qwindows.prl $(QT_PLUGINS)/tls/qschannelbackend.prl \
+    $(QT_PLUGINS)/platforms/qwindows.prl $(QT_PLUGINS)/tls/qschannelbackend.prl $(QT_PLUGINS)/imageformats/qjpeg.prl \
     $(QT_LIBDIR)/Qt6Widgets.prl $(QT_LIBDIR)/Qt6SerialPort.prl $(QT_LIBDIR)/Qt6Network.prl \
     | tr ' ' '\n' \
     | grep -vE '^(-lssl|-lglib-2\.0|-lintl|-lpcre2-8|%/|.*libQt6OpenGL\.a)$$' \
     | tr '\n' ' ')
-QT_LIBS := $(QT_PLUGINS)/platforms/libqwindows.a $(QT_PLUGINS)/tls/libqschannelbackend.a -L$(QT_LIBDIR) \
+QT_LIBS := $(QT_PLUGINS)/platforms/libqwindows.a $(QT_PLUGINS)/tls/libqschannelbackend.a \
+    $(QT_PLUGINS)/imageformats/libqjpeg.a -L$(QT_LIBDIR) \
     -lQt6Widgets -lQt6SerialPort -lQt6Network $(PRL_LIBS) -lssl -lcrypto -ldbghelp -lbcrypt -lwinmm -lz
 # -lbcrypt: MSYS2's static libcrypto calls BCryptGenRandom and its .prl
 # does not name bcrypt.

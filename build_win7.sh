@@ -47,8 +47,9 @@ g++ -mwindows -o "$OUT/DGscope.exe" "${objs[@]}" -L"$QT_DIR/lib" \
     -lQt5SerialPort -lQt5Network -lQt5Widgets -lQt5Gui -lQt5Core -ldbghelp -lwinmm "${ZLIB_LIB[@]}"
 # The files it needs, copied by hand (windeployqt 5.15 did not find the platform plugin here).
 for d in Qt5Core Qt5Gui Qt5Widgets Qt5SerialPort Qt5Network; do cp "$QT_DIR/bin/$d.dll" "$OUT/"; done
-mkdir -p "$OUT/platforms" "$OUT/styles"
+mkdir -p "$OUT/platforms" "$OUT/styles" "$OUT/imageformats"
 cp "$QT_DIR/plugins/platforms/qwindows.dll" "$OUT/platforms/"
 cp "$QT_DIR/plugins/styles/qwindowsvistastyle.dll" "$OUT/styles/"
+cp "$QT_DIR/plugins/imageformats/qjpeg.dll" "$OUT/imageformats/"
 gxx=$(dirname "$(command -v g++)")
 for d in libgcc_s_seh-1 libstdc++-6 libwinpthread-1; do cp "$gxx/$d.dll" "$OUT/"; done

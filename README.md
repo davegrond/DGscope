@@ -4,11 +4,21 @@
 
 Connect your OpenOSC-equipped scopemeter over USB and work on a larger screen. DGscope puts the controls where you would expect them on a bench oscilloscope, with dedicated channel, timebase and trigger controls next to the waveform. The app supports **English and Dutch**. Use the flag button in the toolbar to switch languages.
 
-**[Beta 1.3 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/beta-1.3-windows/DGscope-beta-1.3-windows-x64.exe)** · **[Beta 1.3 for Windows 7 (64-bit .zip)](https://github.com/davegrond/DGscope/releases/download/beta-1.3-windows7/DGscope-beta-1.3-windows7-x64.zip)** · [Release notes](https://github.com/davegrond/DGscope/releases)
+**[Beta 1.4 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/beta-1.4-windows/DGscope-beta-1.4-windows-x64.exe)** · **[Beta 1.4 for Windows 7 (64-bit .zip)](https://github.com/davegrond/DGscope/releases/download/beta-1.4-windows7/DGscope-beta-1.4-windows7-x64.zip)** · [Release notes](https://github.com/davegrond/DGscope/releases)
 
 ![Oscilloscope with automatic time and voltage markers, a waveform overview and physical-style controls](docs/beta/oscilloscope.png)
 
-## New in Beta 1.3
+## New in Beta 1.4
+
+**Image Converter** turns photos and diagrams into 320 × 240 RGB PNG files for the OpenOSC screenshot viewer on the ZT703S and ZT706S. It works offline and supports both English and Dutch.
+
+1. Open **Instrument menus → Instrument files → Convert images**.
+2. Choose one or more images. Select a file to preview it on a 320 × 240 canvas. Large images are scaled to fit without changing their proportions. Small images are centred at their original size on a black background.
+3. For each image, click **Save OpenOSC PNG**. Save or copy the output to `openosc/SCREENSHOTS` on the meter's Recovery drive. On the meter, open **Settings → Files & USB → Screenshots**.
+
+The converter supports JPEG, PNG and BMP. See the [original OpenOSC Image Converter](https://github.com/Nikonist/OpenOSC-Image-Converter) and [OpenOSC PNG format](https://github.com/bve/OpenOSC/blob/v0.23.3/src/screenshot/png.cpp) for the device format.
+
+## Wave Sketch and instrument themes
 
 - **Wave Sketch.** Draw a generator waveform freehand or with straight segments, edit the sample count and rate, and undo changes. Open or save OpenOSC waveform CSV files. You can also use a scope capture as a starting point. On instruments with arbitrary waveform support, **SET** transfers the waveform to the meter.
 - **Instrument Theme Editor.** The pencil icon beside the app theme button opens a colour editor in the scope area. Preview the palette on the scope, multimeter, generator and menu screens. Start from a preset, edit individual colours, then open or save an OpenOSC theme JSON file.

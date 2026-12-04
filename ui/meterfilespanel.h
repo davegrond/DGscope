@@ -1,5 +1,6 @@
 #pragma once
 
+#include "imageconverterdialog.h"
 #include "metercontrols.h"
 #include "core/savedcapture.h"
 #include "waveview.h"
@@ -48,6 +49,15 @@ public:
         layout->addLayout(row);
         auto *localRow = new QHBoxLayout;
         localRow->addWidget(local);
+        auto *convert = new QPushButton(label("Afbeeldingen converteren"), this);
+        convert->setObjectName(QStringLiteral("meterImageConverter"));
+        localRow->addWidget(convert);
+        connect(convert, &QPushButton::clicked, this, [this] {
+            auto *dialog = new ImageConverterDialog(this);
+            dialog->setAttribute(Qt::WA_DeleteOnClose);
+            dialog->setWindowModality(Qt::WindowModal);
+            dialog->show();
+        });
         localRow->addStretch();
         layout->addLayout(localRow);
         connect(local, &QPushButton::clicked, this, [this] { openLocal(); });
