@@ -4,7 +4,7 @@
 
 Connect your OpenOSC-equipped scopemeter over USB and work on a larger screen. This edition of ZOYI GUI puts the controls where you would expect them on a bench oscilloscope, with dedicated channel, timebase and trigger controls next to the waveform. The app supports **English and Dutch**. Use the flag button in the toolbar to switch languages.
 
-**[Download Beta 1.0 for Windows (64-bit .exe)](https://github.com/davegrond/zoyi_gui/releases/download/v1.0-beta.1/zoyi_gui-beta-1.0-windows-x64.exe)** · [Release notes](https://github.com/davegrond/zoyi_gui/releases/tag/v1.0-beta.1)
+**[Beta 1.1 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/zoyi_gui/releases/download/beta-1.1-windows/zoyi_gui-beta-1.1-windows-x64.exe)** · **[Beta 1.1 for Windows 7 (64-bit .zip)](https://github.com/davegrond/zoyi_gui/releases/download/beta-1.1-windows7/zoyi_gui-beta-1.1-windows7-x64.zip)** · [Release notes](https://github.com/davegrond/zoyi_gui/releases)
 
 ![Oscilloscope with automatic time and voltage markers, a waveform overview and physical-style controls](docs/beta/oscilloscope.png)
 
@@ -18,7 +18,7 @@ Connect your OpenOSC-equipped scopemeter over USB and work on a larger screen. T
 
 ## Screenshots
 
-The screenshots show Beta 1.0 in Dutch with example measurements. English is available in the same build.
+The screenshots show the Dutch interface with example measurements. English is also available in the app.
 
 | Signal generator | Multimeter |
 | --- | --- |
@@ -42,7 +42,10 @@ Switch themes from the toolbar and customize the two channel colours. These thre
 2. Connect the meter over USB, run the Windows executable and select the meter's COM port.
 3. Choose English or Dutch with the flag button. Use **AUTO** to let the scope set its initial scale and trigger.
 
-The Beta 1.0 download is a standalone 64-bit executable for Windows 10 and 11. The meter needs [OpenOSC firmware](https://github.com/bve/OpenOSC/releases) with desktop SCPI support. Check the meter's high-speed clock setting if the app connects but no waveform data arrives.
+- **Windows 10 and 11:** Run the standalone 64-bit executable directly.
+- **Windows 7:** Extract the entire 64-bit ZIP and start `zoyi_gui-win7.exe` in the extracted folder. Keep the Qt and MinGW DLLs and the plugin directories with the executable.
+
+The meter needs [OpenOSC firmware](https://github.com/bve/OpenOSC/releases) with desktop SCPI support. Check the meter's high-speed clock setting if the app connects but no waveform data arrives.
 
 ## Build from source
 
