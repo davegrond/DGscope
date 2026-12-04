@@ -1,0 +1,266 @@
+#include "core/firmwaredrive.h"
+#include "core/openoscimage.h"
+#include "ui/language.h"
+#include "ui/mainwindow.h"
+#include "ui/overview.h"
+#include "ui/theme.h"
+#include "ui/waveview.h"
+
+#include <QApplication>
+#include <QDir>
+#include <QEventLoop>
+#include <QFile>
+#include <QFileInfo>
+#include <QLabel>
+#include <QMouseEvent>
+#include <QPushButton>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <QtPlugin>
+
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+
+Q_IMPORT_PLUGIN(QWindowsIntegrationPlugin)
+
+namespace {
+
+void require(bool condition, const char *description)
+{
+    if (!condition) {
+        std::fprintf(stderr, "FAIL: %s\n", description);
+        std::exit(EXIT_FAILURE);
+    }
+}
+
+WaveFrame sineCapture(bool running, int sequence)
+{
+    WaveFrame frame;
+    frame.running = running;
+    frame.full = !running;
+    frame.scal = 0.0005;
+    frame.recT0 = -0.010;
+    frame.recT1 = 0.010;
+    frame.seq = sequence;
+    frame.stampMs = sequence;
+    auto &channel = frame.ch[0];
+    channel.valid = true;
+    channel.count = 4000;
+    channel.xorig = frame.recT0;
+    channel.xinc = (frame.recT1 - frame.recT0) / (channel.count - 1);
+    channel.yinc = 0.00375;
+    channel.vdiv = 0.1;
+    frame.recN = channel.count;
+    frame.baseInt = channel.xinc;
+    for (int i = 0; i < channel.count; ++i)
+        channel.v.append(float(0.125 * std::sin(i * 0.0314)));
+    return frame;
+}
+
+void checkAutoscale()
+{
+    WaveView scope;
+    scope.resize(800, 420);
+    const auto held = sineCapture(false, 20);
+    scope.setRecord(held);
+    scope.overviewMoveTo(0.7, true);
+    scope.followAutoScale();
+
+    auto scaled = held;
+    scaled.seq = 21;
+    scaled.scal = held.scal / 2;
+    scaled.settled = false;
+    scope.setFrame(scaled);
+    require(scope.frame().seq == held.seq, "AUTO preserves the last trace while the scope settles");
+
+    scaled.settled = true;
+    scope.setFrame(scaled);
+    require(scope.frame().seq == scaled.seq
+            && std::abs(scope.timeToX(0) - scope.timeRect().center().x()) < 1.0,
+            "AUTO shows the new trace at the trigger without touching the overview");
+    std::puts("PASS: AUTO recovers the visible trace");
+}
+
+void checkTriggerDropout()
+{
+    WaveView scope;
+    scope.setStableTrigger(true);
+    const auto capture = sineCapture(true, 1);
+    scope.setFrame(capture);
+
+    auto gap = capture;
+    gap.seq = 2;
+    gap.ch[0] = ChannelFrame{};
+    scope.setFrame(gap);
+    require(scope.frame().seq == capture.seq && scope.frame().ch[0].valid,
+            "a single missing frame does not blank the running trace");
+
+    const auto recovered = sineCapture(true, 3);
+    scope.setFrame(recovered);
+    require(scope.frame().seq == recovered.seq, "the trace updates immediately when the signal returns");
+
+    scope.setFrame(gap);
+    QEventLoop timeout;
+    QTimer::singleShot(350, &timeout, &QEventLoop::quit);
+    timeout.exec();
+    require(scope.frame().seq == gap.seq && !scope.frame().ch[0].valid,
+            "a sustained dropout clears the old trace");
+    std::puts("PASS: trigger dropout preserves the last good trace briefly");
+}
+
+void sendMouse(QWidget &target, QEvent::Type type, QPoint position, Qt::MouseButton button,
+               Qt::MouseButtons buttons)
+{
+    QMouseEvent event(type, QPointF(position), QPointF(target.mapToGlobal(position)),
+                      button, buttons, Qt::NoModifier);
+    QApplication::sendEvent(&target, &event);
+}
+
+void checkOverviewDrag()
+{
+    WaveView scope;
+    scope.resize(800, 420);
+    OverviewStrip overview(&scope);
+    overview.resize(800, 60);
+    overview.setAttribute(Qt::WA_DontShowOnScreen);
+    overview.show();
+
+    const auto capture = sineCapture(true, 1);
+    scope.setFrame(capture);
+    scope.setRecord(capture);
+    scope.overviewMoveTo(0.55, true);
+    double start = 0, width = 0, trigger = 0;
+    require(scope.overviewBox(start, width, trigger), "the overview has a selection");
+
+    // Match the overview's 40 px left gutter and 80 px space for the mode button.
+    const int range = overview.width() - 120;
+    const QPoint handle(40 + qRound((start + width / 2) * range), overview.height() / 2);
+    const QPoint destination = handle - QPoint(range / 5, 0);
+    overview.grab();
+    sendMouse(overview, QEvent::MouseButtonPress, handle, Qt::LeftButton, Qt::LeftButton);
+    sendMouse(overview, QEvent::MouseMove, destination, Qt::NoButton, Qt::LeftButton);
+    const QImage dragged = overview.grab().toImage();
+
+    auto shifted = capture;
+    shifted.seq++;
+    shifted.recT0 += 0.002;
+    shifted.recT1 += 0.002;
+    scope.setFrame(shifted);
+    require(overview.grab().toImage() == dragged,
+            "an incoming acquisition does not move the selection while held");
+
+    sendMouse(overview, QEvent::MouseButtonRelease, destination, Qt::LeftButton, Qt::NoButton);
+    double released = 0;
+    require(scope.overviewBox(released, width, trigger)
+            && std::abs(released - (start - 0.2)) < 0.01,
+            "the overview releases to the selected part of the record");
+    std::puts("PASS: overview selection stays under the mouse");
+}
+
+void checkMeterSave()
+{
+    const QTemporaryDir storage;
+    const QDir drive(storage.path());
+    require(storage.isValid() && drive.mkpath(QStringLiteral("openosc/UPDATE")),
+            "create an isolated Recovery drive fixture");
+    const firmwareDrive::Volume meter{firmwareDrive::Mode::Recovery, drive.canonicalPath(),
+        QFileInfo(drive.filePath(QStringLiteral("openosc/UPDATE"))).canonicalFilePath(), QString()};
+
+    QImage image(openoscImage::Width, openoscImage::Height, QImage::Format_RGB888);
+    image.fill(Qt::yellow);
+    const QByteArray firstPng = openoscImage::encodePng(image);
+    image.fill(Qt::cyan);
+    const QByteArray nextPng = openoscImage::encodePng(image);
+    require(!firstPng.isEmpty() && !nextPng.isEmpty(), "prepare two OpenOSC PNGs");
+    const auto base = QStringLiteral("diagram");
+    const auto first = firmwareDrive::saveScreenshot(meter, base, firstPng);
+    require(first == QStringLiteral("diagram-openosc.png"), "direct save creates SCREENSHOTS");
+    require(firmwareDrive::saveScreenshot(meter, base, firstPng) == first,
+            "saving the same bytes reuses the previous file");
+    const auto second = firmwareDrive::saveScreenshot(meter, base, nextPng);
+    require(second == QStringLiteral("diagram-openosc-2.png"), "a conflicting file gets a new name");
+
+    const QDir screenshots(drive.filePath(QStringLiteral("openosc/SCREENSHOTS")));
+    QFile original(screenshots.filePath(first));
+    QFile saved(screenshots.filePath(second));
+    require(original.open(QIODevice::ReadOnly) && original.readAll() == firstPng
+            && saved.open(QIODevice::ReadOnly) && saved.readAll() == nextPng
+            && screenshots.entryList(QDir::Files | QDir::Hidden).size() == 2,
+            "both PNGs retain their original bytes and no temporary files remain");
+
+    auto factory = meter;
+    factory.mode = firmwareDrive::Mode::Factory;
+    require(firmwareDrive::saveScreenshot(factory, base, nextPng).isEmpty(),
+            "Factory mode is not used as a screenshot destination");
+    std::puts("PASS: saving on the meter preserves existing PNGs");
+}
+
+void checkFunctionHeading(const QString &displayText)
+{
+    MainWindow window(QString(), false, nullptr, false);
+    window.setAttribute(Qt::WA_DontShowOnScreen);
+    window.resize(1280, 960);
+    window.show();
+    QApplication::processEvents();
+
+    auto *heading = window.findChild<QLabel *>(QStringLiteral("activeScopeFunction"));
+    auto *card = window.findChild<QWidget *>(QStringLiteral("scopeDetails"));
+    auto *decoder = window.findChild<QPushButton *>(QStringLiteral("decoderButton"));
+    require(heading && card && decoder && heading->text().isEmpty(),
+            "the scope starts with an empty function heading");
+    const auto iconButtons = decoder->parentWidget()->findChildren<QPushButton *>(Qt::FindDirectChildrenOnly);
+    QPushButton *display = nullptr;
+    for (auto *button : iconButtons) {
+        require(button->text().isEmpty() && !button->icon().isNull() && !button->toolTip().isEmpty()
+                    && button->y() == decoder->y(), "function buttons remain icon-only in one row");
+        if (button->accessibleName() == displayText)
+            display = button;
+    }
+    require(display, "the display icon is available");
+    const QRect titleGeometry = heading->geometry();
+    display->click();
+    require(heading->text() == displayText && heading->property("hasSelection").toBool(),
+            "the heading identifies the open settings card");
+    decoder->click();
+    require(heading->text() == QStringLiteral("Decoder") && decoder->isChecked() && !display->isChecked()
+                && heading->geometry() == titleGeometry && heading->geometry().bottom() < card->geometry().top(),
+            "Decoder keeps its heading above the settings in the same position");
+    display->click();
+    require(heading->text() == displayText && decoder->isChecked(),
+            "a different settings page has its own heading while decoding stays active");
+    display->click();
+    require(heading->text() == QStringLiteral("Decoder"),
+            "closing another settings page returns to the still-active Decoder heading");
+    decoder->click();
+    require(heading->text().isEmpty() && !heading->property("hasSelection").toBool(),
+            "closing the decoder clears the function heading");
+}
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+    QApplication app(argc, argv);
+    const QTemporaryDir settings;
+    require(settings.isValid(), "create isolated application settings");
+    app.setQuitOnLastWindowClosed(false);
+    app.setOrganizationName(QStringLiteral("DGscopeTests"));
+    app.setApplicationName(QStringLiteral("DGscopeRegression"));
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
+    app.setStyle(QStringLiteral("Fusion"));
+    app.setFont(theme::sansFont());
+    app.setStyleSheet(theme::stylesheet());
+
+    checkAutoscale();
+    checkTriggerDropout();
+    checkOverviewDrag();
+    checkMeterSave();
+    checkFunctionHeading(QStringLiteral("Weergave"));
+    language::EnglishTranslator english;
+    require(app.installTranslator(&english), "load the English translations");
+    checkFunctionHeading(QStringLiteral("Display"));
+    std::puts("PASS: right-hand function heading in Dutch and English");
+}

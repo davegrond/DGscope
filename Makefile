@@ -68,6 +68,15 @@ $(TARGET): $(OBJS) $(MOC_OBJS)
 	@mkdir -p $(dir $@)
 	$(CXX) $(LDFLAGS) -o $@ $(OBJS) $(MOC_OBJS) $(QT_LIBS)
 
+TEST_TARGET := $(BUILD)/dgscope-regressions.exe
+TEST_OBJ := $(BUILD)/tests/dgscope_regressions.o
+
+$(TEST_TARGET): $(TEST_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) $(MOC_OBJS)
+	$(CXX) -static -mconsole -o $@ $^ $(QT_LIBS)
+
+test: $(TEST_TARGET)
+	QT_ENABLE_HIGHDPI_SCALING=0 QT_SCALE_FACTOR=1 ./$(TEST_TARGET)
+
 $(BUILD)/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	MSYS2_ARG_CONV_EXCL=-MT $(CXX) $(CXXFLAGS) $(CXX_INCS) -MMD -MP -MT$@ -c $< -o $@
@@ -97,6 +106,6 @@ clean:
 # itself would write C:/..., which never matches. Moc objects need a .d too:
 # a class with no explicit destructor gets its vtable in moc_<class>.o, so a
 # header it only includes can change its layout. Flag changes need make -B.
--include $(OBJS:.o=.d) $(MOC_OBJS:.o=.d)
+-include $(OBJS:.o=.d) $(MOC_OBJS:.o=.d) $(TEST_OBJ:.o=.d)
 
-.PHONY: all clean
+.PHONY: all clean test

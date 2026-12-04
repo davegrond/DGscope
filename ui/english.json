@@ -845,5 +845,6 @@
   "Geen OpenOSC Recovery-schijf gevonden. Start de meter met F2 ingedrukt, verbind via USB en probeer opnieuw.": "No OpenOSC recovery drive found. Start the instrument while holding F2, connect via USB and try again.",
   "De afbeelding kon niet op de meter worden opgeslagen.": "The image could not be saved to the instrument.",
   "%1 staat in openosc/SCREENSHOTS op de meter. Werp de schijf veilig uit.": "%1 is in openosc/SCREENSHOTS on the instrument. Safely eject the drive.",
-  "De OpenOSC Recovery-schijf is niet meer beschikbaar.": "The OpenOSC recovery drive is no longer available."
+  "De OpenOSC Recovery-schijf is niet meer beschikbaar.": "The OpenOSC recovery drive is no longer available.",
+  "De decoderinstellingen staan onder de golfvorm.": "The decoder settings are below the waveform."
 }

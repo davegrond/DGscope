@@ -4,17 +4,24 @@
 
 Connect your OpenOSC-equipped scopemeter over USB and work on a larger screen. DGscope puts the controls where you would expect them on a bench oscilloscope, with dedicated channel, timebase and trigger controls next to the waveform. The app supports **English and Dutch**. Use the flag button in the toolbar to switch languages.
 
-**[Beta 1.4 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/beta-1.4-windows/DGscope-beta-1.4-windows-x64.exe)** · **[Beta 1.4 for Windows 7 (64-bit .zip)](https://github.com/davegrond/DGscope/releases/download/beta-1.4-windows7/DGscope-beta-1.4-windows7-x64.zip)** · [Release notes](https://github.com/davegrond/DGscope/releases)
+**[Beta 1.5 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/beta-1.5-windows/DGscope-beta-1.5-windows-x64.exe)** · **[Beta 1.5 for Windows 7 (64-bit .zip)](https://github.com/davegrond/DGscope/releases/download/beta-1.5-windows7/DGscope-beta-1.5-windows7-x64.zip)** · [Release notes](https://github.com/davegrond/DGscope/releases)
 
 ![Oscilloscope with automatic time and voltage markers, a waveform overview and physical-style controls](docs/beta/oscilloscope.png)
 
-## New in Beta 1.4
+## New in Beta 1.5
+
+- **Active function heading.** The instrument panel identifies the open settings card above its controls. When Decoder is active, its heading points you to the controls beneath the waveform. The function icons stay in one row.
+- **Save to instrument.** The Image Converter can save the selected PNG directly to the OpenOSC Recovery drive on Windows. If another image has the same name, DGscope saves the new image with a numbered suffix.
+- **Windows regression tests.** GitHub Actions checks AUTO, brief trigger dropouts, dragging the overview selection, preserving PNGs when saving to the instrument, and the function heading in English and Dutch.
+
+## Image Converter
 
 **Image Converter** turns photos and diagrams into 320 × 240 RGB PNG files for the OpenOSC screenshot viewer on the ZT703S and ZT706S. It works offline and supports both English and Dutch.
 
 1. Open **Instrument menus → Instrument files → Convert images**.
 2. Choose one or more images. Select a file to preview it on a 320 × 240 canvas. Large images are scaled to fit without changing their proportions. Small images are centred at their original size on a black background.
-3. For each image, click **Save OpenOSC PNG**. Save or copy the output to `openosc/SCREENSHOTS` on the meter's Recovery drive. On the meter, open **Settings → Files & USB → Screenshots**.
+3. On Windows, start the meter with **F2** held and connect the Recovery drive over USB. Click **Save to instrument** to place the PNG in `openosc/SCREENSHOTS`. You can also use **Save OpenOSC PNG** to save a local copy.
+4. Safely eject the drive and restart the meter normally. Open **Settings → Files & USB → Screenshots** on the meter.
 
 The converter supports JPEG, PNG and BMP. See the [original OpenOSC Image Converter](https://github.com/Nikonist/OpenOSC-Image-Converter) and [OpenOSC PNG format](https://github.com/bve/OpenOSC/blob/v0.23.3/src/screenshot/png.cpp) for the device format.
 
@@ -71,7 +78,7 @@ The meter needs [OpenOSC firmware](https://github.com/bve/OpenOSC/releases) with
 
 The app is written in C++17 and uses Qt Widgets, Serial Port, Network and zlib. The downloadable beta was built and tested on Windows. The source also contains build targets for macOS and Linux.
 
-- **Windows:** Install [MSYS2](https://www.msys2.org/). From UCRT64, run `setup_msys2.sh` once, then `make`.
+- **Windows:** Install [MSYS2](https://www.msys2.org/). From UCRT64, run `setup_msys2.sh` once, then `make`. Run `make test` to run the Windows regression tests without a connected instrument.
 - **macOS:** Install Qt with Homebrew and run `make -f Makefile.mac zip`.
 - **Linux:** Install `qt6-base-dev`, `libqt6serialport6-dev` and `zlib1g-dev`, then run `make -f Makefile.linux`.
 

@@ -946,6 +946,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     functionHeader->addWidget(functionLabel);
     auto *activeFunction = new QLabel(m_controls);
     activeFunction->setObjectName(QStringLiteral("activeScopeFunction"));
+    activeFunction->setTextFormat(Qt::PlainText);
     activeFunction->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     activeFunction->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     activeFunction->setFixedHeight(23);
@@ -961,12 +962,32 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     decoderButton->setProperty("pageSelector", true);
     connect(decoderButton, &QPushButton::toggled, m_decoderAct, &QAction::setChecked);
     connect(m_decoderAct, &QAction::toggled, decoderButton, &QPushButton::setChecked);
-    const auto pageButton = [this, functions, &functionNames](const QString &label, int page) {
+    auto *decoderDetails = new QWidget(m_controls);
+    auto *decoderDetailsLayout = new QVBoxLayout(decoderDetails);
+    auto *decoderLocation = new QLabel(tr("De decoderinstellingen staan onder de golfvorm."), decoderDetails);
+    decoderLocation->setWordWrap(true);
+    decoderLocation->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    decoderDetailsLayout->addWidget(decoderLocation);
+    decoderDetailsLayout->addStretch();
+    const int decoderPage = m_controls->addDetailsPage(decoderDetails);
+    functionNames.insert(decoderPage, tr("Decoder"));
+    connect(m_decoderAct, &QAction::toggled, m_controls, [this, decoderPage](bool selected) {
+        if (selected)
+            m_controls->selectDetails(decoderPage);
+        else if (m_controls->currentDetails() == decoderPage)
+            m_controls->selectDetails(ControlDock::Overview);
+    });
+    const auto pageButton = [this, functions, &functionNames, decoderPage](const QString &label, int page) {
         functionNames.insert(page, label);
         auto *button = new QPushButton(label, functions);
         button->setCheckable(true);
         button->setProperty("pageSelector", true);
-        connect(button, &QPushButton::clicked, m_controls, [this, page] { m_controls->showDetails(page); });
+        connect(button, &QPushButton::clicked, m_controls, [this, page, decoderPage] {
+            if (m_controls->currentDetails() == page && m_decoderAct->isChecked())
+                m_controls->selectDetails(decoderPage);
+            else
+                m_controls->showDetails(page);
+        });
         connect(m_controls, &ControlDock::detailsChanged, button, [button, page](int current) {
             button->setChecked(current == page);
         });

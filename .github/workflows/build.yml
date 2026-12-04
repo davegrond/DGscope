@@ -2,7 +2,7 @@ name: build
 
 on:
   push:
-    branches: [main]
+    branches: [main, smooth-nl]
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -41,6 +41,8 @@ jobs:
             zip
       - name: Build
         run: make -j4 BUILD=build/win
+      - name: Run DGscope regression tests
+        run: make -j4 BUILD=build/win test
       - name: Package
         run: |
           mkdir -p dist

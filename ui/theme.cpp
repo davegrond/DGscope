@@ -523,11 +523,13 @@ QWidget#controlDock[frontPanel="true"] QWidget[functionSettings="true"] QComboBo
 QWidget#controlDock[frontPanel="true"] QLabel#activeScopeFunction {
     padding: 0 10px;
     color: #e2edf5;
-    font-size: 11px;
-    font-weight: 600;
+    font-size: 13px;
+    font-weight: 700;
 }
 QWidget#controlDock[frontPanel="true"] QLabel#activeScopeFunction[hasSelection="true"] {
+    padding-left: 8px;
     background: #1a3040;
+    border-left: 2px solid #487da2;
     border-bottom: 1px solid #334651;
 }
 QWidget#controlDock[frontPanel="true"] QLabel[triggerCaption="true"] { color: #c9dde9; }
