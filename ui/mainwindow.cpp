@@ -80,6 +80,7 @@
 #include <QVBoxLayout>
 
 #include <cmath>
+#include <functional>
 #include <cstdio>
 
 #ifdef Q_OS_WIN
@@ -866,7 +867,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         triggerActions->addWidget(button);
     triggerGrid->addLayout(triggerActions, 1, 2);
     m_controls->addTriggerControls(triggerControls, triggerActions);
-    const auto dialSteps = [](ScopeDial *dial, auto step) {
+    const auto dialSteps = [](ScopeDial *dial, std::function<void(int)> step) {
         QObject::connect(dial, &QDial::valueChanged, dial,
                          [previous = dial->value(), step](int value) mutable {
             const int delta = (value - previous + 90) % 60 - 30;
