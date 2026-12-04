@@ -188,6 +188,31 @@ constexpr QMargins kFullScreenCaseMargins(7, 3, 7, 4);
 
 } // namespace
 
+namespace {
+
+class ScopePanelGrip : public QSplitterHandle
+{
+public:
+    using QSplitterHandle::QSplitterHandle;
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        QSplitterHandle::paintEvent(event);
+        QPainter painter(this);
+        const QRect grip(width() / 2 - 22, height() / 2 - 4, 44, 8);
+        painter.setPen(theme::color("#748590"));
+        painter.setBrush(theme::color(underMouse() ? "#355a6b" : "#162631"));
+        painter.drawRect(grip);
+        for (int offset : {7, 18, 29}) {
+            painter.fillRect(QRect(grip.x() + offset, grip.y() + 3, 8, 3),
+                             theme::color("#e2e8f0"));
+        }
+    }
+};
+
+} // namespace
+
 class ScopePanelSplitter : public QSplitter
 {
 public:
@@ -196,7 +221,7 @@ public:
     {
         setObjectName(QStringLiteral("scopePanelSplitter"));
         setChildrenCollapsible(false);
-        setHandleWidth(7);
+        setHandleWidth(13);
         connect(this, &QSplitter::splitterMoved, this, [this] {
             if (!m_heightKey.isEmpty())
                 m_settings.setValue(m_heightKey, sizes().value(1));
@@ -213,6 +238,11 @@ public:
     }
 
 protected:
+    QSplitterHandle *createHandle() override
+    {
+        return new ScopePanelGrip(orientation(), this);
+    }
+
     void resizeEvent(QResizeEvent *event) override
     {
         QSplitter::resizeEvent(event);
