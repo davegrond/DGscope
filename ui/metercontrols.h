@@ -40,8 +40,8 @@ public:
         row->addWidget(m_reload);
         row->addWidget(m_apply);
         row->addWidget(m_status, 1);
-        connect(m_group, &QComboBox::activated, this, [this] { selectGroup(); });
-        connect(m_field, &QComboBox::activated, this, [this] { reload(); });
+        connect(m_group, QOverload<int>::of(&QComboBox::activated), this, [this] { selectGroup(); });
+        connect(m_field, QOverload<int>::of(&QComboBox::activated), this, [this] { reload(); });
         connect(m_reload, &QPushButton::clicked, this, [this] { reload(); });
         connect(m_apply, &QPushButton::clicked, this, [this] {
             if (!m_active || !m_apply->isEnabled())

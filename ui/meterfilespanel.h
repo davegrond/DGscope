@@ -64,7 +64,7 @@ public:
         m_status = new QLabel(this);
         m_status->setTextFormat(Qt::PlainText);
         layout->addWidget(m_status);
-        connect(m_folder, &QComboBox::activated, this, [this] { reload(); });
+        connect(m_folder, QOverload<int>::of(&QComboBox::activated), this, [this] { reload(); });
         connect(m_refresh, &QPushButton::clicked, this, [this] { reload(); });
         connect(m_files, &QTableWidget::itemSelectionChanged, this, [this] { updateButtons(); });
         connect(m_download, &QPushButton::clicked, this, [this] { download(); });

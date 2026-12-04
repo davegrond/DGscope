@@ -621,7 +621,7 @@ AnalysisPanel::AnalysisPanel(QWidget *parent)
     m_fftAverage->setCurrentIndex(-1);
     m_fftAverage->setFixedHeight(theme::kBottomPanelControlHeight);
     frow->addWidget(m_fftAverage);
-    connect(m_fftAverage, &QComboBox::activated, this, [this](int index) {
+    connect(m_fftAverage, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
         if (!m_active || !m_meterMenus)
             return;
         emit wantSet(QStringLiteral("DISP:CONT FFTAVERAGE,%1").arg(index));
