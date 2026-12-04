@@ -26,7 +26,7 @@
 namespace {
 
 constexpr meas::Kind kScopeReadoutKinds[] = {meas::Vpp, meas::Fc, meas::Rms};
-constexpr QMargins kLowerControlCardMargins = theme::kScopeCardMargins + QMargins(0, 0, 0, 3);
+constexpr QMargins kDialCardMargins = theme::kScopeCardMargins + QMargins(0, 0, 0, 3);
 
 // Glyphs as escapes: source files stay ASCII.
 const QChar kMicro(0x00B5);
@@ -180,14 +180,14 @@ ControlDock::ControlDock(QWidget *parent)
     triggerFrame->setObjectName(QStringLiteral("frontTriggerCard"));
     triggerFrame->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     auto *triggerLayout = new QVBoxLayout(triggerFrame);
-    triggerLayout->setContentsMargins(kLowerControlCardMargins);
+    triggerLayout->setContentsMargins(kDialCardMargins);
     triggerLayout->setSpacing(theme::kScopeCardSpacing);
     auto *heading = new QHBoxLayout;
-    heading->setSpacing(4);
+    heading->setSpacing(theme::kScopeCardSpacing);
     auto *name = new QLabel(triggerFrame);
     theme::setRichText(name, QStringLiteral("<span style=\"color:#fb923c\">&#9632;</span> TRIGGER"));
     name->setProperty("cls", QStringLiteral("cardTitle"));
-    name->setFixedHeight(theme::kScopeCardHeadingHeight);
+    name->setFixedHeight(theme::kScopeButtonHeight);
     heading->addWidget(name, 1);
     m_triggerZero = new QPushButton(tr("0 V"), triggerFrame);
     setScopeIconButton(m_triggerZero, tr("Zet het triggerniveau op 0 V"),
@@ -489,15 +489,15 @@ QWidget *ControlDock::buildCard(int c)
     card->setObjectName(QStringLiteral("card"));
     card->setProperty("channelCard", true);
     auto *v = new QVBoxLayout(card);
-    v->setContentsMargins(theme::kScopeCardMargins);
+    v->setContentsMargins(kDialCardMargins);
     v->setSpacing(theme::kScopeCardSpacing);
 
     auto *header = new QHBoxLayout;
-    header->setSpacing(5);
+    header->setSpacing(theme::kScopeCardSpacing);
     auto *name = new QLabel(tr("KANAAL %1").arg(ch), card);
     name->setProperty("cls", QStringLiteral("cardTitle"));
     theme::setInlineStyle(name, QStringLiteral("color: %1").arg(theme::channelToken(c)));
-    name->setFixedHeight(theme::kScopeCardHeadingHeight);
+    name->setFixedHeight(theme::kScopeButtonHeight);
     header->addWidget(name, 1);
 
     k.coupling = new QComboBox(card);
@@ -547,7 +547,7 @@ QWidget *ControlDock::buildCard(int c)
     auto *controls = new QGridLayout;
     controls->setSpacing(theme::kScopeCardSpacing);
     controls->setColumnStretch(2, 1);
-    controls->addWidget(k.scaleDial, 0, 0, 2, 1);
+    controls->addWidget(k.scaleDial, 0, 0, 2, 1, Qt::AlignTop);
     auto *scaleLabel = new QLabel(tr("V/div"), card);
     scaleLabel->setObjectName(QStringLiteral("scopeScaleLabel%1").arg(ch));
     scaleLabel->setFixedWidth(theme::kScopeControlLabelWidth);
@@ -580,7 +580,7 @@ QWidget *ControlDock::buildCard(int c)
     connect(pz, &QPushButton::clicked, this,
             [this, ch] { emit channelValue(ch, DeviceState::Offs, 0.0); });
     auto *position = new QHBoxLayout;
-    position->setSpacing(3);
+    position->setSpacing(theme::kScopeCardSpacing);
     position->addWidget(k.pos);
     position->addWidget(pd);
     position->addWidget(pu);
@@ -916,17 +916,17 @@ HorizBar::HorizBar(ScopeDial *timeDial, QPushButton *center, QWidget *parent)
     setObjectName(QStringLiteral("horiz"));
     setAttribute(Qt::WA_StyledBackground, true);
     auto *column = new QVBoxLayout(this);
-    column->setContentsMargins(kLowerControlCardMargins);
+    column->setContentsMargins(kDialCardMargins);
     column->setSpacing(theme::kScopeCardSpacing);
     auto *heading = new QLabel(tr("HORIZONTAAL"), this);
     heading->setProperty("cls", QStringLiteral("cardTitle"));
-    heading->setFixedHeight(theme::kScopeCardHeadingHeight);
+    heading->setFixedHeight(theme::kScopeButtonHeight);
     column->addWidget(heading);
 
     auto *settings = new QGridLayout;
     settings->setSpacing(theme::kScopeCardSpacing);
     settings->setColumnStretch(2, 1);
-    settings->addWidget(timeDial, 0, 0, 2, 1);
+    settings->addWidget(timeDial, 0, 0, 2, 1, Qt::AlignTop);
     auto *timeLabel = new QLabel(tr("Tijd/div"), this);
     timeLabel->setObjectName(QStringLiteral("scopeTimeDialLabel"));
     timeLabel->setFixedWidth(theme::kScopeControlLabelWidth);

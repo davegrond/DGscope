@@ -1,5 +1,6 @@
 #include "language.h"
 
+#include <QCoreApplication>
 #include <QFile>
 #include <QJsonDocument>
 #include <QSettings>
@@ -9,6 +10,20 @@ namespace language {
 bool savedEnglish()
 {
     return QSettings().value(QStringLiteral("appearance/language")).toString() == QLatin1String("en");
+}
+
+QString measurementMarkHelp(QChar mark)
+{
+    switch (mark.unicode()) {
+    case '>':
+        return QCoreApplication::translate("Measurements", "> Ondergrens. Het signaal is afgekapt en de werkelijke waarde is hoger.");
+    case '<':
+        return QCoreApplication::translate("Measurements", "< Bovengrens. Het signaal is afgekapt en de werkelijke waarde is lager.");
+    case '?':
+        return QCoreApplication::translate("Measurements", "? Onzekere waarde. Het signaal is afgekapt en daardoor kan de meting afwijken.");
+    default:
+        return {};
+    }
 }
 
 EnglishTranslator::EnglishTranslator()

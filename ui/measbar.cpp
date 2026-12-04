@@ -1,5 +1,6 @@
 #include "measbar.h"
 
+#include "language.h"
 #include "theme.h"
 
 #include "core/framepump.h"
@@ -254,6 +255,9 @@ void MeasBar::paintValues()
             QString tip = tr("%1. Klik om te verwijderen").arg(tr(meas::name(k)));
             if (!m_on[c] && !m_why[c].isEmpty())
                 tip = m_why[c] + QStringLiteral("\n") + tip;
+            const QString explanation = language::measurementMarkHelp(mark.isEmpty() ? QChar() : mark.at(0));
+            if (!explanation.isEmpty())
+                tip.prepend(explanation + QLatin1Char('\n'));
             item->setToolTip(tip);
         }
     }

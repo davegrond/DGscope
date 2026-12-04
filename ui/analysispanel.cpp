@@ -398,7 +398,13 @@ void AnalysisPlot::paintEvent(QPaintEvent *)
                 path.moveTo(pt);
             pen = true;
         }
-        p.setPen(QPen(t.channel >= 0 ? theme::channel(t.channel, t.color) : theme::color(t.color), m_spectrum ? 1.65 : 1.3));
+        const QColor traceColor = t.channel >= 0 ? theme::channel(t.channel, t.color) : theme::color(t.color);
+        if (m_spectrum && m_traceGlow) {
+            QColor halo = traceColor;
+            halo.setAlpha(40);
+            p.strokePath(path, QPen(halo, 4.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        }
+        p.setPen(QPen(traceColor, m_spectrum ? 1.65 : 1.3));
         p.setBrush(Qt::NoBrush);
         p.drawPath(path);
     }

@@ -348,6 +348,9 @@ QLabel#topbarLabel {
 }
 
 QWidget#topbar { background: transparent; border: 0; }
+QWidget#topbar QPushButton#traceGlowButton {
+    border-radius: 12px;
+}
 QFrame#toolbarSeparator { background: #4b5a64; border: 0; }
 QLabel#scopeBrand {
     color: #d3e2ea;
@@ -382,14 +385,28 @@ QWidget#topbar QPushButton:disabled {
     color: #94a5b1;
 }
 QWidget#scopeDisplay {
-    background: #131d25;
+    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #435463,stop:0.08 #24313a,stop:0.90 #202b34,stop:1 #394d5a);
+    border: 1px solid #495a65;
+    border-top-color: #748590;
+    border-bottom-color: #111a22;
+    border-radius: 8px;
+}
+QWidget#scopeDisplayWell {
+    background: #111a22;
+    border: 2px solid #24313a;
+    border-top-color: #0b1120;
+    border-left-color: #111a22;
+    border-bottom-color: #637681;
     border-radius: 6px;
 }
-QWidget#scopeScreenHeader { background: #1a3040; }
+QWidget#scopeScreenHeader {
+    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #233948,stop:1 #122536);
+    border-bottom: 1px solid #334651;
+}
 QWidget#scopeScreenHeader QLabel { color: #c9dde9; font-size: 11px; }
 QWidget#scopeScreenHeader QLabel#scopeScreenChannel { color: %CH1_HEADER%; font-weight: bold; }
 QWidget#controlDock[frontPanel="true"] {
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #34434e,stop:0.14 #27323c,stop:1 #202b34);
+    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #293a46,stop:0.13 #222d36,stop:1 #162631);
     border: 1px solid #495a65;
     border-top-color: #748590;
     border-bottom-color: #111a22;
@@ -398,10 +415,10 @@ QWidget#controlDock[frontPanel="true"] {
 QWidget#controlDock[frontPanel="true"] QWidget#horiz,
 QWidget#controlDock[frontPanel="true"] QFrame#frontTriggerCard,
 QWidget#controlDock[frontPanel="true"] QFrame#card {
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #202b34,stop:0.16 #24313a,stop:1 #222d36);
-    border: 1px solid #4b5a64;
-    border-top-color: #111a22;
-    border-bottom-color: #637681;
+    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #131d25,stop:0.15 #202b34,stop:0.80 #182630,stop:1 #162631);
+    border: 1px solid #495a65;
+    border-top-color: #334651;
+    border-bottom-color: #536775;
     border-radius: 5px;
 }
 QWidget#controlDock[frontPanel="true"] QFrame#scopeDetailCard {
@@ -433,7 +450,13 @@ QSplitter#scopePanelSplitter::handle:vertical {
     border-bottom: 2px solid #162631;
 }
 QSplitter#scopePanelSplitter::handle:vertical:hover { background: #355a6b; }
-QWidget[scopeBottomPanel="true"] { background: #162631; border: 1px solid #334651; border-radius: 4px; }
+QWidget[scopeBottomPanel="true"] {
+    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #111b22,stop:0.14 #162631,stop:1 #131d25);
+    border: 1px solid #334651;
+    border-top-color: #536775;
+    border-bottom-color: #182630;
+    border-radius: 5px;
+}
 QWidget#deviceInfoPage { background: #24313a; border: 1px solid #4b5a64; border-radius: 5px; }
 QWidget#deviceInfoPage QLineEdit,
 QWidget#analysisPanel QSpinBox,
@@ -569,7 +592,8 @@ QWidget#controlDock[frontPanel="true"] QFrame[channelCard="true"] QPushButton[cl
 }
 QWidget#controlDock[frontPanel="true"] QFrame[channelCard="true"] QPushButton[cls="iconbtn"] { padding: 0; }
 QWidget#topbar QPushButton#smoothButton:checked,
-QWidget#topbar QPushButton#stabilizeButton:checked {
+QWidget#topbar QPushButton#stabilizeButton:checked,
+QWidget#topbar QPushButton#traceGlowButton:checked {
     background: #16634b;
     color: #e7fff0;
 }

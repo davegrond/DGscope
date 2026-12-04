@@ -2,6 +2,7 @@
 
 #include "controldock.h" // fmt::seconds / fmt::volts
 #include "theme.h"
+#include "language.h"
 #include "core/lanczos.h"
 
 #include <QFontMetrics>
@@ -10,6 +11,7 @@
 #include <QColor>
 #include <QDateTime>
 #include <QFont>
+#include <QHelpEvent>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
@@ -18,6 +20,7 @@
 #include <QPolygonF>
 #include <QSettings>
 #include <QResizeEvent>
+#include <QToolTip>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -322,6 +325,14 @@ void WaveView::setRecord(const WaveFrame &rec)
     emit recordChanged();
 }
 
+void WaveView::setTraceGlow(bool on)
+{
+    if (m_traceGlow == on)
+        return;
+    m_traceGlow = on;
+    refreshTheme(); // Repaint the current capture, including when acquisition is stopped.
+}
+
 void WaveView::setSmooth(bool on)
 {
     m_smooth = on;
@@ -512,6 +523,11 @@ void WaveView::drawXY(QPainter &p, const Grid &g)
     }
     p.setClipRect(QRect(g.x, g.y, g.w, g.h));
     QColor c = theme::color(0x4a, 0xde, 0x80, qRound(255 * traceOpacity(0)));
+    if (m_traceGlow) {
+        QColor halo = c;
+        halo.setAlphaF(c.alphaF() * 0.18);
+        p.strokePath(path, QPen(halo, 4.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    }
     p.setPen(QPen(c, 1.2));
     p.setBrush(Qt::NoBrush);
     p.drawPath(path);
@@ -1178,7 +1194,7 @@ void WaveView::drawTraces(QPainter &p, const Grid &g)
 
         // Glow pass then crisp pass.
         QColor glowC = theme::channel(c);
-        glowC.setAlpha(0x33);
+        glowC.setAlpha(0x32);
         // A busy polyline (many tall segments) is slow to stroke with wide
         // AA pens: one draw took 1.8 s on a zoom-in at about 1 px per
         // sample (test run 9). Past a total vertical travel of 20 plot
@@ -1223,21 +1239,25 @@ void WaveView::drawTraces(QPainter &p, const Grid &g)
             }
         }
         if (poly.size() >= 2) {
-            // Filled bands, not wide pens (see thickLineBand). Widths
-            // match the glow 3 px and crisp 1.6 px pens.
+            // The halo and core use the same sample geometry.
             const qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
             const double step = 1.0 / qMax<qreal>(1.0, dpr);
             p.setPen(Qt::NoPen);
-            p.setBrush(glowC);
-            p.drawPolygon(thickLineBand(poly, 1.5, step));
+            if (m_traceGlow) {
+                QColor outerGlow = glowC;
+                outerGlow.setAlpha(0x14);
+                p.setBrush(outerGlow);
+                p.drawPolygon(thickLineBand(poly, 3.2, step));
+                p.setBrush(glowC);
+                p.drawPolygon(thickLineBand(poly, 1.65, step));
+            }
             p.setBrush(theme::channel(c));
             p.drawPolygon(thickLineBand(poly, 0.8, step));
             p.setBrush(Qt::NoBrush);
         }
         if (!envelope.isEmpty()) {
             // Columns: AA off. Square caps so a flat column (yMin == yMax)
-            // still draws. Glow 3 px wide, then a 2 px core (1 px columns
-            // read thin next to the 1.6 px AA polyline).
+            // still draws. The halo pass is optional; the core stays 2 px wide.
             // Filled rects, not pens: no stroker at all (drawLines with
             // 2-3 px pens still cost about 20-27 ms per frame, run 9).
             // One filled band per pass, not one fillRect per column: Qt
@@ -1247,20 +1267,19 @@ void WaveView::drawTraces(QPainter &p, const Grid &g)
             // of the band spans the union of the rects that covered it.
             p.setRenderHint(QPainter::Antialiasing, false);
             const int yLo = g.y - 2, yHi = g.y + g.h + 2;
-            const int bx0 = g.x - 2, cols = g.w + 6;
+            const int bx0 = g.x - 3, cols = g.w + 8;
             QVector<int> bt(cols), bb(cols);
-            for (int pass = 0; pass < 2; ++pass) {
+            for (int pass = m_traceGlow ? 0 : 1; pass < 2; ++pass) {
                 bt.fill(INT_MAX);
                 bb.fill(INT_MIN);
-                // Glow: 3 px wide (xi-1..xi+1), top-1..bot+1. Core: 2 px
-                // wide (xi..xi+1), top-1..bot.
-                const int xFrom = pass == 0 ? -1 : 0, xTo = 1;
-                const int padBot = pass == 0 ? 2 : 1;
+                const bool halo = pass == 0;
+                const int xFrom = halo ? -2 : 0, xTo = halo ? 3 : 1;
+                const int padTop = halo ? 3 : 1, padBot = halo ? 3 : 1;
                 for (const QLineF &l : std::as_const(envelope)) {
                     const int xi = int(std::floor(l.x1()));
                     int top = int(std::floor(qMin(l.y1(), l.y2())));
                     int bot = int(std::ceil(qMax(l.y1(), l.y2())));
-                    top = qBound(yLo, top, yHi) - 1;
+                    top = qBound(yLo, top, yHi) - padTop;
                     bot = qBound(yLo, bot, yHi) + padBot; // exclusive
                     for (int dx = xFrom; dx <= xTo; ++dx) {
                         const int k = xi + dx - bx0;
@@ -1330,9 +1349,27 @@ double WaveView::timeToX(double seconds) const
     return m_span > 0.0 ? g.x + g.w * ((seconds + shift - m_center) / m_span + 0.5) : g.x;
 }
 
+bool WaveView::event(QEvent *event)
+{
+    if (event->type() != QEvent::ToolTip)
+        return QWidget::event(event);
+
+    const auto *help = static_cast<QHelpEvent *>(event);
+    for (const auto &tip : std::as_const(m_scopeReadoutTips)) {
+        if (tip.first.contains(help->pos())) {
+            QToolTip::showText(help->globalPos(), language::measurementMarkHelp(tip.second), this, tip.first);
+            return true;
+        }
+    }
+    QToolTip::hideText();
+    event->ignore();
+    return true;
+}
+
 void WaveView::paintEvent(QPaintEvent *event)
 {
     Q_UNUSED(event);
+    m_scopeReadoutTips.clear();
     QElapsedTimer paintClock;
     paintClock.start();
     QPainter p(this);
@@ -1347,7 +1384,7 @@ void WaveView::paintEvent(QPaintEvent *event)
     const double zeroY = voltageAxis ? channelZeroY(axisChannel, g) : g.y + g.h / 2.0;
     const bool zeroVisible = zeroY >= g.y && zeroY <= g.y + g.h;
 
-    const QPen divisions(theme::color(0x33, 0x46, 0x51, 192 * m_gridBrightness / 100), 1.0);
+    const QPen divisions(theme::color(0x33, 0x46, 0x51, 156 * m_gridBrightness / 100), 1.0);
     const QPen centerAxes(theme::color(0x3b, 0x50, 0x6e, 220 * m_gridBrightness / 100), 1.0);
     for (int i = 0; i <= 10; ++i) {
         const double x = g.x + g.w * i / 10.0;
@@ -1646,7 +1683,7 @@ void WaveView::drawComparison(QPainter &p, const Grid &g) const
     p.restore();
 }
 
-void WaveView::drawScopeReadouts(QPainter &p, const Grid &g) const
+void WaveView::drawScopeReadouts(QPainter &p, const Grid &g)
 {
     constexpr int inset = 10;
     const int available = g.w / 2 - 2 * inset;
@@ -1657,14 +1694,13 @@ void WaveView::drawScopeReadouts(QPainter &p, const Grid &g) const
     const QFontMetrics metrics(font);
     const int rowHeight = metrics.height() + 5;
     const int tagWidth = metrics.horizontalAdvance(QStringLiteral("FC2"));
-    constexpr int gap = 6;
+    constexpr int gap = 7;
     constexpr meas::Kind kinds[] = {meas::Vpp, meas::Fc, meas::Rms};
     const int maximumValueWidth = available - tagWidth - gap;
     const QString noValue = QStringLiteral("--");
     if (maximumValueWidth < metrics.horizontalAdvance(noValue))
         return;
 
-    const int nominalValueWidth = metrics.horizontalAdvance(QStringLiteral("888.8 mV"));
     const auto valueFor = [&](int channel, meas::Kind kind) -> const QString & {
         const QString &value = m_scopeReadouts[channel][kind];
         return value.isEmpty() ? noValue : value;
@@ -1683,9 +1719,7 @@ void WaveView::drawScopeReadouts(QPainter &p, const Grid &g) const
         const unsigned mask = m_scopeReadoutMask[c];
         if (!mask)
             continue;
-        int valueWidth = mask & (1u << meas::Fc)
-            ? metrics.horizontalAdvance(QStringLiteral("888.888888 MHz"))
-            : nominalValueWidth;
+        int valueWidth = 0;
         for (const auto kind : kinds)
             if (mask & (1u << kind))
                 valueWidth = qMax(valueWidth, metrics.horizontalAdvance(valueFor(c, kind)));
@@ -1700,10 +1734,23 @@ void WaveView::drawScopeReadouts(QPainter &p, const Grid &g) const
             const QString tag = kind == meas::Fc ? QStringLiteral("FC%1").arg(c + 1)
                                                  : tr(meas::tag(kind));
             const QString &value = valueFor(c, kind);
-            const QString text = metrics.horizontalAdvance(value) <= valueWidth ? value
-                : metrics.elidedText(value, kind == meas::Fc ? Qt::ElideMiddle : Qt::ElideRight, valueWidth);
+            QString text = value;
+            if (metrics.horizontalAdvance(text) > valueWidth) {
+                const int unitStart = kind == meas::Fc ? text.lastIndexOf(QLatin1Char(' ')) : -1;
+                const QString unit = unitStart >= 0 ? text.mid(unitStart) : QString();
+                const int numberWidth = valueWidth - metrics.horizontalAdvance(unit);
+                text = numberWidth >= metrics.horizontalAdvance(QStringLiteral("…"))
+                    ? metrics.elidedText(text.left(unitStart < 0 ? text.size() : unitStart),
+                                         Qt::ElideRight, numberWidth) + unit
+                    : metrics.elidedText(text, Qt::ElideLeft, valueWidth);
+            }
             drawLabel(tag, x, baseline);
-            drawLabel(text, x + blockWidth - metrics.horizontalAdvance(text), baseline);
+            drawLabel(text, x + tagWidth + gap, baseline);
+            if (!text.isEmpty() && (text.at(0) == QLatin1Char('>') || text.at(0) == QLatin1Char('<')
+                                    || text.at(0) == QLatin1Char('?'))) {
+                const QRect row(x, baseline - metrics.ascent(), blockWidth, metrics.height());
+                m_scopeReadoutTips.append({row.intersected(QRect(g.x, g.y, g.w, g.h)), text.at(0)});
+            }
             baseline += rowHeight;
         }
     }

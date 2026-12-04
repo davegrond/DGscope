@@ -28,6 +28,7 @@ public:
     };
     void setTraces(const QVector<Trace> &traces);
     void setLogX(bool on);
+    void setTraceGlow(bool on) { m_traceGlow = on; update(); }
     void setMarker(double x, const QString &text); // NaN x: none
     void setEmptyText(const QString &text);
     void resetZoom();
@@ -54,6 +55,7 @@ private:
     QVector<Trace> m_traces;
     const bool m_spectrum;
     bool m_logX = false;
+    bool m_traceGlow = true;
     bool m_followPeak = true;
     double m_peakSpan = 0.0; // 0 uses the automatic peak window
     double m_dataMin = 0, m_dataMax = 1;
@@ -79,6 +81,7 @@ public:
 
     void setAvailable(bool spec, bool bode, bool menus = false, bool bodeControl = false);
     void setPage(Page page);
+    void setTraceGlow(bool on) { m_fft->setTraceGlow(on); }
     void setActive(bool on);
     void setFrame(const WaveFrame &frame);
     void setSpectrumRecord(const WaveFrame &frame);

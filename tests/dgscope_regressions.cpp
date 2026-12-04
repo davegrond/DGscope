@@ -2,6 +2,7 @@
 #include "core/openoscimage.h"
 #include "ui/language.h"
 #include "ui/mainwindow.h"
+#include "ui/measbar.h"
 #include "ui/overview.h"
 #include "ui/theme.h"
 #include "ui/waveview.h"
@@ -12,6 +13,8 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontMetrics>
+#include <QHelpEvent>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPushButton>
@@ -19,6 +22,7 @@
 #include <QSplitter>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QToolTip>
 #include <QtPlugin>
 
 #include <cmath>
@@ -110,6 +114,61 @@ void checkTriggerDropout()
     require(scope.frame().seq == gap.seq && !scope.frame().ch[0].valid,
             "a sustained dropout clears the old trace");
     std::puts("PASS: trigger dropout preserves the last good trace briefly");
+}
+
+void checkTraceGlow()
+{
+    WaveView scope;
+    scope.resize(800, 420);
+    scope.setAttribute(Qt::WA_DontShowOnScreen);
+    scope.show();
+
+    auto square = sineCapture(false, 1);
+    auto &samples = square.ch[0].v;
+    for (int i = 0; i < samples.size(); ++i)
+        samples[i] = i % 200 < 100 ? 0.125f : -0.125f;
+    scope.setRecord(square);
+    scope.setTraceGlow(false);
+    const QImage sharp = scope.grab().toImage();
+    scope.setTraceGlow(true);
+    const QImage glowing = scope.grab().toImage();
+    int opaque = 0;
+    int changed = 0;
+    const QColor traceColor = theme::channel(0);
+    for (int x = 70; x < sharp.width() - 70; ++x) {
+        for (int y = 30; y < sharp.height() - 30; ++y) {
+            const QColor off = sharp.pixelColor(x, y);
+            const QColor on = glowing.pixelColor(x, y);
+            if (off == traceColor) {
+                ++opaque;
+                require(on == off, "glow preserves the opaque square-wave core");
+            }
+            changed += on != off;
+        }
+    }
+    require(opaque > 100 && changed > 100, "glow adds visible pixels around a sharp trace");
+    scope.setTraceGlow(false);
+    require(scope.grab().toImage() == sharp && scope.frame().seq == square.seq,
+            "turning off glow restores the same stopped capture pixel for pixel");
+
+    const auto key = QStringLiteral("trace/glow");
+    QSettings().remove(key);
+    {
+        MainWindow window(QString(), false, nullptr, false);
+        auto *toggle = window.findChild<QPushButton *>(QStringLiteral("traceGlowButton"));
+        auto *view = window.findChild<WaveView *>();
+        require(toggle && view && toggle->isChecked() && view->traceGlow(), "the toolbar starts with glow enabled");
+        toggle->click();
+        require(!view->traceGlow() && !QSettings().value(key, true).toBool(), "the toolbar stores the disabled setting");
+    }
+    {
+        MainWindow window(QString(), false, nullptr, false);
+        auto *toggle = window.findChild<QPushButton *>(QStringLiteral("traceGlowButton"));
+        auto *view = window.findChild<WaveView *>();
+        require(toggle && view && !toggle->isChecked() && !view->traceGlow(), "the disabled setting survives reopening");
+    }
+    QSettings().remove(key);
+    std::puts("PASS: optional glow preserves the stopped square wave and is remembered");
 }
 
 void sendMouse(QWidget &target, QEvent::Type type, QPoint position, Qt::MouseButton button,
@@ -207,6 +266,19 @@ void checkFunctionHeading(const QString &displayText)
     window.show();
     QApplication::processEvents();
 
+    for (const QStringList &names : {
+             QStringList{"scopeScaleDial1", "scopeScaleDial2", "scopeTimeDial", "scopeLevelDial"},
+             QStringList{"scopeScaleLabel1", "scopeScaleLabel2", "scopeTimeDialLabel", "scopeLevelDialLabel"},
+             QStringList{"scopeScaleValue1", "scopeScaleValue2", "scopeTimeDialValue", "scopeLevelDialValue"}}) {
+        const auto *first = window.findChild<QWidget *>(names.first());
+        require(first, "the first control of each column exists");
+        for (const QString &name : names) {
+            const auto *control = window.findChild<QWidget *>(name);
+            require(control && control->mapTo(&window, QPoint()).x() == first->mapTo(&window, QPoint()).x()
+                        && control->size() == first->size(), "the four cards align their dials, captions and LCDs");
+        }
+    }
+
     auto *heading = window.findChild<QLabel *>(QStringLiteral("activeScopeFunction"));
     auto *card = window.findChild<QWidget *>(QStringLiteral("scopeDetails"));
     auto *decoder = window.findChild<QPushButton *>(QStringLiteral("decoderButton"));
@@ -238,6 +310,61 @@ void checkFunctionHeading(const QString &displayText)
     decoder->click();
     require(heading->text().isEmpty() && !heading->property("hasSelection").toBool(),
             "closing the decoder clears the function heading");
+}
+
+void checkMeasurementHelp(const QString &lowerBound, const QString &uncertain)
+{
+    WaveView scope;
+    scope.resize(800, 420);
+    scope.setAttribute(Qt::WA_DontShowOnScreen);
+    scope.show();
+
+    MeasBar bar;
+    QObject::connect(&bar, &MeasBar::scopeReadoutChanged, &scope, &WaveView::setScopeReadout);
+    scope.setScopeReadoutMask(0, (1u << meas::Vpp) | (1u << meas::Rms));
+    auto frame = sineCapture(true, 1);
+    frame.settled = true;
+    frame.ch[0].stride = 2;
+    scope.setFrame(frame);
+    bar.setFrame(frame);
+    meas::Result result;
+    result.valid = true;
+    result.clipHigh = true;
+    result.mask = (1u << meas::Vpp) | (1u << meas::Rms);
+    result.v[meas::Vpp] = 0.250;
+    result.v[meas::Rms] = 0.088;
+    bar.setFirmwareMeas(0, result);
+
+    bool vppTip = false, rmsTip = false;
+    for (auto *label : bar.findChildren<QLabel *>()) {
+        if (label->property("measCh").toInt() != 0 || !label->property("measKind").isValid())
+            continue;
+        if (label->property("measKind").toInt() == meas::Vpp)
+            vppTip = label->toolTip().startsWith(lowerBound);
+        if (label->property("measKind").toInt() == meas::Rms)
+            rmsTip = label->toolTip().startsWith(uncertain);
+    }
+    require(vppTip && rmsTip, "the measurement bar explains marked values");
+
+    scope.grab();
+    QFont font(theme::monoFamily());
+    font.setPixelSize(theme::kScopeReadoutPixels);
+    const int rowHeight = QFontMetrics(font).height() + 5;
+    const auto showTip = [&scope](QPoint position) {
+        QHelpEvent help(QEvent::ToolTip, position, scope.mapToGlobal(position));
+        QApplication::sendEvent(&scope, &help);
+        return help.isAccepted();
+    };
+    require(showTip(QPoint(90, 30)) && QToolTip::text().startsWith(lowerBound),
+            "hovering over Vpp in the waveform explains the lower bound");
+    require(showTip(QPoint(90, 30 + rowHeight)) && QToolTip::text().startsWith(uncertain),
+            "hovering over RMS in the waveform explains the uncertainty");
+
+    result.clipHigh = false;
+    bar.setFirmwareMeas(0, result);
+    scope.grab();
+    require(!showTip(QPoint(90, 30)), "unmarked values do not show a clipping tooltip");
+    QToolTip::hideText();
 }
 
 void checkResizableAnalysis()
@@ -324,6 +451,18 @@ void checkResizableAnalysis()
         require(splitter->sizes().at(1) == bodeHeight, "Bode height persists across windows");
         select(window, QStringLiteral("Seriële decoder"));
         require(splitter->sizes().at(1) == decoderHeight, "Decoder height persists across windows");
+
+        select(window, QStringLiteral("Spectrum"));
+        auto *grip = splitter->handle(1);
+        sendMouse(*grip, QEvent::MouseButtonDblClick, grip->rect().center(), Qt::LeftButton, Qt::LeftButton);
+        sendMouse(*grip, QEvent::MouseButtonRelease, grip->rect().center(), Qt::LeftButton, Qt::NoButton);
+        require(splitter->sizes().at(1) == theme::kBottomPanelHeight
+                    && !QSettings().contains(QStringLiteral("window/lowerPanel/spectrum")),
+                "double clicking restores the default height and clears the saved override");
+        select(window, QStringLiteral("Bode"));
+        require(splitter->sizes().at(1) == bodeHeight, "resetting Spectrum preserves the Bode height");
+        select(window, QStringLiteral("Spectrum"));
+        require(splitter->sizes().at(1) == theme::kBottomPanelHeight, "Spectrum opens at the reset height");
     }
     std::puts("PASS: resizable analysis panels keep independent heights");
 }
@@ -346,12 +485,16 @@ int main(int argc, char **argv)
 
     checkAutoscale();
     checkTriggerDropout();
+    checkTraceGlow();
     checkOverviewDrag();
     checkMeterSave();
     checkResizableAnalysis();
+    checkMeasurementHelp(QStringLiteral("> Ondergrens."), QStringLiteral("? Onzekere waarde."));
     checkFunctionHeading(QStringLiteral("Weergave"));
     language::EnglishTranslator english;
     require(app.installTranslator(&english), "load the English translations");
     checkFunctionHeading(QStringLiteral("Display"));
+    checkMeasurementHelp(QStringLiteral("> Lower bound."), QStringLiteral("? Uncertain value."));
+    std::puts("PASS: clipping tooltips in Dutch and English");
     std::puts("PASS: right-hand function heading in Dutch and English");
 }

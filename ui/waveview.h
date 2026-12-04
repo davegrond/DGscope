@@ -12,7 +12,7 @@ class QPainter;
 
 // The waveform canvas, custom QPainter with custom painting:
 // bg #0b1120, 10x8 grid #243449 with full-strength center axes, #3b506e
-// center ticks, traces as glow (3 px, 20% alpha) + crisp (1.6 px) passes
+// center ticks, a crisp trace core and an optional soft halo
 // in #facc15 / #38bdf8, ground tags at the left edge, orange trigger
 // marker (t=0) with its dotted line, #3b506e crosshair on hover.
 //
@@ -49,6 +49,8 @@ public:
 
     void setFrame(const WaveFrame &f); // stores latest; the tick renders it
     void setSmooth(bool on);
+    void setTraceGlow(bool on);
+    bool traceGlow() const { return m_traceGlow; }
     void setStabilized(bool on);
     void setStableTrigger(bool on);
     void setMathMode(int mode);
@@ -132,6 +134,7 @@ signals:
     void renderSincChanged(bool on);      // Sinc vs Line: the pump aligns on that curve
 
 protected:
+    bool event(QEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
@@ -201,6 +204,7 @@ private:
     ChannelFrame m_stable[2]; // rendering only, on the newest frame's time grid
     QElapsedTimer m_stableClock;
     void stabilizeFrame(const WaveFrame &frame);
+    bool m_traceGlow = true;
     bool m_persist = true;    // intensity fade (phosphor decay)
     // Extras, all persisted (trace/*).
     bool m_infinite = false;  // infinite persistence: ghosts never decay
@@ -286,10 +290,11 @@ private:
     int cursorAt(const QPoint &pos) const;
     void drawCursors(QPainter &p, const Grid &g);
     void drawReadout(QPainter &p, const Grid &g); // crosshair t / V box
-    void drawScopeReadouts(QPainter &p, const Grid &g) const;
+    void drawScopeReadouts(QPainter &p, const Grid &g);
     void drawComparison(QPainter &p, const Grid &g) const;
     unsigned m_scopeReadoutMask[2] = {};
     QString m_scopeReadouts[2][meas::Count];
+    QList<QPair<QRect, QChar>> m_scopeReadoutTips;
     void emitCursors();
     void initializeCursors();
     void saveCursorPositions() const;

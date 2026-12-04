@@ -4,9 +4,16 @@
 
 Connect your OpenOSC-equipped scopemeter over USB and work on a larger screen. DGscope puts the controls where you would expect them on a bench oscilloscope, with dedicated channel, timebase and trigger controls next to the waveform. The app supports **English and Dutch**. Use the flag button in the toolbar to switch languages.
 
-**[Beta 1.7 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/beta-1.7-windows/DGscope-beta-1.7-windows-x64.exe)** · **[Beta 1.7 for Windows 7 (64-bit .zip)](https://github.com/davegrond/DGscope/releases/download/beta-1.7-windows7/DGscope-beta-1.7-windows7-x64.zip)** · [Release notes](https://github.com/davegrond/DGscope/releases)
+**[Beta 1.8 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/beta-1.8-windows/DGscope-beta-1.8-windows-x64.exe)** · **[Beta 1.8 for Windows 7 (64-bit .zip)](https://github.com/davegrond/DGscope/releases/download/beta-1.8-windows7/DGscope-beta-1.8-windows7-x64.zip)** · [Release notes](https://github.com/davegrond/DGscope/releases)
 
 ![Oscilloscope with automatic time and voltage markers, a waveform overview and physical-style controls](docs/beta/oscilloscope.png)
+
+## New in Beta 1.8
+
+- **Recessed display and machined dials.** The scope, overview and analysis plots share one bezel, with darker rotary caps, metallic edges and color-coded pointers.
+- **Switchable trace glow.** Use the **Glow** button in the toolbar to toggle the halo around the scope, overview and spectrum traces. The blue indicator shows the setting, which is remembered between sessions.
+- **Clearer measurements and controls.** Marked measurements explain clipping on hover, readout values sit closer to their labels, and the channel, timebase and trigger controls share aligned columns.
+- **Reset a panel height.** Double-click the analysis divider to restore the current panel's default height.
 
 ## New in Beta 1.7
 

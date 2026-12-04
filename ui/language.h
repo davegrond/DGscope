@@ -6,6 +6,7 @@
 namespace language {
 
 bool savedEnglish();
+QString measurementMarkHelp(QChar mark);
 
 class EnglishTranslator final : public QTranslator {
 public:

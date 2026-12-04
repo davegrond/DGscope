@@ -18,7 +18,6 @@ inline constexpr int kScopeDisplayWidth = 92;
 inline constexpr int kScopeDisplayHeight = 23;
 inline constexpr QMargins kScopeCardMargins(8, 6, 8, 6);
 inline constexpr int kScopeCardSpacing = 5;
-inline constexpr int kScopeCardHeadingHeight = 23;
 inline constexpr int kScopeControlLabelWidth = 42;
 inline constexpr int kScopeButtonWidth = 38;
 inline constexpr int kScopeButtonHeight = 27;

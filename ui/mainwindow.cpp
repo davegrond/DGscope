@@ -193,9 +193,11 @@ namespace {
 class ScopePanelGrip : public QSplitterHandle
 {
 public:
-    using QSplitterHandle::QSplitterHandle;
+    explicit ScopePanelGrip(ScopePanelSplitter *splitter);
 
 protected:
+    void mouseDoubleClickEvent(QMouseEvent *event) override;
+
     void paintEvent(QPaintEvent *event) override
     {
         QSplitterHandle::paintEvent(event);
@@ -237,10 +239,18 @@ public:
         restoreHeight();
     }
 
+    void resetPanelHeight()
+    {
+        if (m_heightKey.isEmpty())
+            return;
+        m_settings.remove(m_heightKey);
+        restoreHeight();
+    }
+
 protected:
     QSplitterHandle *createHandle() override
     {
-        return new ScopePanelGrip(orientation(), this);
+        return new ScopePanelGrip(this);
     }
 
     void resizeEvent(QResizeEvent *event) override
@@ -264,6 +274,20 @@ private:
 };
 
 namespace {
+
+ScopePanelGrip::ScopePanelGrip(ScopePanelSplitter *splitter)
+    : QSplitterHandle(splitter->orientation(), splitter)
+{}
+
+void ScopePanelGrip::mouseDoubleClickEvent(QMouseEvent *event)
+{
+    if (event->button() != Qt::LeftButton) {
+        QSplitterHandle::mouseDoubleClickEvent(event);
+        return;
+    }
+    static_cast<ScopePanelSplitter *>(splitter())->resetPanelHeight();
+    event->accept();
+}
 
 void addToolbarSeparator(QHBoxLayout *row)
 {
@@ -434,6 +458,18 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
                            + tr("Plaats alle markers op één periode van het zichtbare signaal."));
     markersOff->setToolTip(tr("Marker-Off") + QLatin1Char('\n') + tr("Markers uit"));
 
+    addToolbarSeparator(tlay);
+    auto *glow = iconButton(tlay, "traceGlowButton", tr("Gloed"),
+        scopeIcon({{{6,6},{10,6},{11,8},{10,10},{6,10},{5,8},{6,6}},
+                   {{8,1},{8,3}}, {{8,13},{8,15}}, {{1,8},{3,8}}, {{13,8},{15,8}},
+                   {{3,3},{4,4}}, {{12,12},{13,13}}, {{13,3},{12,4}}, {{4,12},{3,13}}}));
+    glow->setText(tr("Gloed"));
+    glow->setFixedWidth(86);
+    glow->setCheckable(true);
+    glow->setChecked(preferences.value(QStringLiteral("trace/glow"), true).toBool());
+    glow->setToolTip(tr("Gloed") + QLatin1Char('\n') + tr("Schakel de zachte gloed rond de scherpe trace."));
+    InstrumentLed::onButton(glow);
+
     auto *stableTrigger = new QPushButton(tr("S-Trigger"), this);
     stableTrigger->setObjectName(QStringLiteral("stableTriggerButton"));
     stableTrigger->setCheckable(true);
@@ -443,7 +479,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         tr("Vang een korte onderbreking in het spoor op en zoek in Auto bij een gemiste trigger naar de ingestelde flank."));
     InstrumentLed::onButton(stableTrigger);
     const QPair<QPushButton *, const char *> traceOptions[] = {
-        {smooth, "trace/smooth"}, {stabilize, "trace/stabilize"}, {stableTrigger, "trace/stableTrigger"}
+        {smooth, "trace/smooth"}, {stabilize, "trace/stabilize"}, {stableTrigger, "trace/stableTrigger"},
+        {glow, "trace/glow"}
     };
     for (const auto &[button, setting] : traceOptions) {
         const QString key = QString::fromLatin1(setting);
@@ -599,8 +636,15 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     // Plot over the buffer overview strip.
     auto *centerBox = new QWidget(this);
     centerBox->setObjectName(QStringLiteral("scopeDisplay"));
-    auto *clay = new QVBoxLayout(centerBox);
-    clay->setContentsMargins(5, 5, 5, 5);
+    centerBox->setAttribute(Qt::WA_StyledBackground, true);
+    auto *bezel = new QVBoxLayout(centerBox);
+    bezel->setContentsMargins(4, 4, 4, 4);
+    auto *displayWell = new QWidget(centerBox);
+    displayWell->setObjectName(QStringLiteral("scopeDisplayWell"));
+    displayWell->setAttribute(Qt::WA_StyledBackground, true);
+    bezel->addWidget(displayWell);
+    auto *clay = new QVBoxLayout(displayWell);
+    clay->setContentsMargins(4, 4, 4, 4);
     clay->setSpacing(theme::kScopePanelGap);
     m_scopeNotice = new QLabel(centerBox);
     m_scopeNotice->setObjectName(QStringLiteral("scopeNotice"));
@@ -612,7 +656,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     timeDial->setAccessibleName(tr("Tijdbasis"));
     timeDial->setToolTip(tr("Tijd/div: klik links of rechts op de knop, sleep omhoog of omlaag, of gebruik het scrollwiel"));
     m_horiz = new HorizBar(timeDial, m_center, centerBox);
-    m_scopeSplitter = new ScopePanelSplitter(centerBox);
+    m_scopeSplitter = new ScopePanelSplitter(displayWell);
     m_scopeStack = new QStackedWidget(m_scopeSplitter);
     m_scopeSplitter->addWidget(m_scopeStack);
     m_scopeSplitter->setStretchFactor(0, 1);
@@ -641,6 +685,9 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     scopeLayout->addWidget(m_view, 1);
     auto *overview = new OverviewStrip(m_view, scopeScreen);
     scopeLayout->addWidget(overview);
+    m_view->setTraceGlow(glow->isChecked());
+    connect(glow, &QPushButton::toggled, m_view, &WaveView::setTraceGlow);
+    connect(glow, &QPushButton::toggled, overview, &OverviewStrip::refreshTheme);
     // Bottom row: measurements and hardware counter.
     auto *bottom = new QWidget(scopeScreen);
     bottom->setObjectName(QStringLiteral("bottomRow"));
@@ -967,7 +1014,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     triggerGrid->addWidget(levelValue, 0, 2, Qt::AlignLeft);
     auto *triggerActions = new QHBoxLayout;
     triggerActions->setContentsMargins(0, 2, 0, 0);
-    triggerActions->setSpacing(4);
+    triggerActions->setSpacing(theme::kScopeCardSpacing - 1);
     for (auto *button : {m_force, stableTrigger})
         triggerActions->addWidget(button);
     triggerGrid->addLayout(triggerActions, 1, 2);
@@ -1456,13 +1503,15 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_scopeSplitter->addWidget(m_lowerPane);
     m_scopeSplitter->setStretchFactor(1, 0);
     auto *grip = m_scopeSplitter->handle(1);
-    grip->setToolTip(tr("Sleep omhoog of omlaag om de hoogte aan te passen."));
+    grip->setToolTip(tr("Sleep omhoog of omlaag om de hoogte aan te passen.\nDubbelklik voor de standaardhoogte."));
     grip->setAccessibleName(tr("Hoogte van analysepaneel"));
     m_lowerPane->hide();
     auto *lowerLayout = new QVBoxLayout(m_lowerPane);
     lowerLayout->setContentsMargins(0, 0, 0, 0);
     lowerLayout->setSpacing(0);
     m_analysis = new AnalysisPanel(m_lowerPane);
+    m_analysis->setTraceGlow(glow->isChecked());
+    connect(glow, &QPushButton::toggled, m_analysis, &AnalysisPanel::setTraceGlow);
     lowerLayout->addWidget(m_analysis);
     m_analysis->hide();
     connect(m_analysis, &AnalysisPanel::wantRequest, this, &MainWindow::wantLatestRequest);
@@ -1899,9 +1948,9 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     });
     connect(markerH, &QPushButton::clicked, m_view, [this] { m_view->toggleCursorPairPlacement(2); });
     connect(markerV, &QPushButton::clicked, m_view, [this] { m_view->toggleCursorPairPlacement(0); });
-    connect(m_scopeStack, &QStackedWidget::currentChanged, m_view, [this, scopeScreen, markerH, markerV, autoMarkers, markersOff, markerChannel] {
+    connect(m_scopeStack, &QStackedWidget::currentChanged, m_view, [this, scopeScreen, markerH, markerV, autoMarkers, markersOff, markerChannel, glow] {
         const bool showingScope = m_scopeStack->currentWidget() == scopeScreen;
-        for (auto *button : {markerH, markerV, autoMarkers, markersOff, markerChannel})
+        for (auto *button : {markerH, markerV, autoMarkers, markersOff, markerChannel, glow})
             button->setEnabled(showingScope);
         if (!showingScope)
             m_view->cancelCursorPlacement();
@@ -2046,10 +2095,10 @@ void MainWindow::paintEvent(QPaintEvent *event)
     painter.setRenderHint(QPainter::Antialiasing);
     const QRectF body = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
     QLinearGradient caseFinish(0, body.top(), 0, body.bottom());
-    caseFinish.setColorAt(0.0, theme::color("#34434e"));
-    caseFinish.setColorAt(0.14, theme::color("#27323c"));
-    caseFinish.setColorAt(0.9, theme::color("#27323c"));
-    caseFinish.setColorAt(1.0, theme::color("#222d36"));
+    caseFinish.setColorAt(0.0, theme::color("#293a46"));
+    caseFinish.setColorAt(0.075, theme::color("#202b34"));
+    caseFinish.setColorAt(0.90, theme::color("#202b34"));
+    caseFinish.setColorAt(1.0, theme::color("#293a46"));
     QLinearGradient rim(0, body.top(), 0, body.bottom());
     rim.setColorAt(0.0, theme::color("#748590"));
     rim.setColorAt(0.25, theme::color("#495b68"));

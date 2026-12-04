@@ -20,7 +20,7 @@ constexpr int kLeft = 40, kRight = 80;
 constexpr double kTop = 12.0, kBot = 4.0;
 
 template <typename Sample, typename Map>
-void drawSingleTrace(QPainter &p, int count, double x0, double dx, Sample sample, Map map)
+void drawSingleTrace(QPainter &p, int count, double x0, double dx, bool glow, Sample sample, Map map)
 {
     QPainterPath line;
     bool connected = false;
@@ -38,6 +38,11 @@ void drawSingleTrace(QPainter &p, int count, double x0, double dx, Sample sample
             p.drawPoint(point);
             connected = true;
         }
+    }
+    if (glow) {
+        QColor halo = p.pen().color();
+        halo.setAlpha(45);
+        p.strokePath(line, QPen(halo, 4.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     }
     p.drawPath(line);
 }
@@ -195,7 +200,7 @@ void OverviewStrip::buildEnvelope()
             const int points = qMin(n, cols + 1);
             const double step = double(n - 1) / (points - 1);
             e.setPen(QPen(theme::channel(c), 1.4));
-            drawSingleTrace(e, points, gx, double(gw) / (points - 1), [&](int i) {
+            drawSingleTrace(e, points, gx, double(gw) / (points - 1), m_view->traceGlow(), [&](int i) {
                 const double position = i * step;
                 const int a = qMin(int(position), n - 1);
                 const double v = cf.v[a] + (cf.v[qMin(a + 1, n - 1)] - cf.v[a]) * (position - a);
@@ -229,9 +234,11 @@ void OverviewStrip::buildEnvelope()
         for (int i = cols; i >= 0; --i)
             band.lineTo(gx + i, lo[i]);
         band.closeSubpath();
-        QColor glow = theme::channel(c);
-        glow.setAlpha(41);
-        e.strokePath(band, QPen(glow, 4.0));
+        if (m_view->traceGlow()) {
+            QColor glow = theme::channel(c);
+            glow.setAlpha(41);
+            e.strokePath(band, QPen(glow, 4.0));
+        }
         QColor fill = theme::channel(c);
         fill.setAlpha(77);
         e.fillPath(band, fill);
@@ -350,7 +357,7 @@ void OverviewStrip::paintRoll(QPainter &p, const WaveView::RollHist &h, double r
             auto map = [&](double v) { return mapY(vm, c, v); };
             if (m_singleLine) {
                 e.setPen(QPen(theme::channel(c), 1.0));
-                drawSingleTrace(e, h.n, gx + dx / 2.0, dx,
+                drawSingleTrace(e, h.n, gx + dx / 2.0, dx, m_view->traceGlow(),
                                 [&](int j) { return h.line[c][j]; }, map);
                 continue;
             }
