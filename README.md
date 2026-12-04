@@ -1,146 +1,49 @@
-# ZOYI ZT703S / ZT706S desktop app
+# ZOYI GUI
 
-A desktop front end for the ZOYI ZT703S and ZT706S scopemeters running
-[OpenOSC](https://github.com/bve/OpenOSC) firmware. It talks to the meter over
-USB using OpenOSC's SCPI commands and gives you a big, live oscilloscope view
-on your computer, plus panels for the multimeter and the signal generator.
+**A bilingual desktop oscilloscope, signal generator and multimeter for the ZOYI ZT703S and ZT706S.**
 
-It runs on Windows, macOS and Linux.
+Connect your OpenOSC-equipped scopemeter over USB and work on a larger screen. This edition of ZOYI GUI puts the controls where you would expect them on a bench oscilloscope, with dedicated channel, timebase and trigger controls next to the waveform. The app supports **English and Dutch**. Use the flag button in the toolbar to switch languages.
 
-The speed comes from the firmware: OpenOSC adds SCPI extensions made for a
-desktop app. One `WAV:FRAM?` query returns both channels of the same
-acquisition, each with its scaling, in a single binary block, `WAV:ENV?` sends a
-min/max envelope of the full record for the overview strip, `WAV:MEAS?` has
-the meter compute the measurements itself, and peak decimation
-(`WAV:POIN:MODE PEAK`) keeps short glitches visible in a zoomed-out view. With
-plain per-setting queries and raw sample dumps the same view would take many
-round trips per frame.
+**[Download Beta 1.0 for Windows (64-bit .exe)](https://github.com/davegrond/zoyi_gui/releases/download/v1.0-beta.1/zoyi_gui-beta-1.0-windows-x64.exe)** · [Release notes](https://github.com/davegrond/zoyi_gui/releases/tag/v1.0-beta.1)
 
-![The app on a MacBook Air next to a ZT703S and a ZT706S](docs/screenshot.jpg)
+![Oscilloscope with automatic time and voltage markers, a waveform overview and physical-style controls](docs/beta/oscilloscope.png)
 
-## What it does
+## From waveform to measurement
 
-- Live waveforms from both channels, drawn with sin(x)/x interpolation or as
-  plain lines, with optional persistence and an XY mode.
-- **Middelen** draws a single averaged line in the time-domain plot while running
-  or stopped. Toggle it off to inspect short peaks. Measurements and CSV export
-  use the same data as before.
-- An overview strip under the plot showing the whole capture buffer, with a box
-  marking what is on screen. Drag or scroll to move around in the record.
-- Timebase, V/div, offset and trigger controls that change the meter directly,
-  plus Run/Stop, Single, Force and Auto.
-- Roll mode at slow timebases.
-- A measurement bar (frequency, period, Vpp, RMS and so on) and time/voltage
-  cursors.
-- **Decoder** shows the meter's decoded events in a table and on the
-  timeline when the scope displays that acquisition. With OpenOSC 0.22.8
-  or later, pick a protocol or **Uit** and click **Toepassen**, or use
-  **Instelling opslaan** for a protocol setting. With earlier firmware,
-  configure it on the meter under **Analyze → Decoder**.
-  **Decodering ophalen** retries briefly if the result is still processing.
-- Multimeter and signal generator pages that switch in when the meter is in
-  DMM or GEN mode.
-- Screenshots of the meter's own display (Ctrl+P), saved and copied to the
-  clipboard.
-- CSV export of the frame on screen (Ctrl+S) or of the whole record.
-- A "clean view" (F11) that shows just the plot, handy for screen recording.
-- An FFT and Bode panel (**... → FFT and Bode**) on firmware that lists `SPEC` or `BODE` in
-  `SYST:CAP?` (the fletto2 test builds; not in upstream OpenOSC yet). The FFT tab shows the
-  meter's own spectrum while the meter shows its FFT view (Analyze → Display → FFT), in dBV
-  with its Pk marker; the Bode tab follows a sweep run on the meter (gain and phase over a
-  log axis, invalid points as gaps).
+- **Oscilloscope.** View two channels live. Set coupling, probe attenuation, voltage scale, timebase and trigger from the side panel. Use averaging and stabilization to make repetitive signals easier to read. Inspect a full capture in the overview and place time and voltage markers by hand or automatically.
+- **Signal generator.** Preview the waveform before applying it. Set the frequency in Hz, kHz or MHz, choose an output level and use presets or load a custom waveform. The green output indicator shows when the meter has confirmed that the generator is on.
+- **Multimeter.** Read the large seven-segment display, scaled colour bar and measurement history. Select the measuring function directly and save readings to CSV.
+- **Signal analysis.** View a frequency spectrum alongside the waveform. Follow a spectral peak and adjust the frequency span. Serial decoding and Bode sweeps depend on the features advertised by the connected OpenOSC firmware.
+- **Device maintenance.** Browse supported files on the meter and preview recordings in the app. A step-by-step firmware wizard for the ZT703S displays the installed and downloaded versions and guides you through the F1 and F2 update stages.
 
-Keyboard: Space starts or stops, A arms a single capture, C centres the
-trigger point.
+## Screenshots
 
-## Requirements
+The screenshots show Beta 1.0 in Dutch with example measurements. English is available in the same build.
 
-- A ZOYI ZT703S or ZT706S with OpenOSC firmware, version 0.21.9 or later
-  (the first release with the desktop SCPI extensions above).
-- USB data needs the meter's high-speed clock profile. If the app connects but
-  sees no data, check the clock setting on the meter.
+| Signal generator | Multimeter |
+| --- | --- |
+| [![Square-wave preview and generator settings](docs/beta/signal-generator.png)](docs/beta/signal-generator.png) | [![Large multimeter reading with colour bar and history](docs/beta/multimeter.png)](docs/beta/multimeter.png) |
 
-## Download
+**Spectrum analyzer** · The time-domain signal remains visible above the frequency plot.
 
-Ready-made builds for Windows, macOS and Linux are on the
-[Releases](../../releases) page.
+[![Scope waveform and spectrum centered on a 1 kHz peak](docs/beta/spectrum-analyzer.png)](docs/beta/spectrum-analyzer.png)
 
-- **Windows:** unzip and run `zoyi_gui.exe`. It is a single static executable,
-  nothing to install. It needs Windows 10 or later.
-- **Windows 7 and 8.1:** `zoyi_gui-windows7.zip`, a build against Qt 5.15.
-  Unzip it and run `zoyi_gui-win7.exe` from the unzipped folder: the DLLs next
-  to it are part of the app.
-- **macOS:** one download for Apple Silicon and Intel Macs, macOS 12 or later.
-  Unzip and move `ZoyiGUI.app` to Applications. The app is not signed with a
-  paid Apple developer ID, so the first time you have to right-click it, choose
-  Open, and confirm.
-- **Linux:** an AppImage for x86-64 distributions from about 2022 on (Ubuntu
-  22.04, Debian 12, Fedora 36 or newer). Make it executable
-  (`chmod +x zoyi_gui-linux-x86_64.AppImage`) and run it. To open the meter's
-  port your user needs to be in the `dialout` group (`uucp` on Arch):
-  `sudo usermod -aG dialout $USER`, then log in again. If it says FUSE is
-  missing, install `libfuse2` (`libfuse2t64` on Ubuntu 24.04), or run it with
-  `--appimage-extract-and-run`.
+## Getting started
 
-## Using it
+1. On the meter, enable **Settings → Files & USB → USB Remote**.
+2. Connect the meter over USB, run the Windows executable and select the meter's COM port.
+3. Choose English or Dutch with the flag button. Use **AUTO** to let the scope set its initial scale and trigger.
 
-On the meter, turn on **Settings → Files & USB → USB Remote** first (hold MENU
-to leave it later); the app talks to the meter through it.
+The Beta 1.0 download is a standalone 64-bit executable for Windows 10 and 11. The meter needs [OpenOSC firmware](https://github.com/bve/OpenOSC/releases) with desktop SCPI support. Check the meter's high-speed clock setting if the app connects but no waveform data arrives.
 
-Plug the meter in over USB, start the app and pick the meter's serial port
-from the toolbar (it shows up as a COM port on Windows, `/dev/cu.usbmodem...`
-on macOS and `/dev/ttyACM...` on Linux). With Auto-reconnect on, the app finds
-the meter again after a mode change or an unplug.
+## Build from source
 
-You can also pass the port on the command line to connect straight away:
+The app is written in C++17 and uses Qt Widgets, Serial Port, Network and zlib. The downloadable beta was built and tested on Windows. The source also contains build targets for macOS and Linux.
 
-    zoyi_gui COM5
-    zoyi_gui -v /dev/ttyACM0      (-v also prints the SCPI traffic)
+- **Windows:** Install [MSYS2](https://www.msys2.org/). From UCRT64, run `setup_msys2.sh` once, then `make`.
+- **macOS:** Install Qt with Homebrew and run `make -f Makefile.mac zip`.
+- **Linux:** Install `qt6-base-dev`, `libqt6serialport6-dev` and `zlib1g-dev`, then run `make -f Makefile.linux`.
 
-## Other apps worth a look
+## Credits and license
 
-zoyi_gui talks to a live meter. Nikonist has written two apps that work with
-OpenOSC files instead, without the meter attached:
-
-- [OpenOSC RAW Viewer](https://github.com/Nikonist/OpenOSC_RAW_Viewer): opens
-  the `.RAW` captures the meter saves, with zoom, cursors, measurements and CSV
-  or PNG export. Handy for going through captures on the PC later.
-- [OpenOSC Wave Sketch](https://github.com/Nikonist/OpenOSC_Wave_Sketch): draw
-  a waveform with the mouse or type a formula, and save it as a CSV for the
-  generator's arbitrary waveform (AWG) mode. It also works out which sample rate
-  to set for the frequency you want.
-
-Both are free and run on Windows.
-
-## Building
-
-The app is plain C++17 and Qt 6 (Widgets and SerialPort), built with make.
-It also builds with Qt 5.15.
-
-**Windows** (MSYS2, static build): install [MSYS2](https://www.msys2.org/),
-run `setup_msys2.sh` once from a UCRT64 shell, then `make`. The result is
-`build/win/zoyi_gui.exe`. `build.sh` does the same when called from PowerShell.
-
-**Windows 7 build** (Qt 5.15.2 MinGW 8.1 from the Qt installer): from Git Bash,
-`QT_DIR=<Qt>/5.15.2/mingw81_64 PATH=<Qt>/Tools/mingw810_64/bin:$PATH ./build_win7.sh`.
-The result is the folder `build/win7/zoyi_gui-win7/`.
-
-**macOS** (Homebrew):
-
-    brew install qt
-    make -f Makefile.mac zip
-
-**Linux** (Debian/Ubuntu package names):
-
-    sudo apt install qt6-base-dev libqt6serialport6-dev zlib1g-dev
-    make -f Makefile.linux
-
-## Credits
-
-Made by a few friends who wanted a bigger screen for their scopemeter.
-OpenOSC, the firmware that makes all of this possible, is by
-[bve](https://github.com/bve/OpenOSC).
-
-## License
-
-MIT, see [LICENSE](LICENSE).
+This edition is a fork of [fletto2/zoyi_gui](https://github.com/fletto2/zoyi_gui) and uses [OpenOSC firmware by bve and contributors](https://github.com/bve/OpenOSC). This repository is distributed under the [MIT License](LICENSE).
