@@ -3,13 +3,17 @@
 #include <QElapsedTimer>
 #include <QMainWindow>
 
+#include <optional>
+
 class QComboBox;
+class QBoxLayout;
 class QPushButton;
 class QPlainTextEdit;
 class QLineEdit;
 class QLabel;
 class QThread;
 class QTimer;
+class QStackedWidget;
 class ScpiClient;
 class FramePump;
 class WaveView;
@@ -25,10 +29,14 @@ class MainWindow : public QMainWindow {
 public:
     explicit MainWindow(const QString &autoPort = QString(),
                         bool verbose = false,
-                        QWidget *parent = nullptr);
+                        QWidget *parent = nullptr,
+                        bool connectOnStartup = true);
     ~MainWindow() override;
 
 signals:
+    void closeAccepted();
+    void languageChangeRequested(bool english, const QString &reconnectPort);
+    void continuityChanged(bool closed);
     void wantOpen(const QString &port);
     void wantClose();
     void wantLeave(const QString &cmd); // ScpiClient::leaveThenClose
@@ -39,12 +47,25 @@ signals:
     void wantArm();
     void wantRequest(int tag, const QString &cmd, bool raw); // FramePump::request
     void wantLatestRequest(int tag, const QString &cmd, bool raw, const QString &key); // ... requestLatest
+    void wantFirmwareQuery(int tag, const QString &cmd);
+    void wantFirmwareWrite(const QString &cmd, const QByteArray &data);
     void wantSet(const QString &cmd);                       // FramePump::sendCommand
     void wantPumpStart(); // 5: the scope pump runs only in SCOP mode
     void wantPumpStop();  // the meter left SCOP mode on the same link
 
 protected:
     void closeEvent(QCloseEvent *event) override; // QSettings
+    void showEvent(QShowEvent *event) override;
+    void changeEvent(QEvent *event) override;
+    void paintEvent(QPaintEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
+#ifdef Q_OS_WIN
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;
+#else
+    bool nativeEvent(const QByteArray &eventType, void *message, long *result) override;
+#endif
+#endif
 
 private slots:
     void onPumpReply(int tag, const QString &text, const QByteArray &raw);
@@ -61,6 +82,12 @@ private slots:
     void onCaps(const DeviceCaps &caps); // SYST:CAP?: Analysis dock
 
 private:
+    bool hasRoundedCase() const;
+    void updateCaseMargins();
+    void lockMinimumWindowSize();
+    bool m_windowSizeLocked = false;
+    bool m_adjustRestoredHeight = false;
+    void toggleFullScreen();
     void setChipState(const QString &cls, const QString &text);
     void setLinkChip(const QString &ledColor, const QString &text);
 
@@ -74,10 +101,10 @@ private:
     // Force, Autoscale, Screenshot, Remote, auto reconnect.
     QPushButton *m_force = nullptr;
     QPushButton *m_autoscale = nullptr;
-    QPushButton *m_more = nullptr;
     class QAction *m_shotAct = nullptr;
     class QAction *m_remoteAct = nullptr;
-    class QMenu *m_saveMenu = nullptr;
+    class QAction *m_saveViewAct = nullptr;
+    class QAction *m_saveRecordAct = nullptr;
     class QAction *m_deviceAct = nullptr;
     class QAction *m_autoReAct = nullptr;
     class QAction *m_parAct = nullptr; // SYST:PAR ON: mode changes keep the link (OpenOSC 0.22.10+)
@@ -89,11 +116,15 @@ private:
     bool m_parKnown = false;  // SYST:PAR? answered (0, 1 or not served) on this link
     int m_parAsks = 0;        // SYST:PAR? sent on this link (retried by the 2 s poll)
     bool leaveParallel();     // SYST:PAR OFF then close, if this app may have turned it on
+    std::optional<bool> m_languageSwitch;
+    QString m_languagePort;
     bool m_quitting = false;  // window close waits for leaveParallel's close
     bool m_leaving = false;   // SYST:PAR OFF queued, port not closed yet
     bool m_forceQuit = false; // quit's 4 s fallback ran out
-    void updateModeTip();
-    QString m_modeWant;       // a parallel-mode switch on its way: the poll leaves the box alone
+    void updateInstrumentButtons();
+    void requestMeterMode(const QString &mode);
+    void showInstrumentPanel();
+    QString m_modeWant;       // requested mode, including across a USB reconnect
     QElapsedTimer m_modeWantClock;
     QTimer *m_reTimer = nullptr;
     bool m_userClose = false;  // Disconnect pressed: no auto reconnect
@@ -101,28 +132,52 @@ private:
     void saveScreenshot(const QByteArray &bmp);
     // CSV save of the shown frame (whole = false) or the whole record.
     void saveCsv(bool whole);
-    // Device info dialog (IDN, PERF, MEM, BOOT, STAL, clock).
+    // Device information in the scope settings panel.
     void showDeviceInfo();
-    class QDialog *m_info = nullptr;
-    QList<QLabel *> m_infoVals;
+    void refreshDeviceInfo();
+    QWidget *m_info = nullptr;
+    int m_infoPage = -1;
+    QList<QLineEdit *> m_infoVals;
     // 5/6: meter mode (SYST:MODE?) picks the page: scope, DMM or generator.
-    void setMeterMode(const QString &mode);
-    class QStackedWidget *m_stack = nullptr;
+    void setMeterMode(const QString &mode, bool refresh = false);
+    QLabel *m_scopeNotice = nullptr;
+    QStackedWidget *m_scopeStack = nullptr;
+    QWidget *m_generatorScreen = nullptr;
+    QWidget *m_multimeterScreen = nullptr;
+    QWidget *m_meterSettingsScreen = nullptr;
+    class ScopeSettingsPanel *m_meterControls = nullptr;
+    class ScopeSettingsPanel *m_meterDmmControls = nullptr;
+    class DeviceSettingsPanel *m_meterDeviceControls = nullptr;
+    class FirmwareDialog *m_firmwareDialog = nullptr;
+    QString m_firmwareModel, m_firmwareVersion;
+    class MeterFilesPanel *m_meterFiles = nullptr;
+    class QTabBar *m_meterTabs = nullptr;
+    QPushButton *m_meterSettingsButton = nullptr;
+    QLabel *m_meterSettingsNotice = nullptr;
+    bool m_meterSettingsOpen = false;
+    bool m_meterMenus = false;
+    bool m_meterPaths = false;
+    QPushButton *m_generatorClose = nullptr;
+    QPushButton *m_multimeterClose = nullptr;
     class DmmPanel *m_dmm = nullptr;
     class GenPanel *m_gen = nullptr;
-    class AnalysisPanel *m_analysis = nullptr; // FFT and Bode (right dock)
-    class QDockWidget *m_analysisDock = nullptr;
-    class QAction *m_analysisAct = nullptr;
-    bool m_analysisShown = false; // its dock on screen (not tabbed away)
+    class AnalysisPanel *m_analysis = nullptr;
+    bool m_closeAfterSweep = false;
+    bool m_disconnectAfterSweep = false;
+    class QAction *m_spectrumAct = nullptr;
+    class QAction *m_bodeAct = nullptr;
+    class DecoderPanel *m_decoder = nullptr;
+    class QAction *m_decoderAct = nullptr;
     QString m_capsShown;          // model + firmware announced this link
-    void updateAnalysis(); // poll only online, in scope mode, dock shown
-    QComboBox *m_mode = nullptr;
+    void updateLowerPanels();
+    QPushButton *m_generatorButton = nullptr;
+    QPushButton *m_multimeterButton = nullptr;
     QString m_meterMode;  // "SCOP" / "DMM" / "GEN", empty = not known yet
     QTimer *m_modeTimer = nullptr; // 2.5 s SYST:MODE? fallback
     QTimer *m_capTimer = nullptr;  // SYST:CAP? retry until it answers
     QTimer *m_modePoll = nullptr;  // SYST:MODE? every 2 s: a change on the meter keeps the link
     int m_capTries = 0;
-    bool m_modeSwitching = false;  // SYST:MODE sent, link not yet closed: the poll leaves the box alone
+    bool m_modeSwitching = false;  // non-parallel SYST:MODE sent, link not yet closed
     bool m_clean = false;          // Clean view active
     QByteArray m_normalState;      // dock layout saved before Clean/DMM/GEN hide
     class QDockWidget *m_leftDock = nullptr;
@@ -137,6 +192,7 @@ private:
     QPlainTextEdit *m_console = nullptr;
     QLineEdit *m_input = nullptr;
     WaveView *m_view = nullptr;
+    QLabel *m_screenRun = nullptr;
     ControlDock *m_controls = nullptr;
     HorizBar *m_horiz = nullptr;
     class MeasBar *m_meas = nullptr;

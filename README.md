@@ -22,6 +22,9 @@ round trips per frame.
 
 - Live waveforms from both channels, drawn with sin(x)/x interpolation or as
   plain lines, with optional persistence and an XY mode.
+- **Middelen** draws a single averaged line in the time-domain plot while running
+  or stopped. Toggle it off to inspect short peaks. Measurements and CSV export
+  use the same data as before.
 - An overview strip under the plot showing the whole capture buffer, with a box
   marking what is on screen. Drag or scroll to move around in the record.
 - Timebase, V/div, offset and trigger controls that change the meter directly,
@@ -29,6 +32,12 @@ round trips per frame.
 - Roll mode at slow timebases.
 - A measurement bar (frequency, period, Vpp, RMS and so on) and time/voltage
   cursors.
+- **Decoder** shows the meter's decoded events in a table and on the
+  timeline when the scope displays that acquisition. With OpenOSC 0.22.8
+  or later, pick a protocol or **Uit** and click **Toepassen**, or use
+  **Instelling opslaan** for a protocol setting. With earlier firmware,
+  configure it on the meter under **Analyze → Decoder**.
+  **Decodering ophalen** retries briefly if the result is still processing.
 - Multimeter and signal generator pages that switch in when the meter is in
   DMM or GEN mode.
 - Screenshots of the meter's own display (Ctrl+P), saved and copied to the
@@ -123,7 +132,7 @@ The result is the folder `build/win7/zoyi_gui-win7/`.
 
 **Linux** (Debian/Ubuntu package names):
 
-    sudo apt install qt6-base-dev libqt6serialport6-dev
+    sudo apt install qt6-base-dev libqt6serialport6-dev zlib1g-dev
     make -f Makefile.linux
 
 ## Credits

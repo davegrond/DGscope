@@ -70,11 +70,17 @@ jobs:
           arch: win64_mingw81
           tools: 'tools_mingw,qt.tools.win64_mingw810'
           cache: true
+      - uses: actions/checkout@v4
+        with:
+          repository: madler/zlib
+          ref: v1.3.1
+          path: .build-deps/zlib
       - name: Build
         run: |
           export PATH="$IQTA_TOOLS/mingw810_64/bin:$PATH"
           g++ --version | head -1
-          QT_DIR="$QT_ROOT_DIR" ./build_win7.sh
+          mingw32-make -C .build-deps/zlib -f win32/Makefile.gcc libz.a
+          QT_DIR="$QT_ROOT_DIR" ZLIB_DIR="$PWD/.build-deps/zlib" ./build_win7.sh
       - name: Package
         run: |
           cp README.md LICENSE build/win7/zoyi_gui-win7/

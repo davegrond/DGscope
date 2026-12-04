@@ -10,10 +10,18 @@ cd "$(dirname "$0")"
 # A D:\... path breaks PATH (the colon) in Git Bash.
 command -v cygpath >/dev/null && QT_DIR=$(cygpath -u "$QT_DIR")
 
+# For a toolchain without zlib, point ZLIB_DIR to a locally built zlib (headers and libz.a).
+ZLIB_INCLUDE=()
+ZLIB_LIB=(-lz)
+if [[ -n ${ZLIB_DIR:-} ]]; then
+    ZLIB_INCLUDE+=("-I$ZLIB_DIR")
+    ZLIB_LIB=("$ZLIB_DIR/libz.a")
+fi
+
 BUILD=build/win7
 OUT=$BUILD/zoyi_gui-win7
 INC="-isystem $QT_DIR/include"
-for m in QtCore QtGui QtWidgets QtSerialPort; do INC="$INC -isystem $QT_DIR/include/$m"; done
+for m in QtCore QtGui QtWidgets QtSerialPort QtNetwork; do INC="$INC -isystem $QT_DIR/include/$m"; done
 CXXFLAGS="-std=c++17 -O2 -g -Wall -Wextra -DQT_NO_DEBUG -DZOYI_SHARED_QT -DUNICODE -D_UNICODE \
   -DQT_CORE_LIB -DQT_GUI_LIB -DQT_WIDGETS_LIB -DQT_SERIALPORT_LIB $INC -I."
 MOC_HEADERS="core/scpiclient.h core/framepump.h ui/mainwindow.h ui/waveview.h \
@@ -28,15 +36,17 @@ for h in $MOC_HEADERS; do
     g++ $CXXFLAGS -c "$m" -o "$o"
     objs+=("$o")
 done
-for s in main.cpp core/*.cpp ui/*.cpp; do
+resource="$BUILD/qrc_displays.cpp"
+"$QT_DIR/bin/rcc" -name zoyi_displays ui/displays.qrc -o "$resource"
+for s in main.cpp core/*.cpp ui/*.cpp "$resource"; do
     o="$BUILD/$(echo "$s" | tr / _ | sed 's/\.cpp$//').o"
-    g++ $CXXFLAGS -c "$s" -o "$o"
+    g++ $CXXFLAGS "${ZLIB_INCLUDE[@]}" -c "$s" -o "$o"
     objs+=("$o")
 done
 g++ -mwindows -o "$OUT/zoyi_gui-win7.exe" "${objs[@]}" -L"$QT_DIR/lib" \
-    -lQt5SerialPort -lQt5Widgets -lQt5Gui -lQt5Core -ldbghelp
+    -lQt5SerialPort -lQt5Network -lQt5Widgets -lQt5Gui -lQt5Core -ldbghelp -lwinmm "${ZLIB_LIB[@]}"
 # The files it needs, copied by hand (windeployqt 5.15 did not find the platform plugin here).
-for d in Qt5Core Qt5Gui Qt5Widgets Qt5SerialPort; do cp "$QT_DIR/bin/$d.dll" "$OUT/"; done
+for d in Qt5Core Qt5Gui Qt5Widgets Qt5SerialPort Qt5Network; do cp "$QT_DIR/bin/$d.dll" "$OUT/"; done
 mkdir -p "$OUT/platforms" "$OUT/styles"
 cp "$QT_DIR/plugins/platforms/qwindows.dll" "$OUT/platforms/"
 cp "$QT_DIR/plugins/styles/qwindowsvistastyle.dll" "$OUT/styles/"

@@ -27,34 +27,50 @@
 
 namespace {
 
+constexpr int kTraceGapMs = 120;
+
 // Plot margins: left CH1/CH2 markers, right trigger marker + voltage,
 // top time scale + trigger T triangle.
-constexpr int kLeft = 26, kRight = 58, kTop = 30, kBottom = 14;
+constexpr int kLeft = 65, kRight = 58, kTop = 14, kBottom = 20;
 
-QString fmtAxisTime(double t, double div)
-{
-    double factor = 1e-9;
-    QString unit = QStringLiteral("ns");
-    if (div >= 1.0 - 1e-9) {
-        factor = 1.0;
-        unit = QStringLiteral("s");
-    } else if (div >= 1e-3 * (1.0 - 1e-6)) {
-        factor = 1e-3;
-        unit = QStringLiteral("ms");
-    } else if (div >= 1e-6 * (1.0 - 1e-6)) {
-        factor = 1e-6;
-        unit = QString(QChar(0x00B5)) + QLatin1Char('s');
+class TimeAxisLabels {
+public:
+    explicit TimeAxisLabels(double division)
+    {
+        if (division >= 1.0 - 1e-9) {
+            m_unit = QStringLiteral("s");
+            m_factor = 1.0;
+        } else if (division >= 1e-3 * (1.0 - 1e-6)) {
+            m_unit = QStringLiteral("ms");
+            m_factor = 1e-3;
+        } else if (division >= 1e-6 * (1.0 - 1e-6)) {
+            m_unit = QStringLiteral("\u00B5s");
+            m_factor = 1e-6;
+        }
+        // Keep enough digits for fractional divisions. Ignore insignificant
+        // pan offsets and floating-point noise in the printed tick positions.
+        double step = division / m_factor;
+        const int limit = qBound(0, int(std::ceil(2.0 - std::log10(step))), 6);
+        while (m_decimals < limit && std::abs(step - std::round(step)) > 1e-6) {
+            ++m_decimals;
+            step *= 10.0;
+            m_rounding *= 10.0;
+        }
     }
-    double val = t / factor;
-    if (std::abs(val) < 1e-4)
-        val = 0.0;
-    const int dec = std::abs(val - std::round(val)) < 1e-3             ? 0
-                    : std::abs(val * 10.0 - std::round(val * 10.0)) < 1e-3 ? 1
-                                                                           : 2;
-    return QStringLiteral("%1 %2").arg(QString::number(val, 'f', dec), unit);
-}
 
-const QColor kChColor[2] = {QColor(0xfa, 0xcc, 0x15), QColor(0x38, 0xbd, 0xf8)};
+    QString format(double seconds) const
+    {
+        const double rounded = std::round(seconds / m_factor * m_rounding);
+        return QStringLiteral("%1 %2").arg(QString::number(rounded == 0 ? 0.0 : rounded / m_rounding,
+                                                            'f', m_decimals), m_unit);
+    }
+
+private:
+    QString m_unit = QStringLiteral("ns");
+    double m_factor = 1e-9;
+    double m_rounding = 1.0;
+    int m_decimals = 0;
+};
 
 // Phosphor time constant: the layer retains this fraction per 16.67 ms of
 // WALL time (a 60 f/s CRT), independent of the frame rate the scope
@@ -149,18 +165,18 @@ WaveView::WaveView(QWidget *parent)
     connect(this, &QWidget::customContextMenuRequested, this,
             [this](const QPoint &pos) {
         QMenu m(this);
-        QAction *sinc = m.addAction(tr("Sinc interpolation (sin x/x)"));
-        QAction *line = m.addAction(tr("Line"));
+        QAction *sinc = m.addAction(tr("Sinc-interpolatie (sin x/x)"));
+        QAction *line = m.addAction(tr("Lijn"));
         m.addSeparator();
-        QAction *fade = m.addAction(tr("Intensity fade (persistence)"));
-        QAction *inf = m.addAction(tr("Infinite persistence"));
-        QAction *clr = m.addAction(tr("Clear persistence"));
+        QAction *fade = m.addAction(tr("Vervagende nabeelden"));
+        QAction *inf = m.addAction(tr("Nabeelden vasthouden"));
+        QAction *clr = m.addAction(tr("Nabeelden wissen"));
         m.addSeparator();
-        QMenu *avg = m.addMenu(tr("Average (PC)"));
+        QMenu *avg = m.addMenu(tr("Opnamen middelen (pc)"));
         QList<QAction *> avgActs;
         auto *agrp = new QActionGroup(&m);
         for (int n : {1, 2, 4, 8, 16, 32, 64}) {
-            QAction *a = avg->addAction(n == 1 ? tr("Off") : tr("%1 frames").arg(n));
+            QAction *a = avg->addAction(n == 1 ? tr("Uit") : tr("%1 opnamen").arg(n));
             a->setCheckable(true);
             a->setChecked(n == m_avgN);
             a->setData(n);
@@ -169,7 +185,7 @@ WaveView::WaveView(QWidget *parent)
         }
         QAction *xy = m.addAction(tr("XY (CH1 = X, CH2 = Y)"));
         m.addSeparator();
-        QAction *clean = m.addAction(tr("Clean view (F11)"));
+        QAction *clean = m.addAction(tr("Alleen grafiek (F11)"));
         sinc->setCheckable(true);
         line->setCheckable(true);
         fade->setCheckable(true);
@@ -201,6 +217,7 @@ WaveView::WaveView(QWidget *parent)
             s3.setValue(QStringLiteral("trace/persist"), m_persist);
         } else if (picked == xy) {
             m_xy = xy->isChecked();
+            cancelCursorPlacement();
             s3.setValue(QStringLiteral("trace/xy"), m_xy);
             if (!m_phosphor.isNull())
                 m_phosphor.fill(Qt::transparent);
@@ -238,25 +255,205 @@ WaveView::WaveView(QWidget *parent)
     m_emitClock.start();
 }
 
+void WaveView::refreshTheme()
+{
+    m_phosphor = QPixmap();
+    m_live = QPixmap();
+    renderLive(false);
+    update();
+}
+
+void WaveView::setBrightness(int grid, int ch1, int ch2)
+{
+    const bool tracesChanged = ch1 != m_traceBrightness[0] || ch2 != m_traceBrightness[1];
+    m_gridBrightness = grid;
+    m_traceBrightness[0] = ch1;
+    m_traceBrightness[1] = ch2;
+    if (tracesChanged) {
+        m_phosphor = QPixmap();
+        m_liveDirty = true;
+    }
+    update();
+}
+
+void WaveView::resetCapture()
+{
+    followAutoScale();
+    m_followAutoScale = false;
+    m_have = m_haveRec = m_deep = false;
+    m_frame = {};
+    m_rec = {};
+    m_hist = {};
+    m_rollPrevSnap = 0;
+    m_rollShift = 0.0;
+    m_span = m_center = 0.0;
+    m_newFrame = m_liveDirty = false;
+    m_live = {};
+    m_phosphor = {};
+    emit recordChanged();
+    update();
+}
+
 void WaveView::setRecord(const WaveFrame &rec)
 {
     m_rec = rec;
     m_haveRec = true;
     if (!rec.running) {
+        m_gapClock.invalidate();
+        m_stableClock.invalidate();
         // Deep record: the stopped view shows it from now on. The view
         // window stays where it was (clamped into the record).
         m_frame = rec;
         m_deep = true;
         m_devLock = false;
-        if (!m_have) {
+        if (m_followAutoScale) {
+            m_followAutoScale = false;
+            m_have = true;
+            applyDeviceWindow();
+        } else if (!m_have) {
             m_have = true;
             viewToRecord();
         } else {
             clampView();
         }
         m_newFrame = true;
+        initializeCursors();
     }
     emit recordChanged();
+}
+
+void WaveView::setSmooth(bool on)
+{
+    m_smooth = on;
+    if (!m_phosphor.isNull())
+        m_phosphor.fill(Qt::transparent);
+    if (!m_live.isNull())
+        m_live.fill(Qt::transparent);
+    m_liveDirty = true;
+}
+
+void WaveView::setStabilized(bool on)
+{
+    m_stabilized = on;
+    m_stableClock.invalidate();
+    if (!m_phosphor.isNull())
+        m_phosphor.fill(Qt::transparent);
+    if (!m_live.isNull())
+        m_live.fill(Qt::transparent);
+    m_liveDirty = true;
+}
+
+void WaveView::setStableTrigger(bool on)
+{
+    m_useStableTrigger = on;
+    m_stableClock.invalidate();
+    if (!on && m_gapClock.isValid())
+        setFrame(m_pendingGap);
+    m_liveDirty = true;
+}
+
+void WaveView::setMathMode(int mode)
+{
+    m_mathMode = qBound(0, mode, 2);
+    update();
+}
+
+bool WaveView::captureReference(int channel)
+{
+    const ChannelFrame &source = m_stableClock.isValid() ? m_stable[channel] : m_frame.ch[channel];
+    if (!source.valid || source.v.size() < 2)
+        return false;
+    m_reference = source;
+    if (m_useStableTrigger && !m_stableClock.isValid())
+        m_reference.xorig += m_frame.viewTriggerShift;
+    if (rollActive())
+        m_reference.xorig -= m_rollShift;
+    m_referenceChannel = channel;
+    update();
+    return true;
+}
+
+void WaveView::clearReference()
+{
+    m_reference = {};
+    m_referenceChannel = -1;
+    update();
+}
+
+void WaveView::setScopeReadoutMask(int ch, unsigned mask)
+{
+    m_scopeReadoutMask[ch] = mask;
+    update();
+}
+
+void WaveView::setScopeReadout(int ch, meas::Kind kind, const QString &value)
+{
+    auto &shown = m_scopeReadouts[ch][kind];
+    if (shown != value) {
+        shown = value;
+        if (m_scopeReadoutMask[ch] & (1u << kind))
+            update();
+    }
+}
+
+void WaveView::stabilizeFrame(const WaveFrame &frame)
+{
+    if (!m_stabilized || !frame.running || frame.roll || !frame.settled) {
+        m_stableClock.invalidate();
+        return;
+    }
+    const bool continuous = m_stableClock.isValid() && m_stableClock.elapsed() < 750
+                            && frame.scal == m_frame.scal && frame.pos == m_frame.pos;
+    m_stableClock.start();
+    for (int c = 0; c < 2; ++c) {
+        ChannelFrame current = frame.ch[c];
+        if (m_useStableTrigger && !m_xy)
+            current.xorig += frame.viewTriggerShift;
+        auto &previous = m_stable[c];
+        const int n = current.v.size();
+        const bool peak = current.isPeak();
+        if (!continuous || !current.valid || !previous.valid || current.xinc <= 0.0
+            || current.xinc != previous.xinc || current.vdiv != previous.vdiv
+            || current.offs != previous.offs || current.yinc != previous.yinc
+            || peak != previous.isPeak() || n != previous.v.size() || n < 2) {
+            previous = current;
+            continue;
+        }
+
+        // Blend matching times even when trigger alignment nudges the origin.
+        const double shift = (current.xorig - previous.xorig) / current.xinc;
+        if (!std::isfinite(shift) || std::abs(shift) > 2.0) {
+            previous = current;
+            continue;
+        }
+        const auto sample = [n](const QVector<float> &v, double i) {
+            i = qBound(0.0, i, double(n - 1));
+            const int left = int(i);
+            return v.at(left) + (i - left) * (v.at(qMin(left + 1, n - 1)) - v.at(left));
+        };
+        // Small variations get damped. Follow a larger signal change promptly.
+        double error = 0.0;
+        constexpr int probes = 24;
+        for (int k = 0; k < probes; ++k) {
+            const int i = k * (n - 1) / (probes - 1);
+            const double diff = current.v.at(i) - sample(previous.v, i + shift);
+            error += diff * diff;
+        }
+        const double weight = std::sqrt(error / probes) > 0.4 * current.vdiv ? 0.8 : 0.22;
+        ChannelFrame filtered = current;
+        const auto blend = [&](QVector<float> &values, const QVector<float> &old) {
+            float *data = values.data();
+            for (int i = 0; i < n; ++i) {
+                const double at = i + shift;
+                if (at >= 0.0 && at <= n - 1)
+                    data[i] = float(weight * data[i] + (1.0 - weight) * sample(old, at));
+            }
+        };
+        blend(filtered.v, previous.v);
+        if (peak)
+            blend(filtered.vHi, previous.vHi);
+        previous = std::move(filtered);
+    }
 }
 
 // : exponential running average, weight 1/n, like a scope's average
@@ -297,8 +494,8 @@ void WaveView::drawXY(QPainter &p, const Grid &g)
     const ChannelFrame &x = m_frame.ch[0], &y = m_frame.ch[1];
     if (!x.valid || !y.valid || x.v.isEmpty() || y.v.isEmpty() || x.vdiv <= 0.0
         || y.vdiv <= 0.0) {
-        p.setPen(QColor(0x94, 0xa3, 0xb8));
-        p.drawText(QRect(g.x, g.y, g.w, g.h), Qt::AlignCenter, tr("XY needs CH1 and CH2 on"));
+        p.setPen(theme::color(0x94, 0xa3, 0xb8));
+        p.drawText(QRect(g.x, g.y, g.w, g.h), Qt::AlignCenter, tr("Schakel CH1 en CH2 in voor XY-weergave"));
         return;
     }
     const double div = g.h / 8.0;
@@ -314,7 +511,7 @@ void WaveView::drawXY(QPainter &p, const Grid &g)
             path.lineTo(px, py);
     }
     p.setClipRect(QRect(g.x, g.y, g.w, g.h));
-    QColor c(0x4a, 0xde, 0x80);
+    QColor c = theme::color(0x4a, 0xde, 0x80, qRound(255 * traceOpacity(0)));
     p.setPen(QPen(c, 1.2));
     p.setBrush(Qt::NoBrush);
     p.drawPath(path);
@@ -325,7 +522,7 @@ void WaveView::setFrame(const WaveFrame &f)
 {
     // Stopped with the deep record: stopped frames still in flight carry a
     // window slice only, the deep record is better.
-    if (m_deep && !f.running)
+    if (m_deep && !f.running && !m_followAutoScale)
         return;
     if (f.running && (m_deep || (m_have && !m_frame.running)))
         m_runShift = 0.0; // RUN starts on the device screen (pump does the same)
@@ -341,6 +538,30 @@ void WaveView::setFrame(const WaveFrame &f)
             return;
     }
     m_holdClock.invalidate();
+    const auto drawable = [](const ChannelFrame &ch) {
+        return ch.valid && !ch.v.isEmpty() && ch.xinc > 0.0 && ch.yinc > 0.0;
+    };
+    // Bridge a brief missing capture at the same settings. Fresh data always
+    // wins, and the separate measurement bar still receives every capture.
+    if (m_useStableTrigger && !m_xy && f.running && !f.roll && f.settled && m_have
+        && m_frame.running && !m_frame.roll && f.scal == m_frame.scal && f.pos == m_frame.pos
+        && (drawable(m_frame.ch[0]) || drawable(m_frame.ch[1]))
+        && !drawable(f.ch[0]) && !drawable(f.ch[1])) {
+        if (!m_gapClock.isValid())
+            m_gapClock.start();
+        if (m_gapClock.elapsed() < kTraceGapMs) {
+            m_pendingGap = f;
+            return;
+        }
+    }
+    const bool resetWindow = m_followAutoScale && f.settled && (drawable(f.ch[0]) || drawable(f.ch[1]));
+    if (m_followAutoScale && !resetWindow)
+        return; // Keep the last trace until the new window actually contains samples.
+    if (resetWindow) {
+        m_deep = false;
+        m_followAutoScale = false;
+    }
+    m_gapClock.invalidate();
     WaveFrame use = f; // : PC-side running average of running frames
     if (m_avgN > 1 && f.running && !f.roll)
         averageFrame(use);
@@ -363,8 +584,12 @@ void WaveView::setFrame(const WaveFrame &f)
         m_rollShift = 0.0;
         m_hist = RollHist{};
     }
+    stabilizeFrame(use);
     m_frame = use;
-    if (!m_have) {
+    if (resetWindow) {
+        m_have = true;
+        applyDeviceWindow();
+    } else if (!m_have) {
         m_have = true;
         if (f.running)
             applyDeviceWindow();
@@ -373,6 +598,7 @@ void WaveView::setFrame(const WaveFrame &f)
     } else if (f.running && !m_devLock) {
         applyDeviceWindow();
     }
+    initializeCursors();
     m_newFrame = true; // the render tick draws it
 }
 
@@ -512,6 +738,8 @@ bool WaveView::phosKeyMatches() const
 {
     if (m_span != m_phSpan || m_center != m_phCenter || m_renderSinc != m_phSinc)
         return false;
+    if ((m_useStableTrigger ? m_frame.viewTriggerShift : 0.0) != m_phTriggerShift)
+        return false;
     for (int c = 0; c < 2; ++c) {
         const ChannelFrame &cf = m_frame.ch[c];
         const bool v = cf.valid && !cf.v.isEmpty() && cf.xinc > 0.0 && cf.yinc > 0.0;
@@ -533,6 +761,7 @@ void WaveView::phosKeySave()
     m_phSpan = m_span;
     m_phCenter = m_center;
     m_phSinc = m_renderSinc;
+    m_phTriggerShift = m_useStableTrigger ? m_frame.viewTriggerShift : 0.0;
     for (int c = 0; c < 2; ++c) {
         const ChannelFrame &cf = m_frame.ch[c];
         const bool v = cf.valid && !cf.v.isEmpty() && cf.xinc > 0.0 && cf.yinc > 0.0;
@@ -568,12 +797,16 @@ bool WaveView::channelMap(int c, double &vdiv, double &offs) const
     return vdiv > 0.0;
 }
 
-double WaveView::tagY(int c, const Grid &g) const
+double WaveView::channelZeroY(int c, const Grid &g) const
 {
     const double vdiv = chanVdiv(c);
     const double cy = g.y + g.h / 2.0;
-    const double y = vdiv > 0.0 ? cy - (chanOffs(c) / vdiv) * (g.h / 8.0) : cy;
-    return qBound(double(g.y), y, double(g.y + g.h));
+    return vdiv > 0.0 ? cy - (chanOffs(c) / vdiv) * (g.h / 8.0) : cy;
+}
+
+double WaveView::tagY(int c, const Grid &g) const
+{
+    return qBound(double(g.y), channelZeroY(c, g), double(g.y + g.h));
 }
 
 int WaveView::tagAt(const QPoint &pos) const
@@ -625,9 +858,16 @@ bool WaveView::trigTagAt(const QPoint &pos) const
 
 void WaveView::onRenderTick()
 {
-    if (m_devLock && m_devLockSince.elapsed() > 1500)
-        m_devLock = false; // device window takes over again
+    if (m_gapClock.isValid() && m_gapClock.elapsed() >= kTraceGapMs)
+        setFrame(m_pendingGap);
     bool repaint = false; // Repaint only when something changed
+    if (m_devLock && m_devLockSince.elapsed() > 1500) {
+        m_devLock = false;
+        if (m_have && m_frame.running && m_frame.settled) {
+            applyDeviceWindow();
+            repaint = m_liveDirty = true;
+        }
+    }
     if (m_trigHeld && (m_trigLock.elapsed() > 1500
                        || std::abs(m_trigLevel - m_trigPrev)
                               < chanVdiv(m_trigSrc - 1) / 40.0)) {
@@ -703,9 +943,9 @@ void WaveView::renderLive(bool fresh)
     // The live layer still shows the previous frame drawn with the saved
     // mapping. On a fresh frame with the same mapping it becomes a ghost.
     const bool same = phosKeyMatches();
-    if (!m_persist || !same || rollActive()) {
-        // Mapping changed / fade off. Roll: the trace moves every tick, a
-        // ghost would stand still and smear, so no ghosts.
+    if (!m_persist || !same || rollActive() || (!m_xy && (m_smooth || m_stableClock.isValid()))) {
+        // Mapping changes invalidate the ghosts. In roll they would lag
+        // behind the trace, and in Smooth they would thicken the line.
         m_phosphor.fill(Qt::transparent);
     } else if (fresh) {
         QPainter pp(&m_phosphor);
@@ -734,7 +974,7 @@ void WaveView::drawTraces(QPainter &p, const Grid &g)
     const int cy = g.y + g.h / 2;
     const double t0 = m_center - m_span / 2.0, t1 = m_center + m_span / 2.0;
 
-    // Three render paths:
+    // Raw render paths:
     //  - sparse RAW samples (stride 1) + sinc mode: Lanczos-windowed
     //    sin(x)/x reconstruction, one point per pixel column, evaluated
     //    ONLY between the first and last real sample. Beyond the data the
@@ -751,10 +991,13 @@ void WaveView::drawTraces(QPainter &p, const Grid &g)
     for (int c = 0; c < 2; ++c) {
         // A copy (the sample vector is shared, not copied) so the roll
         // shift can move xorig for this draw only.
-        ChannelFrame cf = m_frame.ch[c];
+        ChannelFrame cf = m_stableClock.isValid() ? m_stable[c] : m_frame.ch[c];
         if (!cf.valid || cf.v.isEmpty() || cf.xinc <= 0.0 || cf.yinc <= 0.0)
             continue;
+        p.setOpacity(traceOpacity(c));
         cf.xorig -= rollShift;
+        if (m_useStableTrigger && !m_stableClock.isValid())
+            cf.xorig += m_frame.viewTriggerShift;
         const double vdiv = chanVdiv(c);
         const double off = chanOffs(c); // screen divs = (v + off) / vdiv
         const int n = cf.v.size();
@@ -774,7 +1017,35 @@ void WaveView::drawTraces(QPainter &p, const Grid &g)
         // antialiasing. As one QPainterPath with wide AA pens it took 1.6 s
         // per frame at about 1400 columns (test run 6 "traces" readout).
         QVector<QLineF> envelope;
-        if (cf.isPeak()) {
+        const bool peak = cf.isPeak();
+        const auto sample = [&](int i) -> double {
+            return peak ? (double(cf.v.at(i)) + cf.vHi.at(i)) / 2.0 : cf.v.at(i);
+        };
+        if (m_smooth && pxPerSample <= 1.0) {
+            // Centered five-pixel mean. Use the midpoints of min/max
+            // buckets when the firmware has already decimated the data.
+            const double halfWindow = 2.5 / pxPerSample;
+            const double u0 = (t0 - cf.xorig) / cf.xinc;
+            int first = int(std::max(0.0, j0 - std::ceil(halfWindow)));
+            int next = first;
+            double sum = 0.0;
+            poly.reserve(g.w + 1);
+            for (int px = 0; px <= g.w; ++px) {
+                const double u = u0 + px / pxPerSample;
+                if (u < 0.0)
+                    continue;
+                if (u > n - 1)
+                    break;
+                const int lo = int(std::max(0.0, std::ceil(u - halfWindow)));
+                const int hi = int(std::min(double(n - 1), std::floor(u + halfWindow)));
+                while (next <= hi)
+                    sum += sample(next++);
+                while (first < lo)
+                    sum -= sample(first++);
+                const double y = sum / (next - first);
+                poly.append(QPointF(g.x + px, cy - ((y + off) / vdiv) * (g.h / 8.0)));
+            }
+        } else if (peak && !m_smooth) {
             // 0.18.0 WAV:POIN:MODE PEAK: each bucket carries exact [min, max]
             // volts over its stride window. Draw directly as a per-pixel-column
             // envelope so narrow pulses and high-freq carriers never alias away.
@@ -841,7 +1112,7 @@ void WaveView::drawTraces(QPainter &p, const Grid &g)
                     }
                 }
             }
-        } else if (cf.stride == 1 && m_renderSinc && pxPerSample >= 0.8) {
+        } else if (!peak && cf.stride == 1 && m_renderSinc && pxPerSample >= 0.8) {
             // Reconstruct y(t) = sum v[i]*lanczos((t-t_i)/xinc) for pixel
             // columns whose t lies inside the sampled interval.
             const double u0 = (t0 - cf.xorig) / cf.xinc;
@@ -900,13 +1171,13 @@ void WaveView::drawTraces(QPainter &p, const Grid &g)
             for (int i = j0; i <= j1; ++i) {
                 const double t = cf.xorig + double(i) * cf.xinc;
                 const double x = g.x + g.w * (t - t0) / m_span;
-                const double y = cy - ((cf.v[i] + off) / vdiv) * (g.h / 8.0);
+                const double y = cy - ((sample(i) + off) / vdiv) * (g.h / 8.0);
                 poly.append(QPointF(x, y));
             }
         }
 
         // Glow pass then crisp pass.
-        QColor glowC = kChColor[c];
+        QColor glowC = theme::channel(c);
         glowC.setAlpha(0x33);
         // A busy polyline (many tall segments) is slow to stroke with wide
         // AA pens: one draw took 1.8 s on a zoom-in at about 1 px per
@@ -959,7 +1230,7 @@ void WaveView::drawTraces(QPainter &p, const Grid &g)
             p.setPen(Qt::NoPen);
             p.setBrush(glowC);
             p.drawPolygon(thickLineBand(poly, 1.5, step));
-            p.setBrush(kChColor[c]);
+            p.setBrush(theme::channel(c));
             p.drawPolygon(thickLineBand(poly, 0.8, step));
             p.setBrush(Qt::NoBrush);
         }
@@ -1025,14 +1296,14 @@ void WaveView::drawTraces(QPainter &p, const Grid &g)
                     band.closeSubpath();
                     k = e;
                 }
-                p.fillPath(band, pass == 0 ? glowC : kChColor[c]);
+                p.fillPath(band, pass == 0 ? glowC : theme::channel(c));
             }
             p.setRenderHint(QPainter::Antialiasing, true);
         }
         // Real samples as dots once they are far enough apart to matter.
         if (cf.stride == 1 && pxPerSample >= 10.0) {
             p.setPen(Qt::NoPen);
-            p.setBrush(kChColor[c]);
+            p.setBrush(theme::channel(c));
             for (int i = i0; i <= i1; ++i) {
                 const double t = cf.xorig + double(i) * cf.xinc;
                 const double x = g.x + g.w * (t - t0) / m_span;
@@ -1044,6 +1315,21 @@ void WaveView::drawTraces(QPainter &p, const Grid &g)
     p.restore();
 }
 
+QRectF WaveView::timeRect() const
+{
+    if (!m_have || m_xy)
+        return {};
+    const Grid g = grid();
+    return QRectF(g.x, g.y, g.w, g.h);
+}
+
+double WaveView::timeToX(double seconds) const
+{
+    const Grid g = grid();
+    const double shift = m_useStableTrigger ? m_frame.viewTriggerShift : 0.0;
+    return m_span > 0.0 ? g.x + g.w * ((seconds + shift - m_center) / m_span + 0.5) : g.x;
+}
+
 void WaveView::paintEvent(QPaintEvent *event)
 {
     Q_UNUSED(event);
@@ -1051,45 +1337,72 @@ void WaveView::paintEvent(QPaintEvent *event)
     paintClock.start();
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
-    p.fillRect(rect(), QColor(0x0b, 0x11, 0x20));
+    p.fillRect(rect(), theme::color(0x0b, 0x11, 0x20));
 
     const Grid g = grid();
-    const int cy = g.y + g.h / 2, cx = g.x + g.w / 2;
+    const int cx = g.x + g.w / 2;
+    const int axisChannel = m_have ? firstChannel() : -1;
+    const double voltsPerDivision = axisChannel >= 0 ? chanVdiv(axisChannel) : 0.0;
+    const bool voltageAxis = !m_xy && voltsPerDivision > 0.0;
+    const double zeroY = voltageAxis ? channelZeroY(axisChannel, g) : g.y + g.h / 2.0;
+    const bool zeroVisible = zeroY >= g.y && zeroY <= g.y + g.h;
 
-    // Grid: 10 x 8 divisions, center axes at full strength.
+    const QPen divisions(theme::color(0x33, 0x46, 0x51, 192 * m_gridBrightness / 100), 1.0);
+    const QPen centerAxes(theme::color(0x3b, 0x50, 0x6e, 220 * m_gridBrightness / 100), 1.0);
     for (int i = 0; i <= 10; ++i) {
         const double x = g.x + g.w * i / 10.0;
-        QColor c(0x24, 0x34, 0x49, i == 5 ? 255 : 204);
-        p.setPen(QPen(c, 1.0));
+        p.setPen(i == 5 ? centerAxes : divisions);
         p.drawLine(QPointF(x, g.y), QPointF(x, g.y + g.h));
     }
     for (int j = 0; j <= 8; ++j) {
         const double y = g.y + g.h * j / 8.0;
-        QColor c(0x24, 0x34, 0x49, j == 4 ? 255 : 204);
-        p.setPen(QPen(c, 1.0));
+        p.setPen(divisions);
         p.drawLine(QPointF(g.x, y), QPointF(g.x + g.w, y));
     }
-    // Center ticks.
-    p.setPen(QPen(QColor(0x3b, 0x50, 0x6e), 1.0));
-    for (int i = 0; i <= 50; ++i) {
-        if (i % 5 == 0)
-            continue;
-        const double x = g.x + g.w * i / 50.0;
-        p.drawLine(QPointF(x, cy - 3), QPointF(x, cy + 3));
+    if (zeroVisible) {
+        QPen zeroPen = centerAxes;
+        if (voltageAxis) {
+            QColor zeroColor = theme::channel(axisChannel);
+            zeroColor.setAlpha(145 * m_gridBrightness / 100);
+            zeroPen.setColor(zeroColor);
+        }
+        p.setPen(zeroPen);
+        p.drawLine(QPointF(g.x, zeroY), QPointF(g.x + g.w, zeroY));
+    }
+    constexpr int tickHalfLength = 4;
+    const QPen smallTicks(theme::color(0x3b, 0x50, 0x6e, 125 * m_gridBrightness / 100), 1.0);
+    p.setPen(smallTicks);
+    if (zeroVisible) {
+        for (int i = 0; i <= 50; ++i) {
+            if (i % 5 == 0)
+                continue;
+            const double x = g.x + g.w * i / 50.0;
+            p.drawLine(QPointF(x, qMax(double(g.y), zeroY - tickHalfLength)),
+                       QPointF(x, qMin(double(g.y + g.h), zeroY + tickHalfLength)));
+        }
     }
     for (int j = 0; j <= 40; ++j) {
         if (j % 5 == 0)
             continue;
         const double y = g.y + g.h * j / 40.0;
-        p.drawLine(QPointF(cx - 3, y), QPointF(cx + 3, y));
+        p.drawLine(QPointF(cx - tickHalfLength, y), QPointF(cx + tickHalfLength, y));
     }
 
-    if (!m_have || firstChannel() < 0) {
-        p.setPen(QColor(0x64, 0x74, 0x8b));
+    const QRect zeroLabel(2, qRound(zeroY) - 7, g.x - 23, 14);
+    const QString zeroText = QStringLiteral("0 V");
+    constexpr auto labelAlignment = Qt::AlignVCenter | Qt::AlignRight;
+    if (axisChannel < 0) {
+        QFont axisFont(theme::monoFamily());
+        axisFont.setPixelSize(10);
+        p.setFont(axisFont);
+        p.setPen(theme::color("#94a3b8"));
+        p.drawText(zeroLabel, labelAlignment, zeroText);
+        p.setPen(theme::color(0x64, 0x74, 0x8b));
         QFont f = p.font();
         f.setPixelSize(14);
         p.setFont(f);
-        p.drawText(rect(), Qt::AlignCenter, tr("waiting for frames..."));
+        p.drawText(QRect(g.x, qRound(zeroY) + 10, g.w, 24), Qt::AlignCenter,
+                   tr("Wachten op opnamen..."));
         m_lastPaintMs = double(paintClock.elapsed());
         return;
     }
@@ -1103,10 +1416,29 @@ void WaveView::paintEvent(QPaintEvent *event)
         p.drawPixmap(0, 0, m_phosphor);
     if (!m_live.isNull())
         p.drawPixmap(0, 0, m_live);
+    if (!m_xy && (m_mathMode || m_referenceChannel >= 0))
+        drawComparison(p, g);
 
     QFont tagFont(theme::monoFamily());
     tagFont.setPixelSize(10);
     tagFont.setBold(true);
+
+    if (voltageAxis) {
+        QFont axisFont(theme::monoFamily());
+        axisFont.setPixelSize(10);
+        p.setFont(axisFont);
+        p.setPen(theme::channel(axisChannel, axisChannel == 0 ? "#e6bc42" : "#56cceb"));
+        for (int division = 0; division <= 8; ++division) {
+            const int y = g.y + g.h * division / 8;
+            if (zeroVisible && std::abs(y - zeroY) < 13.0)
+                continue;
+            const double volts = (4 - division) * voltsPerDivision - chanOffs(axisChannel);
+            p.drawText(QRect(2, y - 7, g.x - 16, 14), Qt::AlignVCenter | Qt::AlignRight,
+                       fmt::volts(volts));
+        }
+        if (zeroVisible)
+            p.drawText(zeroLabel, labelAlignment, zeroText);
+    }
 
     // Ground tags at each channel's 0 V (CHAN:OFFS), on the LEFT edge.
     for (int c = 0; c < 2; ++c) {
@@ -1118,9 +1450,9 @@ void WaveView::paintEvent(QPaintEvent *event)
         tag.append(QPointF(g.x - 8, ty - 5));
         tag.append(QPointF(g.x - 8, ty + 5));
         p.setPen(Qt::NoPen);
-        p.setBrush(kChColor[c]);
+        p.setBrush(theme::channel(c));
         p.drawPolygon(tag);
-        p.setPen(kChColor[c]);
+        p.setPen(theme::channel(c));
         p.setFont(tagFont);
         p.drawText(QRectF(0, ty - 7, g.x - 10, 14),
                    Qt::AlignVCenter | Qt::AlignRight, QString::number(c + 1));
@@ -1132,13 +1464,13 @@ void WaveView::paintEvent(QPaintEvent *event)
     double ly = 0.0;
     if (trigY(g, ly)) {
         if (ly >= g.y && ly <= g.y + g.h) {
-            QPen lp(QColor(0xfb, 0x92, 0x3c, 102), 1.0);
+            QPen lp(theme::color(0xfb, 0x92, 0x3c, 102), 1.0);
             lp.setDashPattern({2.0, 5.0});
             p.setPen(lp);
             p.drawLine(QPointF(g.x, ly + 0.5), QPointF(g.x + g.w, ly + 0.5));
         }
         const double ty = qBound(double(g.y), ly, double(g.y + g.h));
-        const QColor tc(0xfb, 0x92, 0x3c);
+        const QColor tc = theme::color(0xfb, 0x92, 0x3c);
         QPolygonF tag;
         tag.append(QPointF(g.x + g.w, ty));
         tag.append(QPointF(g.x + g.w + 8, ty - 5));
@@ -1158,12 +1490,13 @@ void WaveView::paintEvent(QPaintEvent *event)
                    Qt::AlignTop | Qt::AlignLeft, fmt::volts(trigLevel()));
     }
 
-    // Top-axis time scale (Item D): Roll = -10*div .. 0 at right (fixed
+    // Bottom-axis time scale (Item D): Roll = -10*div .. 0 at right (fixed
     // while the trace slides); Normal = trigger-relative t, following zoom
-    // and pan. Auto-thins to every 2nd division when labels would crowd.
+    // and pan. Reduce the number of labels when the plot is narrow.
     if (m_span > 0.0 && g.w > 0) {
         const double div = m_span / 10.0;
         const bool roll = rollActive();
+        const TimeAxisLabels formatter(div);
         QFont axFont(theme::monoFamily());
         axFont.setPixelSize(10);
         p.setFont(axFont);
@@ -1172,18 +1505,26 @@ void WaveView::paintEvent(QPaintEvent *event)
         int maxW = 0;
         for (int i = 0; i <= 10; ++i) {
             const double ti = roll ? -double(10 - i) * div : t0 + double(i) * div;
-            labels[i] = fmtAxisTime(ti, div);
+            labels[i] = formatter.format(ti);
             maxW = qMax(maxW, fm.horizontalAdvance(labels[i]));
         }
-        const int step = (maxW + 10.0 > double(g.w) / 10.0) ? 2 : 1;
+        int step = 10;
+        for (const int candidate : {1, 2, 5}) {
+            if (maxW + 10.0 <= g.w * candidate / 10.0) {
+                step = candidate;
+                break;
+            }
+        }
         for (int i = 0; i <= 10; i += step) {
             const double x = g.x + g.w * i / 10.0;
-            p.setPen(QPen(QColor(0x3b, 0x50, 0x6e), 1.0));
-            p.drawLine(QPointF(x, g.y - 3), QPointF(x, g.y));
+            p.setPen(smallTicks);
+            p.drawLine(QPointF(x, g.y + g.h), QPointF(x, g.y + g.h + 3));
             const int tw = fm.horizontalAdvance(labels[i]);
-            const double lx = qBound(double(g.x), x - tw / 2.0, double(g.x + g.w - tw));
-            p.setPen(QColor(0x94, 0xa3, 0xb8));
-            p.drawText(QRectF(lx, 2, tw + 2, 14), Qt::AlignLeft | Qt::AlignVCenter,
+            if (tw + 4 > width())
+                continue;
+            const double lx = qBound(2.0, x - tw / 2.0, double(width() - tw - 2));
+            p.setPen(theme::color(0x94, 0xa3, 0xb8));
+            p.drawText(QRectF(lx, g.y + g.h + 4, tw + 2, 14), Qt::AlignLeft | Qt::AlignVCenter,
                        labels[i]);
         }
     }
@@ -1193,7 +1534,7 @@ void WaveView::paintEvent(QPaintEvent *event)
         const double tf = (0.0 - t0) / m_span;
         if (tf >= -0.02 && tf <= 1.02) {
             const double tx = g.x + g.w * tf;
-            QPen tp(QColor(0xfb, 0x92, 0x3c, 102), 1.0);
+            QPen tp(theme::color(0xfb, 0x92, 0x3c, 102), 1.0);
             tp.setDashPattern({2.0, 5.0});
             p.setPen(tp);
             p.drawLine(QPointF(tx, g.y), QPointF(tx, g.y + g.h));
@@ -1202,17 +1543,18 @@ void WaveView::paintEvent(QPaintEvent *event)
             tri.append(QPointF(tx - 6, g.y - 11));
             tri.append(QPointF(tx + 6, g.y - 11));
             p.setPen(Qt::NoPen);
-            p.setBrush(QColor(0xfb, 0x92, 0x3c));
+            p.setBrush(theme::color(0xfb, 0x92, 0x3c));
             p.drawPolygon(tri);
         }
     }
 
     drawCursors(p, g);
+    drawScopeReadouts(p, g);
 
     // Crosshair with its t / V readout.
     if (m_mouseIn && !m_dragging && m_curDrag < 0 && m_mouse.x() >= g.x
         && m_mouse.x() <= g.x + g.w && m_mouse.y() >= g.y && m_mouse.y() <= g.y + g.h) {
-        QPen cp(QColor(0x3b, 0x50, 0x6e), 1.0);
+        QPen cp(theme::color(0x3b, 0x50, 0x6e), 1.0);
         cp.setDashPattern({2.0, 4.0});
         p.setPen(cp);
         p.drawLine(QPointF(m_mouse.x(), g.y), QPointF(m_mouse.x(), g.y + g.h));
@@ -1229,6 +1571,143 @@ void WaveView::paintEvent(QPaintEvent *event)
         m_paints = 0;
         m_statClock.restart();
     }
+}
+
+void WaveView::drawComparison(QPainter &p, const Grid &g) const
+{
+    if (g.w <= 0 || g.h <= 0 || m_span <= 0.0)
+        return;
+    const auto at = [](const ChannelFrame &channel, double time) {
+        if (!channel.valid || channel.xinc <= 0.0 || channel.v.size() < 2)
+            return qQNaN();
+        const double point = (time - channel.xorig) / channel.xinc;
+        if (point < 0.0 || point > channel.v.size() - 1)
+            return qQNaN();
+        const int low = int(point);
+        const int high = qMin(low + 1, int(channel.v.size()) - 1);
+        const double weight = point - low;
+        const auto voltage = [&channel](int index) {
+            return channel.isPeak() ? 0.5 * (channel.v[index] + channel.vHi[index]) : double(channel.v[index]);
+        };
+        return (1.0 - weight) * voltage(low) + weight * voltage(high);
+    };
+    p.save();
+    p.setClipRect(QRect(g.x, g.y, g.w, g.h));
+    QFont font(theme::monoFamily());
+    font.setPixelSize(11);
+    p.setFont(font);
+    int labelY = g.y + g.h - 10;
+    const auto draw = [&](auto voltage, double scale, double offset, const QColor &pen, const QString &label) {
+        if (scale <= 0.0)
+            return;
+        QPainterPath path;
+        bool valid = false;
+        for (int x = 0; x <= g.w; ++x) {
+            const double time = m_center + (double(x) / g.w - 0.5) * m_span;
+            const double v = voltage(time);
+            if (!std::isfinite(v)) {
+                valid = false;
+                continue;
+            }
+            const double y = g.y + g.h / 2.0 - (v + offset) * g.h / (8 * scale);
+            const QPointF point(g.x + x, y);
+            if (valid)
+                path.lineTo(point);
+            else
+                path.moveTo(point);
+            valid = true;
+        }
+        p.setPen(QPen(pen, 1.6, Qt::DashLine));
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(path);
+        p.setPen(pen);
+        p.drawText(g.x + 10, labelY, label);
+        labelY -= 15;
+    };
+    if (m_mathMode && m_frame.ch[0].valid && m_frame.ch[1].valid) {
+        const ChannelFrame *channels = m_stableClock.isValid() ? m_stable : m_frame.ch;
+        const double shift = rollActive() ? m_rollShift : 0.0;
+        const double trigger = m_useStableTrigger && !m_stableClock.isValid() ? m_frame.viewTriggerShift : 0.0;
+        const double scale = qMax(chanVdiv(0), chanVdiv(1));
+        draw([&](double time) {
+            const double t = time + shift - trigger;
+            return at(channels[0], t) + (m_mathMode == 1 ? 1 : -1) * at(channels[1], t);
+        }, scale, 0.0, theme::color("#a78bfa"),
+             (m_mathMode == 1 ? tr("MATH 1+2") : tr("MATH 1−2")) + QStringLiteral("  ")
+                 + fmt::volts(scale) + tr("/div"));
+    }
+    if (m_referenceChannel >= 0) {
+        const bool active = m_frame.ch[m_referenceChannel].valid;
+        const double scale = active ? chanVdiv(m_referenceChannel) : m_reference.vdiv;
+        const double offset = active ? chanOffs(m_referenceChannel) : m_reference.offs;
+        draw([&](double time) { return at(m_reference, time); }, scale, offset,
+             theme::color("#34d399"), tr("REF CH%1").arg(m_referenceChannel + 1));
+    }
+    p.restore();
+}
+
+void WaveView::drawScopeReadouts(QPainter &p, const Grid &g) const
+{
+    constexpr int inset = 10;
+    const int available = g.w / 2 - 2 * inset;
+    if (available <= 0 || !(m_scopeReadoutMask[0] | m_scopeReadoutMask[1]))
+        return;
+    QFont font(theme::monoFamily());
+    font.setPixelSize(theme::kScopeReadoutPixels);
+    const QFontMetrics metrics(font);
+    const int rowHeight = metrics.height() + 5;
+    const int tagWidth = metrics.horizontalAdvance(QStringLiteral("FC2"));
+    constexpr int gap = 6;
+    constexpr meas::Kind kinds[] = {meas::Vpp, meas::Fc, meas::Rms};
+    const int maximumValueWidth = available - tagWidth - gap;
+    const QString noValue = QStringLiteral("--");
+    if (maximumValueWidth < metrics.horizontalAdvance(noValue))
+        return;
+
+    const int nominalValueWidth = metrics.horizontalAdvance(QStringLiteral("888.8 mV"));
+    const auto valueFor = [&](int channel, meas::Kind kind) -> const QString & {
+        const QString &value = m_scopeReadouts[channel][kind];
+        return value.isEmpty() ? noValue : value;
+    };
+
+    p.save();
+    p.setClipRect(QRect(g.x, g.y, g.w, g.h));
+    p.setFont(font);
+    const QColor textBackground = theme::color("#0b1120");
+    const auto drawLabel = [&](const QString &text, int x, int baseline) {
+        const QRect ink = metrics.tightBoundingRect(text).translated(x, baseline);
+        p.fillRect(ink.adjusted(-2, -1, 2, 1), textBackground);
+        p.drawText(x, baseline, text);
+    };
+    for (int c = 0; c < 2; ++c) {
+        const unsigned mask = m_scopeReadoutMask[c];
+        if (!mask)
+            continue;
+        int valueWidth = mask & (1u << meas::Fc)
+            ? metrics.horizontalAdvance(QStringLiteral("888.888888 MHz"))
+            : nominalValueWidth;
+        for (const auto kind : kinds)
+            if (mask & (1u << kind))
+                valueWidth = qMax(valueWidth, metrics.horizontalAdvance(valueFor(c, kind)));
+        valueWidth = qMin(valueWidth, maximumValueWidth);
+        const int blockWidth = tagWidth + gap + valueWidth;
+        const int x = c == 0 ? g.x + inset : g.x + g.w - inset - blockWidth;
+        int baseline = g.y + inset + (rowHeight - metrics.height()) / 2 + metrics.ascent();
+        p.setPen(theme::channel(c));
+        for (const auto kind : kinds) {
+            if (!(mask & (1u << kind)))
+                continue;
+            const QString tag = kind == meas::Fc ? QStringLiteral("FC%1").arg(c + 1)
+                                                 : tr(meas::tag(kind));
+            const QString &value = valueFor(c, kind);
+            const QString text = metrics.horizontalAdvance(value) <= valueWidth ? value
+                : metrics.elidedText(value, kind == meas::Fc ? Qt::ElideMiddle : Qt::ElideRight, valueWidth);
+            drawLabel(tag, x, baseline);
+            drawLabel(text, x + blockWidth - metrics.horizontalAdvance(text), baseline);
+            baseline += rowHeight;
+        }
+    }
+    p.restore();
 }
 
 void WaveView::wheelEvent(QWheelEvent *event)
@@ -1297,6 +1776,7 @@ void WaveView::histFeed(const WaveFrame &f)
         for (int c = 0; c < 2; ++c) {
             m_hist.lo[c].fill(nan, N);
             m_hist.hi[c].fill(nan, N);
+            m_hist.line[c].fill(nan, N);
         }
         m_histBase = f.snapMs;
     }
@@ -1308,7 +1788,7 @@ void WaveView::histFeed(const WaveFrame &f)
         const int k = adv >= N ? N : int(adv);
         const float nan = std::numeric_limits<float>::quiet_NaN();
         for (int c = 0; c < 2; ++c) {
-            for (QVector<float> *vec : {&m_hist.lo[c], &m_hist.hi[c]}) {
+            for (QVector<float> *vec : {&m_hist.lo[c], &m_hist.hi[c], &m_hist.line[c]}) {
                 if (k < N)
                     std::move(vec->begin() + k, vec->end(), vec->begin());
                 std::fill(vec->end() - k, vec->end(), nan);
@@ -1334,9 +1814,16 @@ void WaveView::histFeed(const WaveFrame &f)
         if (j1 < j0)
             continue;
         float *lo = m_hist.lo[c].data(), *hi = m_hist.hi[c].data();
-        for (int j = j0; j <= j1; ++j)
-            lo[j] = hi[j] = std::numeric_limits<float>::quiet_NaN();
         const bool peak = cf.isPeak();
+        const auto sample = [&](int i) { return peak ? (cf.v[i] + cf.vHi[i]) / 2 : cf.v[i]; };
+        for (int j = j0; j <= j1; ++j) {
+            lo[j] = hi[j] = std::numeric_limits<float>::quiet_NaN();
+            const double centre = m_hist.headS - (N - j - 0.5) * bs;
+            const double position = qBound(0.0, (centre - a0) / cf.xinc, double(n - 1));
+            const int a = int(position), b = qMin(a + 1, n - 1);
+            const float first = sample(a);
+            m_hist.line[c][j] = first + (sample(b) - first) * (position - a);
+        }
         for (int i = 0; i < n; ++i) {
             const int j = idxOf(a0 + double(i) * cf.xinc);
             if (j < 0)
@@ -1438,6 +1925,17 @@ void WaveView::centerTrigger()
     update();
 }
 
+void WaveView::followAutoScale()
+{
+    m_followAutoScale = true;
+    m_runShift = 0.0;
+    m_devLock = false;
+    m_gapClock.invalidate();
+    m_stableClock.invalidate();
+    for (auto &samples : m_avgAcc)
+        samples.clear();
+}
+
 void WaveView::zoomAt(int dir, double frac)
 {
     if (!m_have || m_span <= 0.0)
@@ -1483,6 +1981,30 @@ void WaveView::zoomAt(int dir, double frac)
 
 void WaveView::mousePressEvent(QMouseEvent *event)
 {
+    if (m_curPlace >= 0 && event->button() == Qt::LeftButton) {
+        const Grid g = grid();
+        if (QRect(g.x, g.y, g.w + 1, g.h + 1).contains(event->pos())) {
+            const int marker = m_curPlace;
+            if (!canPlaceCursor(marker)) {
+                cancelCursorPlacement();
+                emit cursorNotice(tr("Geen bruikbare opname voor deze cursor."));
+            } else if (marker % 2 == 0) {
+                m_previousCursorA = cursorA(marker);
+                m_curPlace = marker + 1;
+                moveCursor(marker, event->pos());
+                emit cursorPlacementChanged(m_curPlace);
+            } else {
+                m_curPlace = -1;
+                m_curMode |= marker < 2 ? 1 : 2;
+                QSettings().setValue(QStringLiteral("cursors/mode"), m_curMode);
+                moveCursor(marker, event->pos());
+                saveCursorPositions();
+                emit cursorPlacementChanged(-1);
+            }
+        }
+        event->accept();
+        return;
+    }
     const int tag = event->button() == Qt::LeftButton && m_have ? tagAt(event->pos()) : -1;
     if (tag >= 0) {
         // Ground tag drag: vertical position of that channel.
@@ -1576,18 +2098,12 @@ void WaveView::mouseMoveEvent(QMouseEvent *event)
         return;
     }
     if (m_curDrag >= 0) {
-        const Grid g = grid();
-        if (m_curDrag < 2 && g.w > 0 && m_span > 0.0) {
-            const double x = qBound(double(g.x), double(event->pos().x()), double(g.x + g.w));
-            m_curT[m_curDrag] = m_center - m_span / 2.0 + m_span * (x - g.x) / g.w;
-        } else if (m_curDrag >= 2 && g.h > 0 && chanVdiv(m_curCh) > 0.0) {
-            const double y = qBound(double(g.y), double(event->pos().y()), double(g.y + g.h));
-            const double divs = (g.y + g.h / 2.0 - y) / (g.h / 8.0);
-            m_curV[m_curDrag - 2] = divs * chanVdiv(m_curCh) - chanOffs(m_curCh);
-        }
-        emitCursors();
-        update();
+        moveCursor(m_curDrag, event->pos());
         event->accept();
+        return;
+    }
+    if (m_curPlace >= 0) {
+        update();
         return;
     }
     if (!m_dragging) {
@@ -1623,6 +2139,7 @@ void WaveView::mouseMoveEvent(QMouseEvent *event)
 void WaveView::mouseReleaseEvent(QMouseEvent *event)
 {
     if (event->button() == Qt::LeftButton && m_curDrag >= 0) {
+        saveCursorPositions();
         m_curDrag = -1;
         setCursor(Qt::CrossCursor);
         update();
@@ -1670,10 +2187,40 @@ void WaveView::mouseReleaseEvent(QMouseEvent *event)
 
 // --- Cursors + crosshair readout --------------------------------------
 
+void WaveView::restoreCursors()
+{
+    const QSettings preferences;
+    m_curMode = preferences.value(QStringLiteral("cursors/mode"), 0).toInt() & 3;
+    m_curCh = qBound(0, preferences.value(QStringLiteral("cursors/channel"), 0).toInt(), 1);
+    const QVariantList positions = preferences.value(QStringLiteral("cursors/positions")).toList();
+    if (positions.size() == 4) {
+        m_curT[0] = positions[0].toDouble();
+        m_curT[1] = positions[1].toDouble();
+        m_curV[0] = positions[2].toDouble();
+        m_curV[1] = positions[3].toDouble();
+    }
+    m_initCursors = m_curMode != 0 && positions.size() != 4;
+    emitCursors();
+}
+
+void WaveView::initializeCursors()
+{
+    if (!m_initCursors || !(m_span > 0.0))
+        return;
+    m_initCursors = false;
+    const int mode = m_curMode;
+    m_curMode = 0;
+    setCursorMode(mode);
+}
+
 void WaveView::setCursorMode(int mode)
 {
     const int added = mode & ~m_curMode;
     m_curMode = mode & 3;
+    if (m_curPlace >= 0 && !(m_curMode & (m_curPlace < 2 ? 1 : 2)))
+        cancelCursorPlacement();
+    if (added && !(m_span > 0.0))
+        m_initCursors = true;
     const double t0 = m_center - m_span / 2.0;
     if ((added & 1) && m_span > 0.0) {
         m_curT[0] = t0 + 0.3 * m_span;
@@ -1685,16 +2232,132 @@ void WaveView::setCursorMode(int mode)
         m_curV[1] = -2.0 * vdiv - offs;
     }
     m_curDrag = -1;
+    if (m_span > 0.0 && added)
+        saveCursorPositions();
     emitCursors();
     update();
 }
 
+void WaveView::saveCursorPositions() const
+{
+    QSettings().setValue(QStringLiteral("cursors/positions"),
+                         QVariantList{m_curT[0], m_curT[1], m_curV[0], m_curV[1]});
+}
+
 void WaveView::setCursorChannel(int ch)
 {
+    cancelCursorPlacement();
     m_curCh = qBound(0, ch, 1);
     const int mode = m_curMode;
     m_curMode &= ~2;
     setCursorMode(mode); // re-places the level cursors on the new scale
+}
+
+bool WaveView::canPlaceCursor(int marker) const
+{
+    return m_have && !m_xy && m_span > 0.0 && firstChannel() >= 0
+        && (marker < 2 || (m_frame.ch[m_curCh].valid && chanVdiv(m_curCh) > 0.0));
+}
+
+void WaveView::toggleCursorPairPlacement(int firstMarker)
+{
+    if (firstMarker != 0 && firstMarker != 2)
+        return;
+    if (m_curPlace >= 0 && m_curPlace / 2 == firstMarker / 2) {
+        cancelCursorPlacement();
+        return;
+    }
+    cancelCursorPlacement();
+    if (!canPlaceCursor(firstMarker)) {
+        emit cursorPlacementChanged(-1);
+        emit cursorNotice(tr("Geen bruikbare opname voor deze cursor."));
+        return;
+    }
+    m_curPlace = firstMarker;
+    setCursor(Qt::CrossCursor);
+    emit cursorPlacementChanged(m_curPlace);
+    update();
+}
+
+void WaveView::cancelCursorPlacement()
+{
+    if (m_curPlace < 0)
+        return;
+    if (m_curPlace % 2 == 1)
+        cursorA(m_curPlace) = m_previousCursorA;
+    m_curPlace = -1;
+    setCursor(Qt::CrossCursor);
+    emit cursorPlacementChanged(-1);
+    emitCursors();
+    update();
+}
+
+void WaveView::clearCursors()
+{
+    cancelCursorPlacement();
+    setCursorMode(0);
+    QSettings().setValue(QStringLiteral("cursors/mode"), 0);
+}
+
+void WaveView::moveCursor(int marker, const QPoint &pos)
+{
+    const Grid g = grid();
+    if (marker < 2 && g.w > 0 && m_span > 0.0) {
+        const double x = qBound(double(g.x), double(pos.x()), double(g.x + g.w));
+        m_curT[marker] = m_center - m_span / 2.0 + m_span * (x - g.x) / g.w;
+    } else if (marker >= 2 && g.h > 0 && chanVdiv(m_curCh) > 0.0) {
+        const double y = qBound(double(g.y), double(pos.y()), double(g.y + g.h));
+        const double divs = (g.y + g.h / 2.0 - y) / (g.h / 8.0);
+        m_curV[marker - 2] = divs * chanVdiv(m_curCh) - chanOffs(m_curCh);
+    }
+    emitCursors();
+    update();
+}
+
+void WaveView::autoPlaceCursors()
+{
+    cancelCursorPlacement();
+    if (!canPlaceCursor(0)) {
+        emit cursorNotice(tr("Geen bruikbare opname voor deze cursor."));
+        return;
+    }
+    const int channel = m_frame.ch[m_curCh].valid ? m_curCh : firstChannel();
+    const bool stabilized = m_stableClock.isValid();
+    const auto &trace = stabilized ? m_stable[channel] : m_frame.ch[channel];
+    const int count = trace.v.size();
+    if (count < 5 || !(trace.xinc > 0.0) || !std::isfinite(trace.xinc) || !std::isfinite(trace.xorig)) {
+        emit cursorNotice(tr("Geen volledige periode gevonden in het zichtbare signaal."));
+        return;
+    }
+
+    const double correction = m_useStableTrigger && !stabilized ? m_frame.viewTriggerShift : 0.0;
+    const double origin = trace.xorig + correction - (rollActive() ? m_rollShift : 0.0);
+    const double first = (m_center - m_span / 2.0 - origin) / trace.xinc;
+    const double last = (m_center + m_span / 2.0 - origin) / trace.xinc;
+    const int begin = int(qBound(0.0, std::ceil(first), double(count - 1)));
+    const int end = int(qBound(0.0, std::floor(last), double(count - 1)));
+    const auto cycle = meas::findCycle(trace.v.constData() + begin,
+                                      trace.isPeak() ? trace.vHi.constData() + begin : nullptr,
+                                      end - begin + 1, trace.yinc, (first + last) / 2.0 - begin);
+    if (!cycle.valid()) {
+        emit cursorNotice(tr("Geen volledige periode gevonden in het zichtbare signaal."));
+        return;
+    }
+
+    m_curCh = channel;
+    m_curMode = 3;
+    m_initCursors = false;
+    m_curT[0] = origin + (begin + cycle.start) * trace.xinc;
+    m_curT[1] = origin + (begin + cycle.end) * trace.xinc;
+    m_curV[0] = cycle.high;
+    m_curV[1] = cycle.low;
+    QSettings settings;
+    settings.setValue(QStringLiteral("cursors/mode"), m_curMode);
+    settings.setValue(QStringLiteral("cursors/channel"), m_curCh);
+    saveCursorPositions();
+    emitCursors();
+    update();
+    emit cursorNotice(tr("Markers geplaatst op één periode van CH%1.").arg(channel + 1));
 }
 
 void WaveView::emitCursors()
@@ -1729,16 +2392,32 @@ int WaveView::cursorAt(const QPoint &pos) const
 
 void WaveView::drawCursors(QPainter &p, const Grid &g)
 {
-    if (!m_curMode || g.w <= 0 || g.h <= 0)
+    if ((!m_curMode && m_curPlace < 0) || m_xy || g.w <= 0 || g.h <= 0)
         return;
+    p.save();
+    p.setClipRect(QRect(g.x, g.y, g.w + 1, g.h + 1), Qt::IntersectClip);
     QFont f = p.font();
     f.setPixelSize(11);
     f.setBold(true);
     p.setFont(f);
-    if ((m_curMode & 1) && m_span > 0.0) {
-        const QColor c(0xa7, 0x8b, 0xfa);
+    const QFontMetrics metrics(f);
+    const int labelHeight = metrics.height() + 4;
+    const auto drawLabel = [&](const QColor &color, const QString &label, double x, double y) {
+        const int width = metrics.horizontalAdvance(label) + 8;
+        const QRect box(qBound(g.x, qRound(x), qMax(g.x, g.x + g.w - width)),
+                        qBound(g.y, qRound(y), qMax(g.y, g.y + g.h - labelHeight)),
+                        width, labelHeight);
+        p.fillRect(box, theme::color(0x0b, 0x11, 0x20));
+        p.setPen(color);
+        p.drawText(box.adjusted(4, 0, -4, 0), Qt::AlignVCenter | Qt::AlignLeft, label);
+    };
+    const bool placingTime = m_curPlace >= 0 && m_curPlace < 2;
+    const bool placingLevel = m_curPlace >= 2;
+    if (m_span > 0.0 && (placingTime || (m_curMode & 1))) {
+        const QColor c = theme::color(0xa7, 0x8b, 0xfa);
         const double t0 = m_center - m_span / 2.0;
-        for (int i = 0; i < 2; ++i) {
+        const int count = placingTime ? m_curPlace : 2;
+        for (int i = 0; i < count; ++i) {
             const double x = g.x + g.w * (m_curT[i] - t0) / m_span;
             if (x < g.x - 1 || x > g.x + g.w + 1)
                 continue;
@@ -1746,14 +2425,31 @@ void WaveView::drawCursors(QPainter &p, const Grid &g)
             pen.setDashPattern({6.0, 3.0});
             p.setPen(pen);
             p.drawLine(QPointF(x, g.y), QPointF(x, g.y + g.h));
-            p.drawText(QPointF(x + 3, g.y + 12), i ? QStringLiteral("B") : QStringLiteral("A"));
+
+            const QString label = QStringLiteral("%1  %2").arg(i ? QLatin1String("B") : QLatin1String("A"),
+                                                               fmt::seconds(m_curT[i]));
+            const double row = g.y + g.h - 4 - (i ? 2 : 1) * labelHeight;
+            drawLabel(c, label, x + 3, row);
+            if (i == 1) {
+                const double dt = std::abs(m_curT[1] - m_curT[0]);
+                QString delta = QStringLiteral("Δt %1").arg(fmt::seconds(dt));
+                if (dt > 0.0) {
+                    const double hz = 1.0 / dt;
+                    const double unit = hz >= 1e6 ? 1e6 : hz >= 1e3 ? 1e3 : 1.0;
+                    delta += QStringLiteral(" · %1 %2").arg(hz / unit, 0, 'g', 4)
+                        .arg(unit == 1e6 ? QStringLiteral("MHz")
+                                         : unit == 1e3 ? QStringLiteral("kHz") : QStringLiteral("Hz"));
+                }
+                drawLabel(c, delta, x + 3, row - labelHeight);
+            }
         }
     }
     const double vdiv = chanVdiv(m_curCh);
-    if ((m_curMode & 2) && vdiv > 0.0) {
-        const QColor c(0x34, 0xd3, 0x99);
+    if (vdiv > 0.0 && m_frame.ch[m_curCh].valid && (placingLevel || (m_curMode & 2))) {
+        const QColor c = theme::color(0x34, 0xd3, 0x99);
         const double cy = g.y + g.h / 2.0;
-        for (int i = 0; i < 2; ++i) {
+        const int count = placingLevel ? m_curPlace - 2 : 2;
+        for (int i = 0; i < count; ++i) {
             const double y = cy - (m_curV[i] + chanOffs(m_curCh)) / vdiv * (g.h / 8.0);
             if (y < g.y - 1 || y > g.y + g.h + 1)
                 continue;
@@ -1761,9 +2457,16 @@ void WaveView::drawCursors(QPainter &p, const Grid &g)
             pen.setDashPattern({6.0, 3.0});
             p.setPen(pen);
             p.drawLine(QPointF(g.x, y), QPointF(g.x + g.w, y));
-            p.drawText(QPointF(g.x + g.w - 12, y - 3), i ? QStringLiteral("B") : QStringLiteral("A"));
+            QString label = QStringLiteral("%1  %2").arg(i ? QLatin1String("B") : QLatin1String("A"),
+                                                         fmt::volts(m_curV[i]));
+            if (i == 1)
+                label += QStringLiteral(" · ΔV %1").arg(fmt::volts(std::abs(m_curV[1] - m_curV[0])));
+            const bool above = i == 0 ? y >= g.y + labelHeight + 3 : y > g.y + g.h - labelHeight - 3;
+            drawLabel(c, label, g.x + g.w - metrics.horizontalAdvance(label) - 13,
+                      above ? y - labelHeight - 3 : y + 3);
         }
     }
+    p.restore();
 }
 
 void WaveView::drawReadout(QPainter &p, const Grid &g)
@@ -1796,13 +2499,12 @@ void WaveView::drawReadout(QPainter &p, const Grid &g)
         box.moveRight(m_mouse.x() - 12);
     if (box.bottom() > g.y + g.h)
         box.moveBottom(m_mouse.y() - 12);
-    p.setPen(QColor(0x24, 0x34, 0x49));
-    p.setBrush(QColor(0x0d, 0x17, 0x26, 230));
+    p.setPen(theme::color(0x24, 0x34, 0x49));
+    p.setBrush(theme::color(0x0d, 0x17, 0x26, 230));
     p.drawRoundedRect(box, 4, 4);
     for (int i = 0; i < lines.size(); ++i) {
-        p.setPen(i == 0 ? QColor(0xe2, 0xe8, 0xf0)
-                 : lines.at(i).startsWith(QLatin1String("CH1")) ? QColor(0xfa, 0xcc, 0x15)
-                                                                 : QColor(0x38, 0xbd, 0xf8));
+        p.setPen(i == 0 ? theme::color(0xe2, 0xe8, 0xf0)
+                 : theme::channel(lines.at(i).startsWith(QLatin1String("CH1")) ? 0 : 1));
         p.drawText(QPointF(box.x() + 6, box.y() + 4 + fm.ascent() + i * lh), lines.at(i));
     }
 }

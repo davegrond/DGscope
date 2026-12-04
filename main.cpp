@@ -1,16 +1,22 @@
+#include "ui/language.h"
 // ZOYI ZT703S/ZT706S PC GUI.
 // Scaffolding + dark window. link toolbar, SCPI console, *IDN?.
 
+#include <QAbstractButton>
 #include <QApplication>
+#include <QDataStream>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QKeyEvent>
+#include <QMouseEvent>
 #include <QMutex>
 #include <QMutexLocker>
 #include <QPalette>
 #include <QStyleFactory>
 #include <QtPlugin>
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 
@@ -20,6 +26,7 @@
 #endif
 #include <windows.h>
 #include <dbghelp.h>
+#include <mmsystem.h>
 #endif
 
 #include "ui/mainwindow.h"
@@ -34,34 +41,87 @@ Q_IMPORT_PLUGIN(QWindowsIntegrationPlugin)
 
 namespace {
 
-// Dark palette matching the QSS theme.
-QPalette darkPalette()
+#ifdef _WIN32
+QByteArray makeTone(int durationMs, int frequency, double decay)
 {
-    QPalette p;
-    const QColor bg     {QStringLiteral("#0b1120")}; // --bg
-    const QColor panel  {QStringLiteral("#132034")}; // --panel
-    const QColor panel2 {QStringLiteral("#0d1726")}; // --panel2
-    const QColor fg     {QStringLiteral("#e2e8f0")}; // --fg
-    const QColor dim    {QStringLiteral("#64748b")}; // --dim
-    const QColor accent {QStringLiteral("#38bdf8")}; // --accent / --ch2
-
-    p.setColor(QPalette::Window,          bg);
-    p.setColor(QPalette::WindowText,      fg);
-    p.setColor(QPalette::Base,            panel2);
-    p.setColor(QPalette::AlternateBase,   panel);
-    p.setColor(QPalette::Text,            fg);
-    p.setColor(QPalette::Disabled, QPalette::Text, dim);
-    p.setColor(QPalette::Button,          panel);
-    p.setColor(QPalette::ButtonText,      fg);
-    p.setColor(QPalette::Disabled, QPalette::ButtonText, dim);
-    p.setColor(QPalette::ToolTipBase,     panel2);
-    p.setColor(QPalette::ToolTipText,     fg);
-    p.setColor(QPalette::Highlight,       accent);
-    p.setColor(QPalette::HighlightedText, bg);
-    p.setColor(QPalette::Link,            accent);
-    p.setColor(QPalette::BrightText,      fg);
-    return p;
+    constexpr int sampleRate = 16000;
+    const int samples = sampleRate * durationMs / 1000;
+    const int bytes = samples * sizeof(qint16);
+    QByteArray sound;
+    QDataStream wave(&sound, QIODevice::WriteOnly);
+    wave.setByteOrder(QDataStream::LittleEndian);
+    wave.writeRawData("RIFF", 4);
+    wave << quint32(36 + bytes);
+    wave.writeRawData("WAVEfmt ", 8);
+    wave << quint32(16) << quint16(1) << quint16(1) << quint32(sampleRate)
+         << quint32(sampleRate * sizeof(qint16)) << quint16(sizeof(qint16)) << quint16(16);
+    wave.writeRawData("data", 4);
+    wave << quint32(bytes);
+    for (int i = 0; i < samples; ++i) {
+        const double t = double(i) / sampleRate;
+        const double tone = std::sin(2 * 3.141592653589793 * frequency * t);
+        wave << qint16(5200 * tone * std::exp(-decay * t));
+    }
+    return sound;
 }
+#endif
+
+class ButtonFeedback : public QObject {
+public:
+#ifdef _WIN32
+    ~ButtonFeedback() override { PlaySoundA(nullptr, nullptr, 0); }
+#endif
+
+    void setContinuity(bool closed)
+    {
+        if (closed == m_continuity)
+            return;
+        m_continuity = closed;
+#ifdef _WIN32
+        if (closed)
+            PlaySoundA(m_buzzer.constData(), nullptr, SND_MEMORY | SND_ASYNC | SND_LOOP | SND_NODEFAULT);
+        else
+            PlaySoundA(nullptr, nullptr, 0);
+#else
+        if (closed)
+            QApplication::beep();
+#endif
+    }
+
+protected:
+    bool eventFilter(QObject *target, QEvent *event) override
+    {
+        const auto type = event->type();
+        if (m_continuity || (type != QEvent::MouseButtonPress && type != QEvent::MouseButtonDblClick
+            && type != QEvent::KeyPress))
+            return false;
+        const auto *button = qobject_cast<QAbstractButton *>(target);
+        if (!button || !button->isEnabled())
+            return false;
+
+        if (type == QEvent::KeyPress) {
+            const auto *key = static_cast<QKeyEvent *>(event);
+            if (key->key() != Qt::Key_Space || key->isAutoRepeat())
+                return false;
+        } else if (static_cast<QMouseEvent *>(event)->button() != Qt::LeftButton) {
+            return false;
+        }
+
+#ifdef _WIN32
+        PlaySoundA(m_click.constData(), nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+#else
+        QApplication::beep();
+#endif
+        return false;
+    }
+
+private:
+    bool m_continuity = false;
+#ifdef _WIN32
+    const QByteArray m_click = makeTone(32, 1250, 170);
+    const QByteArray m_buzzer = makeTone(100, 2000, 0);
+#endif
+};
 
 } // namespace
 
@@ -129,6 +189,43 @@ LONG WINAPI writeCrashDump(EXCEPTION_POINTERS *info)
 }
 #endif
 
+int runWindows(QApplication &app, QString autoPort, bool verbose, bool connectOnStartup,
+               ButtonFeedback &buttonFeedback)
+{
+    language::EnglishTranslator english;
+    if (language::savedEnglish())
+        app.installTranslator(&english);
+
+    int result = 0;
+    bool reopen = false;
+    do {
+        reopen = false;
+        bool nextEnglish = false;
+        {
+            MainWindow win(autoPort, verbose, nullptr, connectOnStartup);
+            QObject::connect(&win, &MainWindow::continuityChanged, &buttonFeedback, &ButtonFeedback::setContinuity);
+            QObject::connect(&win, &MainWindow::languageChangeRequested, &win,
+                             [&](bool useEnglish, const QString &port) {
+                nextEnglish = useEnglish;
+                autoPort = port;
+                connectOnStartup = !port.isEmpty();
+                reopen = true;
+            });
+            QObject::connect(&win, &MainWindow::closeAccepted, &app, [&app] { app.exit(0); });
+            win.show();
+            result = app.exec();
+        }
+        if (reopen) {
+            buttonFeedback.setContinuity(false);
+            if (nextEnglish)
+                app.installTranslator(&english);
+            else
+                app.removeTranslator(&english);
+        }
+    } while (reopen);
+    return result;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -151,9 +248,10 @@ int main(int argc, char **argv)
     QApplication::setOrganizationName(QStringLiteral("zoyi"));
     // Fusion renders every QSS rule; the native Windows and macOS styles fight them.
     QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
-    QApplication::setPalette(darkPalette());
     QApplication::setFont(theme::sansFont());
-    app.setStyleSheet(theme::stylesheet());
+    theme::apply(theme::saved());
+    ButtonFeedback buttonFeedback;
+    app.installEventFilter(&buttonFeedback);
 
     // zoyi_gui [-v] [COMxx]  - -v mirrors console traffic to stderr; a port
     // name auto-connects at startup (test runs and scripted checks).
@@ -167,7 +265,5 @@ int main(int argc, char **argv)
             autoPort = arg;
     }
 
-    MainWindow win(autoPort, verbose);
-    win.show();
-    return app.exec();
+    return runWindows(app, autoPort, verbose, true, buttonFeedback);
 }

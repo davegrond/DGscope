@@ -1,15 +1,61 @@
 #pragma once
 
+#include <QColor>
 #include <QFont>
+#include <QMargins>
 #include <QString>
 
-// Global look: one QSS theme from a small set of colour tokens. Fonts use
-// family stacks with installed-family detection.
+class QLabel;
+class QPainter;
+class QRect;
+class QWidget;
+
 namespace theme {
 
+enum class Mode { Standard, Black, White, Navy, DarkGray, Forest, Purple, WarmLight, DarkMode, Count };
+inline constexpr int kScopeReadoutPixels = 17;
+inline constexpr int kScopeDisplayWidth = 92;
+inline constexpr int kScopeDisplayHeight = 23;
+inline constexpr QMargins kScopeCardMargins(8, 6, 8, 6);
+inline constexpr int kScopeCardSpacing = 5;
+inline constexpr int kScopeCardHeadingHeight = 23;
+inline constexpr int kScopeControlLabelWidth = 42;
+inline constexpr int kScopeButtonWidth = 38;
+inline constexpr int kScopeButtonHeight = 27;
+inline constexpr int kScopePanelGap = 4;
+inline constexpr int kBottomPanelHeight = 224;
+inline constexpr int kBottomPanelSideMargin = 8;
+inline constexpr int kBottomPanelVerticalMargin = 6;
+inline constexpr int kBottomPanelSpacing = 6;
+inline constexpr int kBottomPanelControlHeight = 26;
+inline constexpr int kFunctionPanelMinimumHeight = 150;
+inline constexpr int kFunctionPanelMargin = 10;
+inline constexpr int kFunctionPanelSpacing = 7;
+inline constexpr int kFunctionControlHeight = 26;
+inline constexpr int kPlotLabelGap = 6;
+inline constexpr char kInstrumentPlotGrid[] = "#243449";
+inline constexpr char kInstrumentPlotFrame[] = "#3b506e";
+void drawInstrumentPlotBackground(QPainter &painter, const QRect &rect);
 QFont sansFont();      // IBM Plex Sans -> Segoe UI
 QFont monoFont();      // IBM Plex Mono -> Cascadia Mono -> Consolas
 QString monoFamily();
-QString stylesheet();  // the whole app theme; call once on the QApplication
+QString segmentFamily();
+QString stylesheet();
+Mode selected();
+Mode saved();
+void apply(Mode mode);
+QColor color(const QColor &original);
+inline QColor color(const char *original) { return color(QColor(QString::fromLatin1(original))); }
+inline QColor color(int r, int g, int b, int a = 255) { return color(QColor(r, g, b, a)); }
+QColor channel(int index);
+QColor channel(int index, const QColor &original);
+inline QColor channel(int index, const char *original) { return channel(index, QColor(QString::fromLatin1(original))); }
+QString channelToken(int index);
+void setChannelColor(int index, const QColor &choice);
+void resetChannelColors();
+void setRichText(QLabel *label, const QString &text);
+void setInlineStyle(QWidget *widget, const QString &style);
+void refreshInline(QWidget *window);
+QString recolor(const QString &source);
 
 } // namespace theme

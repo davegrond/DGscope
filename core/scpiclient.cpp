@@ -32,11 +32,11 @@ ScpiClient::ScpiClient(QObject *parent)
         // reply (and the probes behind it) for up to 201 s.
         const bool answered = m_lastRx.elapsed() < m_resyncTimer.interval();
         if (writesFailing()) {
-            linkLost(tr("writes keep failing"));
+            linkLost(tr("verzenden blijft mislukken"));
             return;
         }
         if (!portListed() || m_lastRx.elapsed() > kSilentMs || (answered && ++m_resyncSilent >= 5)) {
-            linkLost(tr("no answer from the meter"));
+            linkLost(tr("geen antwoord van de meter"));
             return;
         }
         // Unanswered: the probe waits behind a held reply. Don't pile more behind it; one
@@ -45,7 +45,7 @@ ScpiClient::ScpiClient(QObject *parent)
             m_resyncTimer.start(3000);
             return;
         }
-        emit traffic(QStringLiteral("! resync: no marker, probing again"));
+        emit traffic(QStringLiteral("! Geen synchronisatiemarkering. Opnieuw proberen."));
         sendResyncProbe();
     });
 }
@@ -70,9 +70,9 @@ void ScpiClient::openPort(const QString &name)
     m_port.setStopBits(QSerialPort::OneStop);
     m_port.setFlowControl(QSerialPort::NoFlowControl);
     if (!m_port.open(QSerialPort::ReadWrite)) {
-        emit traffic(QStringLiteral("! open %1 failed: %2")
+        emit traffic(tr("! Kan %1 niet openen: %2")
                          .arg(name, m_port.errorString()));
-        emit failed(tr("open %1: %2").arg(name, m_port.errorString()));
+        emit failed(tr("Kan %1 niet openen: %2").arg(name, m_port.errorString()));
         return;
     }
     // Tasks posted while the link was closed belong to the old one.
@@ -97,7 +97,7 @@ void ScpiClient::afterDtr()
     if (!m_port.isOpen())
         return;
     m_port.clear(QSerialPort::Input);
-    emit traffic(QStringLiteral(". link up %1 115200 8N1 DTR").arg(m_port.portName()));
+    emit traffic(tr(". Verbonden met %1 op 115200 8N1 DTR").arg(m_port.portName()));
     emit opened(m_port.portName());
     pump();
 }
@@ -118,7 +118,7 @@ void ScpiClient::closePort()
     m_rx.clear();
     if (wasOpen) {
         m_port.close(); // no clear(): it errors on a dead port
-        emit traffic(QStringLiteral(". link down"));
+        emit traffic(tr(". Verbinding verbroken"));
     }
     m_losing = m_closing = false;
     emit closed();
@@ -137,7 +137,7 @@ void ScpiClient::onError(QSerialPort::SerialPortError error)
         m_errorBurst = 0;
     }
     if (++m_errorBurst <= 3)
-        emit traffic(QStringLiteral("! port error: %1").arg(m_port.errorString()));
+        emit traffic(QStringLiteral("! Poortfout: %1").arg(m_port.errorString()));
     if (m_losing)
         return; // close() on a dead port reports errors too
     if (error == QSerialPort::WriteError) {
@@ -163,7 +163,7 @@ void ScpiClient::writeFailed()
         return;
     QTimer::singleShot(0, this, [this, gen = m_openGen, gone] {
         if (gen == m_openGen && m_port.isOpen() && (gone || writesFailing())) // not revived meanwhile
-            linkLost(tr("writes keep failing"));
+            linkLost(tr("verzenden blijft mislukken"));
     });
 }
 
@@ -204,9 +204,11 @@ void ScpiClient::dropPumpWork()
 
 void ScpiClient::checkAlive()
 {
-    // Silent past the longest firmware wait: dead even when the OS keeps the handle.
-    if (m_port.isOpen() && !m_dtrTimer.isActive() && m_lastRx.isValid() && m_lastRx.elapsed() > kSilentMs)
-        linkLost(tr("no answer from the meter"));
+    int limit = kSilentMs;
+    if (!m_inflight.empty())
+        limit = qMax(limit, replyTimeout(m_inflight.front()));
+    if (m_port.isOpen() && !m_dtrTimer.isActive() && m_lastRx.isValid() && m_lastRx.elapsed() > limit)
+        linkLost(tr("geen antwoord van de meter"));
 }
 
 void ScpiClient::leaveThenClose(const QString &cmd)
@@ -227,7 +229,7 @@ void ScpiClient::leaveThenClose(const QString &cmd)
         const bool queued = !m_queue.empty() && m_queue.front().closeAfter;
         const bool buffered = !m_inflight.empty() && m_inflight.back().closeAfter && m_port.bytesToWrite() > 0;
         if (queued || buffered)
-            emit traffic(QStringLiteral("! meter busy: SYST:PAR OFF not sent"));
+            emit traffic(tr("! Meter bezet. SYST:PAR OFF niet verzonden."));
         closePort();
     });
     pump();
@@ -260,7 +262,7 @@ void ScpiClient::linkLost(const QString &why)
     m_rx.clear();
     m_port.close();
     m_losing = m_closing = false;
-    emit traffic(QStringLiteral("! link lost: %1").arg(why));
+    emit traffic(tr("! Verbinding weggevallen: %1").arg(why));
     emit failed(why);
     emit closed();
 }
@@ -279,15 +281,17 @@ void ScpiClient::query(const QString &cmd, qint64 cookie)
 
 void ScpiClient::submit(const QString &cmd, qint64 cookie, bool wantsReply,
                         bool isRaw, bool quiet, const QString &coalesceKey,
-                        bool ahead)
+                        bool ahead, int timeoutMs, const QByteArray &block)
 {
     Task t;
     t.cmd = cmd;
+    t.block = block;
     t.wantsReply = wantsReply;
     t.isRaw = isRaw;
     t.quiet = quiet;
     t.cookie = cookie;
     t.key = coalesceKey;
+    t.timeoutMs = timeoutMs;
     if (ahead)
         m_queue.push_back(std::move(t));
     else
@@ -316,13 +320,19 @@ bool ScpiClient::writeTask(Task &t)
         m_errDrain = 0;
     if (!t.quiet)
         emit traffic(QStringLiteral("-> ") + t.cmd);
-    const QByteArray bytes = (t.cmd + QLatin1Char('\n')).toUtf8();
+    QByteArray bytes = t.cmd.toUtf8();
+    if (!t.block.isEmpty()) {
+        const QByteArray length = QByteArray::number(t.block.size());
+        bytes += t.cmd.endsWith(QLatin1Char(',')) ? "#" : " #";
+        bytes += QByteArray::number(length.size()) + length + t.block;
+    }
+    bytes += '\n';
     if (m_port.write(bytes) < 0) {
-        emit traffic(QStringLiteral("! write failed: %1").arg(m_port.errorString()));
+        emit traffic(QStringLiteral("! Verzenden mislukt: %1").arg(m_port.errorString()));
         if (t.closeAfter) // a mode switch on a dead port: reconnect anyway
             QTimer::singleShot(0, this, [this, gen = m_openGen] {
                 if (gen == m_openGen && m_port.isOpen())
-                    linkLost(tr("write failed"));
+                    linkLost(tr("verzenden mislukt"));
             });
         else
             writeFailed();
@@ -359,7 +369,7 @@ void ScpiClient::pump()
             return;
         }
         m_inflight.push_back(std::move(t));
-        m_timer.start(m_timeoutMs);
+        m_timer.start(replyTimeout(m_inflight.front()));
         return;
     }
 
@@ -385,7 +395,7 @@ void ScpiClient::pump()
         }
         m_inflight.push_back(std::move(t));
         if (first)
-            m_timer.start(m_timeoutMs);
+            m_timer.start(replyTimeout(m_inflight.front()));
     }
     // A non-quiet pump set may have queued an error check with nothing in
     // flight: start it now.
@@ -419,7 +429,7 @@ void ScpiClient::onReadyRead()
             m_rx.clear();
             if (m_port.write("*ESE 0\n") >= 0)
                 m_wireQueued += 7;
-            emit traffic(QStringLiteral(". resync done, link clean"));
+            emit traffic(tr(". Verbinding opnieuw gesynchroniseerd"));
             pump();
         }
         return;
@@ -427,7 +437,7 @@ void ScpiClient::onReadyRead()
     // Progress-based timeout: a long block that keeps arriving never times
     // out, only a silent link does.
     if (!in.isEmpty() && !m_inflight.empty() && m_timer.isActive())
-        m_timer.start(m_timeoutMs);
+        m_timer.start(replyTimeout(m_inflight.front()));
     for (;;) {
         if (!m_inflight.empty() && m_inflight.front().isRaw) {
             if (!tryReadBlock())
@@ -439,7 +449,7 @@ void ScpiClient::onReadyRead()
         // garbage lines for the tasks behind.
         if (!m_inflight.empty() && m_rx.size() >= 2 && m_rx.at(0) == '#'
             && m_rx.at(1) >= '1' && m_rx.at(1) <= '9') {
-            desyncResync(m_inflight.front().cmd, "block for a text query");
+            desyncResync(m_inflight.front().cmd, "gegevensblok bij tekstquery");
             return;
         }
         const int nl = m_rx.indexOf('\n');
@@ -454,7 +464,7 @@ void ScpiClient::onReadyRead()
             continue;
 
         if (m_inflight.empty()) {
-            emit traffic(QStringLiteral("<- ") + line + QStringLiteral("  (unsolicited)"));
+            emit traffic(QStringLiteral("<- ") + line + QStringLiteral("  (ongevraagd)"));
             continue;
         }
         // A copy: a response slot may submit, drop or even close the link.
@@ -462,7 +472,7 @@ void ScpiClient::onReadyRead()
         if (cur.isErrCheck && !cur.drainFor.isEmpty()) {
             const int code = line.section(QLatin1Char(','), 0, 0).toInt();
             if (code != 0) {
-                emit traffic(QStringLiteral(". %1 NAN, pump-side SYST:ERR %2")
+                emit traffic(tr(". %1 gaf NAN. SYST:ERR %2 bij het ophalen.")
                                  .arg(cur.drainFor, line));
                 if (++m_errDrain < 8)
                     drainAfterQuietNan(cur.drainFor);
@@ -490,7 +500,7 @@ void ScpiClient::onReadyRead()
                 drainAfterQuietNan(cur.cmd);
             finishCurrent();
         } else {
-            emit traffic(QStringLiteral("<- ") + line + QStringLiteral("  (unexpected)"));
+            emit traffic(QStringLiteral("<- ") + line + QStringLiteral("  (onverwacht)"));
         }
     }
 }
@@ -502,18 +512,21 @@ void ScpiClient::onTimeout()
     const Task head = m_inflight.front();
     QString partial;
     if (!m_rx.isEmpty()) {
-        partial = head.isRaw ? QStringLiteral("  (partial: %1 B)").arg(m_rx.size())
-                             : QStringLiteral("  (partial: %1)")
+        partial = head.isRaw ? tr("  (gedeeltelijk: %1 B)").arg(m_rx.size())
+                             : tr("  (gedeeltelijk: %1)")
                                    .arg(QString::fromUtf8(m_rx.trimmed()));
     }
     const int more = int(m_inflight.size()) - 1;
-    emit traffic(QStringLiteral("! timeout %1 ms: %2%3%4")
-                     .arg(m_timeoutMs)
+    emit traffic(tr("! Wachttijd van %1 ms overschreden: %2%3%4")
+                     .arg(replyTimeout(head))
                      .arg(head.cmd, partial,
-                          more > 0 ? QStringLiteral("  (%1 more in flight dropped)").arg(more)
+                          more > 0 ? tr("  (nog %1 lopende opdrachten geannuleerd)").arg(more)
                                    : QString()));
     // Replies behind a lost one cannot be matched any more: drop them all,
     // then resync so their late answers never pair with newer tasks.
+    for (const auto &task : m_inflight)
+        if (task.cmd.startsWith(QLatin1String("MMEM:DATA?")))
+            emit response(task.cookie, task.cmd, QStringLiteral("NAN"));
     m_inflight.clear();
     m_rx.clear();
     finishSet(head);
@@ -522,10 +535,13 @@ void ScpiClient::onTimeout()
 
 void ScpiClient::desyncResync(const QString &cmd, const char *why)
 {
-    emit traffic(QStringLiteral("! desync on %1 (%2): %3 in flight dropped")
+    emit traffic(QStringLiteral("! Synchronisatie verloren bij %1 (%2). %3 lopende opdrachten geannuleerd.")
                      .arg(cmd, QLatin1String(why))
                      .arg(m_inflight.size()));
     m_timer.stop();
+    for (const auto &task : m_inflight)
+        if (task.cmd.startsWith(QLatin1String("MMEM:DATA?")))
+            emit response(task.cookie, task.cmd, QStringLiteral("NAN"));
     m_inflight.clear();
     m_rx.clear();
     startResync();
@@ -537,7 +553,7 @@ void ScpiClient::startResync()
         return; // nothing after the leave's OFF: the port closes anyway
     m_resync = true;
     m_resyncSilent = 0;
-    emit traffic(QStringLiteral(". resync: holding the queues until the link is clean"));
+    emit traffic(tr(". Wachtrijen gepauzeerd tot de verbinding weer synchroon loopt"));
     sendResyncProbe();
 }
 
@@ -550,7 +566,7 @@ void ScpiClient::sendResyncProbe()
                                  .arg(m_resyncTok)
                                  .toLatin1();
     if (m_port.write(probe) < 0) {
-        emit traffic(QStringLiteral("! write failed: %1").arg(m_port.errorString()));
+        emit traffic(QStringLiteral("! Verzenden mislukt: %1").arg(m_port.errorString()));
         writeFailed(); // also probes again next tick
     } else {
         m_wireQueued += probe.size();
@@ -600,12 +616,15 @@ bool ScpiClient::tryReadBlock()
         if (line != QLatin1String("NAN")) {
             // Only NAN is a real text answer to WAV:DATA?. Anything else is
             // the reply of another query: the stream is shifted.
-            desyncResync(cur.cmd, "text for a block query");
+            desyncResync(cur.cmd, "tekst bij blokquery");
             return false;
         }
         m_rx.remove(0, lf + 1);
-        emit traffic(QStringLiteral(". %1 answered %2, no block").arg(cur.cmd, line));
-        emit rawResponse(cur.cookie, cur.cmd, QByteArray());
+        emit traffic(QStringLiteral(". %1 gaf %2 zonder gegevensblok").arg(cur.cmd, line));
+        if (cur.cmd.startsWith(QLatin1String("MMEM:DATA?")))
+            emit response(cur.cookie, cur.cmd, line);
+        else
+            emit rawResponse(cur.cookie, cur.cmd, QByteArray());
         if (cur.quiet && line == QLatin1String("NAN"))
             drainAfterQuietNan(cur.cmd);
         finishCurrent();
@@ -615,15 +634,16 @@ bool ScpiClient::tryReadBlock()
         return false;
     const int digits = m_rx.at(1) - '0';
     if (digits < 1 || digits > 9) {
-        desyncResync(cur.cmd, "bad block digit count");
+        desyncResync(cur.cmd, "ongeldig aantal cijfers in blokkop");
         return false;
     }
     if (m_rx.size() < 2 + digits)
         return false;
     bool ok = false;
     const qint64 len = m_rx.mid(2, digits).toLongLong(&ok);
-    if (!ok || len < 0 || len > 4000000) {
-        desyncResync(cur.cmd, "bad block length");
+    const qint64 limit = cur.cmd.startsWith(QLatin1String("MMEM:DATA?")) ? 128 * 1024 * 1024 : 4000000;
+    if (!ok || len < 0 || len > limit) {
+        desyncResync(cur.cmd, "ongeldige bloklengte");
         return false;
     }
     if (m_rx.size() < 2 + digits + len + 1)
@@ -681,7 +701,7 @@ void ScpiClient::finishCurrent()
         m_inflight.pop_front();
         finishSet(done);
         if (!m_inflight.empty())
-            m_timer.start(m_timeoutMs); // the next reply's own timeout
+            m_timer.start(replyTimeout(m_inflight.front())); // the next reply's own timeout
     }
     pump();
 }

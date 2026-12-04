@@ -32,6 +32,14 @@ struct Result {
 // Volts = (code - zero) * factor.
 Result screenBasis(const int8_t *codes, int n, double rate, double zero, double factor);
 
+// Fractional sample positions and voltage extrema of a full cycle.
+struct Cycle {
+    double start = 0.0, end = 0.0, low = 0.0, high = 0.0;
+    bool valid() const { return end > start; }
+};
+Cycle findCycle(const float *samples, const float *peaks, int count,
+                double voltsPerCode, double nearSample);
+
 const char *tag(Kind k);   // readout name, such as "Vpp"
 const char *name(Kind k);  // menu name, such as "Peak to peak"
 // Value text with the meter's digit rule and SI prefix, such as "1.25 kHz",

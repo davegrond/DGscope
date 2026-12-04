@@ -58,6 +58,7 @@ struct WaveFrame {
     int recN = 0;         // raw record length in samples
     bool full = false;    // true: the whole raw record (overview / deep fetch)
     bool roll = false;    // Roll frame, newest sample on the right edge
+    double viewTriggerShift = 0.0; // software trigger correction for the live plot only
     qint64 snapMs = 0;    // PC time the cycle's WAV:SNAP went out (roll clock)
 };
 Q_DECLARE_METATYPE(WaveFrame)
@@ -88,6 +89,7 @@ class FramePump : public QObject {
 public:
     explicit FramePump(QObject *parent = nullptr);
 
+    static constexpr int kSpectrumCaptureSamples = 65536;
     void setClient(ScpiClient *client); // same thread as the client only
     void setPoints(int points);         // WAV:POIN n (max pts/channel); 0 = full window
 
@@ -98,6 +100,10 @@ signals:
     // fetch (running == false): the view then zooms and pans in it locally.
     void record(const WaveFrame &rec);
     void status(const QString &trigStat); // raw TRIG:STAT? answer (TD/WAIT/RUN/AUTO/STOP)
+    void autoScaleState(bool busy, bool confirmed);
+    void fftFrame(const WaveFrame &frame);
+    void bodeStatus(bool busy, const QString &message);
+    void bodePoint(double hz, double gain, double phase);
     void info(const QString &line); // "." / "!" lines for the console
     void stateChanged(const DeviceState &s); // Any polled setting changed
     // Answer to request(tag, ...). text for a line reply, raw for a block.
@@ -141,14 +147,24 @@ public slots:
     void setTrigAlign(bool on);
     // The view draws sin(x)/x: find the crossing on that curve, not the straight line.
     void setTrigAlignSinc(bool on);
+    void setStableTrigger(bool on) { m_stableTrigger = on; }
     // ACQ:ROLL: the meter rolls at >= 200 ms/div in Auto only
     // while this is on. Same set + quiet read-back barrier.
     void setRoll(bool on);
+    void setRecordDepth(int points);
     // generic UI lane traffic for panels (screenshot, remote, DMM,
     // generator). request() answers through reply(tag, ...), tag 0-255.
     // sendCommand() is a set with the usual SYST:ERR? check (console).
     void request(int tag, const QString &cmd, bool raw);
     void sendCommand(const QString &cmd);
+    void requestFirmware(int tag, const QString &cmd);
+    void sendFirmwareWrite(const QString &cmd, const QByteArray &data);
+    void uploadGeneratorWave(const QByteArray &codes);
+    void autoScale();
+    void setDesktopFft(bool on) { m_desktopFft = on; }
+    void setOverviewLine(bool on);
+    void startBode(double firstHz, double lastHz, int points);
+    void cancelBode();
     // request() that first drops a queued task with the same key (polling panels).
     void requestLatest(int tag, const QString &cmd, bool raw, const QString &key);
 
@@ -163,7 +179,7 @@ private:
     enum Step {
         SDisp = 1, SPre, SSeq, CPre, CData, CFram,
         SScal, SPos, SBase, SWin, RScal, RPos, RStat, SRec, RRec,
-        SRun,               // TRIG:STAT? barrier after RUN/STOP/SING
+        SRun, SAuto, SAutoSettings,         // TRIG:STAT? after run control, *OPC? after autoscale
         KSeq, KPre, KData, KEnv, // whole-record fetch (overview / deep)
         CMeas,              // WAV:MEAS? firmware readouts
         SPoll,              // state poll answer (ch = poll index)
@@ -171,10 +187,12 @@ private:
         SCap,               // capability probe answer (ch = probe index)
         SRollN,             // Record count (POIN 0 PRE?) of a roll cycle
         SRollScal,          // TIM:SCAL? barrier after a timebase step while rolling
+        BSnapshot, BSetup, BOutput, BFrequency, BPre, BFrame, BRestore,
         SUser               // Request() answer (ch = tag), any gen
     };
     // The meter rolls when ACQ:ROLL is on, TIM:SCAL >= 200 ms/div and
     // the sweep is AUTO (firmware request.hpp rolling()).
+    void updateTriggerType(const QString &mode);
     bool rolling() const;
     void readRoll(const QString &pre); // roll cycle: newest screen of the record
     void submitPoll(int idx, Step step, bool ahead, const QString &key = QString());
@@ -184,7 +202,7 @@ private:
     qint64 cookie(Step s, int ch) const { return (qint64(m_gen) << 16) | (s << 8) | ch; }
     bool current(qint64 c) const { return (c >> 16) == qint64(m_gen); }
 
-    void sendSetup(bool quiet = false); // context + base probe; leads to sendWindow()
+    void sendSetup(bool quiet = false, bool horizontalKnown = false); // context + base probe; leads to sendWindow()
     void resyncSetup();     // quiet re-read of DISP + record size (e.g. CH2 toggled, -222)
     void sendWindow(const QString &leadSet = QString(), bool ahead = false,
                     bool checkRec = true);
@@ -200,10 +218,12 @@ private:
     void rateTick();
     void capsDone(); // all probes answered: log and emit capsKnown
     void syncFromOffset();  // keep m_pos/m_offs consistent + clamped
-    void alignTrigger();    // Shift m_cycle by the interpolated crossing
+    bool alignTrigger();    // Shift m_cycle by the interpolated crossing
+    void recoverTrigger(); // software edge trigger for a live Auto frame
     double recordStart(double preT0, int count, double xinc); // PRE xorig 0 fallback
     void onStatus(const QString &answer, bool barrier); // RStat / SRun answers
-    void startRecordFetch(bool deep); // SNAP + SEQ?, then per channel the whole record
+    enum class RecordPurpose { Overview, Spectrum, Both };
+    void startRecordFetch(bool deep, RecordPurpose purpose = RecordPurpose::Overview);
     void finishRecord();
     // A record chain still queued (key "REC") is dropped. True when one
     // was busy: the caller must then re-send the screen window, because the
@@ -212,6 +232,34 @@ private:
     void restartAfterBarrier(); // gen bumped by the caller: window or new cycle
     void resumeFromIdle();  // stopped -> running: screen window, cycles again
     static double ladderStep(double cur, int dir); // 1-2-5, 10 ns .. 20 s
+
+    void submitBode(const QString &command, Step step, int index = 0, bool raw = false);
+    void setBode(const QString &command);
+    void bodeText(Step step, int index, const QString &answer);
+    void nextBodePoint();
+    void captureBode();
+    void finishBode(const QString &message);
+    void restoreBode();
+    void endBode(QString message, bool resume);
+
+    struct BodeSweep {
+        bool active = false;
+        bool changed = false;
+        bool restoring = false;
+        int point = 0;
+        int valid = 0;
+        int restoreAttempts = 0;
+        int captureAttempts = 0;
+        double hz = 0.0;
+        QVector<double> frequencies;
+        QStringList saved;
+        QString status;
+    } m_bode;
+    QTimer m_bodeDelay;
+    QTimer m_bodeTimeout;
+    QElapsedTimer m_fftClock;
+    bool m_desktopFft = false;
+    bool m_overviewLine = false;
 
     ScpiClient *m_client = nullptr;
     QTimer m_retry;     // 30 ms after a skipped frame
@@ -231,6 +279,8 @@ private:
     bool m_chOn[2] = {true, true};
     int m_dispGot = 0;
     int m_setupMask = 0;   // 1=scal 2=pos 4=base -> sendWindow()
+    bool m_autoScaling = false;
+    bool m_edgeTrigger = true;
     bool m_setupQuiet = false;
     int m_refreshMask = 0; // 1=scal 2=pos -> maybe re-send window
     double m_scal = 0.0;   // s/div
@@ -293,6 +343,7 @@ private:
     bool m_recBusy = false; // a record fetch chain is in flight
     bool m_recDeep = false; // the chain in flight is the deep (stopped) one
     int m_recPending = 0;   // channels still to arrive in the chain
+    RecordPurpose m_recPurpose = RecordPurpose::Overview;
     bool m_idle = false;    // stopped with the deep record held: no cycles
     WaveFrame m_rec;        // record under assembly
     qint64 m_frames = 0;
@@ -307,5 +358,6 @@ private:
     // Trigger alignment.
     bool m_align = true;
     bool m_alignSinc = true;
+    bool m_stableTrigger = false;
     int m_alignHit = 0, m_alignMiss = 0; // per 2 s, logged with the rate line
 };

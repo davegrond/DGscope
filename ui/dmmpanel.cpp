@@ -1,6 +1,10 @@
 #include "dmmpanel.h"
 
+#include "displaycombo.h"
+#include "theme.h"
+
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFileDialog>
@@ -8,12 +12,15 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLocale>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
+#include <QSettings>
 #include <QSignalBlocker>
 #include <QStandardPaths>
 #include <QTimer>
+#include <QtMath>
 #include <QVBoxLayout>
 
 #include <cmath>
@@ -26,24 +33,33 @@ struct Fn {
     const char *label;
     const char *cmd;
     const char *unit;
+    const char *display = nullptr;
 };
 constexpr Fn kFns[] = {
     {"V DC", "CONF:VOLT:DC", "V"},       {"V AC", "CONF:VOLT:AC", "V"},
-    {"Ohm", "CONF:RES", "Ohm"},          {"Cont", "CONF:CONT", "Ohm"},
-    {"Diode", "CONF:DIOD", "V"},         {"Cap", "CONF:CAP", "F"},
+    {"Ohm", "CONF:RES", "Ohm"},          {"Cont", "CONF:CONT", "Ohm", "Continuïteit"},
+    {"Diode", "CONF:DIOD", "V"},         {"Cap", "CONF:CAP", "F", "Capaciteit"},
     {"A DC", "CONF:CURR:DC", "A"},       {"A AC", "CONF:CURR:AC", "A"},
     {"mV DC", "CONF:MVOL:DC", "V"},      {"mV AC", "CONF:MVOL:AC", "V"},
     {"mA DC", "CONF:MCUR:DC", "A"},      {"mA AC", "CONF:MCUR:AC", "A"},
     {"Temp", "CONF:TEMP", "C"},
 };
 constexpr int kFnCount = int(sizeof kFns / sizeof *kFns);
+constexpr int kContinuityFunction = 3;
+constexpr double kContinuityOhms = 30.0;
 
 // DataStatus order (include/openosc/data/status.hpp).
-const char *const kHealth[] = {"OK", "NO DATA", "BUSY", "BAD ARG", "UNSUPPORTED",
-                               "BAD PACKET", "OVERLOAD", "STALE", "IO ERROR"};
+const char *const kHealth[] = {"OK", "GEEN DATA", "BEZIG", "ONGELDIGE WAARDE",
+                               "NIET ONDERSTEUND", "ONGELDIG PAKKET", "OVERBELASTING",
+                               "VEROUDERD", "I/O-FOUT"};
+
+QString functionLabel(const Fn &fn)
+{
+    return QCoreApplication::translate("DmmPanel", fn.display ? fn.display : fn.label);
+}
 
 // "12.345 m" style: mantissa 1..999, 5 significant digits.
-QString siText(double v, QString *prefix)
+QString siText(double v, QString *prefix, double *factor = nullptr)
 {
     struct P { double f; const char *p; };
     static const P ps[] = {{1e9, "G"}, {1e6, "M"}, {1e3, "k"}, {1.0, ""},
@@ -59,6 +75,8 @@ QString siText(double v, QString *prefix)
         if (a < 1e-12)
             use = &ps[7];
     }
+    if (factor)
+        *factor = use->f;
     const double m = v / use->f;
     const double am = std::abs(m);
     const int dec = am >= 100.0 ? 2 : am >= 10.0 ? 3 : 4;
@@ -71,7 +89,10 @@ QString siText(double v, QString *prefix)
 // Rolling trend of the primary reading, autoscaled, newest on the right.
 class DmmTrend : public QWidget {
 public:
-    explicit DmmTrend(QWidget *parent) : QWidget(parent) { setMinimumHeight(140); }
+    explicit DmmTrend(QWidget *parent, bool compact = false) : QWidget(parent), m_compact(compact)
+    {
+        setMinimumHeight(compact ? 28 : 140);
+    }
     void push(double v)
     {
         m_pts.append(v);
@@ -89,10 +110,23 @@ protected:
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
-        p.fillRect(rect(), QColor(QStringLiteral("#0d1726")));
-        p.setPen(QColor(QStringLiteral("#1e293b")));
+        theme::drawInstrumentPlotBackground(p, rect());
+        const QRectF plot = m_compact ? QRectF(rect()).adjusted(1, 1, -2, -2)
+                                     : QRectF(rect()).adjusted(68, 10, -14, -10);
+        if (plot.isEmpty())
+            return;
+        p.setPen(QPen(theme::color(theme::kInstrumentPlotGrid), 1));
         for (int i = 1; i < 4; ++i)
-            p.drawLine(0, height() * i / 4, width(), height() * i / 4);
+            p.drawLine(QPointF(plot.left(), plot.top() + plot.height() * i / 4),
+                       QPointF(plot.right(), plot.top() + plot.height() * i / 4));
+        if (!m_compact) {
+            for (int i = 1; i < 8; ++i) {
+                const double x = plot.left() + plot.width() * i / 8;
+                p.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()));
+            }
+            p.setPen(QPen(theme::color(theme::kInstrumentPlotFrame), 1));
+            p.drawRect(plot);
+        }
         double lo = std::numeric_limits<double>::infinity(), hi = -lo;
         for (double v : m_pts)
             if (std::isfinite(v)) {
@@ -111,14 +145,15 @@ protected:
         QPainterPath path;
         bool pen = false;
         const int n = m_pts.size();
+        const double timeSpan = m_compact ? 29.0 : qMax(59, n - 1);
         for (int i = 0; i < n; ++i) {
             const double v = m_pts.at(i);
             if (!std::isfinite(v)) {
                 pen = false;
                 continue;
             }
-            const double x = width() - 1 - (n - 1 - i) * (width() - 1) / 599.0;
-            const double y = (hi - v) / (hi - lo) * (height() - 1);
+            const double x = plot.right() - (n - 1 - i) * plot.width() / timeSpan;
+            const double y = plot.top() + (hi - v) / (hi - lo) * plot.height();
             if (pen)
                 path.lineTo(x, y);
             else
@@ -126,101 +161,338 @@ protected:
             pen = true;
         }
         p.setRenderHint(QPainter::Antialiasing, true);
-        p.setPen(QPen(QColor(QStringLiteral("#facc15")), 1.5));
+        p.setPen(QPen(theme::color("#facc15"), 1.5));
         p.drawPath(path);
-        p.setPen(QColor(QStringLiteral("#94a3b8")));
+        if (m_compact)
+            return;
+        p.setPen(theme::color("#94a3b8"));
         QString pre;
         const QString hiT = siText(hi, &pre) + QLatin1Char(' ') + pre;
         const QString loT = siText(lo, &pre) + QLatin1Char(' ') + pre;
-        p.drawText(4, 14, hiT);
-        p.drawText(4, height() - 4, loT);
+        const int lh = p.fontMetrics().height();
+        const qreal labelWidth = plot.left() - theme::kPlotLabelGap - 4;
+        const auto label = [&](qreal y, const QString &text) {
+            p.drawText(QRectF(4, y - lh / 2.0, labelWidth, lh), Qt::AlignRight | Qt::AlignVCenter, text);
+        };
+        label(plot.top(), hiT);
+        label(plot.bottom(), loT);
     }
 
 private:
     QVector<double> m_pts;
+    bool m_compact;
 };
 
-DmmPanel::DmmPanel(QWidget *parent)
+class DmmReadout : public QLabel {
+public:
+    DmmReadout(int valuePixels, int unitPixels, QWidget *parent)
+        : QLabel(parent), m_digits(theme::segmentFamily()), m_units(theme::monoFont())
+    {
+        m_digits.setPixelSize(valuePixels);
+        m_units.setPixelSize(unitPixels);
+        setObjectName(QStringLiteral("dmmReadout"));
+        setProperty("valueSurface", true);
+    }
+
+    void setReading(const QString &value, const QString &unit)
+    {
+        m_value = value;
+        m_unit = unit;
+        setText(unit.isEmpty() ? value : value + QLatin1Char(' ') + unit);
+    }
+
+    QSize sizeHint() const override
+    {
+        const QRectF digits = QFontMetricsF(m_digits).tightBoundingRect(m_value);
+        const QRectF unit = QFontMetricsF(m_units).tightBoundingRect(m_unit);
+        return QSize(qCeil(digits.width() + unitGap() + unit.width()) + 24,
+                     qCeil(qMax(digits.height(), unit.height())) + 16);
+    }
+
+    QSize minimumSizeHint() const override { return sizeHint(); }
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        QFrame::paintEvent(event);
+        QPainter painter(this);
+        painter.setPen(theme::color("#72dcff"));
+        const QRectF digits = QFontMetricsF(m_digits).tightBoundingRect(m_value);
+        const QRectF unit = QFontMetricsF(m_units).tightBoundingRect(m_unit);
+        const QPointF center = QRectF(contentsRect()).center();
+        const double left = center.x() - (digits.width() + unitGap() + unit.width()) / 2.0;
+        painter.setFont(m_digits);
+        painter.drawText(QPointF(left - digits.left(), center.y() - digits.center().y()), m_value);
+        if (!m_unit.isEmpty()) {
+            painter.setFont(m_units);
+            painter.drawText(QPointF(left + digits.width() + unitGap() - unit.left(),
+                                     center.y() - unit.center().y()), m_unit);
+        }
+    }
+
+private:
+    double unitGap() const { return m_unit.isEmpty() ? 0.0 : m_units.pixelSize() / 3.0; }
+    QFont m_digits;
+    QFont m_units;
+    QString m_value;
+    QString m_unit;
+};
+
+class DmmBarGraph : public QWidget {
+public:
+    explicit DmmBarGraph(QWidget *parent) : QWidget(parent)
+    {
+        setFixedHeight(74);
+        setObjectName(QStringLiteral("dmmBarGraph"));
+        setAccessibleName(tr("Balkgrafiek actuele meting"));
+    }
+
+    void setReading(double value, double range, bool bipolar, const QString &unit)
+    {
+        m_value = value;
+        m_range = range;
+        m_bipolar = bipolar;
+        m_unit = unit;
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.fillRect(rect(), theme::color("#0d1726"));
+        const double left = 8.0;
+        const double right = width() - 8.0;
+        const double zero = m_bipolar ? (left + right) / 2.0 : left;
+        const double ratio = std::isfinite(m_value) && m_range > 0.0
+            ? qBound(-1.0, m_value / m_range, 1.0) : 0.0;
+        const double end = zero + ratio * (right - zero);
+        constexpr int segments = 40;
+        const double fillStart = qMin(zero, end);
+        const double fillEnd = qMax(zero, end);
+        const double segment = (right - left) / segments;
+        const QColor green(60, 199, 122);
+        const QColor orange(245, 161, 60);
+        const QColor red(239, 83, 80);
+        for (int i = 0; i < segments; ++i) {
+            const double x = left + segment * i;
+            const double center = x + segment / 2.0;
+            // Color follows magnitude, so zero is green in both directions on a signed scale.
+            const double level = std::abs(center - zero) / (right - zero);
+            const QColor &from = level < 0.5 ? green : orange;
+            const QColor &to = level < 0.5 ? orange : red;
+            const double blend = level < 0.5 ? level * 2.0 : (level - 0.5) * 2.0;
+            const QColor color = QColor::fromRgbF(from.redF() + (to.redF() - from.redF()) * blend,
+                                                   from.greenF() + (to.greenF() - from.greenF()) * blend,
+                                                   from.blueF() + (to.blueF() - from.blueF()) * blend);
+            const QRectF cell(x, 8, qMax(1.0, segment - 2.0), height() - 34);
+            QColor dimmed = color;
+            dimmed.setAlpha(38);
+            painter.fillRect(cell, dimmed);
+
+            const double litStart = qMax(cell.left(), fillStart);
+            const double litEnd = qMin(cell.right(), fillEnd);
+            if (litStart >= litEnd)
+                continue;
+            const double midpoint = (litStart + litEnd) / 2.0;
+            const double progress = std::abs(midpoint - zero) / (fillEnd - fillStart);
+            const double highlight = 0.06 + 0.13 * progress;
+            const auto lighten = [highlight](double channel) {
+                return channel + (1.0 - channel) * highlight;
+            };
+            const QColor lit = QColor::fromRgbF(lighten(color.redF()), lighten(color.greenF()), lighten(color.blueF()));
+            painter.fillRect(QRectF(litStart, cell.top(), litEnd - litStart, cell.height()), lit);
+        }
+
+        constexpr int subdivisionsPerLabel = 10;
+        const int tickTop = height() - 24;
+        QFont labelFont = theme::sansFont();
+        labelFont.setPixelSize(13);
+        painter.setFont(labelFont);
+        const QFontMetrics metrics(labelFont);
+        QString prefix;
+        double factor = 1.0;
+        if (m_range > 0.0)
+            siText(m_range, &prefix, &factor);
+        const QString unit = prefix + m_unit;
+        for (int i = 0; i <= segments; ++i) {
+            const bool major = i % subdivisionsPerLabel == 0;
+            const double fraction = double(i) / segments;
+            const int x = qRound(left + (right - left) * fraction);
+            painter.setPen(theme::color(major ? "#94a3b8" : "#64748b"));
+            painter.drawLine(x, tickTop, x, tickTop + (major ? 7 : 4));
+            if (!major || m_range <= 0.0)
+                continue;
+            const double value = (m_bipolar ? 2.0 * fraction - 1.0 : fraction) * m_range / factor;
+            QString label = QLocale().toString(value, 'g', 4);
+            if (!unit.isEmpty())
+                label += QLatin1Char(' ') + unit;
+            const int labelWidth = metrics.horizontalAdvance(label) + 4;
+            const int labelX = qBound(2, x - labelWidth / 2, qMax(2, width() - labelWidth - 2));
+            painter.setPen(theme::color("#e2e8f0"));
+            painter.drawText(QRect(labelX, tickTop + 8, labelWidth, height() - tickTop - 8),
+                             Qt::AlignHCenter | Qt::AlignVCenter, label);
+        }
+    }
+
+private:
+    double m_value = 0.0;
+    double m_range = 0.0;
+    bool m_bipolar = false;
+    QString m_unit;
+};
+
+DmmPanel::DmmPanel(QWidget *parent, bool compact, bool largeDisplay)
     : QFrame(parent)
 {
     setObjectName(QStringLiteral("dmmPanel"));
     auto *root = new QVBoxLayout(this);
-    root->setContentsMargins(24, 18, 24, 18);
-    root->setSpacing(12);
+    const int horizontalMargin = largeDisplay ? 18 : (compact ? 4 : 24);
+    const int verticalMargin = largeDisplay ? 14 : (compact ? 3 : 18);
+    root->setContentsMargins(horizontalMargin, verticalMargin, horizontalMargin, verticalMargin);
+    root->setSpacing(largeDisplay ? 9 : (compact ? 3 : 12));
 
     // Readout.
     auto *top = new QHBoxLayout;
     m_func = new QLabel(QStringLiteral("--"), this);
     m_func->setProperty("cls", QStringLiteral("cardTitle"));
-    top->addWidget(m_func);
-    top->addStretch(1);
+    if (!compact)
+        top->addWidget(m_func);
+    else
+        m_func->hide();
+    if (!largeDisplay)
+        top->addStretch(1);
     m_flags = new QLabel(this);
     m_flags->setTextFormat(Qt::RichText);
     top->addWidget(m_flags);
-    root->addLayout(top);
+    if (!compact)
+        root->addLayout(top);
 
     auto *big = new QHBoxLayout;
-    big->addStretch(1);
-    m_value = new QLabel(QStringLiteral("-----"), this);
-    QFont f(QStringLiteral("Consolas"));
-    f.setStyleHint(QFont::Monospace);
-    f.setPixelSize(96);
-    f.setBold(true);
-    m_value->setFont(f);
-    m_value->setStyleSheet(QStringLiteral("color:#facc15"));
-    big->addWidget(m_value);
-    m_unit = new QLabel(this);
-    QFont fu = f;
-    fu.setPixelSize(44);
-    m_unit->setFont(fu);
-    m_unit->setStyleSheet(QStringLiteral("color:#e2e8f0"));
-    big->addWidget(m_unit, 0, Qt::AlignBottom);
-    big->addStretch(1);
+    if (compact && !largeDisplay) {
+        m_functions = new QComboBox(this);
+        m_functions->setAccessibleName(tr("Meetfunctie"));
+        for (const auto &fn : kFns)
+            m_functions->addItem(functionLabel(fn));
+        connect(m_functions, QOverload<int>::of(&QComboBox::activated), this, [this](int i) {
+            set(QString::fromLatin1(kFns[i].cmd));
+            m_trend->clear();
+        });
+        big->addWidget(m_functions, 1);
+        big->addSpacing(7);
+    } else if (!compact) {
+        big->addStretch(1);
+    }
+    m_readout = new DmmReadout(largeDisplay ? 80 : (compact ? 26 : 96),
+                               largeDisplay ? 38 : (compact ? 17 : 44), this);
+    setReadout(QStringLiteral("-----"));
+    if (largeDisplay)
+        m_readout->setMinimumHeight(94);
+    big->addWidget(m_readout);
+    if (!compact || largeDisplay)
+        big->addStretch(1);
     root->addLayout(big);
+    if (largeDisplay) {
+        m_barGraph = new DmmBarGraph(this);
+        root->addWidget(m_barGraph);
+    }
 
     m_second = new QLabel(this);
+    m_second->setProperty("valueSurface", true);
     m_second->setAlignment(Qt::AlignCenter);
-    QFont f2 = f;
-    f2.setPixelSize(22);
+    QFont f2 = theme::monoFont();
+    f2.setPixelSize(compact ? 11 : 22);
     f2.setBold(false);
     m_second->setFont(f2);
-    root->addWidget(m_second);
+    if (compact) {
+        top->addWidget(m_second);
+        if (largeDisplay)
+            top->addStretch(1);
+        root->addLayout(top);
+        m_flags->setVisible(largeDisplay);
+        m_second->hide();
+    } else {
+        root->addWidget(m_second);
+    }
 
-    // Function keys.
-    auto *grid = new QGridLayout;
-    grid->setSpacing(6);
-    for (int i = 0; i < kFnCount; ++i) {
-        auto *b = new QPushButton(QString::fromLatin1(kFns[i].label), this);
-        b->setProperty("cls", QStringLiteral("seg"));
-        b->setCheckable(true);
-        b->setMinimumWidth(78);
-        connect(b, &QPushButton::clicked, this, [this, i] {
+    // Function selection in the instrument screen uses one row.
+    auto *functionRow = largeDisplay ? new QHBoxLayout : nullptr;
+    auto *functionGrid = !compact && !largeDisplay ? new QGridLayout : nullptr;
+    if (functionRow)
+        functionRow->setSpacing(5);
+    if (functionGrid)
+        functionGrid->setSpacing(6);
+    for (int i = 0; (functionRow || functionGrid) && i < kFnCount; ++i) {
+        const QString label = functionLabel(kFns[i]);
+        auto *button = new QPushButton(label, this);
+        button->setObjectName(QStringLiteral("dmmFunction%1").arg(i));
+        button->setProperty("cls", QStringLiteral("seg"));
+        button->setCheckable(true);
+        button->setAccessibleName(label);
+        button->setToolTip(tr("Meetfunctie %1").arg(label));
+        if (largeDisplay) {
+            button->ensurePolished();
+            button->setMinimumWidth(qMax(54, button->fontMetrics().horizontalAdvance(label) + 18));
+        } else {
+            button->setMinimumWidth(78);
+        }
+        connect(button, &QPushButton::clicked, this, [this, i, button, largeDisplay] {
+            if (largeDisplay)
+                button->setChecked(i == m_fn);
             set(QString::fromLatin1(kFns[i].cmd));
             if (m_trend)
                 m_trend->clear();
         });
-        grid->addWidget(b, i / 7, i % 7);
-        m_fnButtons << b;
+        if (functionRow)
+            functionRow->addWidget(button, 1);
+        else
+            functionGrid->addWidget(button, i / 7, i % 7);
+        m_fnButtons << button;
     }
-    root->addLayout(grid);
+    if (functionGrid)
+        root->addLayout(functionGrid);
 
     // Range, hold, rel, secondary, temperature unit, stats, log.
     auto *row = new QHBoxLayout;
-    row->setSpacing(8);
+    row->setSpacing(largeDisplay ? 7 : (compact ? 3 : 8));
+    auto *extra = compact ? new QHBoxLayout : row;
+    if (compact)
+        extra->setSpacing(largeDisplay ? 7 : 3);
+    if (largeDisplay)
+        row->addWidget(new QLabel(tr("Bereik"), this));
     m_auto = new QPushButton(tr("Auto"), this);
     m_auto->setProperty("cls", QStringLiteral("seg"));
     m_auto->setCheckable(true);
-    m_auto->setToolTip(tr("Auto range. Picking a manual range turns it off"));
+    m_auto->setToolTip(tr("Automatisch meetbereik. Kies een bereik om handmatig te meten."));
     connect(m_auto, &QPushButton::clicked, this,
             [this](bool on) { set(QStringLiteral("AUTO %1").arg(on ? 1 : 0)); });
     row->addWidget(m_auto);
-    m_range = new QComboBox(this);
-    m_range->setToolTip(tr("Manual measurement range"));
-    m_range->setMinimumWidth(110);
+    m_range = new DisplayCombo(this);
+    m_range->setToolTip(tr("Handmatig meetbereik"));
+    m_range->setMinimumWidth(compact ? 63 : 110);
     connect(m_range, QOverload<int>::of(&QComboBox::activated), this,
             [this](int idx) { set(QStringLiteral("RANG %1").arg(idx + 1)); });
     row->addWidget(m_range);
-    m_hold = new QPushButton(tr("Hold"), this);
+    if (compact) {
+        const auto addStep = [this, row](const QString &text, const QString &label, int step) {
+            auto *button = new QPushButton(text, this);
+            button->setProperty("instrumentStep", true);
+            button->setFixedWidth(24);
+            button->setToolTip(label);
+            button->setAccessibleName(label);
+            row->addWidget(button);
+            connect(button, &QPushButton::clicked, this, [this, step] {
+                const int next = m_range->currentIndex() + step;
+                if (next >= 0 && next < m_range->count())
+                    set(QStringLiteral("RANG %1").arg(next + 1));
+            });
+        };
+        addStep(QStringLiteral("−"), tr("Lager meetbereik"), -1);
+        addStep(QStringLiteral("+"), tr("Hoger meetbereik"), 1);
+    }
+    if (largeDisplay)
+        row->addSpacing(10);
+    m_hold = new QPushButton(compact ? tr("HOLD") : tr("Vasthouden"), this);
     m_rel = new QPushButton(tr("Rel"), this);
     m_freq = new QPushButton(tr("Hz"), this);
     for (QPushButton *b : {m_hold, m_rel, m_freq}) {
@@ -228,9 +500,9 @@ DmmPanel::DmmPanel(QWidget *parent)
         b->setCheckable(true);
         row->addWidget(b);
     }
-    m_hold->setToolTip(tr("Freeze the current reading"));
-    m_rel->setToolTip(tr("Relative mode: zero on the current reading"));
-    m_freq->setToolTip(tr("Show frequency as a secondary reading"));
+    m_hold->setToolTip(tr("Houd de huidige meetwaarde vast"));
+    m_rel->setToolTip(tr("Relatief meten: gebruik de huidige meetwaarde als nulpunt"));
+    m_freq->setToolTip(tr("Toon de frequentie als tweede meetwaarde"));
     connect(m_hold, &QPushButton::clicked, this,
             [this](bool on) { set(QStringLiteral("SYST:DMM:HOLD %1").arg(on ? 1 : 0)); });
     connect(m_rel, &QPushButton::clicked, this,
@@ -238,51 +510,126 @@ DmmPanel::DmmPanel(QWidget *parent)
     connect(m_freq, &QPushButton::clicked, this, [this](bool on) {
         set(on ? QStringLiteral("FUNC2 FREQ") : QStringLiteral("FUNC2 NONE"));
     });
+    if (largeDisplay) {
+        for (auto *button : {m_auto, m_hold, m_rel, m_freq})
+            button->setMinimumWidth(60);
+        m_range->setMinimumWidth(108);
+        row->addStretch();
+    }
     m_tunit = new QComboBox(this);
-    m_tunit->addItems({QStringLiteral("deg C"), QStringLiteral("deg F")});
-    m_tunit->setToolTip(tr("Temperature display unit"));
+    m_tunit->addItems({QStringLiteral("°C"), QStringLiteral("°F")});
+    m_tunit->setToolTip(tr("Eenheid voor de temperatuurweergave"));
     connect(m_tunit, QOverload<int>::of(&QComboBox::activated), this, [this](int i) {
         set(QStringLiteral("SYST:DMM:TEMP:UNIT %1").arg(i ? QStringLiteral("F") : QStringLiteral("C")));
     });
-    row->addWidget(m_tunit);
-    row->addStretch(1);
-    auto *reset = new QPushButton(tr("Reset stats"), this);
+    auto *temperature = largeDisplay ? row : extra;
+    temperature->addWidget(m_tunit);
+    m_thermocouple = new QComboBox(this);
+    m_thermocouple->setObjectName(QStringLiteral("thermocoupleType"));
+    m_thermocouple->setAccessibleName(tr("Thermokoppeltype"));
+    m_thermocouple->setToolTip(tr("Thermokoppeltype voor temperatuurmetingen"));
+    m_thermocouple->addItems({QStringLiteral("B"), QStringLiteral("E"), QStringLiteral("J"), QStringLiteral("K"),
+                             QStringLiteral("N"), QStringLiteral("R"), QStringLiteral("S"), QStringLiteral("T")});
+    m_thermocouple->setEnabled(false);
+    m_thermocouple->setCurrentIndex(-1);
+    m_thermocouple->setPlaceholderText(QStringLiteral("\u2014"));
+    if (compact)
+        m_thermocouple->setFixedWidth(37);
+    connect(m_thermocouple, QOverload<int>::of(&QComboBox::activated), this, [this](int i) {
+        set(QStringLiteral("SYST:DMM:TEMP:TYPE %1").arg(m_thermocouple->itemText(i)));
+        request(TType, QStringLiteral("SYST:DMM:TEMP:TYPE?"));
+    });
+    temperature->addWidget(m_thermocouple);
+    if (!compact)
+        row->addStretch(1);
+    auto *reset = new QPushButton(compact ? tr("Wis statistiek") : tr("Statistieken wissen"), this);
     connect(reset, &QPushButton::clicked, this,
             [this] { set(QStringLiteral("SYST:DMM:STAT:RES")); });
-    row->addWidget(reset);
-    m_log = new QPushButton(tr("Log to CSV"), this);
+    extra->addWidget(reset);
+    m_log = new QPushButton(compact ? tr("Log CSV") : tr("Loggen naar CSV"), this);
+    m_log->setProperty("mainAction", true);
     m_log->setCheckable(true);
-    m_log->setToolTip(tr("Write every new reading to a CSV file"));
+    m_log->setToolTip(tr("Schrijf elke nieuwe meetwaarde naar een CSV-bestand"));
     connect(m_log, &QPushButton::toggled, this, &DmmPanel::toggleLog);
-    row->addWidget(m_log);
-    root->addLayout(row);
+    extra->addWidget(m_log);
+    m_filter = new QPushButton(tr("Filter"), this);
+    m_filter->setCheckable(true);
+    m_filter->setChecked(QSettings().value(QStringLiteral("dmm/filter"), false).toBool());
+    m_filter->setToolTip(tr("Toon 0 en pauzeer grafiek en CSV bij ontbrekende data of bij spanning "
+                            "onder 50 mV in V-stand en 5 mV in mV-stand."));
+    connect(m_filter, &QPushButton::toggled, this, [this](bool on) {
+        QSettings().setValue(QStringLiteral("dmm/filter"), on);
+        if (m_active && !m_lastResult.isEmpty())
+            applyResult(m_lastResult);
+        else
+            poll();
+    });
+    extra->addWidget(m_filter);
+    if (largeDisplay) {
+        root->insertLayout(0, functionRow);
+        root->insertLayout(1, row);
+    } else {
+        if (compact)
+            extra->addStretch();
+        root->addLayout(row);
+        if (compact)
+            root->addLayout(extra);
+    }
 
     m_stats = new QLabel(QStringLiteral("--"), this);
     m_stats->setTextFormat(Qt::RichText);
-    root->addWidget(m_stats);
+    if (!largeDisplay)
+        root->addWidget(m_stats);
 
-    m_trend = new DmmTrend(this);
+    m_trend = new DmmTrend(this, compact && !largeDisplay);
+    m_trend->setObjectName(QStringLiteral("dmmTrend"));
+    if (largeDisplay)
+        m_trend->setMaximumHeight(300);
     root->addWidget(m_trend, 1);
+    if (largeDisplay) {
+        extra->insertWidget(0, m_stats);
+        extra->insertStretch(1);
+        root->addLayout(extra);
+        root->addStretch(1);
+    }
 
     m_timer = new QTimer(this);
-    m_timer->setInterval(250);
+    m_timer->setTimerType(Qt::PreciseTimer);
+    m_timer->setInterval(80);
     connect(m_timer, &QTimer::timeout, this, &DmmPanel::poll);
+    m_continuityTimeout = new QTimer(this);
+    m_continuityTimeout->setSingleShot(true);
+    m_continuityTimeout->setInterval(850);
+    connect(m_continuityTimeout, &QTimer::timeout, this, [this] { setContinuity(false); });
 }
 
 void DmmPanel::setActive(bool on)
 {
-    m_active = on;
     setEnabled(on);
+    if (m_active == on)
+        return;
+    setContinuity(false);
+    m_active = on;
+    m_lastResult.clear();
     if (on) {
         m_fn = -1;
-        m_tick = 0;
-        emit wantRequest(TUnit, QStringLiteral("SYST:DMM:TEMP:UNIT?"), false);
-        poll();
+        m_lastSeq = 0;
+        m_filtered = false;
+        m_trendGap = false;
+        m_continuitySeq = 0;
+        theme::setRichText(m_stats, QStringLiteral("--"));
+        request(TRes, QStringLiteral("SYST:DMM:RES?"));
+        request(TUnit, QStringLiteral("SYST:DMM:TEMP:UNIT?"));
+        m_thermocouple->setEnabled(false);
+        m_thermocouple->setCurrentIndex(-1);
+        request(TType, QStringLiteral("SYST:DMM:TEMP:TYPE?"));
+        m_statsClock.start();
         m_timer->start();
     } else {
         m_timer->stop();
-        m_value->setText(QStringLiteral("-----"));
-        m_unit->clear();
+        setReadout(QStringLiteral("-----"));
+        if (m_barGraph)
+            m_barGraph->setReading(0.0, 0.0, false, {});
         m_second->clear();
         m_flags->clear();
         if (m_log->isChecked())
@@ -290,21 +637,46 @@ void DmmPanel::setActive(bool on)
     }
 }
 
+void DmmPanel::request(Tag tag, const QString &cmd)
+{
+    emit wantRequest(tag, cmd, false, QStringLiteral("dmm-%1").arg(tag));
+}
+
+void DmmPanel::setContinuity(bool closed)
+{
+    if (!closed)
+        m_continuityTimeout->stop();
+    if (closed != m_continuityClosed) {
+        m_continuityClosed = closed;
+        emit continuityChanged(closed);
+    }
+}
+
 void DmmPanel::poll()
 {
     if (!m_active)
         return;
-    emit wantRequest(TRes, QStringLiteral("SYST:DMM:RES?"), false);
-    if ((m_tick++ & 3) == 0)
-        emit wantRequest(TStat, QStringLiteral("SYST:DMM:STAT?"), false);
+    request(TRes, QStringLiteral("SYST:DMM:RES?"));
+    if (m_statsClock.elapsed() >= 1000) {
+        m_statsClock.restart();
+        request(TStat, QStringLiteral("SYST:DMM:STAT?"));
+    }
 }
 
 void DmmPanel::set(const QString &cmd)
 {
     if (!m_active)
         return;
+    if (cmd.startsWith(QLatin1String("CONF:")))
+        setContinuity(false);
+    m_lastResult.clear();
     emit wantSet(m_prefixed && !cmd.startsWith(QLatin1String("SYST:")) ? QStringLiteral("DMM:") + cmd : cmd);
-    emit wantRequest(TRes, QStringLiteral("SYST:DMM:RES?"), false);
+    request(TRes, QStringLiteral("SYST:DMM:RES?"));
+}
+
+void DmmPanel::setReadout(const QString &value, const QString &unit)
+{
+    m_readout->setReading(value, unit);
 }
 
 QString DmmPanel::unitFor(int fn) const
@@ -322,7 +694,10 @@ void DmmPanel::onReply(int tag, const QString &text)
         return;
     switch (tag) {
     case TRes:
-        applyResult(text);
+        if (text != m_lastResult) {
+            m_lastResult = text;
+            applyResult(text);
+        }
         break;
     case TStat:
         applyStats(text);
@@ -333,6 +708,12 @@ void DmmPanel::onReply(int tag, const QString &text)
     case TUnit: {
         const QSignalBlocker b(m_tunit);
         m_tunit->setCurrentIndex(text.contains(QLatin1Char('F')) ? 1 : 0);
+        break;
+    }
+    case TType: {
+        const int index = m_thermocouple->findText(text.trimmed().toUpper(), Qt::MatchExactly);
+        m_thermocouple->setCurrentIndex(index);
+        m_thermocouple->setEnabled(index >= 0);
         break;
     }
     default:
@@ -354,49 +735,76 @@ void DmmPanel::applyResult(const QString &text)
         m_fn = fn;
         m_ranges.clear();
         m_range->clear();
-        emit wantRequest(TRanges, QStringLiteral("SYST:DMM:RANG:LIST?"), false);
+        request(TRanges, QStringLiteral("SYST:DMM:RANG:LIST?"));
         if (m_trend)
             m_trend->clear();
     }
     for (int i = 0; i < m_fnButtons.size(); ++i)
         m_fnButtons.at(i)->setChecked(i == fn);
-    m_func->setText(fn >= 0 && fn < kFnCount ? QString::fromLatin1(kFns[fn].label).toUpper()
-                                             : tr("UNKNOWN FUNCTION"));
+    if (m_functions)
+        m_functions->setCurrentIndex(fn >= 0 && fn < kFnCount ? fn : -1);
+    m_func->setText(fn >= 0 && fn < kFnCount ? functionLabel(kFns[fn]).toUpper()
+                                             : tr("ONBEKENDE FUNCTIE"));
 
     const double v = p.at(1).toDouble(&ok);
     const int health = p.at(2).toInt();
     const QString unit = unitFor(fn);
+    const double noiseLimit = fn == 0 || fn == 1 ? 0.050 : fn == 8 || fn == 9 ? 0.005 : 0.0;
+    const bool filtered = m_filter->isChecked() && (health == 1 || health == 7
+        || (health == 0 && ok && std::isfinite(v) && std::abs(v) < noiseLimit));
+    m_filtered = filtered;
     double logged = std::numeric_limits<double>::quiet_NaN();
-    if (health == 6) {
-        m_value->setText(QStringLiteral("OL"));
-        m_unit->setText(unit);
+    if (filtered) {
+        setReadout(QStringLiteral("0"), unit);
+    } else if (health == 6) {
+        setReadout(QStringLiteral("OL"), unit);
     } else if (ok && std::isfinite(v)) {
         if (fn == 12) { // temperature: no SI prefix
-            m_value->setText(QString::number(v, 'f', 1));
-            m_unit->setText(unit);
+            setReadout(QString::number(v, 'f', 1), unit);
         } else {
-            QString pre;
-            m_value->setText(siText(v, &pre));
-            m_unit->setText(pre + unit);
+            QString prefix;
+            const QString value = siText(v, &prefix);
+            setReadout(value, prefix + unit);
         }
         logged = v;
     } else {
-        m_value->setText(QStringLiteral("-----"));
-        m_unit->setText(unit);
+        setReadout(QStringLiteral("-----"), unit);
     }
 
     const double v2 = p.at(3).toDouble(&ok);
-    if (ok && std::isfinite(v2) && p.at(4).toInt() == 5) {
+    if (!filtered && ok && std::isfinite(v2) && p.at(4).toInt() == 5) {
         QString pre;
         m_second->setText(siText(v2, &pre) + QLatin1Char(' ') + pre + QStringLiteral("Hz"));
+        m_second->show();
     } else {
         m_second->clear();
+        if (m_functions || m_barGraph)
+            m_second->hide();
     }
 
     const int rIdx = p.at(5).toInt();
+    if (m_barGraph) {
+        const double value = filtered ? 0.0 : logged;
+        const double reported = m_ranges.value(rIdx - 1);
+        double range = std::isfinite(reported) && reported > 0.0 ? reported : 0.0;
+        if (range == 0.0 && std::isfinite(value) && value != 0.0)
+            range = std::pow(10.0, std::ceil(std::log10(std::abs(value))));
+        const bool bipolar = fn == 0 || fn == 6 || fn == 8 || fn == 10 || fn == 12 || value < 0.0;
+        m_barGraph->setReading(value, range, bipolar, unit);
+    }
     const int autoR = p.at(6).toInt();
     const bool hold = p.at(7).toInt() != 0;
     const bool rel = p.at(8).toInt() != 0;
+    const unsigned long seq = p.at(9).toULong();
+    const bool closed = fn == kContinuityFunction && health == 0 && !hold
+        && std::isfinite(logged) && logged >= 0.0 && logged < kContinuityOhms;
+    if (!closed) {
+        setContinuity(false);
+    } else if (seq != m_continuitySeq) {
+        m_continuitySeq = seq;
+        setContinuity(true);
+        m_continuityTimeout->start();
+    }
     {
         const QSignalBlocker b1(m_auto), b2(m_hold), b3(m_rel), b4(m_range);
         m_auto->setChecked(autoR == 1);
@@ -414,19 +822,28 @@ void DmmPanel::applyResult(const QString &text)
     if (autoR == 1)
         flags << chip.arg(QStringLiteral("#4ade80"), tr("AUTO"));
     else if (autoR == 0)
-        flags << chip.arg(QStringLiteral("#fbbf24"), tr("MANUAL"));
+        flags << chip.arg(QStringLiteral("#fbbf24"), tr("HANDMATIG"));
     if (hold)
-        flags << chip.arg(QStringLiteral("#f87171"), tr("HOLD"));
+        flags << chip.arg(QStringLiteral("#f87171"), tr("VAST"));
     if (rel)
         flags << chip.arg(QStringLiteral("#38bdf8"), tr("REL"));
+    if (filtered)
+        flags << chip.arg(QStringLiteral("#94a3b8"), tr("GEFILTERD"));
     if (health != 0 && health != 6 && health >= 0 && health < 9)
-        flags << chip.arg(QStringLiteral("#94a3b8"), QString::fromLatin1(kHealth[health]));
-    m_flags->setText(flags.join(QStringLiteral("&nbsp;&nbsp;")));
+        flags << chip.arg(QStringLiteral("#94a3b8"), tr(kHealth[health]));
+    theme::setRichText(m_flags, flags.join(QStringLiteral("&nbsp;&nbsp;")));
 
     // Trend and log once per new meter reading (sequence).
-    const unsigned long seq = p.at(9).toULong();
     if (seq != m_lastSeq) {
         m_lastSeq = seq;
+        if (filtered) {
+            m_trendGap = true;
+            return;
+        }
+        if (m_trendGap) {
+            m_trend->push(qQNaN());
+            m_trendGap = false;
+        }
         m_trend->push(logged);
         if (m_logFile.isOpen()) {
             m_logOut << QDateTime::currentDateTime().toString(Qt::ISODateWithMs) << ','
@@ -443,6 +860,8 @@ void DmmPanel::applyResult(const QString &text)
 // SYST:DMM:STAT? = count,min,max,avg,qty,seq
 void DmmPanel::applyStats(const QString &text)
 {
+    if (m_filtered)
+        return;
     const QStringList p = text.split(QLatin1Char(','));
     if (p.size() < 4)
         return;
@@ -458,9 +877,9 @@ void DmmPanel::applyStats(const QString &text)
         return siText(v, &pre) + QLatin1Char(' ') + pre + unit;
     };
     const QString tag = QStringLiteral("<span style=\"color:#94a3b8\">%1</span> %2");
-    m_stats->setText(QStringList{tag.arg(tr("n"), p.at(0)), tag.arg(tr("min"), val(p.at(1))),
-                                 tag.arg(tr("max"), val(p.at(2))), tag.arg(tr("avg"), val(p.at(3)))}
-                         .join(QStringLiteral("&nbsp;&nbsp;&nbsp;&nbsp;")));
+    theme::setRichText(m_stats, QStringList{tag.arg(tr("n"), p.at(0)), tag.arg(tr("min"), val(p.at(1))),
+                                 tag.arg(tr("max"), val(p.at(2))), tag.arg(tr("gem."), val(p.at(3)))}
+                         .join((m_functions || m_barGraph) ? QStringLiteral("&nbsp; ") : QStringLiteral("&nbsp;&nbsp;&nbsp;&nbsp;")));
 }
 
 // SYST:DMM:RANG:LIST? = count,max1,max2...
@@ -500,7 +919,7 @@ void DmmPanel::toggleLog(bool on)
         QStringLiteral("zoyi_dmm_%1.csv")
             .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"))));
     const QString path =
-        QFileDialog::getSaveFileName(this, tr("Log DMM readings"), def, tr("CSV (*.csv)"));
+        QFileDialog::getSaveFileName(this, tr("Multimeterwaarden opslaan"), def, tr("CSV (*.csv)"));
     if (path.isEmpty()) {
         const QSignalBlocker b(m_log);
         m_log->setChecked(false);

@@ -1,41 +1,85 @@
 #pragma once
 
 #include <QFrame>
+#include <QHash>
+#include <QQueue>
+#include <QVector>
 
 class QComboBox;
+class QBoxLayout;
 class QDoubleSpinBox;
 class QLabel;
 class QPushButton;
 class QSpinBox;
+class QTimer;
+struct WaveFrame;
 
 // Generator page. Shown when the meter is in GEN mode
-// (SYST:MODE GEN). Reads every SOUR:* setting and OUTP? on entry and after
-// each set (tags 40-49 through MainWindow -> FramePump::request). A shape
-// change with the output on goes OUTP 0, SOUR:FUNC, OUTP 1, since the
-// firmware refuses SOUR:FUNC while the output runs (-221).
+// (SYST:MODE GEN). Edits stay in the form until the meter confirms SET.
+class InstrumentLed;
+
 class GenPanel : public QFrame {
     Q_OBJECT
 public:
-    explicit GenPanel(QWidget *parent = nullptr);
+    explicit GenPanel(QWidget *parent = nullptr, bool compact = false, bool embeddedPreview = true);
 
     static constexpr int kTagFirst = 40;
-    static constexpr int kTagLast = 49;
+    static constexpr int kTagLast = 59;
 
     void setActive(bool on);
-    void onReply(int tag, const QString &text);
+    void onReply(int tag, const QString &text, const QByteArray &raw = {});
+    QWidget *createScopePreview(QWidget *parent);
+    void setScopeCapture(const WaveFrame &capture);
+    bool applying() const { return !m_steps.isEmpty(); }
 
 signals:
     void wantRequest(int tag, const QString &cmd, bool raw);
     void wantSet(const QString &cmd);
+    void wantUpload(const QByteArray &codes);
+    void returnToScope();
+    void applyMessage(const QString &message);
+    void previewDataChanged();
+
+protected:
+    void resizeEvent(QResizeEvent *event) override;
 
 private:
-    enum Tag { TFunc = 40, TFreq, TDuty, TProf, TLow, THigh, TDrive, TPath, TOut, TStart };
+    enum Tag { TFunc = 40, TFreq, TDuty, TProf, TLow, THigh, TDrive, TPath, TOut, TStart, TArbPoints, TArbData };
+    struct Setting { Tag tag; QString value; QByteArray block = {}; };
+    static const char *query(Tag tag);
     void readAll();
-    void set(const QString &cmd);
+    double frequencyHz() const;
+    void apply(bool returnToScope, bool outputOn);
+    void sendNext();
+    void finishApply(const QString &error = {});
+    void updateOutput(const QString &state);
+    void setOutputLed(bool lit);
+    void updateWaveSources();
+    bool loadCsvWave(const QString &path);
+    void replayCapture(int channel);
+    void selectDraftWave(const QByteArray &codes, const QString &name);
+    struct ReplayCapture {
+        QVector<float> volts;
+        double interval = 0.0;
+    };
 
     bool m_active = false;
     bool m_outOn = false;
+    bool m_returnToScope = false;
+    int m_applyTag = TArbData;
+    int m_arbPoints = 0;
+    QByteArray m_loadedWave;
+    QByteArray m_draftWave;
+    ReplayCapture m_capture[2];
+    QPushButton *m_loadCsv = nullptr;
+    QPushButton *m_replay[2] = {nullptr, nullptr};
+    int m_frequencyUnit = 0;
+    QBoxLayout *m_columns = nullptr;
+    QTimer *m_applyTimer = nullptr;
+    QHash<int, QString> m_confirmed;
+    QQueue<Setting> m_steps;
     QComboBox *m_shape = nullptr;
+    QComboBox *m_unitChoice = nullptr;
     QDoubleSpinBox *m_freq = nullptr;
     QDoubleSpinBox *m_duty = nullptr;
     QComboBox *m_prof = nullptr;
@@ -45,4 +89,6 @@ private:
     QLabel *m_path = nullptr;
     QComboBox *m_startup = nullptr;
     QPushButton *m_out = nullptr;
+    InstrumentLed *m_outLed = nullptr;
+    QPushButton *m_apply = nullptr;
 };

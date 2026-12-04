@@ -1,16 +1,23 @@
 #pragma once
 
 #include <QElapsedTimer>
+#include <QFrame>
 #include <QTimer>
 #include <QWidget>
 
 #include "core/devicestate.h"
 
+class QCheckBox;
+class QComboBox;
+class QStackedWidget;
+class QVBoxLayout;
+class QHBoxLayout;
 class QLabel;
 class QPushButton;
+class ScopeDial;
 
-// Left control dock: per channel the display
-// switch, V/div arrows, position in divisions with arrows and zero,
+// Scope front panel: per channel the display
+// switch, V/div dial, position in divisions with arrows and zero,
 // coupling AC/DC and probe 1x/10x/100x. Values come from the device state
 // model (FramePump::stateChanged); every control emits a set that the pump
 // sends and reads back, so the widgets always show what the meter holds.
@@ -18,7 +25,20 @@ class ControlDock : public QWidget {
     Q_OBJECT
 public:
     explicit ControlDock(QWidget *parent = nullptr);
+    void setFrontSections(QWidget *acquisition, QWidget *horizontal, QWidget *functions, QLabel *detailsTitle);
+    void addTriggerControls(QWidget *controls, QHBoxLayout *actions);
+    enum DetailPage { Overview, Measurements };
+    void addTriggerSettings(QWidget *page);
+    void showTriggerSettings(bool advanced);
+    bool triggerSettingsShown() const;
+    void setTriggerCardVisible(bool visible);
+    int addDetailsPage(QWidget *page);
+    void showDetails(int page);
+    void selectDetails(int page);
+    int currentDetails() const;
+    void stepLevel(int dir);
     bool isCollapsed() const { return m_collapsed; }
+    unsigned scopeReadoutMask(int ch) const { return m_visibleScopeReadoutMask[ch]; }
 
 public slots:
     void setState(const DeviceState &s);
@@ -31,8 +51,12 @@ signals:
     void triggerValue(int field, double value);         // DeviceState::TrigField
     void trigAlignChanged(bool on);                     // PC sub-sample alignment
     void collapsedChanged(bool collapsed);
-    void cursorModeChanged(int mode);
-    void cursorChannelChanged(int ch);
+    void triggerLevelTextChanged(const QString &text);
+    void channelSummaryChanged(int channel, const QString &value);
+    void displayChannelChanged(int channel, const QString &scale);
+    void onlineChanged(bool online);
+    void detailsChanged(int page);
+    void scopeReadoutMaskChanged(int ch, unsigned mask);
 
 protected:
     bool eventFilter(QObject *o, QEvent *e) override;
@@ -42,32 +66,28 @@ private:
     struct TrigCard {
         QPushButton *src[2] = {nullptr, nullptr};
         QPushButton *rise = nullptr, *fall = nullptr;
-        QLabel *level = nullptr;
         QPushButton *swe[3] = {nullptr, nullptr, nullptr};
-        QPushButton *nrejOff = nullptr, *nrejOn = nullptr;
-        QPushButton *alignOff = nullptr, *alignOn = nullptr;
+        QPushButton *noiseFilter = nullptr;
     };
     QWidget *buildTrigCard();
-    QWidget *buildCursorCard();
+    QWidget *buildScopeReadoutCard();
+    void refreshScopeReadouts(int ch);
+    unsigned m_scopeReadoutMask[2] = {};
+    unsigned m_visibleScopeReadoutMask[2] = {};
+    QCheckBox *m_scopeReadoutChecks[2][3] = {};
     void refreshTrig();
-    void stepLevel(int dir);
     TrigCard m_trig;
-    QPushButton *m_curTime = nullptr;
-    QPushButton *m_curLevel = nullptr;
-    QPushButton *m_curCh = nullptr;
-    QLabel *m_curReadout = nullptr;
     bool m_online = false;
 
     struct Card {
         QPushButton *on = nullptr;
-        QLabel *probeLbl = nullptr;
+        ScopeDial *scaleDial = nullptr;
+        QComboBox *coupling = nullptr, *probe = nullptr;
         QLabel *scale = nullptr;
         QLabel *pos = nullptr;
-        QPushButton *ac = nullptr, *dc = nullptr;
-        QPushButton *prob[3] = {nullptr, nullptr, nullptr};
     };
     QWidget *buildCard(int c);
-    void stepScale(int c, int dir);
+    void setScaleIndex(int c, int idx);
     void stepPos(int c, double divs);
     void refresh(int c);
     void applyState(const DeviceState &s);
@@ -86,6 +106,14 @@ private:
     };
     QPushButton *m_toggleBtn = nullptr;
     QWidget *m_fullBox = nullptr;
+    QWidget *m_channelBox = nullptr;
+    QWidget *m_triggerPage = nullptr;
+    QPushButton *m_triggerType = nullptr;
+    QPushButton *m_triggerZero = nullptr;
+    QPushButton *m_triggerAlign = nullptr;
+    QStackedWidget *m_triggerCard = nullptr;
+    QVBoxLayout *m_frontLayout = nullptr;
+    QStackedWidget *m_details = nullptr;
     QWidget *m_sumBox = nullptr;
     SumCard m_sumCh[2];
     SumTrig m_sumTrig;
@@ -105,27 +133,31 @@ private:
     bool m_havePending = false;
 };
 
-// Horizontal bar above the plot: timebase arrows and value,
-// trigger position and a zero button. Values follow the frames.
-class HorizBar : public QWidget {
+// Horizontal card: timebase, position, roll and record depth.
+class HorizBar : public QFrame {
     Q_OBJECT
 public:
-    explicit HorizBar(QWidget *parent = nullptr);
+    HorizBar(ScopeDial *timeDial, QPushButton *center, QWidget *parent = nullptr);
 
 public slots:
     void setHoriz(double scal, double pos); // s/div, TRIG:POS %
     void setOnline(bool online);
     void setRoll(bool known, bool on);      // ACQ:ROLL read-back
+    void setRecordDepth(int points, int channels = 0);
 
 signals:
-    void timebaseStep(int dir); // +1 slower (zoom out), -1 faster
+    void timebaseTextChanged(const QString &text);
     void rollChanged(bool on);  // ACQ:ROLL 0|1
+    void recordDepthChanged(int points);
 
 private:
     QLabel *m_tb = nullptr;
     QLabel *m_pos = nullptr;
-    QPushButton *m_btn[2] = {nullptr, nullptr};
-    QPushButton *m_rollOff = nullptr, *m_rollOn = nullptr;
+    QPushButton *m_roll = nullptr;
+    QComboBox *m_recordDepth = nullptr;
+    int m_depthChannels = -1;
+    int m_depthPresets = 0;
+    bool m_online = false;
 };
 
 namespace fmt {

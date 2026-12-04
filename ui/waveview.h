@@ -43,16 +43,30 @@ class WaveView : public QWidget {
     Q_OBJECT
 public:
     explicit WaveView(QWidget *parent = nullptr);
+    void refreshTheme();
+    void setBrightness(int grid, int ch1, int ch2);
+    qreal traceOpacity(int channel) const { return m_traceBrightness[channel] / 100.0; }
 
     void setFrame(const WaveFrame &f); // stores latest; the tick renders it
+    void setSmooth(bool on);
+    void setStabilized(bool on);
+    void setStableTrigger(bool on);
+    void setMathMode(int mode);
+    bool captureReference(int channel);
+    void clearReference();
+    void setScopeReadoutMask(int ch, unsigned mask);
+    void setScopeReadout(int ch, meas::Kind kind, const QString &value);
     // Whole raw record. Always feeds the overview strip. A stopped one
     // (rec.running == false) is the deep record: it replaces the displayed
     // frame, and wheel/drag then zoom and pan in it locally, no re-fetch.
     void setRecord(const WaveFrame &rec);
     const WaveFrame &record() const { return m_rec; }
+    QRectF timeRect() const;
+    double timeToX(double seconds) const;
     const WaveFrame &frame() const { return m_frame; } // CSV of the shown frame
     bool hasFrame() const { return m_have; }
     bool hasRecord() const { return m_haveRec; }
+    void resetCapture();
     // Overview strip geometry as fractions of the record: the screen box
     // start and width, and the trigger point. False until there is a frame.
     bool overviewBox(double &start, double &width, double &trig) const;
@@ -62,6 +76,7 @@ public:
     // momentum, natural scrolling undone. Also used by the overview strip.
     void wheelZoom(QWheelEvent *event, double frac);
     void centerTrigger();     // Center button: trigger point to screen center
+    void followAutoScale();
     // Trigger level line + "T" tag. From the state model.
     void setTrigger(int source, double level, bool known);
     // Roll history for the overview strip: the pump
@@ -75,6 +90,7 @@ public:
         double bucketS = 0.0;        // s per bucket
         double headS = 0.0;          // time of the right end of the last bucket
         QVector<float> lo[2], hi[2]; // per channel, NaN = no data
+        QVector<float> line[2];      // interpolated sample at each bucket centre
         qint64 gen = 0;              // bumps on every change
     };
     // True while rolling. dispRightS is the time at the plot's right edge
@@ -91,11 +107,19 @@ public:
     // their values for the bottom-row readout.
     void setCursorMode(int mode);
     void setCursorChannel(int ch);
+    void toggleCursorPairPlacement(int firstMarker);
+    void clearCursors();
+    void cancelCursorPlacement();
+    void autoPlaceCursors();
+    void restoreCursors();
     int cursorMode() const { return m_curMode; }
+    int cursorChannel() const { return m_curCh; }
 
 signals:
     void cleanViewToggled(); // : context menu "Clean view" (F11)
     void cursorsChanged(int mode, double tA, double tB, double vA, double vB, int ch);
+    void cursorPlacementChanged(int marker);
+    void cursorNotice(const QString &message);
     void recordChanged();                 // a new whole record arrived
     void centerRequested();               // running: TIM:OFFS 0
     // View-is-the-device inputs; MainWindow wires these to the pump.
@@ -134,6 +158,7 @@ private:
     // tag drag previews its offset locally until the meter confirms.
     double chanVdiv(int c) const;
     double chanOffs(int c) const;
+    double channelZeroY(int c, const Grid &g) const;
     double tagY(int c, const Grid &g) const; // ground tag y, clamped to the grid
     int tagAt(const QPoint &pos) const;      // channel 0/1 under pos, -1 none
     // Trigger level: y of the level on the source channel's scale,
@@ -154,6 +179,7 @@ private:
     WaveFrame m_rec;          // last whole record (overview / deep)
     bool m_haveRec = false;
     bool m_deep = false;      // stopped: m_frame IS the deep record
+    bool m_followAutoScale = false;
     double m_span = 0.0;   // visible duration, s
     double m_center = 0.0; // visible center time, s (trigger-relative)
     // Running pan: view center minus the device screen
@@ -167,6 +193,14 @@ private:
     bool m_mouseIn = false;
     QPoint m_mouse;
     bool m_renderSinc = true; // trace reconstruction: sinc (default) or line
+    bool m_smooth = true;     // draw the centerline instead of the peak envelope
+    bool m_stabilized = true;
+    bool m_useStableTrigger = false;
+    WaveFrame m_pendingGap;
+    QElapsedTimer m_gapClock; // don't let repeated empty captures extend the hold
+    ChannelFrame m_stable[2]; // rendering only, on the newest frame's time grid
+    QElapsedTimer m_stableClock;
+    void stabilizeFrame(const WaveFrame &frame);
     bool m_persist = true;    // intensity fade (phosphor decay)
     // Extras, all persisted (trace/*).
     bool m_infinite = false;  // infinite persistence: ghosts never decay
@@ -177,7 +211,12 @@ private:
     void averageFrame(WaveFrame &f);
     void drawXY(QPainter &p, const Grid &g);
     QPixmap m_phosphor;       // ghosts of PREVIOUS frames only, decaying
-    QPixmap m_live;           // the newest frame, always full brightness
+    QPixmap m_live;           // the newest frame at the selected trace brightness
+    int m_gridBrightness = 100;
+    int m_mathMode = 0;
+    int m_referenceChannel = -1;
+    ChannelFrame m_reference;
+    int m_traceBrightness[2] = {100, 100};
     bool m_liveDirty = false; // view/size/mode changed: redraw m_live
     qreal m_phosDpr = 0.0;    // devicePixelRatio the layer was created with
     QTimer m_render;          // ~60 Hz render tick
@@ -208,6 +247,7 @@ private:
     qreal m_lastDrawMs = 0.0; // renderLive trace drawing, last tick
     // Mapping the phosphor was drawn with; any change clears it next frame.
     double m_phSpan = 0.0, m_phCenter = 0.0;
+    double m_phTriggerShift = 0.0;
     bool m_phSinc = false;
     bool m_phValid[2] = {false, false};
     double m_phXinc[2] = {0.0, 0.0};
@@ -232,13 +272,25 @@ private:
     QElapsedTimer m_trigLock;
     bool m_trigDirty = false;
     // Cursors.
+    bool m_initCursors = false;
     int m_curMode = 0;
     int m_curCh = 0;
     double m_curT[2] = {0.0, 0.0}; // s, trigger-relative
     double m_curV[2] = {0.0, 0.0}; // V on m_curCh
     int m_curDrag = -1;            // 0/1 time A/B, 2/3 level A/B
+    int m_curPlace = -1;           // marker waiting for a click
+    double m_previousCursorA = 0.0;
+    double &cursorA(int marker) { return marker < 2 ? m_curT[0] : m_curV[0]; }
+    bool canPlaceCursor(int marker) const;
+    void moveCursor(int marker, const QPoint &pos);
     int cursorAt(const QPoint &pos) const;
     void drawCursors(QPainter &p, const Grid &g);
     void drawReadout(QPainter &p, const Grid &g); // crosshair t / V box
+    void drawScopeReadouts(QPainter &p, const Grid &g) const;
+    void drawComparison(QPainter &p, const Grid &g) const;
+    unsigned m_scopeReadoutMask[2] = {};
+    QString m_scopeReadouts[2][meas::Count];
     void emitCursors();
+    void initializeCursors();
+    void saveCursorPositions() const;
 };

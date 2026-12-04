@@ -14,15 +14,17 @@
 
 QT_DIR   ?=
 ifeq ($(QT_DIR),)
-PKGS     := Qt6Widgets Qt6SerialPort
+PKGS     := Qt6Widgets Qt6SerialPort Qt6Network
 MOC      ?= $(shell pkg-config --variable=libexecdir Qt6Core)/moc
 QT_CFLAGS := $(shell pkg-config --cflags $(PKGS))
 QT_LIBS  := $(shell pkg-config --libs $(PKGS))
 else
 MOC      ?= $(QT_DIR)/libexec/moc
-QT_CFLAGS := -isystem $(QT_DIR)/include $(foreach m,QtCore QtGui QtWidgets QtSerialPort,-isystem $(QT_DIR)/include/$(m))
-QT_LIBS  := -L$(QT_DIR)/lib -Wl,-rpath,$(QT_DIR)/lib -lQt6SerialPort -lQt6Widgets -lQt6Gui -lQt6Core
+QT_CFLAGS := -isystem $(QT_DIR)/include $(foreach m,QtCore QtGui QtWidgets QtSerialPort QtNetwork,-isystem $(QT_DIR)/include/$(m))
+QT_LIBS  := -L$(QT_DIR)/lib -Wl,-rpath,$(QT_DIR)/lib -lQt6SerialPort -lQt6Network -lQt6Widgets -lQt6Gui -lQt6Core
 endif
+
+RCC      ?= $(dir $(MOC))rcc
 
 BUILD    ?= build/linux
 TARGET   := $(BUILD)/zoyi_gui
@@ -30,10 +32,10 @@ TARGET   := $(BUILD)/zoyi_gui
 CXX      ?= g++
 CXXFLAGS := -std=c++17 -O2 -g -Wall -Wextra -fPIC -DQT_NO_DEBUG \
             $(QT_CFLAGS) -I.
-LIBS     := $(QT_LIBS)
+LIBS     := $(QT_LIBS) -lz
 
 SRCS := main.cpp $(wildcard core/*.cpp) $(wildcard ui/*.cpp)
-OBJS := $(patsubst %.cpp,$(BUILD)/%.o,$(SRCS))
+OBJS := $(patsubst %.cpp,$(BUILD)/%.o,$(SRCS)) $(BUILD)/qrc_displays.o
 
 MOC_HEADERS := core/scpiclient.h core/framepump.h ui/mainwindow.h ui/waveview.h \
                ui/overview.h ui/controldock.h ui/measbar.h ui/dmmpanel.h ui/genpanel.h ui/analysispanel.h
@@ -48,6 +50,13 @@ $(TARGET): $(OBJS) $(MOC_OBJS)
 $(BUILD)/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
+
+$(BUILD)/qrc_displays.cpp: ui/displays.qrc ui/zoyi-segments.ttf ui/english.json
+	@mkdir -p $(dir $@)
+	$(RCC) -name zoyi_displays $< -o $@
+
+$(BUILD)/qrc_displays.o: $(BUILD)/qrc_displays.cpp
+	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 $(BUILD)/moc_%.cpp: %.h
 	@mkdir -p $(dir $@)

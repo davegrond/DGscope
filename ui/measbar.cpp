@@ -1,5 +1,7 @@
 #include "measbar.h"
 
+#include "theme.h"
+
 #include "core/framepump.h"
 
 #include <QHBoxLayout>
@@ -7,12 +9,18 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPushButton>
+#include <QSettings>
 
 #include <cmath>
 
 namespace {
 
-const char *const kChColor[2] = {"#facc15", "#38bdf8"};
+
+QString measurementKey(int channel)
+{
+    return QStringLiteral("measurements/channel%1").arg(channel + 1);
+}
+
 
 // Every raw point of the meter's 10-division screen, as signed ADC codes.
 // Empty when the frame cannot give it (decimated, roll, missing points).
@@ -21,16 +29,16 @@ bool screenCodes(const WaveFrame &f, const ChannelFrame &c, QVector<int8_t> &out
 {
     out.clear();
     if (!c.valid || c.count < 2 || c.yinc <= 0.0 || !(c.xinc > 0.0) || f.scal <= 0.0) {
-        why = QObject::tr("No data on this channel");
+        why = QObject::tr("Geen gegevens voor dit kanaal");
         return false;
     }
     if (f.roll) {
-        why = QObject::tr("No values in roll mode");
+        why = QObject::tr("Geen meetwaarden in rolmodus");
         return false;
     }
     if (c.stride != 1) {
-        why = QObject::tr("Values need 2 us/div or faster for now. Slower timebases "
-                          "wait for the meter to send its own readouts");
+        why = QObject::tr("Deze berekening werkt bij 2 µs/div of sneller. Bij een langzamere tijdbasis "
+                          "geeft de meter de meetwaarden door.");
         return false;
     }
     // The meter's own time base: xorig without the PC-side sub-sample shift.
@@ -41,7 +49,7 @@ bool screenCodes(const WaveFrame &f, const ChannelFrame &c, QVector<int8_t> &out
     const int i1 = qMin(c.count - 1, int(std::floor((t1 - x0) / c.xinc + 1e-6)));
     const int want = int(std::lround(10.0 * f.scal / c.xinc)) + 1;
     if (i1 - i0 + 1 < want * 9 / 10) {
-        why = QObject::tr("The screen is not all in the fetched window");
+        why = QObject::tr("De opgehaalde data dekken niet het hele scherm");
         return false;
     }
     out.resize(i1 - i0 + 1);
@@ -62,6 +70,22 @@ MeasBar::MeasBar(QWidget *parent)
     setAttribute(Qt::WA_StyledBackground, true);
     m_sel[0] = {meas::Freq, meas::Vpp, meas::Rms};
     m_sel[1] = {meas::Freq, meas::Vpp, meas::Duty};
+    const QSettings preferences;
+    for (int channel = 0; channel < 2; ++channel) {
+        const QString key = measurementKey(channel);
+        if (!preferences.contains(key))
+            continue;
+        m_sel[channel].clear();
+        for (const QVariant &entry : preferences.value(key).toList()) {
+            bool valid = false;
+            const int index = entry.toInt(&valid);
+            if (!valid || index < 0 || index >= meas::Count || index == meas::Off || index == meas::Fc)
+                continue;
+            const auto kind = meas::Kind(index);
+            if (!m_sel[channel].contains(kind))
+                m_sel[channel].append(kind);
+        }
+    }
     m_line = new QHBoxLayout(this);
     m_line->setContentsMargins(8, 3, 8, 3);
     m_line->setSpacing(10);
@@ -89,7 +113,7 @@ void MeasBar::rebuild()
         delete it->widget();
         delete it;
     }
-    auto *title = new QLabel(tr("MEAS"), this);
+    auto *title = new QLabel(tr("METINGEN"), this);
     title->setProperty("cls", QStringLiteral("cardTitle"));
     m_line->addWidget(title);
     for (int c = 0; c < 2; ++c) {
@@ -102,13 +126,13 @@ void MeasBar::rebuild()
         }
         auto *ch = new QLabel(QStringLiteral("CH%1").arg(c + 1), this);
         ch->setProperty("cls", QStringLiteral("measCh"));
-        ch->setStyleSheet(QStringLiteral("color:%1").arg(QLatin1String(kChColor[c])));
+        theme::setInlineStyle(ch, QStringLiteral("color:%1").arg(theme::channelToken(c)));
         m_line->addWidget(ch);
         for (meas::Kind k : m_sel[c]) {
             auto *item = new QLabel(this);
             item->setProperty("cls", QStringLiteral("measItem"));
             item->setCursor(Qt::PointingHandCursor);
-            item->setToolTip(tr("%1. Click to remove").arg(QLatin1String(meas::name(k))));
+            item->setToolTip(tr("%1. Klik om te verwijderen").arg(tr(meas::name(k))));
             item->installEventFilter(this);
             item->setProperty("measCh", c);
             item->setProperty("measKind", int(k));
@@ -117,7 +141,9 @@ void MeasBar::rebuild()
         }
         auto *add = new QPushButton(QStringLiteral("+"), this);
         add->setProperty("cls", QStringLiteral("measAdd"));
-        add->setToolTip(tr("Add a measurement to CH%1").arg(c + 1));
+        const QString label = tr("Voeg een meting toe aan CH%1").arg(c + 1);
+        add->setToolTip(label);
+        add->setAccessibleName(label);
         connect(add, &QPushButton::clicked, this, [this, c, add] { addMenu(c, add); });
         m_line->addWidget(add);
     }
@@ -128,20 +154,20 @@ void MeasBar::rebuild()
     m_line->addWidget(sep);
     m_counter = new QLabel(this);
     m_counter->setProperty("cls", QStringLiteral("measItem"));
-    m_counter->setToolTip(tr("Hardware frequency counter on the trigger channel "
-                             "(MEAS:FCNT?, MEAS:FCNT:QUAL?)"));
+    m_counter->setToolTip(tr("Frequentieteller van de meter op het triggerkanaal (MEAS:FCNT?, "
+                             "MEAS:FCNT:QUAL?)"));
     m_line->addWidget(m_counter);
     if (m_counterText.isEmpty())
         setCounter(false, 0.0, -1, 1);
     else
-        m_counter->setText(m_counterText);
+        theme::setRichText(m_counter, m_counterText);
     paintValues();
 }
 
 void MeasBar::setCounter(bool known, double hz, int quality, int channel)
 {
-    static const char *const kQual[5] = {"CLEAN", "FILTERED", "UNVERIFIED", "UNCERTAIN",
-                                         "CHANGING"};
+    static const char *const kQual[5] = {"STABIEL", "GEFILTERD", "ONGECONTROLEERD", "ONZEKER",
+                                         "WISSELEND"};
     QString val = QStringLiteral("--");
     if (known && hz > 0.0) {
         const char *pre = "";
@@ -164,7 +190,17 @@ void MeasBar::setCounter(bool known, double hz, int quality, int channel)
                         .arg(channel)
                         .arg(val.toHtmlEscaped(), color, q);
     if (m_counter)
-        m_counter->setText(m_counterText);
+        theme::setRichText(m_counter, m_counterText);
+    for (int c = 0; c < 2; ++c)
+        emit scopeReadoutChanged(c, meas::Fc, c + 1 == channel ? val : QStringLiteral("--"));
+}
+
+void MeasBar::saveSelection(int channel) const
+{
+    QVariantList selection;
+    for (meas::Kind kind : m_sel[channel])
+        selection.append(int(kind));
+    QSettings().setValue(measurementKey(channel), selection);
 }
 
 bool MeasBar::eventFilter(QObject *o, QEvent *e)
@@ -172,7 +208,9 @@ bool MeasBar::eventFilter(QObject *o, QEvent *e)
     if (e->type() == QEvent::MouseButtonRelease) {
         const QVariant ch = o->property("measCh"), k = o->property("measKind");
         if (ch.isValid() && k.isValid()) {
-            m_sel[ch.toInt()].removeAll(meas::Kind(k.toInt()));
+            const int channel = ch.toInt();
+            m_sel[channel].removeAll(meas::Kind(k.toInt()));
+            saveSelection(channel);
             QMetaObject::invokeMethod(this, &MeasBar::rebuild, Qt::QueuedConnection);
             return true;
         }
@@ -187,8 +225,9 @@ void MeasBar::addMenu(int ch, QPushButton *anchor)
         const auto k = meas::Kind(i);
         if (k == meas::Off || k == meas::Fc || m_sel[ch].contains(k))
             continue;
-        menu.addAction(QLatin1String(meas::name(k)), this, [this, ch, k] {
+        menu.addAction(tr(meas::name(k)), this, [this, ch, k] {
             m_sel[ch].append(k);
+            saveSelection(ch);
             QMetaObject::invokeMethod(this, &MeasBar::rebuild, Qt::QueuedConnection);
         });
     }
@@ -198,20 +237,26 @@ void MeasBar::addMenu(int ch, QPushButton *anchor)
 
 void MeasBar::paintValues()
 {
-    for (int c = 0; c < 2; ++c)
+    for (int c = 0; c < 2; ++c) {
+        for (const auto k : {meas::Vpp, meas::Rms}) {
+            QString mark;
+            const QString val = m_on[c] ? meas::text(m_res[c], k, &mark) : QStringLiteral("--");
+            emit scopeReadoutChanged(c, k, mark + val);
+        }
         for (QLabel *item : m_items[c]) {
             const auto k = meas::Kind(item->property("measKind").toInt());
             QString mark;
             const QString val = m_on[c] ? meas::text(m_res[c], k, &mark) : QStringLiteral("--");
-            item->setText(QStringLiteral("<span style=\"color:#94a3b8;font-size:11px\">%1%2"
+            theme::setRichText(item, QStringLiteral("<span style=\"color:#94a3b8;font-size:11px\">%1%2"
                                          "</span>&nbsp;%3")
-                              .arg(QLatin1String(meas::tag(k)), mark.toHtmlEscaped(),
+                              .arg(tr(meas::tag(k)), mark.toHtmlEscaped(),
                                    val.toHtmlEscaped()));
-            QString tip = tr("%1. Click to remove").arg(QLatin1String(meas::name(k)));
+            QString tip = tr("%1. Klik om te verwijderen").arg(tr(meas::name(k)));
             if (!m_on[c] && !m_why[c].isEmpty())
                 tip = m_why[c] + QStringLiteral("\n") + tip;
             item->setToolTip(tip);
         }
+    }
 }
 
 void MeasBar::setFirmwareMeas(int ch, const meas::Result &res)

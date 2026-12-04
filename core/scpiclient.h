@@ -75,7 +75,7 @@ public slots:
     // multi-task group cannot eat its own head).
     void submit(const QString &cmd, qint64 cookie, bool wantsReply, bool isRaw,
                 bool quiet, const QString &coalesceKey = QString(),
-                bool ahead = false);
+                bool ahead = false, int timeoutMs = 0, const QByteArray &block = {});
     void dropQueued(const QString &coalesceKey); // remove same-key queued tasks
     void setPipelineDepth(int depth) { m_depth = qMax(1, depth); }
     int pipelineDepth() const { return m_depth; }
@@ -85,12 +85,13 @@ private slots:
     void onBytesWritten(qint64 bytes);
     void onTimeout();
     void afterDtr(); // post-open settle: flush stale input, announce the link
-    void checkAlive(); // 2 s: an open link silent for 20 s is closed
+    void checkAlive();
     void onError(QSerialPort::SerialPortError error);
 
 private:
     struct Task {
         QString cmd;
+        QByteArray block;
         bool wantsReply = false;
         bool isErrCheck = false;
         bool isRaw = false;  // reply is a binary block (WAV:DATA?)
@@ -101,8 +102,10 @@ private:
         bool fromUi = false; // UI lane (never pipelined)
         bool closeAfter = false; // commandThenClose, leaveThenClose
         qint64 writeEnd = 0; // m_wireQueued after this task's write
+        int timeoutMs = 0;    // use the default unless this command waits for an operation
     };
 
+    int replyTimeout(const Task &task) const { return task.timeoutMs > 0 ? task.timeoutMs : m_timeoutMs; }
     void pump();
     bool writeTask(Task &t); // false: write failed (link problem reported)
     void finishSet(const Task &t); // a set command is done: auto error check

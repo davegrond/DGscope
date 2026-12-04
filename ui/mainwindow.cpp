@@ -1,3 +1,4 @@
+#include "language.h"
 #include "mainwindow.h"
 #include "theme.h"
 
@@ -8,48 +9,86 @@
 #include "dmmpanel.h"
 #include "genpanel.h"
 #include "analysispanel.h"
+#include "decoderpanel.h"
+#include "scopesettingspanel.h"
+#include "devicesettingspanel.h"
+#include "meterfilespanel.h"
+#include "firmwaredialog.h"
+#include <QTabBar>
 #include "measbar.h"
 #include "overview.h"
+#include "scopeicons.h"
+#include "instrumentchrome.h"
+#include "instrumentled.h"
+#include "scopedial.h"
 #include "waveview.h"
 
+#include <QAbstractItemView>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDateTime>
-#include <QDialog>
+#include <QDial>
+#include <QPainter>
+#include <QPainterPath>
+#include <QMouseEvent>
+#include <QWheelEvent>
+#include <QWindow>
+#include <QSizeGrip>
+#include <QGridLayout>
 #include <QDir>
 #include <QDockWidget>
 #include <QFile>
 #include <QFileDialog>
+#include <QFontMetrics>
+#include <QButtonGroup>
 #include <QFormLayout>
-#include <QMenu>
-#include <QSettings>
 #include <QStackedWidget>
+#include <QActionGroup>
+#include <QMenu>
+#include <QAction>
+#include <QRegularExpression>
+#include <QShowEvent>
+#include <QScreen>
+#include <QSettings>
 #include <QTextStream>
 #include <QGuiApplication>
 #include <QImage>
 #include <QKeySequence>
 #include <QShortcut>
+#include <QSlider>
 #include <QStandardPaths>
 #include <QFont>
 #include <QHBoxLayout>
+#include <QColorDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMetaType>
 #include <QPlainTextEdit>
 #include <QPushButton>
-#include <QScrollArea>
 #include <QSerialPortInfo>
 #include <QStatusBar>
 #include <QStyle>
+#include <QStyleOptionButton>
 #include <QThread>
 #include <QTime>
 #include <QTimer>
+#include <QVersionNumber>
+#include <QTextBlock>
+#include <QTextCursor>
 #include <QVBoxLayout>
 
 #include <cmath>
 #include <cstdio>
+
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <windowsx.h>
+#endif
 
 namespace {
 
@@ -60,153 +99,347 @@ void repolish(QWidget *w)
     w->style()->polish(w);
 }
 
+constexpr const char *kConsoleColors[] = {"#94a3b8", "#e2e8f0", "#f87171", "#64748b"};
+
+void refreshConsoleColors(QTextDocument *document, const QHash<QRgb, QColor> &colors)
+{
+    struct Run { int first, length; QColor color; };
+    QVector<Run> runs;
+    for (QTextBlock block = document->begin(); block.isValid(); block = block.next()) {
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const auto part = it.fragment();
+            const QRgb original = part.charFormat().foreground().color().rgb();
+            if (part.isValid() && colors.contains(original))
+                runs.append({part.position(), part.length(), colors.value(original)});
+        }
+    }
+    QTextCursor cursor(document);
+    cursor.beginEditBlock();
+    for (const auto &run : runs) {
+        cursor.setPosition(run.first);
+        cursor.setPosition(run.first + run.length, QTextCursor::KeepAnchor);
+        QTextCharFormat format;
+        format.setForeground(run.color);
+        cursor.mergeCharFormat(format);
+    }
+    cursor.endEditBlock();
+}
+
+class ToolbarButton : public QPushButton {
+public:
+    using QPushButton::QPushButton;
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QStyleOptionButton option;
+        initStyleOption(&option);
+        const QString label = option.text;
+        const QIcon glyph = option.icon;
+        option.text.clear();
+        option.icon = QIcon();
+
+        QPainter painter(this);
+        style()->drawControl(QStyle::CE_PushButton, &option, &painter, this);
+
+        constexpr int gap = 5;
+        const int iconWidth = glyph.isNull() ? 0 : iconSize().width();
+        const int labelWidth = fontMetrics().horizontalAdvance(label);
+        const int spacing = iconWidth > 0 && !label.isEmpty() ? gap : 0;
+        const int centerY = height() / 2;
+        const int left = (width() - iconWidth - spacing - labelWidth) / 2;
+        if (!glyph.isNull()) {
+            const QRect iconRect(left, centerY - iconSize().height() / 2,
+                                 iconWidth, iconSize().height());
+            glyph.paint(&painter, iconRect, Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
+        }
+        painter.setPen(option.palette.color(QPalette::ButtonText));
+        const int baseline = centerY + (fontMetrics().capHeight() + 1) / 2;
+        painter.drawText(left + iconWidth + spacing, baseline, label);
+    }
+};
+
+QIcon acquisitionIcon(bool running)
+{
+    static const QIcon play = scopeIcon({{{5,2},{13,8},{5,14},{5,2}}});
+    static const QIcon stop = scopeIcon({{{4,4},{12,4},{12,12},{4,12},{4,4}}});
+    return running ? stop : play;
+}
+
+QIcon connectionIcon(bool connected)
+{
+    static const QIcon plug = scopeIcon({{{5,2},{5,6}}, {{11,2},{11,6}}, {{3,6},{13,6}},
+                                         {{4,6},{4,9},{6,11},{10,11},{12,9},{12,6}}, {{8,11},{8,14}}});
+    static const QIcon unplug = scopeIcon({{{5,2},{5,4}}, {{11,2},{11,4}}, {{3,7},{13,7}},
+                                           {{4,7},{4,10},{6,12},{10,12},{12,10},{12,7}}, {{8,12},{8,15}}});
+    return connected ? unplug : plug;
+}
+
 const qint16 kZoyiVid = 0x0483; // STMicro CDC
 const qint16 kZoyiPid = 0x572A;
+constexpr int kLinkChipMaxWidth = 300;
+constexpr int kFrontPanelHeightIncrease = 40;
+constexpr qreal kCaseRadius = 24.0;
+constexpr QMargins kWindowCaseMargins(7, 8, 7, 7);
+constexpr QMargins kFullScreenCaseMargins(7, 3, 7, 4);
 
 } // namespace
 
-MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent)
+namespace {
+
+void addToolbarSeparator(QHBoxLayout *row)
+{
+    auto *line = new QFrame(row->parentWidget());
+    line->setObjectName(QStringLiteral("toolbarSeparator"));
+    line->setFixedSize(1, 18);
+    row->addWidget(line, 0, Qt::AlignVCenter);
+}
+
+QIcon languageFlag(bool english)
+{
+    QPixmap flag(english ? QSize(60, 30) : QSize(54, 36));
+    flag.fill(english ? QColor("#012169") : QColor(Qt::white));
+    QPainter painter(&flag);
+    if (english) {
+        painter.setRenderHint(QPainter::Antialiasing);
+        const QColor red("#c8102e");
+        const auto diagonals = [&painter](const QColor &color, int width) {
+            painter.setPen(QPen(color, width));
+            painter.drawLine(0, 0, 60, 30);
+            painter.drawLine(0, 30, 60, 0);
+        };
+        diagonals(Qt::white, 6);
+        // Keep the red diagonals offset from the center of the white cross.
+        const QPointF center(30, 15);
+        QPainterPath offset;
+        offset.addPolygon(QPolygonF{center, QPointF(60, 15), QPointF(60, 30)});
+        offset.addPolygon(QPolygonF{center, QPointF(30, 30), QPointF(0, 30)});
+        offset.addPolygon(QPolygonF{center, QPointF(0, 15), QPointF(0, 0)});
+        offset.addPolygon(QPolygonF{center, QPointF(30, 0), QPointF(60, 0)});
+        painter.save();
+        painter.setClipPath(offset);
+        diagonals(red, 4);
+        painter.restore();
+        painter.fillRect(25, 0, 10, 30, Qt::white);
+        painter.fillRect(0, 10, 60, 10, Qt::white);
+        painter.fillRect(27, 0, 6, 30, red);
+        painter.fillRect(0, 12, 60, 6, red);
+    } else {
+        painter.fillRect(0, 0, 54, 12, QColor("#ae1c28"));
+        painter.fillRect(0, 24, 54, 12, QColor("#21468b"));
+    }
+    painter.end();
+    return QIcon(flag);
+}
+
+}
+
+MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, bool connectOnStartup)
     : QMainWindow(parent)
     , m_verbose(verbose)
 {
     setWindowTitle(tr("ZOYI ZT703S / ZT706S - zoyi_gui %1").arg(QLatin1String(ZOYI_GUI_VERSION)));
-    resize(1440, 900);
+    setWindowFlag(Qt::FramelessWindowHint);
+    setAttribute(Qt::WA_TranslucentBackground);
+    const QSettings preferences;
+    resize(1440, 900 + kFrontPanelHeightIncrease);
+    updateCaseMargins();
 
     // --- Toolbar --------------------------------------
     auto *topbar = new QWidget(this);
     topbar->setObjectName(QStringLiteral("topbar"));
+    topbar->installEventFilter(this);
     topbar->setAttribute(Qt::WA_StyledBackground, true);
-    auto *tlay = new QHBoxLayout(topbar);
-    tlay->setContentsMargins(10, 7, 10, 7);
-    tlay->setSpacing(10);
+    auto *toolbarLayout = new QHBoxLayout(topbar);
+    toolbarLayout->setContentsMargins(10, 7, 10, 7);
+    toolbarLayout->setSpacing(8);
+    auto *tlay = new QHBoxLayout;
+    tlay->setSpacing(7);
+    toolbarLayout->addLayout(tlay);
+    auto *linkRow = new QHBoxLayout;
+    linkRow->setSpacing(7);
+    toolbarLayout->addLayout(linkRow, 1);
+    linkRow->addStretch(1);
+
+    const auto iconButton = [](QHBoxLayout *row, const char *name,
+                                        const QString &label, const QIcon &icon) -> QPushButton * {
+        auto *button = new ToolbarButton(icon, QString(), row->parentWidget());
+        button->setObjectName(QString::fromLatin1(name));
+        button->setAccessibleName(label);
+        button->setToolTip(label);
+        button->setIconSize(QSize(15, 15));
+        button->setFixedSize(theme::kScopeButtonWidth, theme::kScopeButtonHeight);
+        row->addWidget(button);
+        return button;
+    };
 
     m_chip = new QLabel(QStringLiteral("OFFLINE"), topbar);
     m_chip->setObjectName(QStringLiteral("stateChip"));
     m_chip->setAlignment(Qt::AlignCenter);
     setChipState(QStringLiteral("stop"), tr("OFFLINE"));
+    auto *brand = new QLabel(tr("DIGITALE SCOPE"), topbar);
+    brand->setObjectName(QStringLiteral("scopeBrand"));
+    brand->installEventFilter(this);
+    tlay->addWidget(brand);
     tlay->addWidget(m_chip);
 
-    // Scope chrome: Run/Stop, ARM, Center.
-    m_run = new QPushButton(tr("Run"), topbar);
-    m_run->setProperty("cls", QStringLiteral("primary"));
-    m_run->setToolTip(tr("Start or stop capturing waveforms (Space)"));
-    connect(m_run, &QPushButton::clicked, this,
-            [this] { emit wantRunStop(!m_acqRunning); });
-    tlay->addWidget(m_run);
-    m_arm = new QPushButton(tr("Arm"), topbar);
-    m_arm->setToolTip(tr("Arm one single capture; the meter holds it when triggered (A)"));
+    m_run = new QPushButton(tr("Gestopt"), this);
+    m_run->setObjectName(QStringLiteral("panelRun"));
+    m_run->setCheckable(true);
+    setScopeIconButton(m_run, tr("Start / stop"), acquisitionIcon(false),
+                       tr("Start of stop de golfvormopname (spatiebalk)"));
+    InstrumentLed::onButton(m_run, InstrumentLed::Accent::Running);
+    connect(m_run, &QPushButton::clicked, this, [this] { emit wantRunStop(!m_acqRunning); });
+    m_arm = new QPushButton(tr("Eenmalig"), this);
+    setScopeIconButton(m_arm, tr("Eenmalige opname"), scopeIcon({{{2,11},{5,11},{5,5},{11,5},{11,11},{14,11}}}),
+                       tr("Wacht op een trigger en houd daarna één opname vast (A)"));
     connect(m_arm, &QPushButton::clicked, this, [this] { emit wantArm(); });
-    tlay->addWidget(m_arm);
-    m_center = new QPushButton(tr("Center"), topbar);
-    m_center->setToolTip(tr("Center the trigger point horizontally (C)"));
-    tlay->addWidget(m_center);
-    // Force trigger, Autoscale.
-    m_force = new QPushButton(tr("Force"), topbar);
-    m_force->setToolTip(tr("Force one trigger now"));
+    m_center = new QPushButton(tr("Centreren"), this);
+    setScopeIconButton(m_center, tr("Centreren"),
+        scopeIcon({{{8,2},{8,14}}, {{2,8},{6,8},{4,6}}, {{6,8},{4,10}}, {{14,8},{10,8},{12,6}}, {{10,8},{12,10}}}),
+        tr("Centreer het triggerpunt horizontaal (C)"));
+    m_force = new QPushButton(tr("Forceer trigger"), this);
+    setScopeIconButton(m_force, tr("Forceer trigger"),
+        scopeIcon({{{9,1},{4,9},{8,9},{7,15},{13,6},{9,6},{9,1}}}),
+        tr("Forceer direct één trigger"));
     connect(m_force, &QPushButton::clicked, this, [this] { emit wantSet(QStringLiteral("TFOR")); });
-    m_autoscale = new QPushButton(tr("Autoscale"), topbar);
-    m_autoscale->setToolTip(tr("Let the meter pick V/div, timebase and trigger"));
-    connect(m_autoscale, &QPushButton::clicked, this,
-            [this] { emit wantSet(QStringLiteral("AUT")); });
-    for (QPushButton *b : {m_force, m_autoscale})
-        tlay->addWidget(b);
-    // Three-dots menu: Screenshot, Remote, Save, Device, Auto-reconnect.
-    m_more = new QPushButton(QStringLiteral("..."), topbar);
-    m_more->setToolTip(tr("More actions (Screenshot, Remote, Save, Device, Reconnect)"));
-    {
-        auto *menu = new QMenu(m_more);
-        m_shotAct = menu->addAction(tr("Screenshot (Ctrl+P)"), this, [this] {
-            emit wantRequest(1, QStringLiteral("DISP:DATA?"), true);
-        });
-        m_remoteAct = menu->addAction(tr("Remote"));
-        m_remoteAct->setCheckable(true);
-        connect(m_remoteAct, &QAction::triggered, this, [this](bool on) {
-            emit wantSet(QStringLiteral("SYST:REM %1").arg(on ? 1 : 0));
-            emit wantRequest(2, QStringLiteral("SYST:REM?"), false);
-        });
-        m_saveMenu = menu->addMenu(tr("Save"));
-        m_saveMenu->addAction(tr("Shown frame (CSV)..."), this, [this] { saveCsv(false); });
-        m_saveMenu->addAction(tr("Whole record (CSV)..."), this, [this] { saveCsv(true); });
-        m_deviceAct = menu->addAction(tr("Device..."), this, &MainWindow::showDeviceInfo);
-        m_analysisAct = menu->addAction(tr("FFT and Bode"));
-        m_analysisAct->setCheckable(true);
-        m_analysisAct->setEnabled(false);
-        m_analysisAct->setToolTip(tr("Spectrum and Bode sweep from the meter (OpenOSC with SYST:CAP?)"));
-        menu->addSeparator();
-        m_autoReAct = menu->addAction(tr("Auto-reconnect"));
-        m_autoReAct->setCheckable(true);
-        m_autoReAct->setChecked(true);
-        m_parAct = menu->addAction(tr("Keep the link on mode changes"));
-        m_parAct->setCheckable(true);
-        m_parAct->setChecked(false);
-        m_parAct->setToolTip(tr("SYST:PAR ON (OpenOSC 0.22.10 or later): Scope, DMM and Generator share one "
-                                "session, so a mode change keeps the USB link. Parallel mode belongs to the meter: "
-                                "Disconnect and quit turn off one this app turned on (never one found on), but a "
-                                "dropped link or a busy meter can leave it on. "
-                                "Takes effect on the next connect."));
-        m_more->setMenu(menu);
+    m_autoscale = new QPushButton(QStringLiteral("AUTO"), this);
+    m_autoscale->setObjectName(QStringLiteral("scopeAutoscale"));
+    m_autoscale->setAccessibleName(tr("Auto schalen"));
+    m_autoscale->setFixedSize(theme::kScopeButtonWidth, theme::kScopeButtonHeight);
+    m_autoscale->setToolTip(tr("Auto schalen") + QLatin1Char('\n')
+                            + tr("Laat de meter V/div, de tijdbasis en de trigger instellen"));
+
+    auto *autoscaleLed = InstrumentLed::onButton(m_autoscale, InstrumentLed::Accent::Autoscale, false);
+
+    addToolbarSeparator(tlay);
+    auto *smooth = iconButton(tlay, "smoothButton", tr("Middelen"),
+                                 scopeIcon({{{4,3},{12,3}}, {{2,8},{14,8}}, {{4,13},{12,13}}}));
+    smooth->setCheckable(true);
+    smooth->setChecked(preferences.value(QStringLiteral("trace/smooth"), true).toBool());
+    smooth->setToolTip(tr("Middelen") + QLatin1Char('\n')
+                       + tr("Middel naburige meetpunten tot een dunnere lijn. Korte pieken kunnen wegvallen."));
+    auto *stabilize = iconButton(tlay, "stabilizeButton", tr("Stabiliseren"),
+        scopeIcon({{{2,6},{2,2},{6,2}}, {{10,2},{14,2},{14,6}}, {{14,10},{14,14},{10,14}},
+                   {{6,14},{2,14},{2,10}}, {{4,9},{6,6},{9,10},{12,6}}}));
+    stabilize->setCheckable(true);
+    stabilize->setChecked(preferences.value(QStringLiteral("trace/stabilize"), true).toBool());
+    stabilize->setToolTip(tr("Stabiliseren") + QLatin1Char('\n')
+                          + tr("Demp kleine afwijkingen tussen opeenvolgende opnamen terwijl de meting doorloopt."));
+
+    InstrumentLed::onButton(smooth);
+    InstrumentLed::onButton(stabilize);
+
+    addToolbarSeparator(tlay);
+    auto *markerH = iconButton(tlay, "markerH", tr("Marker-H"),
+        scopeIcon({{{3,4},{13,4}}, {{3,12},{13,12}}}));
+    auto *markerV = iconButton(tlay, "markerV", tr("Marker-V"),
+        scopeIcon({{{4,3},{4,13}}, {{12,3},{12,13}}}));
+    auto *autoMarkers = iconButton(tlay, "autoPlaceCursors", tr("Auto-Marker"),
+        scopeIcon({{{3,3},{3,13}}, {{13,3},{13,13}}, {{5.5,11},{8,5},{10.5,11}}, {{6.5,9},{9.5,9}}}));
+    auto *markersOff = iconButton(tlay, "markersOff", tr("Marker-Off"),
+        scopeIcon({{{3,3},{3,13}}, {{13,3},{13,13}}, {{5.8,5.8},{10.2,10.2}}, {{10.2,5.8},{5.8,10.2}}}));
+    auto *markerChannel = iconButton(tlay, "markerChannel", tr("Marker-kanaal"), QIcon());
+    markerH->setCheckable(true);
+    markerV->setCheckable(true);
+    InstrumentLed::onButton(markerH);
+    InstrumentLed::onButton(markerV);
+    markerH->setToolTip(tr("Marker-H") + QLatin1Char('\n')
+                       + tr("Plaats twee horizontale spanningsmarkers. Klik eerst voor A en daarna voor B."));
+    markerV->setToolTip(tr("Marker-V") + QLatin1Char('\n')
+                       + tr("Plaats twee verticale tijdmarkers. Klik eerst voor A en daarna voor B."));
+    autoMarkers->setToolTip(tr("Auto-Marker") + QLatin1Char('\n')
+                           + tr("Plaats alle markers op één periode van het zichtbare signaal."));
+    markersOff->setToolTip(tr("Marker-Off") + QLatin1Char('\n') + tr("Markers uit"));
+
+    auto *stableTrigger = new QPushButton(tr("S-Trigger"), this);
+    stableTrigger->setObjectName(QStringLiteral("stableTriggerButton"));
+    stableTrigger->setCheckable(true);
+    stableTrigger->setChecked(preferences.value(QStringLiteral("trace/stableTrigger"), false).toBool());
+    setScopeIconButton(stableTrigger, tr("Stabiele trigger"),
+        scopeIcon({{{1,10},{5,10},{5,5},{9,5}}, {{9,10},{11,12},{15,7}}}),
+        tr("Vang een korte onderbreking in het spoor op en zoek in Auto bij een gemiste trigger naar de ingestelde flank."));
+    InstrumentLed::onButton(stableTrigger);
+    const QPair<QPushButton *, const char *> traceOptions[] = {
+        {smooth, "trace/smooth"}, {stabilize, "trace/stabilize"}, {stableTrigger, "trace/stableTrigger"}
+    };
+    for (const auto &[button, setting] : traceOptions) {
+        const QString key = QString::fromLatin1(setting);
+        connect(button, &QPushButton::toggled, this, [key](bool checked) { QSettings().setValue(key, checked); });
     }
-    tlay->addWidget(m_more);
-    // 5/6: meter mode. A change restarts the meter's USB link (not in SYST:PAR mode), Reconnect
-    // brings it back and SYST:MODE? then picks the page.
-    m_mode = new QComboBox(topbar);
-    m_mode->addItem(tr("Scope"), QStringLiteral("SCOP"));
-    m_mode->addItem(tr("DMM"), QStringLiteral("DMM"));
-    m_mode->addItem(tr("Generator"), QStringLiteral("GEN"));
-    m_mode->setToolTip(tr("Switch meter mode. The USB connection restarts on a change"));
-    connect(m_mode, QOverload<int>::of(&QComboBox::activated), this, [this](int i) {
-        const QString want = m_mode->itemData(i).toString();
-        if (!m_online || want == m_meterMode)
-            return;
-        if (m_parallel) { // one session for all modes: only the screen changes
-            statusBar()->showMessage(tr("Switching the meter to %1").arg(m_mode->itemText(i)), 4000);
-            m_modeWant = want;
-            m_modeWantClock.start();
-            emit wantSet(QStringLiteral("SYST:MODE %1").arg(want));
-            emit wantLatestRequest(5, QStringLiteral("SYST:MODE?"), false, QStringLiteral("mode"));
-            return;
-        }
-        statusBar()->showMessage(tr("Switching the meter to %1, the USB link restarts")
-                                     .arg(m_mode->itemText(i)),
-                                 6000);
-        // The meter restarts its USB link for the new mode; Reconnect finds the new one and
-        // SYST:MODE? picks the page.
-        m_modeSwitching = true; // until this link closes
-        emit wantModeSwitch(QStringLiteral("SYST:MODE %1").arg(want));
+    m_shotAct = new QAction(tr("Schermopname meter"), this);
+    m_shotAct->setToolTip(tr("Schermopname van het scherm op de meter (Ctrl+P)"));
+    connect(m_shotAct, &QAction::triggered, this, [this] {
+        emit wantRequest(1, QStringLiteral("DISP:DATA?"), true);
     });
-    tlay->insertWidget(1, m_mode);
+    m_remoteAct = new QAction(tr("Bediening op afstand"), this);
+    m_remoteAct->setCheckable(true);
+    connect(m_remoteAct, &QAction::triggered, this, [this](bool on) {
+        emit wantSet(QStringLiteral("SYST:REM %1").arg(on ? 1 : 0));
+        emit wantRequest(2, QStringLiteral("SYST:REM?"), false);
+    });
+    m_saveViewAct = new QAction(tr("Getoonde opname (CSV)"), this);
+    connect(m_saveViewAct, &QAction::triggered, this, [this] { saveCsv(false); });
+    m_saveRecordAct = new QAction(tr("Volledige opnamebuffer (CSV)"), this);
+    connect(m_saveRecordAct, &QAction::triggered, this, [this] { saveCsv(true); });
+    m_deviceAct = new QAction(tr("Apparaatinformatie"), this);
+    connect(m_deviceAct, &QAction::triggered, this, &MainWindow::showDeviceInfo);
+    m_spectrumAct = new QAction(tr("Spectrum"), this);
+    m_bodeAct = new QAction(tr("Bode"), this);
+    m_spectrumAct->setToolTip(tr("Toon het frequentiespectrum onder de meting."));
+    m_bodeAct->setToolTip(tr("Toon de Bode-grafiek en de sweepbediening onder de meting."));
+    for (auto *action : {m_spectrumAct, m_bodeAct}) {
+        action->setCheckable(true);
+        action->setEnabled(false);
+    }
+    m_decoderAct = new QAction(tr("Seriële decoder"), this);
+    m_decoderAct->setCheckable(true);
+    m_autoReAct = new QAction(tr("Automatisch opnieuw verbinden"), this);
+    m_autoReAct->setCheckable(true);
+    m_autoReAct->setChecked(true);
+    m_parAct = new QAction(tr("Verbinding behouden bij moduswissel"), this);
+    m_parAct->setCheckable(true);
+    m_parAct->setToolTip(tr("Gebruik dezelfde USB-verbinding bij een moduswissel. Vereist OpenOSC 0.22.10 "
+                           "of nieuwer en gaat in bij de volgende verbinding."));
     for (QPushButton *b : {m_run, m_arm, m_center, m_force, m_autoscale})
         b->setEnabled(false);
     m_shotAct->setEnabled(false);
     m_remoteAct->setEnabled(false);
-    m_saveMenu->setEnabled(false);
-    m_deviceAct->setEnabled(false);
-    m_mode->setEnabled(false);
+    m_saveViewAct->setEnabled(false);
+    m_saveRecordAct->setEnabled(false);
 
-    // No "Port" label and no spacer (test pass 1, bug 2): the combo takes
-    // the spare width and shrinks cleanly without overlapping Refresh/Connect.
+    // Compact connection controls leave the middle of the toolbar clear.
     m_ports = new QComboBox(topbar);
     m_ports->setObjectName(QStringLiteral("portCombo"));
-    m_ports->setToolTip(tr("Serial port of the meter"));
-    m_ports->setMinimumWidth(80);
-    m_ports->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    m_ports->setToolTip(tr("Seriële poort van de meter"));
+    m_ports->setFixedSize(78, 27);
+    m_ports->view()->setMinimumWidth(310);
+    m_ports->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     m_ports->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     m_ports->setMinimumContentsLength(6);
-    tlay->addWidget(m_ports, 1);
+    linkRow->addWidget(m_ports);
+    connect(m_ports, &QComboBox::currentTextChanged, this, [this](const QString &text) {
+        m_ports->setToolTip(text.isEmpty() ? tr("Seriële poort van de meter") : text);
+    });
 
-    m_refresh = new QPushButton(tr("Refresh"), topbar);
+    m_refresh = iconButton(linkRow, "refreshPorts", tr("Vernieuwen"),
+        scopeIcon({{{3,5},{5,3},{8,2},{11,3},{13,5},{14,7}}, {{10,7},{14,7},{14,3}},
+                   {{13,11},{11,13},{8,14},{5,13},{3,11},{2,9}}, {{6,9},{2,9},{2,13}}}));
     connect(m_refresh, &QPushButton::clicked, this, &MainWindow::refreshPorts);
-    tlay->addWidget(m_refresh);
-
-    m_connect = new QPushButton(tr("Connect"), topbar);
-    m_connect->setProperty("cls", QStringLiteral("primary"));
+    m_connect = iconButton(linkRow, "linkConnect", tr("Verbinden"), connectionIcon(false));
     connect(m_connect, &QPushButton::clicked, this, &MainWindow::toggleConnect);
-    tlay->addWidget(m_connect);
 
     m_reTimer = new QTimer(this);
     m_reTimer->setInterval(1500);
     connect(m_reTimer, &QTimer::timeout, this, [this] {
-        if (m_online || m_userClose || !m_autoReAct->isChecked() || m_lastPort.isEmpty()) {
+        if (!m_modeWant.isEmpty() && m_modeWantClock.elapsed() >= 10000) {
+            m_modeWant.clear();
+            m_scopeNotice->hide();
+            showInstrumentPanel();
+            updateLowerPanels();
+        }
+        if (m_online || m_userClose || (m_modeWant.isEmpty() && !m_autoReAct->isChecked() && !m_firmwareDialog->restarting() && !m_firmwareDialog->waitingForFirmwareVersion())
+            || m_lastPort.isEmpty()) {
             m_reTimer->stop();
             return;
         }
@@ -221,108 +454,927 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent)
     m_link = new QLabel(topbar);
     m_link->setObjectName(QStringLiteral("linkChip"));
     m_link->setProperty("cls", QStringLiteral("chip"));
-    setLinkChip(QStringLiteral("#64748b"), tr("not connected"));
+    m_link->setMaximumWidth(kLinkChipMaxWidth);
+    setLinkChip(QStringLiteral("#64748b"), tr("niet verbonden"));
     // The link chip sits on the right of the status bar (added there below),
     // the toolbar has no room left for it on the Scope page.
 
+    addToolbarSeparator(linkRow);
+    m_meterSettingsButton = iconButton(linkRow, "meterSettingsButton", tr("Apparaatmenu’s"),
+        scopeIcon({{{2,4},{14,4}}, {{2,8},{14,8}}, {{2,12},{14,12}}, {{5,2},{5,6}}, {{11,6},{11,10}}, {{7,10},{7,14}}}));
+    m_meterSettingsButton->setCheckable(true);
+    InstrumentLed::onButton(m_meterSettingsButton);
+    auto *updateDevice = iconButton(linkRow, "deviceUpdateButton", tr("Apparaat bijwerken"),
+        scopeIcon({{{8,2},{8,10}}, {{5,7},{8,10},{11,7}}, {{2,10},{2,14},{14,14},{14,10}}}));
+#ifndef Q_OS_WIN
+    updateDevice->setEnabled(false);
+#endif
+    addToolbarSeparator(linkRow);
+    auto *themeCycle = iconButton(linkRow, "nextThemeButton", tr("Volgend kleurthema"),
+        scopeIcon({{{8,1},{11.5,2},{14,4.5},{15,8},{14,11.5},{11.5,14},{8,15},
+                    {4.5,14},{2,11.5},{1,8},{2,4.5},{4.5,2},{8,1}},
+                   {{8,1},{8,15}}, {{8,5},{13,5}}, {{8,8},{14,8}}, {{8,11},{13,11}}}));
+    const bool english = language::savedEnglish();
+    auto *languageToggle = iconButton(linkRow, "languageToggle", english ? QStringLiteral("Nederlands")
+                                                                     : QStringLiteral("English"),
+                                         languageFlag(english));
+    const QString languageHelp = english ? tr("Taal wijzigen naar Nederlands") : tr("Taal wijzigen naar Engels");
+    languageToggle->setAccessibleName(languageHelp);
+    languageToggle->setToolTip(languageHelp);
+    languageToggle->setIconSize(QSize(19, 12));
+    connect(languageToggle, &QPushButton::clicked, this, [this, languageToggle, english] {
+        if (m_leaving || !m_modeWant.isEmpty() || m_analysis->sweepBusy() || m_gen->applying()) {
+            statusBar()->showMessage(tr("Wacht tot de meter klaar is voordat je van taal wisselt."), 4500);
+            return;
+        }
+        languageToggle->setEnabled(false);
+        m_languageSwitch = !english;
+        m_languagePort = m_online ? m_port : QString();
+        close();
+    });
+    addToolbarSeparator(linkRow);
+    auto *minimize = iconButton(linkRow, "windowMinimize", tr("Minimaliseren"), scopeIcon({{{3,8},{13,8}}}));
+    auto *fullScreen = iconButton(linkRow, "windowFullScreen", tr("Volledig scherm aan of uit"),
+        scopeIcon({{{2,6},{2,2},{6,2}}, {{10,2},{14,2},{14,6}},
+                   {{14,10},{14,14},{10,14}}, {{6,14},{2,14},{2,10}}}));
+    auto *closeWindow = iconButton(linkRow, "windowClose", tr("Venster sluiten"),
+        scopeIcon({{{3,3},{13,13}}, {{13,3},{3,13}}}));
+    connect(minimize, &QPushButton::clicked, this, &QWidget::showMinimized);
+    connect(fullScreen, &QPushButton::clicked, this, &MainWindow::toggleFullScreen);
+    auto *fullScreenKey = new QShortcut(QKeySequence(QStringLiteral("Alt+Return")), this);
+    connect(fullScreenKey, &QShortcut::activated, this, &MainWindow::toggleFullScreen);
+    connect(closeWindow, &QPushButton::clicked, this, &QWidget::close);
     setMenuWidget(topbar);
 
     // --- Central waveform view ---------------------------------------
     // Plot over the buffer overview strip.
     auto *centerBox = new QWidget(this);
+    centerBox->setObjectName(QStringLiteral("scopeDisplay"));
     auto *clay = new QVBoxLayout(centerBox);
-    clay->setContentsMargins(0, 0, 0, 0);
-    clay->setSpacing(0);
-    m_horiz = new HorizBar(centerBox);
-    clay->addWidget(m_horiz);
-    m_view = new WaveView(centerBox);
-    clay->addWidget(m_view, 1);
-    clay->addWidget(new OverviewStrip(m_view, centerBox));
+    clay->setContentsMargins(5, 5, 5, 5);
+    clay->setSpacing(theme::kScopePanelGap);
+    m_scopeNotice = new QLabel(centerBox);
+    m_scopeNotice->setObjectName(QStringLiteral("scopeNotice"));
+    m_scopeNotice->setWordWrap(true);
+    m_scopeNotice->hide();
+    clay->addWidget(m_scopeNotice);
+    auto *timeDial = new ScopeDial(centerBox);
+    timeDial->setObjectName(QStringLiteral("scopeTimeDial"));
+    timeDial->setAccessibleName(tr("Tijdbasis"));
+    timeDial->setToolTip(tr("Tijd/div: klik links of rechts op de knop, sleep omhoog of omlaag, of gebruik het scrollwiel"));
+    m_horiz = new HorizBar(timeDial, m_center, centerBox);
+    m_scopeStack = new QStackedWidget(centerBox);
+    auto *scopeScreen = new QWidget(m_scopeStack);
+    auto *scopeLayout = new QVBoxLayout(scopeScreen);
+    scopeLayout->setContentsMargins(0, 0, 0, 0);
+    scopeLayout->setSpacing(theme::kScopePanelGap);
+    m_scopeStack->addWidget(scopeScreen);
+    clay->addWidget(m_scopeStack, 1);
+    auto *screenHeader = new QWidget(scopeScreen);
+    screenHeader->setObjectName(QStringLiteral("scopeScreenHeader"));
+    auto *header = new QHBoxLayout(screenHeader);
+    header->setContentsMargins(10, 4, 10, 4);
+    auto *screenChannel = new QLabel(screenHeader);
+    screenChannel->setObjectName(QStringLiteral("scopeScreenChannel"));
+    auto *screenTime = new QLabel(tr("Tijd/div —"), screenHeader);
+    auto *screenTrigger = new QLabel(tr("Trigger —"), screenHeader);
+    m_screenRun = new QLabel(tr("Gestopt"), screenHeader);
+    header->addWidget(screenChannel);
+    header->addWidget(screenTime);
+    header->addWidget(screenTrigger);
+    header->addStretch();
+    header->addWidget(m_screenRun);
+    scopeLayout->addWidget(screenHeader);
+    m_view = new WaveView(scopeScreen);
+    scopeLayout->addWidget(m_view, 1);
+    auto *overview = new OverviewStrip(m_view, scopeScreen);
+    scopeLayout->addWidget(overview);
     // Bottom row: measurements and hardware counter.
-    auto *bottom = new QWidget(centerBox);
+    auto *bottom = new QWidget(scopeScreen);
     bottom->setObjectName(QStringLiteral("bottomRow"));
+    bottom->setProperty("scopeBottomPanel", true);
     bottom->setAttribute(Qt::WA_StyledBackground, true);
-    auto *blay = new QHBoxLayout(bottom);
-    blay->setContentsMargins(8, 3, 8, 3);
-    blay->setSpacing(8);
+    auto *blay = new QVBoxLayout(bottom);
+    blay->setContentsMargins(theme::kBottomPanelSideMargin, 3, theme::kBottomPanelSideMargin, 3);
+    blay->setSpacing(theme::kBottomPanelSpacing);
+    auto *summary = new QHBoxLayout;
+    summary->setSpacing(theme::kBottomPanelSpacing);
+    auto *channelOne = new QLabel(tr("CH1    —"), bottom);
+    auto *channelTwo = new QLabel(tr("CH2    —"), bottom);
+    auto *sampleInfo = new QLabel(tr("Opname    —"), bottom);
+    auto *triggerInfo = new QLabel(tr("Trigger    —"), bottom);
+    channelOne->setObjectName(QStringLiteral("scopeSummaryCh1"));
+    channelTwo->setObjectName(QStringLiteral("scopeSummaryCh2"));
+    for (auto *label : {channelOne, channelTwo, sampleInfo, triggerInfo}) {
+        label->setProperty("scopeSummary", true);
+        summary->addWidget(label);
+    }
+    summary->addStretch();
+    auto *measurementDetails = new QPushButton(tr("Meetbalk"), bottom);
+    measurementDetails->setObjectName(QStringLiteral("measurementBarButton"));
+    measurementDetails->setCheckable(true);
+    summary->addWidget(measurementDetails);
+    blay->addLayout(summary);
     m_meas = new MeasBar(bottom);
-    blay->addWidget(m_meas, 1);
-    clay->addWidget(bottom);
-    m_stack = new QStackedWidget(this);
-    m_stack->addWidget(centerBox);
-    m_dmm = new DmmPanel(m_stack);
-    m_stack->addWidget(m_dmm);
-    m_gen = new GenPanel(m_stack);
+    blay->addWidget(m_meas);
+    m_meas->hide();
+    connect(measurementDetails, &QPushButton::toggled, this, [](bool visible) {
+        QSettings().setValue(QStringLiteral("window/measurementBar"), visible);
+    });
+    connect(measurementDetails, &QPushButton::toggled, m_meas, &QWidget::setVisible);
+    measurementDetails->setChecked(preferences.value(QStringLiteral("window/measurementBar"), false).toBool());
+    scopeLayout->addWidget(bottom);
+    setCentralWidget(centerBox);
+    const auto instrumentScreen = [this](const QString &title, const QString &name,
+                                         QWidget *&screen, QPushButton *&close, bool closeMeterMode = true) {
+        screen = new QWidget(m_scopeStack);
+        screen->setObjectName(name + QStringLiteral("Screen"));
+        // Instrument settings must not contribute to the scope's minimum size.
+        screen->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+        auto *layout = new QVBoxLayout(screen);
+        layout->setContentsMargins(kInstrumentMargins);
+        layout->setSpacing(kInstrumentSpacing);
+        auto *header = new InstrumentHeader(title, name, tr("Sluiten"), screen);
+        close = header->closeButton();
+        close->setToolTip(tr("Terug naar de oscilloscoop"));
+        layout->addWidget(header);
+        if (closeMeterMode)
+            connect(close, &QPushButton::clicked, this, [this] { requestMeterMode(QStringLiteral("SCOP")); });
+        m_scopeStack->addWidget(screen);
+        return layout;
+    };
+    const auto settingsCard = [](QWidget *parent) {
+        auto *card = new QFrame(parent);
+        card->setProperty("instrumentCard", true);
+        auto *layout = new QVBoxLayout(card);
+        layout->setContentsMargins(kInstrumentCardMargins);
+        return card;
+    };
+
+    auto *generatorLayout = instrumentScreen(tr("Signaalgenerator"), QStringLiteral("generator"),
+                                             m_generatorScreen, m_generatorClose);
+    auto *generatorCard = settingsCard(m_generatorScreen);
+    auto *generatorBody = qobject_cast<QVBoxLayout *>(generatorCard->layout());
+    generatorBody->setSpacing(10);
+    m_gen = new GenPanel(generatorCard, true, false);
+    generatorBody->addWidget(m_gen);
+    auto *generatorDivider = new QFrame(generatorCard);
+    generatorDivider->setObjectName(QStringLiteral("generatorDivider"));
+    generatorDivider->setFixedHeight(1);
+    generatorBody->addWidget(generatorDivider);
+    generatorBody->addWidget(m_gen->createScopePreview(generatorCard));
+    generatorLayout->addWidget(generatorCard);
+    generatorLayout->addStretch(1);
+
+    auto *multimeterLayout = instrumentScreen(tr("Multimeter"), QStringLiteral("multimeter"),
+                                              m_multimeterScreen, m_multimeterClose);
+    auto *multimeterCard = settingsCard(m_multimeterScreen);
+    m_dmm = new DmmPanel(multimeterCard, true, true);
+    multimeterCard->layout()->addWidget(m_dmm);
+    multimeterLayout->addWidget(multimeterCard, 1);
+    QPushButton *closeSettings = nullptr;
+    auto *meterLayout = instrumentScreen(tr("Apparaatinstellingen"), QStringLiteral("meterSettings"),
+                                          m_meterSettingsScreen, closeSettings, false);
+    m_firmwareDialog = new FirmwareDialog(
+        [this](const QString &cmd, const QByteArray &data) { emit wantFirmwareWrite(cmd, data); },
+        [this](const QString &cmd) { emit wantFirmwareQuery(FirmwareDialog::ReplyTag, cmd); },
+        [this](bool paused) {
+            if (paused) {
+                m_capTimer->stop();
+                m_modePoll->stop();
+                emit wantPumpStop();
+                m_decoder->setActive(false);
+                m_analysis->setActive(false);
+            } else if (m_online) {
+                m_modePoll->start();
+                if (m_meterMode == QLatin1String("SCOP")) {
+                    m_decoder->setActive(true);
+                    emit wantPumpStart();
+                }
+                updateLowerPanels();
+            }
+        }, this);
+    m_firmwareDialog->setWizardReconnect([this](const QString &port) {
+        if (m_online)
+            return;
+        m_userClose = false;
+        if (!port.isEmpty()) {
+            m_lastPort = port;
+            emit wantOpen(port);
+        } else if (!m_lastPort.isEmpty()) {
+            m_reTimer->start();
+        }
+    });
+    connect(updateDevice, &QPushButton::clicked, this, [this] {
+        if (!m_analysis->sweepBusy())
+            m_firmwareDialog->openUpdateWizard();
+    });
+    auto *firmwareButton = new QPushButton(tr("Firmwareonderhoud"), m_meterSettingsScreen);
+    firmwareButton->setObjectName(QStringLiteral("firmwareMaintenanceButton"));
+    auto *meterHeader = qobject_cast<QHBoxLayout *>(meterLayout->itemAt(0)->widget()->layout());
+    meterHeader->insertWidget(meterHeader->count() - 1, firmwareButton);
+    connect(firmwareButton, &QPushButton::clicked, this, [this] {
+        if (!m_analysis->sweepBusy())
+            m_firmwareDialog->exec();
+    });
+    auto *meterCard = settingsCard(m_meterSettingsScreen);
+    m_meterControls = new ScopeSettingsPanel(
+        [this](int tag, const QString &cmd) { emit wantLatestRequest(tag, cmd, false, QStringLiteral("meterMenus")); },
+        [this](const QString &cmd) { emit wantSet(cmd); }, meterCard);
+    m_meterControls->setObjectName(QStringLiteral("meterControls"));
+    m_meterControls->addGroup(0, tr("Weergave"), "DISP:CONT",
+        {{"Tracestijl", "TRACESTYLE"}, {"Raster", "GRID"}, {"Rasterhelderheid", "GRIDBRIGHTNESS"},
+         {"Vierkant raster", "SQUAREGRID"}, {"Persistentie", "PERSISTENCE"}, {"Middelen", "AVERAGE"},
+         {"Piek vasthouden", "PEAKHOLD"}, {"Interpolatie", "INTERPOLATION"}, {"MATH", "MATH"},
+         {"Schermweergave", "VIEW"}, {"FFT-bron", "FFTSOURCE"}, {"FFT-venster", "FFTWINDOW"}, {"FFT zonder DC", "FFTDC"},
+         {"FFT volle snelheid", "FFTFULLRATE"},
+         {"Frequentieteller decimalen", "COUNTERDECIMALS"}, {"Frequentieteller bron", "COUNTERSOURCE"}});
+    for (int channel = 1; channel <= 2; ++channel)
+        m_meterControls->addGroup(1, tr("Kanaal %1").arg(channel), channel == 1 ? "CHAN1:CONT" : "CHAN2:CONT",
+            {{"Kanaal aan/uit", "ENABLED"}, {"Koppeling", "COUPLING"}, {"Probefactor", "PROBE"},
+             {"Schaal", "SCALE"}, {"Omkeren", "INVERT"}, {"Tracehelderheid", "BRIGHTNESS"}, {"Dichtheid", "DENSITY"}});
+    m_meterControls->addGroup(2, tr("Opname"), "ACQ:CONT",
+        {{"Tijdbasis", "TIMEBASE"}, {"Geheugen", "MEMORY"}, {"Samplefrequentie", "RATE"},
+         {"Rolmodus", "ROLLING"}, {"Diep geheugen", "DEEPMEMORY"}});
+    m_meterControls->addGroup(2, tr("Metingen"), "MEAS:CONT",
+        {{"Meetbasis", "BASIS"}, {"Kort meetvenster", "SHORTWINDOW"},
+         {"CH1 meting 1", "CH1M1"}, {"CH1 meting 2", "CH1M2"},
+         {"CH2 meting 1", "CH2M1"}, {"CH2 meting 2", "CH2M2"}});
+    m_meterSettingsNotice = new QLabel(tr("Verbind een meter met ondersteuning voor SCPI-apparaatmenu’s."), meterCard);
+    m_meterTabs = new QTabBar(meterCard);
+    m_meterTabs->setObjectName(QStringLiteral("meterSettingsTabs"));
+    m_meterTabs->addTab(tr("Scope"));
+    m_meterTabs->addTab(tr("Apparaat"));
+    m_meterTabs->addTab(tr("Multimeter"));
+    m_meterTabs->addTab(tr("Bestanden op de meter"));
+    auto *meterPages = new QStackedWidget(meterCard);
+    const auto writeSetting = [this](const QString &cmd) { emit wantSet(cmd); };
+    const auto querySetting = [this](int tag, const QString &cmd) {
+        emit wantLatestRequest(tag, cmd, false, QStringLiteral("meterMenus"));
+    };
+    m_meterDeviceControls = new DeviceSettingsPanel(querySetting, writeSetting, meterPages);
+    m_meterDmmControls = new ScopeSettingsPanel(querySetting, writeSetting, meterPages, 80, 89);
+    m_meterDmmControls->addGroup(0, tr("Meting"), "SYST:DMM:CONT",
+        {{"Bereik", "RANGE"}, {"Relatief", "RELATIVE"}, {"Thermokoppel", "THERMOCOUPLE"},
+         {"Referentiejunctie", "JUNCTION"}, {"Referentietemperatuur", "COLDJUNCTION"}, {"Temperatuureenheid", "TEMPUNIT"}});
+    m_meterDmmControls->addGroup(1, tr("Weergave"), "SYST:DMM:CONT",
+        {{"Weergave", "DISPLAY"}, {"Kleuren", "COLORS"}, {"Cijfers", "DIGITS"},
+         {"Statistiek", "STATISTICS"}, {"Balkgrafiek", "BARGRAPH"}, {"Eenheid balk", "BARUNIT"}});
+    m_meterDmmControls->addGroup(2, tr("Registratie"), "SYST:DMM:CONT",
+        {{"Loggen", "LOGGING"}, {"Logmodus", "LOGMODE"}, {"Loginterval", "LOGINTERVAL"},
+         {"Logduur", "LOGDURATION"}, {"Logdrempel", "LOGTHRESHOLD"}, {"Seriële uitvoer", "SERIAL"}});
+    m_meterFiles = new MeterFilesPanel([this](int tag, const QString &cmd, bool raw) {
+        emit wantLatestRequest(tag, cmd, raw, QStringLiteral("meterFiles"));
+    }, writeSetting, meterPages);
+    meterPages->addWidget(m_meterControls);
+    meterPages->addWidget(m_meterDeviceControls);
+    meterPages->addWidget(m_meterDmmControls);
+    meterPages->addWidget(m_meterFiles);
+    for (auto *panel : {m_meterControls, m_meterDmmControls})
+        panel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    meterCard->layout()->addWidget(m_meterTabs);
+    meterCard->layout()->addWidget(m_meterSettingsNotice);
+    meterCard->layout()->addWidget(meterPages);
+    meterLayout->addWidget(meterCard, 1);
+    connect(m_meterTabs, &QTabBar::currentChanged, this, [this, meterPages](int tab) {
+        meterPages->setCurrentIndex(tab);
+        showInstrumentPanel();
+    });
+    connect(m_meterSettingsButton, &QPushButton::clicked, this, [this](bool on) {
+        m_meterSettingsOpen = on && m_modeWant.isEmpty();
+        showInstrumentPanel();
+        updateLowerPanels();
+    });
+    connect(closeSettings, &QPushButton::clicked, this, [this] {
+        m_meterSettingsOpen = false;
+        showInstrumentPanel();
+        updateLowerPanels();
+    });
+    m_dmm->setActive(false);
     m_gen->setActive(false);
-    m_stack->addWidget(m_gen);
-    setCentralWidget(m_stack);
-    connect(m_dmm, &DmmPanel::wantRequest, this, &MainWindow::wantRequest);
+    m_view->setSmooth(smooth->isChecked());
+    m_view->setStabilized(stabilize->isChecked());
+    m_view->setStableTrigger(stableTrigger->isChecked());
+    connect(smooth, &QPushButton::toggled, m_view, &WaveView::setSmooth);
+    connect(stabilize, &QPushButton::toggled, m_view, &WaveView::setStabilized);
+    connect(stableTrigger, &QPushButton::toggled, m_view, &WaveView::setStableTrigger);
+    connect(m_dmm, &DmmPanel::wantRequest, this, &MainWindow::wantLatestRequest);
     connect(m_dmm, &DmmPanel::wantSet, this, &MainWindow::wantSet);
+    connect(m_dmm, &DmmPanel::continuityChanged, this, &MainWindow::continuityChanged);
     connect(m_gen, &GenPanel::wantRequest, this, &MainWindow::wantRequest);
     connect(m_gen, &GenPanel::wantSet, this, &MainWindow::wantSet);
+    connect(m_gen, &GenPanel::returnToScope, this,
+            [this] { requestMeterMode(QStringLiteral("SCOP")); });
+    connect(m_gen, &GenPanel::applyMessage, this, [this](const QString &message) {
+        statusBar()->showMessage(message, 6000);
+    });
     connect(m_center, &QPushButton::clicked, m_view, &WaveView::centerTrigger);
-    connect(m_horiz, &HorizBar::timebaseStep, m_view, &WaveView::zoomStep);
 
-    // --- Left control dock ------------------------
-    m_controls = new ControlDock(this);
-    auto *left = new QDockWidget(tr("Channels"), this);
+    auto *left = new QDockWidget(tr("Scopebediening"), this);
     left->setObjectName(QStringLiteral("channelsDock"));
     m_leftDock = left;
-    left->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
-    left->setFeatures(QDockWidget::DockWidgetMovable);
+    left->setAllowedAreas(Qt::RightDockWidgetArea);
+    left->setFeatures(QDockWidget::NoDockWidgetFeatures);
     left->setTitleBarWidget(new QWidget(left));
-    // Scrolls when the cards (two channels + trigger) outgrow the window.
-    auto *leftScroll = new QScrollArea(left);
-    leftScroll->setFrameShape(QFrame::NoFrame);
-    leftScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    leftScroll->setWidgetResizable(true);
-    leftScroll->setWidget(m_controls);
-    leftScroll->setFixedWidth(m_controls->width() + 10);
-    left->setWidget(leftScroll);
-    addDockWidget(Qt::LeftDockWidgetArea, left);
+    m_controls = new ControlDock(left);
+    left->setWidget(m_controls);
 
-    // --- Right dock: FFT and Bode from the meter -------
-    m_analysis = new AnalysisPanel(this);
-    m_analysisDock = new QDockWidget(tr("FFT and Bode"), this);
-    m_analysisDock->setObjectName(QStringLiteral("analysisDock"));
-    m_analysisDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea | Qt::BottomDockWidgetArea);
-    m_analysisDock->setWidget(m_analysis);
-    addDockWidget(Qt::RightDockWidgetArea, m_analysisDock);
-    m_analysisDock->hide();
-    connect(m_analysis, &AnalysisPanel::wantRequest, this, &MainWindow::wantLatestRequest);
-    connect(m_analysisAct, &QAction::toggled, m_analysisDock, &QDockWidget::setVisible);
-    connect(m_analysisDock, &QDockWidget::visibilityChanged, this, [this](bool shown) {
-        m_analysisShown = shown;
-        const QSignalBlocker b(m_analysisAct);
-        m_analysisAct->setChecked(m_analysisDock->isVisible());
-        updateAnalysis();
+    const auto section = [this](const QString &title) {
+        auto *card = new QFrame(m_controls);
+        card->setObjectName(QStringLiteral("card"));
+        auto *layout = new QVBoxLayout(card);
+        layout->setContentsMargins(8, 4, 8, 5);
+        layout->setSpacing(4);
+        if (!title.isEmpty()) {
+            auto *label = new QLabel(title, card);
+            label->setProperty("cls", QStringLiteral("cardTitle"));
+            layout->addWidget(label);
+        }
+        return card;
+    };
+    auto *acquisition = section(tr("SYSTEEM"));
+    acquisition->setObjectName(QStringLiteral("scopeAcquisition"));
+    auto *acqRow = new QHBoxLayout;
+    acqRow->setSpacing(4);
+    for (auto *button : {m_run, m_arm})
+        acqRow->addWidget(button);
+    acqRow->addStretch(1);
+    auto *instrumentRow = new QHBoxLayout;
+    instrumentRow->setSpacing(4);
+    acqRow->addLayout(instrumentRow);
+    acqRow->addStretch(1);
+    acqRow->addWidget(m_autoscale);
+    qobject_cast<QVBoxLayout *>(acquisition->layout())->addLayout(acqRow);
+
+    m_generatorButton = iconButton(instrumentRow, "generatorButton", tr("Generator"),
+        scopeIcon({{{1,8},{3,8},{5,3},{7,4},{9,12},{11,13},{13,8},{15,8}}}));
+    m_multimeterButton = iconButton(instrumentRow, "multimeterButton", tr("Multimeter"),
+        scopeIcon({{{3,1},{13,1},{13,15},{3,15},{3,1}}, {{5,4},{11,4},{11,7},{5,7},{5,4}}, {{7,11},{9,11}}}));
+    auto *spectrumButton = iconButton(instrumentRow, "spectrumButton", tr("Spectrum"),
+        scopeIcon({{{2,14},{14,14}}, {{3,11},{3,10}}, {{6,11},{6,5}}, {{9,11},{9,2}}, {{12,11},{12,7}}}));
+    spectrumButton->setToolTip(tr("Spectrum (spectrumanalysator)") + QLatin1Char('\n') + m_spectrumAct->toolTip());
+    spectrumButton->setCheckable(true);
+    spectrumButton->setEnabled(m_spectrumAct->isEnabled());
+    connect(spectrumButton, &QPushButton::toggled, m_spectrumAct, &QAction::setChecked);
+    connect(m_spectrumAct, &QAction::toggled, spectrumButton, &QPushButton::setChecked);
+    connect(m_spectrumAct, &QAction::changed, spectrumButton, [this, spectrumButton] {
+        spectrumButton->setEnabled(m_spectrumAct->isEnabled());
     });
+    for (auto *button : {m_generatorButton, m_multimeterButton, spectrumButton}) {
+        button->setProperty("instrumentShortcut", true);
+        InstrumentLed::onButton(button);
+    }
+    connect(m_generatorButton, &QPushButton::clicked, this, [this] {
+        requestMeterMode(m_meterMode == QLatin1String("GEN")
+                             ? QStringLiteral("SCOP") : QStringLiteral("GEN"));
+    });
+    connect(m_multimeterButton, &QPushButton::clicked, this, [this] {
+        requestMeterMode(m_meterMode == QLatin1String("DMM")
+                             ? QStringLiteral("SCOP") : QStringLiteral("DMM"));
+    });
+    updateInstrumentButtons();
+
+    auto *triggerControls = new QWidget(m_controls);
+    auto *triggerGrid = new QGridLayout(triggerControls);
+    triggerGrid->setContentsMargins(0, 0, 0, 0);
+    triggerGrid->setSpacing(theme::kScopeCardSpacing);
+    triggerGrid->setColumnStretch(2, 1);
+    auto *levelDial = new ScopeDial(triggerControls);
+    levelDial->setObjectName(QStringLiteral("scopeLevelDial"));
+    levelDial->setAccessibleName(tr("Triggerniveau"));
+    levelDial->setToolTip(tr("Triggerniveau: klik links of rechts op de knop, sleep omhoog of omlaag, of gebruik het scrollwiel"));
+    levelDial->setTriggerAccent();
+    triggerGrid->addWidget(levelDial, 0, 0, 2, 1, Qt::AlignTop);
+    auto *levelLabel = new QLabel(tr("Niveau"), triggerControls);
+    levelLabel->setObjectName(QStringLiteral("scopeLevelDialLabel"));
+    levelLabel->setFixedWidth(theme::kScopeControlLabelWidth);
+    triggerGrid->addWidget(levelLabel, 0, 1);
+    auto *levelValue = new QLabel(QStringLiteral("\u2014"), triggerControls);
+    levelValue->setProperty("cls", QStringLiteral("val"));
+    levelValue->setProperty("dialValue", true);
+    levelValue->setObjectName(QStringLiteral("scopeLevelDialValue"));
+    levelValue->setFixedSize(theme::kScopeDisplayWidth, theme::kScopeDisplayHeight);
+    levelValue->setAlignment(Qt::AlignCenter);
+    triggerGrid->addWidget(levelValue, 0, 2, Qt::AlignLeft);
+    auto *triggerActions = new QHBoxLayout;
+    triggerActions->setContentsMargins(0, 2, 0, 0);
+    triggerActions->setSpacing(4);
+    for (auto *button : {m_force, stableTrigger})
+        triggerActions->addWidget(button);
+    triggerGrid->addLayout(triggerActions, 1, 2);
+    m_controls->addTriggerControls(triggerControls, triggerActions);
+    const auto dialSteps = [](ScopeDial *dial, auto step) {
+        QObject::connect(dial, &QDial::valueChanged, dial,
+                         [previous = dial->value(), step](int value) mutable {
+            const int delta = (value - previous + 90) % 60 - 30;
+            previous = value;
+            if (delta)
+                step(delta > 0 ? 1 : -1);
+        });
+    };
+    dialSteps(timeDial, [this](int dir) {
+        if (m_autoscale->isEnabled())
+            m_view->zoomStep(-dir);
+    });
+    dialSteps(levelDial, [this](int dir) { m_controls->stepLevel(dir); });
+    connect(m_controls, &ControlDock::triggerLevelTextChanged, this, [levelValue, screenTrigger](const QString &text) {
+        levelValue->setText(text);
+        screenTrigger->setText(tr("Trigger %1").arg(text));
+    });
+
+    connect(m_horiz, &HorizBar::timebaseTextChanged, this, [screenTime](const QString &time) {
+        screenTime->setText(time + tr("/div"));
+    });
+    screenChannel->setText(tr("CH1    —"));
+    connect(m_controls, &ControlDock::displayChannelChanged, this, [screenChannel](int channel, const QString &scale) {
+        screenChannel->setText(channel > 0 ? tr("CH%1    %2").arg(channel).arg(scale) : tr("CH1    —"));
+        theme::setInlineStyle(screenChannel, channel == 2 ? QStringLiteral("color: %CH2_HEADER%") : QString());
+    });
+    timeDial->setEnabled(false);
+    levelDial->setEnabled(false);
+    connect(m_controls, &ControlDock::onlineChanged, this,
+            [this, timeDial, levelDial](bool online) {
+        timeDial->setEnabled(online);
+        levelDial->setEnabled(online);
+        m_run->setEnabled(online);
+        if (!online) {
+            m_run->setChecked(false);
+            m_run->setAccessibleName(tr("Start opname"));
+            m_run->setToolTip(tr("Start opname") + QLatin1Char('\n') + tr("Start of stop de golfvormopname (spatiebalk)"));
+            m_run->setIcon(acquisitionIcon(false));
+            m_screenRun->setText(tr("Gestopt"));
+        }
+    });
+
+    auto *functions = section(QString());
+    auto *functionLayout = qobject_cast<QVBoxLayout *>(functions->layout());
+    functionLayout->setContentsMargins(8, 8, 8, 8);
+    functionLayout->setSpacing(6);
+    auto *functionHeader = new QHBoxLayout;
+    auto *functionLabel = new QLabel(tr("FUNCTIES"), functions);
+    functionLabel->setProperty("cls", QStringLiteral("cardTitle"));
+    functionHeader->addWidget(functionLabel);
+    auto *activeFunction = new QLabel(m_controls);
+    activeFunction->setObjectName(QStringLiteral("activeScopeFunction"));
+    activeFunction->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    activeFunction->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    activeFunction->setFixedHeight(23);
+    functionHeader->addStretch(1);
+    functionLayout->addLayout(functionHeader);
+    QHash<int, QString> functionNames;
+    auto *grid = new QGridLayout;
+    grid->setSpacing(4);
+    grid->setAlignment(Qt::AlignHCenter);
+    auto *decoderButton = new QPushButton(tr("Decoder"), functions);
+    decoderButton->setObjectName(QStringLiteral("decoderButton"));
+    decoderButton->setCheckable(true);
+    decoderButton->setProperty("pageSelector", true);
+    connect(decoderButton, &QPushButton::toggled, m_decoderAct, &QAction::setChecked);
+    connect(m_decoderAct, &QAction::toggled, decoderButton, &QPushButton::setChecked);
+    const auto pageButton = [this, functions, &functionNames](const QString &label, int page) {
+        functionNames.insert(page, label);
+        auto *button = new QPushButton(label, functions);
+        button->setCheckable(true);
+        button->setProperty("pageSelector", true);
+        connect(button, &QPushButton::clicked, m_controls, [this, page] { m_controls->showDetails(page); });
+        connect(m_controls, &ControlDock::detailsChanged, button, [button, page](int current) {
+            button->setChecked(current == page);
+        });
+        return button;
+    };
+    auto *comparison = section(QString());
+    auto *comparisonLayout = qobject_cast<QVBoxLayout *>(comparison->layout());
+    auto *mathRow = new QHBoxLayout;
+    auto *math = new QComboBox(comparison);
+    math->setObjectName(QStringLiteral("scopeMathMode"));
+    math->setAccessibleName(tr("MATH-bewerking"));
+    math->addItems({tr("Uit"), tr("CH1 + CH2"), tr("CH1 − CH2")});
+    math->setToolTip(tr("Berekent een extra trace uit de opnamen van CH1 en CH2."));
+    math->setFixedSize(145, theme::kFunctionControlHeight);
+    mathRow->addWidget(new QLabel(tr("MATH"), comparison));
+    mathRow->setSpacing(theme::kFunctionPanelSpacing);
+    mathRow->addWidget(math);
+    mathRow->addStretch();
+    comparisonLayout->addLayout(mathRow);
+    auto *refRow = new QHBoxLayout;
+    auto *clearRef = new QPushButton(tr("Wis REF"), comparison);
+    clearRef->setFixedHeight(theme::kFunctionControlHeight);
+    clearRef->setEnabled(false);
+    for (int c = 0; c < 2; ++c) {
+        auto *keep = new QPushButton(tr("REF CH%1").arg(c + 1), comparison);
+        keep->setFixedHeight(theme::kFunctionControlHeight);
+        keep->setToolTip(tr("Leg de weergegeven golf van CH%1 vast als referentie.").arg(c + 1));
+        refRow->addWidget(keep);
+        connect(keep, &QPushButton::clicked, this, [this, clearRef, c] {
+            if (m_view->captureReference(c))
+                clearRef->setEnabled(true);
+            else
+                statusBar()->showMessage(tr("Er is nog geen opname voor CH%1.").arg(c + 1), 3000);
+        });
+    }
+    refRow->setSpacing(theme::kFunctionPanelSpacing);
+    refRow->addWidget(clearRef);
+    refRow->addStretch();
+    connect(clearRef, &QPushButton::clicked, this, [this, clearRef] {
+        m_view->clearReference();
+        clearRef->setEnabled(false);
+    });
+    comparisonLayout->addLayout(refRow);
+    connect(math, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int mode) {
+        m_view->setMathMode(mode);
+        QSettings().setValue(QStringLiteral("trace/math"), mode);
+    });
+    math->setCurrentIndex(qBound(0, preferences.value(QStringLiteral("trace/math"), 0).toInt(), 2));
+
+    auto *measureButton = pageButton(tr("Metingen"), ControlDock::Measurements);
+    auto *capturePage = section(QString());
+    auto *systemPage = section(QString());
+    const auto buttonGrid = [](QWidget *page, int columns, int columnWidth) {
+        auto *layout = qobject_cast<QVBoxLayout *>(page->layout());
+        auto *grid = new QGridLayout;
+        grid->setSpacing(theme::kFunctionPanelSpacing);
+        for (int column = 0; column < columns; ++column)
+            grid->setColumnMinimumWidth(column, columnWidth);
+        grid->setColumnStretch(columns, 1);
+        layout->addLayout(grid);
+        layout->addStretch();
+        return grid;
+    };
+    const auto actionButton = [](QWidget *page, QAction *action, const QString &label) {
+        auto *button = new QPushButton(label, page);
+        button->setFixedHeight(theme::kFunctionControlHeight);
+        const auto update = [button, action] {
+            button->setEnabled(action->isEnabled());
+            button->setCheckable(action->isCheckable());
+            button->setChecked(action->isChecked());
+            button->setAccessibleName(action->text());
+            button->setToolTip(action->toolTip());
+        };
+        QObject::connect(action, &QAction::changed, button, update);
+        QObject::connect(button, &QPushButton::clicked, action, &QAction::trigger);
+        update();
+        return button;
+    };
+    auto *bodeRow = new QHBoxLayout;
+    auto *bode = actionButton(comparison, m_bodeAct, tr("Bode"));
+    bode->setMinimumWidth(80);
+    bode->setProperty("pageSelector", true);
+    bodeRow->addWidget(bode);
+    bodeRow->addStretch();
+    comparisonLayout->addLayout(bodeRow);
+    comparisonLayout->addStretch();
+
+    auto *captureGrid = buttonGrid(capturePage, 2, 108);
+    auto *screenshotButton = actionButton(capturePage, m_shotAct, tr("Schermopname"));
+    screenshotButton->setProperty("mainAction", true);
+    captureGrid->addWidget(actionButton(capturePage, m_saveViewAct, tr("Beeld (CSV)")), 0, 0);
+    captureGrid->addWidget(actionButton(capturePage, m_saveRecordAct, tr("Buffer (CSV)")), 0, 1);
+    captureGrid->addWidget(screenshotButton, 1, 0);
+
+    systemPage->setProperty("systemSettings", true);
+    auto *systemGrid = buttonGrid(systemPage, 3, 0);
+    systemGrid->addWidget(actionButton(systemPage, m_deviceAct, tr("Apparaatinfo")), 0, 0);
+    systemGrid->addWidget(actionButton(systemPage, m_remoteAct, tr("Op afstand")), 0, 1);
+    auto *consoleButton = new QPushButton(tr("SCPI-verkeer"), systemPage);
+    consoleButton->setFixedHeight(theme::kFunctionControlHeight);
+    systemGrid->addWidget(consoleButton, 0, 2);
+    auto *connectionOptions = new QHBoxLayout;
+    connectionOptions->setSpacing(theme::kFunctionPanelSpacing);
+    auto *autoConnect = actionButton(systemPage, m_autoReAct, tr("Auto verbinden"));
+    auto *keepUsb = actionButton(systemPage, m_parAct, tr("USB behouden"));
+    autoConnect->setMinimumWidth(106);
+    keepUsb->setMinimumWidth(106);
+    connectionOptions->addWidget(autoConnect);
+    connectionOptions->addWidget(keepUsb);
+    connectionOptions->addStretch();
+    systemGrid->addLayout(connectionOptions, 1, 0, 1, 3);
+
+    auto *viewPage = section(QString());
+    auto *viewLayout = qobject_cast<QVBoxLayout *>(viewPage->layout());
+    auto *viewTabs = new QHBoxLayout;
+    viewTabs->setSpacing(theme::kFunctionPanelSpacing);
+    auto *viewPages = new QStackedWidget(viewPage);
+    auto *colorsPage = new QWidget(viewPages);
+    auto *graphPage = new QWidget(viewPages);
+    graphPage->setObjectName(QStringLiteral("scopeBrightnessPage"));
+    auto *tabGroup = new QButtonGroup(viewPage);
+    for (const auto &tab : {qMakePair(tr("Kleuren"), colorsPage), qMakePair(tr("Grafiek"), graphPage)}) {
+        auto *button = new QPushButton(tab.first, viewPage);
+        button->setProperty("pageSelector", true);
+        button->setCheckable(true);
+        button->setMinimumWidth(75);
+        button->setFixedHeight(theme::kFunctionControlHeight);
+        const int index = viewPages->addWidget(tab.second);
+        tabGroup->addButton(button, index);
+        button->setChecked(index == 0);
+        viewTabs->addWidget(button);
+    }
+    viewTabs->addStretch();
+    connect(tabGroup, &QButtonGroup::idClicked, viewPages, &QStackedWidget::setCurrentIndex);
+    viewLayout->addLayout(viewTabs);
+    viewLayout->addWidget(viewPages);
+    viewLayout->addStretch();
+    const auto viewTabGrid = [](QWidget *page) {
+        auto *grid = new QGridLayout(page);
+        grid->setContentsMargins(0, 0, 0, 0);
+        grid->setSpacing(theme::kFunctionPanelSpacing);
+        grid->setColumnMinimumWidth(0, 112);
+        grid->setColumnMinimumWidth(1, 112);
+        grid->setColumnStretch(2, 1);
+        return grid;
+    };
+    auto *colorsGrid = viewTabGrid(colorsPage);
+    auto *graphGrid = new QGridLayout(graphPage);
+    graphGrid->setContentsMargins(0, 0, 0, 0);
+    graphGrid->setSpacing(theme::kFunctionPanelSpacing);
+    graphGrid->setColumnStretch(1, 1);
+    struct BrightnessSetting {
+        const char *key;
+        int minimum;
+        QSlider *slider;
+        QLabel *percent;
+    };
+    BrightnessSetting brightness[] = {
+        {"gridBrightness", 0, new QSlider(Qt::Horizontal, graphPage), new QLabel(graphPage)},
+        {"ch1Brightness", 10, new QSlider(Qt::Horizontal, graphPage), new QLabel(graphPage)},
+        {"ch2Brightness", 10, new QSlider(Qt::Horizontal, graphPage), new QLabel(graphPage)}
+    };
+    const QString brightnessLabels[] = {tr("Raster"), tr("Lijn CH1"), tr("Lijn CH2")};
+    const auto brightnessKey = [](const char *key) {
+        return QStringLiteral("appearance/brightness/%1/%2").arg(int(theme::selected())).arg(QLatin1String(key));
+    };
+    const auto applyBrightness = [this, overview, brightness] {
+        for (const auto &entry : brightness)
+            entry.percent->setText(QStringLiteral("%1 %").arg(entry.slider->value()));
+        m_view->setBrightness(brightness[0].slider->value(), brightness[1].slider->value(),
+                              brightness[2].slider->value());
+        overview->refreshTheme();
+    };
+    const auto restoreBrightness = [brightness, brightnessKey, applyBrightness] {
+        const QSettings settings;
+        for (const auto &entry : brightness) {
+            const QSignalBlocker block(entry.slider);
+            entry.slider->setValue(settings.value(brightnessKey(entry.key), 100).toInt());
+        }
+        applyBrightness();
+    };
+    for (int i = 0; i < int(std::size(brightness)); ++i) {
+        const auto &entry = brightness[i];
+        auto *slider = entry.slider;
+        slider->setObjectName(QLatin1String(entry.key));
+        slider->setAccessibleName(brightnessLabels[i]);
+        slider->setRange(entry.minimum, 100);
+        slider->setSingleStep(5);
+        slider->setPageStep(10);
+        slider->setFixedHeight(16);
+        auto *caption = new QLabel(brightnessLabels[i], graphPage);
+        caption->setBuddy(slider);
+        auto *percent = entry.percent;
+        percent->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        percent->setMinimumWidth(32);
+        graphGrid->addWidget(caption, i, 0);
+        graphGrid->addWidget(slider, i, 1);
+        graphGrid->addWidget(percent, i, 2);
+        connect(slider, &QSlider::valueChanged, graphPage, [entry, brightnessKey, applyBrightness](int value) {
+            QSettings().setValue(brightnessKey(entry.key), value);
+            applyBrightness();
+        });
+    }
+    restoreBrightness();
+    const QStringList themeNames = {tr("Standaard"), tr("Zwart"), tr("Wit"), tr("Donkerblauw"),
+                                    tr("Donkergrijs"), tr("Donkergroen"), tr("Donkerpaars"), tr("Warm licht"), tr("Dark mode")};
+    auto *themeMenu = new QMenu(themeCycle);
+    themeMenu->setObjectName(QStringLiteral("appearanceThemeMenu"));
+    auto *themeOptions = new QActionGroup(themeMenu);
+    for (int i = 0; i < themeNames.size(); ++i) {
+        auto *option = themeMenu->addAction(themeNames[i]);
+        option->setCheckable(true);
+        option->setData(i);
+        themeOptions->addAction(option);
+        option->setChecked(i == int(theme::selected()));
+    }
+    const auto nextThemeIndex = [] {
+        return (int(theme::selected()) + 1) % int(theme::Mode::Count);
+    };
+    const auto updateThemeTip = [themeCycle, themeNames, nextThemeIndex] {
+        themeCycle->setToolTip(tr("Volgend kleurthema (%1)").arg(themeNames.at(nextThemeIndex()))
+                               + QLatin1Char('\n') + tr("Klik met rechts om een kleurthema te kiezen."));
+    };
+    updateThemeTip();
+    connect(themeCycle, &QPushButton::clicked, themeOptions, [themeOptions, nextThemeIndex] {
+        themeOptions->actions().at(nextThemeIndex())->trigger();
+    });
+    themeCycle->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(themeCycle, &QWidget::customContextMenuRequested, themeMenu, [themeMenu, themeCycle] {
+        themeMenu->popup(themeCycle->mapToGlobal(QPoint(0, themeCycle->height())));
+    });
+    auto *ch1Color = new QPushButton(tr("CH1-kleur"), colorsPage);
+    auto *ch2Color = new QPushButton(tr("CH2-kleur"), colorsPage);
+    colorsGrid->addWidget(ch1Color, 0, 0);
+    colorsGrid->addWidget(ch2Color, 0, 1);
+    auto *resetColors = new QPushButton(tr("Herstel kleuren"), colorsPage);
+    resetColors->setAccessibleName(tr("Herstel kanaalkleuren"));
+    resetColors->setToolTip(tr("Gebruik de standaardkanaalkleuren voor dit thema"));
+    colorsGrid->addWidget(resetColors, 1, 0);
+    for (auto *button : {ch1Color, ch2Color, resetColors})
+        button->setFixedHeight(theme::kFunctionControlHeight);
+    const auto refreshSwatches = [ch1Color, ch2Color] {
+        int channel = 0;
+        for (auto *button : {ch1Color, ch2Color}) {
+            QPixmap swatch(14, 14);
+            swatch.fill(theme::channel(channel++));
+            button->setIcon(QIcon(swatch));
+            button->setIconSize(QSize(12, 12));
+        }
+    };
+    const auto refreshAppearance = [this, overview, refreshSwatches] {
+        theme::refreshInline(this);
+        refreshSwatches();
+        m_view->refreshTheme();
+        overview->refreshTheme();
+        update();
+    };
+    refreshSwatches();
+    const auto chooseChannel = [this, refreshAppearance](int index) {
+        const QColor choice = QColorDialog::getColor(theme::channel(index), this,
+            tr("Kleur van CH%1").arg(index + 1), QColorDialog::DontUseNativeDialog);
+        if (!choice.isValid())
+            return;
+        theme::setChannelColor(index, choice);
+        refreshAppearance();
+        if (theme::channel(index).name() != choice.name())
+            statusBar()->showMessage(tr("De kanaalkleur is aangepast voor voldoende contrast."), 4500);
+    };
+    connect(ch1Color, &QPushButton::clicked, this, [chooseChannel] { chooseChannel(0); });
+    connect(ch2Color, &QPushButton::clicked, this, [chooseChannel] { chooseChannel(1); });
+    connect(resetColors, &QPushButton::clicked, this, [refreshAppearance] {
+        theme::resetChannelColors();
+        refreshAppearance();
+    });
+    connect(themeOptions, &QActionGroup::triggered, this,
+            [this, refreshAppearance, restoreBrightness, updateThemeTip](QAction *option) {
+        const int index = option->data().toInt();
+        QVector<QColor> oldColors;
+        for (const char *base : kConsoleColors)
+            oldColors.append(theme::color(base));
+        theme::apply(theme::Mode(index));
+        QHash<QRgb, QColor> consoleColors;
+        for (int i = 0; i < oldColors.size(); ++i)
+            consoleColors.insert(oldColors.at(i).rgb(), theme::color(kConsoleColors[i]));
+        refreshConsoleColors(m_console->document(), consoleColors);
+        restoreBrightness();
+        refreshAppearance();
+        QSettings().setValue(QStringLiteral("appearance/theme"), index);
+        updateThemeTip();
+    });
+    m_controls->setFrontSections(acquisition, m_horiz, functions, activeFunction);
+    auto *comparisonButton = pageButton(tr("MATH en Bode"), m_controls->addDetailsPage(comparison));
+    auto *captureButton = pageButton(tr("Opslaan"), m_controls->addDetailsPage(capturePage));
+    captureButton->setObjectName(QStringLiteral("frontCapturePage"));
+    auto *systemButton = pageButton(tr("Systeem"), m_controls->addDetailsPage(systemPage));
+    systemButton->setObjectName(QStringLiteral("frontSystemPage"));
+    auto *viewButton = pageButton(tr("Weergave"), m_controls->addDetailsPage(viewPage));
+    m_info = section(QString());
+    m_info->setObjectName(QStringLiteral("deviceInfoPage"));
+    auto *deviceField = new QComboBox(m_info);
+    deviceField->setAccessibleName(tr("Apparaatgegeven"));
+    deviceField->setObjectName(QStringLiteral("deviceInfoField"));
+    deviceField->setFixedSize(160, theme::kFunctionControlHeight);
+    auto *deviceValues = new QStackedWidget(m_info);
+    const QString labels[] = {tr("Identificatie"), tr("Prestaties"), tr("Geheugen"),
+                              tr("Opstarttijden"), tr("Onderbrekingen"), tr("Klok (MHz)"), tr("SCPI-versie")};
+    for (const QString &label : labels) {
+        auto *value = new QLineEdit(QStringLiteral("—"), m_info);
+        value->setReadOnly(true);
+        if (!m_infoVals.isEmpty()) {
+            value->setProperty("numericDisplay", true);
+            value->setAlignment(Qt::AlignCenter);
+        }
+        value->setAccessibleName(label);
+        value->setFixedHeight(theme::kFunctionControlHeight);
+        deviceField->addItem(label);
+        deviceValues->addWidget(value);
+        m_infoVals.append(value);
+    }
+    connect(deviceField, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            deviceValues, &QStackedWidget::setCurrentIndex);
+    auto *actions = new QHBoxLayout;
+    actions->setSpacing(theme::kFunctionPanelSpacing);
+    auto *infoBack = new QPushButton(tr("Terug"), m_info);
+    auto *infoRefresh = new QPushButton(tr("Vernieuwen"), m_info);
+    infoBack->setFixedHeight(theme::kFunctionControlHeight);
+    infoRefresh->setFixedHeight(theme::kFunctionControlHeight);
+    infoRefresh->setProperty("mainAction", true);
+    actions->addWidget(infoBack);
+    actions->addStretch();
+    actions->addWidget(infoRefresh);
+    connect(infoBack, &QPushButton::clicked, systemButton, &QPushButton::click);
+    connect(infoRefresh, &QPushButton::clicked, this, &MainWindow::refreshDeviceInfo);
+    auto *infoLayout = qobject_cast<QVBoxLayout *>(m_info->layout());
+    infoLayout->addWidget(deviceField, 0, Qt::AlignLeft);
+    infoLayout->addWidget(deviceValues);
+    auto *version = new QLabel(QLatin1String(ZOYI_GUI_VERSION), m_info);
+    version->setToolTip(tr("Appversie %1").arg(version->text()));
+    version->setProperty("cls", QStringLiteral("dim"));
+    infoLayout->addLayout(actions);
+    infoLayout->addWidget(version);
+    infoLayout->addStretch();
+    m_infoPage = m_controls->addDetailsPage(m_info);
+    connect(m_controls, &ControlDock::detailsChanged, systemButton, [this, systemButton](int page) {
+        if (page == m_infoPage)
+            systemButton->setChecked(true);
+    });
+    const QPair<QPushButton *, QIcon> buttons[] = {
+        {viewButton, scopeIcon({{{2,3},{14,3},{14,12},{2,12},{2,3}}, {{5,15},{11,15}}})},
+        {measureButton, scopeIcon({{{3,13},{3,8}}, {{8,13},{8,4}}, {{13,13},{13,2}}})},
+        {comparisonButton, scopeIcon({{{13,3},{4,3},{9,8},{4,13},{13,13}}})},
+        {captureButton, scopeIcon({{{2,2},{12,2},{14,4},{14,14},{2,14},{2,2}}, {{5,2},{5,6},{11,6},{11,2}}, {{5,14},{5,9},{11,9},{11,14}}})},
+        {decoderButton, scopeIcon({{{1,8},{3,8},{3,4},{7,4},{7,8},{10,8},{10,4},{14,4},{14,8},{15,8}},
+                                  {{2,12},{5,12}}, {{7,12},{9,12}}, {{11,12},{14,12}}})},
+        {systemButton, scopeIcon({{{3,4},{13,4}}, {{3,8},{13,8}}, {{3,12},{13,12}}, {{6,2},{6,6}}, {{10,6},{10,10}}, {{5,10},{5,14}}})}
+    };
+    for (int i = 0; i < int(std::size(buttons)); ++i) {
+        const auto &[button, icon] = buttons[i];
+        const QString name = button->text();
+        const QString help = button->toolTip();
+        button->setAccessibleName(name);
+        button->setToolTip(help.isEmpty() || help == name ? name : name + QLatin1Char('\n') + help);
+        button->setText(QString());
+        button->setProperty("functionIcon", true);
+        button->setFixedSize(theme::kScopeButtonWidth, theme::kScopeButtonHeight);
+        button->setIconSize(QSize(16, 16));
+        button->setIcon(icon);
+        InstrumentLed::onButton(button);
+        grid->addWidget(button, 0, i);
+        if (i > 0)
+            QWidget::setTabOrder(buttons[i - 1].first, button);
+    }
+    functionLayout->addLayout(grid);
+    functionNames.insert(m_infoPage, tr("Apparaatinfo"));
+    const auto updateFunctionTitle = [this, activeFunction, functionNames] {
+        const QString title = functionNames.value(m_controls->currentDetails());
+        activeFunction->setText(title);
+        activeFunction->setProperty("hasSelection", !title.isEmpty());
+        repolish(activeFunction);
+    };
+    connect(m_controls, &ControlDock::detailsChanged, activeFunction, updateFunctionTitle);
+    updateFunctionTitle();
+    addDockWidget(Qt::RightDockWidgetArea, left);
+
+    // FFT/Bode and the decoder share the space below the scope readouts.
+    m_analysis = new AnalysisPanel(centerBox);
+    clay->addWidget(m_analysis);
+    m_analysis->hide();
+    connect(m_analysis, &AnalysisPanel::wantRequest, this, &MainWindow::wantLatestRequest);
+    connect(m_analysis, &AnalysisPanel::wantSet, this, &MainWindow::wantSet);
+
+    m_decoder = new DecoderPanel([this](int tag, const QString &cmd, bool raw) {
+        emit wantLatestRequest(tag, cmd, raw, QStringLiteral("decoder"));
+    }, [this](const QString &cmd) {
+        emit wantSet(cmd);
+    }, m_view, centerBox);
+    clay->addWidget(m_decoder);
+    m_decoder->hide();
+    for (auto *selected : {m_spectrumAct, m_bodeAct, m_decoderAct}) {
+        connect(selected, &QAction::toggled, this, [this, selected](bool shown) {
+            if (shown)
+                for (auto *other : {m_spectrumAct, m_bodeAct, m_decoderAct})
+                    if (other != selected)
+                        other->setChecked(false);
+            updateLowerPanels();
+        });
+    }
 
     // --- Status bar -----------------------------------
     auto *sb = new QStatusBar(this);
     sb->setObjectName(QStringLiteral("status"));
+#ifdef Q_OS_WIN
     sb->setSizeGripEnabled(false);
+#else
+    sb->setSizeGripEnabled(true);
+#endif
     m_statLed = new QLabel(sb);
     m_statTrig = new QLabel(sb);
     m_statAcq = new QLabel(sb);
     m_statCore = new QLabel(sb);
-    m_statTrig->setToolTip(tr("Current trigger state"));
-    m_statAcq->setToolTip(tr("Sample rate and memory depth"));
-    m_statCore->setToolTip(tr("Meter processor clock (USB capture requires the high-speed clock profile)"));
+    m_statTrig->setToolTip(tr("Huidige triggerstatus"));
+    m_statAcq->setToolTip(tr("Bemonsteringsfrequentie en geheugendiepte"));
+    m_statCore->setToolTip(tr("Klokfrequentie van de meter. Opnemen via USB vereist het snelle klokprofiel."));
     for (QLabel *l : {m_statLed, m_statTrig, m_statAcq, m_statCore})
         sb->addWidget(l);
     auto *appVersion = new QLabel(QStringLiteral("zoyi_gui %1").arg(QLatin1String(ZOYI_GUI_VERSION)), sb);
-    appVersion->setToolTip(tr("Version of this app"));
-    appVersion->setStyleSheet(QStringLiteral("color:#64748b"));
+    appVersion->setToolTip(tr("Versie van deze app"));
+    theme::setInlineStyle(appVersion, QStringLiteral("color:#64748b"));
     sb->addPermanentWidget(appVersion);
     sb->addPermanentWidget(m_link);
     setStatusBar(sb);
-    m_statLed->setText(QStringLiteral("<span style=\"color:#64748b\">&#9679;</span>"));
+    theme::setRichText(m_statLed, QStringLiteral("<span style=\"color:#64748b\">&#9679;</span>"));
     m_statTrig->setText(tr("offline"));
 
     // --- SCPI console dock") ----------------
-    auto *dock = new QDockWidget(tr("SCPI traffic (debug)"), this);
+    auto *dock = new QDockWidget(tr("SCPI-verkeer (diagnostiek)"), this);
     dock->setObjectName(QStringLiteral("consoleDock"));
+    connect(consoleButton, &QPushButton::clicked, dock, [dock] { dock->setVisible(!dock->isVisible()); });
     dock->setAllowedAreas(Qt::BottomDockWidgetArea | Qt::TopDockWidgetArea);
     auto *body = new QWidget(dock);
     auto *lay = new QVBoxLayout(body);
@@ -338,16 +1390,17 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent)
     auto *row = new QHBoxLayout;
     m_input = new QLineEdit(body);
     m_input->setObjectName(QStringLiteral("cmdInput"));
-    m_input->setPlaceholderText(tr("SCPI command (Enter to send), e.g. *IDN?"));
+    m_input->setPlaceholderText(tr("SCPI-opdracht, bijvoorbeeld *IDN? (Enter om te verzenden)"));
     connect(m_input, &QLineEdit::returnPressed, this, &MainWindow::sendManual);
     row->addWidget(m_input, 1);
-    auto *send = new QPushButton(tr("Send"), body);
+    auto *send = new QPushButton(tr("Verzenden"), body);
     connect(send, &QPushButton::clicked, this, &MainWindow::sendManual);
     row->addWidget(send);
     lay->addLayout(row);
 
     dock->setWidget(body);
     addDockWidget(Qt::BottomDockWidgetArea, dock);
+    dock->hide();
 
     // --- Worker thread + client + frame pump ------------------------------
     qRegisterMetaType<WaveFrame>("WaveFrame");
@@ -358,6 +1411,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent)
     m_client = new ScpiClient; // no parent: lives in m_thread
     m_pump = new FramePump;    // ditto; drives the client directly in-thread
     m_pump->setClient(m_client);
+    connect(overview, &OverviewStrip::lineModeChanged, m_pump, &FramePump::setOverviewLine);
     m_client->moveToThread(m_thread);
     m_pump->moveToThread(m_thread);
     connect(m_thread, &QThread::finished, m_client, &QObject::deleteLater);
@@ -388,8 +1442,51 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent)
     connect(m_client, &ScpiClient::failed, m_pump, &FramePump::stop);
 
     // Frames and console notes cross back to the UI thread (queued).
-    connect(m_pump, &FramePump::frame, m_view, &WaveView::setFrame);
-    connect(m_pump, &FramePump::record, m_view, &WaveView::setRecord);
+    connect(m_pump, &FramePump::frame, m_view, [this](const WaveFrame &frame) {
+        if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty())
+            m_view->setFrame(frame);
+    });
+    connect(m_pump, &FramePump::record, m_view, [this](const WaveFrame &record) {
+        if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty())
+            m_view->setRecord(record);
+    });
+    connect(m_pump, &FramePump::frame, m_analysis, &AnalysisPanel::setFrame);
+    connect(m_pump, &FramePump::record, m_analysis, [this](const WaveFrame &frame) {
+        if (!frame.running)
+            m_analysis->setSpectrumRecord(frame);
+    });
+    connect(m_pump, &FramePump::fftFrame, m_analysis, &AnalysisPanel::setSpectrumRecord);
+    connect(m_analysis, &AnalysisPanel::fftCaptureChanged, m_pump, &FramePump::setDesktopFft);
+    connect(m_analysis, &AnalysisPanel::fftCaptureChanged, this, [this](bool on) {
+        if (on && m_view->hasFrame()) {
+            const WaveFrame &shown = m_view->frame();
+            if (!shown.running && m_view->hasRecord() && m_view->record().seq == shown.seq)
+                m_analysis->setSpectrumRecord(m_view->record());
+            else
+                m_analysis->setFrame(shown);
+        }
+    });
+    connect(m_analysis, &AnalysisPanel::startSweep, m_pump, &FramePump::startBode);
+    connect(m_analysis, &AnalysisPanel::cancelSweep, m_pump, &FramePump::cancelBode);
+    connect(m_pump, &FramePump::bodePoint, m_analysis, &AnalysisPanel::addBodePoint);
+    connect(m_pump, &FramePump::bodeStatus, this, [this](bool busy, const QString &message) {
+        m_analysis->setBodeStatus(busy, message);
+        updateInstrumentButtons();
+        const bool ready = !busy && m_online && m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty();
+        for (auto *button : {m_run, m_arm, m_center, m_force, m_autoscale})
+            button->setEnabled(ready);
+        m_controls->setOnline(ready);
+        m_horiz->setOnline(ready);
+        statusBar()->showMessage(message, busy ? 0 : 8000);
+        if (!busy && m_closeAfterSweep) {
+            m_closeAfterSweep = false;
+            QTimer::singleShot(0, this, &QWidget::close);
+        } else if (!busy && m_disconnectAfterSweep) {
+            m_disconnectAfterSweep = false;
+            if (m_online)
+                QTimer::singleShot(0, this, &MainWindow::toggleConnect);
+        }
+    });
     connect(m_pump, &FramePump::frame, m_meas, &MeasBar::setFrame);
     connect(m_pump, &FramePump::measReady, m_meas, &MeasBar::setFirmwareMeas);
     connect(m_pump, &FramePump::status, this, &MainWindow::onAcqStatus);
@@ -401,7 +1498,146 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent)
     connect(this, &MainWindow::wantRequest, m_pump, &FramePump::request);
     connect(this, &MainWindow::wantLatestRequest, m_pump, &FramePump::requestLatest);
     connect(this, &MainWindow::wantSet, m_pump, &FramePump::sendCommand);
+    connect(this, &MainWindow::wantFirmwareQuery, m_pump, &FramePump::requestFirmware);
+    connect(this, &MainWindow::wantFirmwareWrite, m_pump, &FramePump::sendFirmwareWrite);
+    connect(m_gen, &GenPanel::wantUpload, m_pump, &FramePump::uploadGeneratorWave);
+    connect(m_autoscale, &QPushButton::clicked, m_pump, &FramePump::autoScale);
+    const auto clearAutoscaleLed = [autoscaleLed] { autoscaleLed->setLit(false); };
+    connect(this, &MainWindow::wantPumpStop, autoscaleLed, clearAutoscaleLed);
+    connect(m_client, &ScpiClient::closed, autoscaleLed, clearAutoscaleLed);
+    connect(m_pump, &FramePump::autoScaleState, this, [this, autoscaleLed](bool busy, bool confirmed) {
+        const bool available = m_online && m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty();
+        autoscaleLed->setLit(available && busy);
+        if (!available)
+            return;
+        m_autoscale->setEnabled(!busy);
+        if (busy) {
+            m_view->followAutoScale();
+            statusBar()->showMessage(tr("Automatisch schalen…"));
+        } else {
+            statusBar()->showMessage(confirmed ? tr("Nieuwe schaalinstellingen opgehaald.")
+                                               : tr("Meterinstellingen opnieuw uitlezen…"), 4000);
+        }
+    });
     connect(m_pump, &FramePump::reply, this, &MainWindow::onPumpReply);
+    auto *triggerSettings = section(QString());
+    triggerSettings->setObjectName(QString());
+    triggerSettings->layout()->setContentsMargins(0, 0, 0, 0);
+    auto *form = new QFormLayout;
+    form->setHorizontalSpacing(5);
+    form->setVerticalSpacing(4);
+    auto *field = new QComboBox(triggerSettings);
+    field->setObjectName(QStringLiteral("advancedTriggerField"));
+    auto *value = new QComboBox(triggerSettings);
+    value->setObjectName(QStringLiteral("advancedTriggerValue"));
+    auto *save = new QPushButton(triggerSettings);
+    setScopeIconButton(save, tr("Toepassen"), scopeIcon({{{3,8},{7,12},{13,4}}}));
+    save->setProperty("mainAction", true);
+    auto *status = new QLabel(triggerSettings);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    form->addRow(tr("Instelling"), field);
+    form->addRow(tr("Waarde"), value);
+    save->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    field->setFixedHeight(21);
+    value->setFixedHeight(21);
+    status->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    auto *actionsRow = new QHBoxLayout;
+    actionsRow->setSpacing(4);
+    actionsRow->addWidget(status, 1);
+    actionsRow->addWidget(save);
+    auto *triggerSettingsLayout = qobject_cast<QVBoxLayout *>(triggerSettings->layout());
+    triggerSettingsLayout->addLayout(form);
+    triggerSettingsLayout->addLayout(actionsRow);
+    m_controls->addTriggerSettings(triggerSettings);
+    const auto add = [field](const QString &label, const char *path, const char *options = "") {
+        field->addItem(label, QString::fromLatin1(path));
+        field->setItemData(field->count() - 1,
+            QString::fromLatin1(options).split(QLatin1Char(' '), Qt::SkipEmptyParts), Qt::UserRole + 1);
+    };
+    add(tr("Triggertype"), "TRIG:MODE", "EDGE PULS RUNT SLOP VID");
+    add(tr("Polariteit"), "TRIG:POL", "POS NEG");
+    add(tr("Tijdvoorwaarde"), "TRIG:WHEN", "ANY LESS GRE INS OUTS");
+    add(tr("Ondergrens tijd (s)"), "TRIG:TIME:LOW");
+    add(tr("Bovengrens tijd (s)"), "TRIG:TIME:UPP");
+    add(tr("Ondergrens niveau (V)"), "TRIG:LEV:LOW");
+    add(tr("Bovengrens niveau (V)"), "TRIG:LEV:HIGH");
+    add(tr("Videostandaard"), "TRIG:VID:STAN", "PAL NTSC");
+    add(tr("Videosynchronisatie"), "TRIG:VID:SYNC", "FIEL ODD EVEN ALIN LINE");
+    add(tr("Videolijnnummer"), "TRIG:VID:LINE");
+    field->setProperty("replyTag", 239);
+    const auto ask = [this, field, value, save, status] {
+        const int previous = field->property("replyTag").toInt();
+        const int tag = previous == 255 ? 240 : previous + 1;
+        field->setProperty("replyTag", tag);
+        save->setEnabled(false);
+        value->setEnabled(false);
+        status->setText(tr("Uitlezen…"));
+        status->setToolTip(status->text());
+        emit wantLatestRequest(tag, field->currentData().toString() + QLatin1Char('?'),
+                               false, QStringLiteral("triggerSettings"));
+    };
+    connect(field, QOverload<int>::of(&QComboBox::activated), triggerSettings, [ask](int) { ask(); });
+    connect(m_pump, &FramePump::reply, triggerSettings, [field, value, save, status, this]
+            (int replyTag, const QString &answer, const QByteArray &) {
+        if (replyTag != field->property("replyTag").toInt() || !m_online || m_meterMode != QLatin1String("SCOP"))
+            return;
+        const QStringList choices = field->currentData(Qt::UserRole + 1).toStringList();
+        const QString response = answer.trimmed();
+        const bool available = !response.isEmpty() && response != QLatin1String("NAN");
+        value->clear();
+        value->setEditable(choices.isEmpty());
+        QStringList items = choices;
+        const QString command = field->currentData().toString();
+        if (command == QLatin1String("TRIG:MODE"))
+            items = QStringList{tr("Flank"), tr("Pulsbreedte"), tr("Runt"), tr("Stijg- / daaltijd"), tr("Video")};
+        value->addItems(items);
+        if (choices.isEmpty())
+            value->setEditText(available ? response : QString());
+        else
+            value->setCurrentIndex(choices.indexOf(response));
+        value->setEnabled(available);
+        save->setEnabled(available);
+        status->setText(available ? tr("Uitgelezen") : tr("Niet beschikbaar"));
+        status->setToolTip(status->text());
+    });
+    connect(save, &QPushButton::clicked, triggerSettings, [this, field, value, status, ask] {
+        if (!m_online || m_meterMode != QLatin1String("SCOP"))
+            return;
+        QString setting = value->currentText().trimmed();
+        setting.replace(QLatin1Char(','), QLatin1Char('.'));
+        const QStringList choices = field->currentData(Qt::UserRole + 1).toStringList();
+        if (!choices.isEmpty())
+            setting = choices.value(value->currentIndex());
+        bool numeric = false;
+        const double parsed = setting.toDouble(&numeric);
+        if ((choices.isEmpty() && (!numeric || !std::isfinite(parsed)))
+            || (!choices.isEmpty() && !choices.contains(setting))) {
+            status->setText(tr("Ongeldige waarde"));
+            status->setToolTip(status->text());
+            return;
+        }
+        emit wantSet(field->currentData().toString() + QLatin1Char(' ') + setting);
+        ask();
+    });
+    auto *typeButton = m_controls->findChild<QPushButton *>(QStringLiteral("triggerTypeButton"));
+    connect(typeButton, &QPushButton::clicked, this, [this, ask] {
+        if (m_controls->triggerSettingsShown()) {
+            m_controls->showTriggerSettings(false);
+        } else if (m_online && m_meterMode == QLatin1String("SCOP")) {
+            m_controls->showTriggerSettings(true);
+            ask();
+        }
+    });
+    connect(m_controls, &ControlDock::onlineChanged, triggerSettings, [this, ask, field, value, save](bool online) {
+        field->setEnabled(online);
+        if (!online) {
+            value->setEnabled(false);
+            save->setEnabled(false);
+        } else if (m_controls->triggerSettingsShown()) {
+            ask();
+        }
+    });
+
     connect(m_pump, &FramePump::capsKnown, this, &MainWindow::onCaps);
     auto *shotKey = new QShortcut(QKeySequence(QStringLiteral("Ctrl+P")), this);
     connect(shotKey, &QShortcut::activated, this, [this] {
@@ -413,7 +1649,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent)
     auto key = [this](const char *seq, QPushButton *b) {
         auto *sc = new QShortcut(QKeySequence(QString::fromLatin1(seq)), this);
         connect(sc, &QShortcut::activated, this, [this, b] {
-            if (b->isEnabled() && m_stack->currentIndex() == 0)
+            if (b->isEnabled())
                 b->click();
         });
     };
@@ -422,19 +1658,21 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent)
     key("C", m_center);
     // Clean view (OBS capture): plot only, no toolbar, docks,
     // status bar or rows. F11 or the plot's context menu toggles it.
-    auto cleanToggle = [this, bottom, dock] {
-        const bool clean = menuWidget()->isVisible();
-        if (clean && m_stack->currentIndex() == 0)
+    auto cleanToggle = [this, bottom, dock, screenHeader] {
+        const bool clean = !m_clean;
+        if (clean)
             m_normalState = saveState();
         m_clean = clean;
         menuWidget()->setVisible(!clean);
         statusBar()->setVisible(!clean);
         bottom->setVisible(!clean);
-        m_horiz->setVisible(!clean);
+        screenHeader->setVisible(!clean);
         if (clean)
             dock->hide();
-        if (m_leftDock)
-            m_leftDock->setVisible(!clean && (m_meterMode.isEmpty() || m_meterMode == QLatin1String("SCOP")));
+        else if (!m_normalState.isEmpty())
+            restoreState(m_normalState);
+        showInstrumentPanel();
+        updateLowerPanels();
     };
     // A mode changed on the meter (or by another client) does not always restart its USB link.
     m_modePoll = new QTimer(this);
@@ -442,6 +1680,12 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent)
     connect(m_modePoll, &QTimer::timeout, this, [this] {
         if (!m_online || m_leaving)
             return;
+        if (!m_modeWant.isEmpty() && m_modeWantClock.elapsed() >= 10000) {
+            m_modeWant.clear();
+            m_modeSwitching = false;
+            setMeterMode(m_meterMode.isEmpty() ? QStringLiteral("SCOP") : m_meterMode, true);
+            statusBar()->showMessage(tr("De meter heeft de moduswissel niet bevestigd."), 5000);
+        }
         emit wantLatestRequest(5, QStringLiteral("SYST:MODE?"), false, QStringLiteral("mode"));
         const bool recheck = m_parallel && ++m_parTick % 5 == 0; // turned off by another client
         if ((!m_parKnown && m_parAsks < 5) || recheck) { // or a reply lost in the connect burst
@@ -469,21 +1713,81 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent)
     connect(m_view, &WaveView::cleanViewToggled, this, cleanToggle);
     auto *saveKey = new QShortcut(QKeySequence::Save, this);
     connect(saveKey, &QShortcut::activated, this, [this] {
-        if (m_saveMenu->isEnabled() && m_stack->currentIndex() == 0)
+        if (m_saveViewAct->isEnabled())
             saveCsv(false);
     });
 
     // Device state model: the dock shows read-back values, its sets and
     // the ground tag drags go through the pump (set + read-back barrier).
+    connect(m_controls, &ControlDock::channelSummaryChanged, this,
+            [channelOne, channelTwo](int channel, const QString &value) {
+        (channel == 1 ? channelOne : channelTwo)->setText(tr("CH%1    %2").arg(channel).arg(value));
+    });
+    connect(m_pump, &FramePump::stateChanged, bottom, [sampleInfo, triggerInfo](const DeviceState &state) {
+        const auto &telemetry = state.tele;
+        const QString rate = telemetry.known & (1 << DeviceState::YSrat)
+            ? tr("%1 MS/s").arg(telemetry.srat / 1e6, 0, 'g', 4) : tr("Opname");
+        const QString depth = telemetry.known & (1 << DeviceState::YMdep)
+            ? tr("%1K").arg(telemetry.mdep / 1024) : QStringLiteral("—");
+        sampleInfo->setText(rate + QStringLiteral(" · ") + depth);
+        const auto &trigger = state.trig;
+        triggerInfo->setText(trigger.known & (1 << DeviceState::TSour)
+            ? tr("Trigger CH%1 %2").arg(trigger.source).arg(trigger.rising ? QChar(0x2197) : QChar(0x2198))
+            : tr("Trigger    —"));
+    });
     connect(m_pump, &FramePump::stateChanged, m_controls, &ControlDock::setState);
     connect(m_controls, &ControlDock::channelValue, m_pump, &FramePump::setChannelValue);
     // Trigger: dock + level tag drag -> pump; model -> view + status bar.
     connect(m_controls, &ControlDock::triggerValue, m_pump, &FramePump::setTriggerValue);
     connect(m_controls, &ControlDock::trigAlignChanged, m_pump, &FramePump::setTrigAlign);
     connect(m_view, &WaveView::renderSincChanged, m_pump, &FramePump::setTrigAlignSinc);
-    connect(m_controls, &ControlDock::cursorModeChanged, m_view, &WaveView::setCursorMode);
-    connect(m_controls, &ControlDock::cursorChannelChanged, m_view, &WaveView::setCursorChannel);
+    connect(stableTrigger, &QPushButton::toggled, m_pump, &FramePump::setStableTrigger);
+    connect(markersOff, &QPushButton::clicked, m_view, &WaveView::clearCursors);
+    connect(autoMarkers, &QPushButton::clicked, m_view, &WaveView::autoPlaceCursors);
+    connect(markerChannel, &QPushButton::clicked, m_view, [this] {
+        const int channel = 1 - m_view->cursorChannel();
+        QSettings().setValue(QStringLiteral("cursors/channel"), channel);
+        m_view->setCursorChannel(channel);
+    });
+    connect(m_view, &WaveView::cursorsChanged, markerChannel, [markerChannel](int, double, double, double, double, int ch) {
+        const QString label = tr("Marker-kanaal") + QStringLiteral(" (CH%1)").arg(ch + 1);
+        markerChannel->setAccessibleName(label);
+        markerChannel->setToolTip(label + QLatin1Char('\n') + tr("Kanaal waarop de spanningscursors meten"));
+        markerChannel->setIcon(ch == 0
+            ? scopeIcon({{{2,8},{4,8},{6,3},{8,12}}, {{10,6},{12,4},{12,12}}, {{10,12},{14,12}}})
+            : scopeIcon({{{2,8},{4,8},{6,3},{8,12}}, {{10,5},{12,4},{14,5},{14,7},{10,11},{10,12},{14,12}}}));
+    });
+    connect(markerH, &QPushButton::clicked, m_view, [this] { m_view->toggleCursorPairPlacement(2); });
+    connect(markerV, &QPushButton::clicked, m_view, [this] { m_view->toggleCursorPairPlacement(0); });
+    connect(m_scopeStack, &QStackedWidget::currentChanged, m_view, [this, scopeScreen, markerH, markerV, autoMarkers, markersOff, markerChannel] {
+        const bool showingScope = m_scopeStack->currentWidget() == scopeScreen;
+        for (auto *button : {markerH, markerV, autoMarkers, markersOff, markerChannel})
+            button->setEnabled(showingScope);
+        if (!showingScope)
+            m_view->cancelCursorPlacement();
+    });
+    const QString placementA = tr("Klik in de grafiek voor marker A. Esc annuleert.");
+    const QString placementB = tr("Klik in de grafiek voor marker B. Esc annuleert.");
+    connect(m_view, &WaveView::cursorPlacementChanged, this,
+            [this, markerH, markerV, placementA, placementB](int marker) {
+        markerH->setChecked(marker >= 2);
+        markerV->setChecked(marker >= 0 && marker < 2);
+        if (marker >= 0)
+            statusBar()->showMessage(marker % 2 == 0 ? placementA : placementB);
+        else if (statusBar()->currentMessage() == placementA || statusBar()->currentMessage() == placementB)
+            statusBar()->clearMessage();
+    });
+    connect(m_view, &WaveView::cursorNotice, this, [this](const QString &message) {
+        statusBar()->showMessage(message, 4500);
+    });
+    auto *cancelCursor = new QShortcut(QKeySequence(Qt::Key_Escape), m_view);
+    connect(cancelCursor, &QShortcut::activated, m_view, &WaveView::cancelCursorPlacement);
+    connect(m_controls, &ControlDock::scopeReadoutMaskChanged, m_view, &WaveView::setScopeReadoutMask);
+    connect(m_meas, &MeasBar::scopeReadoutChanged, m_view, &WaveView::setScopeReadout);
+    for (int ch = 0; ch < 2; ++ch)
+        m_view->setScopeReadoutMask(ch, m_controls->scopeReadoutMask(ch));
     connect(m_view, &WaveView::cursorsChanged, m_controls, &ControlDock::setCursorReadout);
+    m_view->restoreCursors();
     connect(m_view, &WaveView::triggerLevelRequested, m_pump, [this](double v) {
         m_pump->setTriggerValue(DeviceState::TLev, v);
     });
@@ -492,17 +1796,22 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent)
                            s.trig.known & (1 << DeviceState::TLev));
         setStatusTele(s.tele.srat, s.tele.mdep, s.tele.coreHz, s.tele.known);
         m_horiz->setRoll(s.tele.known & (1 << DeviceState::YRoll), s.tele.roll);
+        const bool displayKnown = (s.ch[0].known & s.ch[1].known & (1 << DeviceState::Disp)) != 0;
+        const int channels = displayKnown ? int(s.ch[0].disp) + int(s.ch[1].disp) : 0;
+        m_horiz->setRecordDepth(s.tele.known & (1 << DeviceState::YMdep) ? s.tele.mdep : 0, channels);
         m_meas->setCounter(s.tele.known & (1 << DeviceState::YFcnt), s.tele.fcnt,
                            (s.tele.known & (1 << DeviceState::YFqual)) ? s.tele.fqual : -1,
                            s.trig.source);
     });
     connect(m_horiz, &HorizBar::rollChanged, m_pump, &FramePump::setRoll);
+    connect(m_horiz, &HorizBar::recordDepthChanged, m_pump, &FramePump::setRecordDepth);
     connect(m_view, &WaveView::channelOffsetRequested, m_pump,
             [this](int ch, double v) {
                 m_pump->setChannelValue(ch, DeviceState::Offs, v);
             });
-    connect(m_pump, &FramePump::frame, m_horiz,
-            [this](const WaveFrame &f) { m_horiz->setHoriz(f.scal, f.pos); });
+    connect(m_pump, &FramePump::frame, m_horiz, [this](const WaveFrame &f) {
+        m_horiz->setHoriz(f.scal, f.pos);
+    });
 
     // View-is-the-device: the wheel becomes TIM:SCAL, a drag a pan in
     // the record (running), or STAR/STOP re-fetches (stopped); coalesced
@@ -515,7 +1824,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent)
             &FramePump::setViewWindow);
     connect(m_view, &WaveView::renderStats, this,
             [this](double fps, qreal ms, qreal drawMs) {
-                onTraffic(QStringLiteral(". render %1 f/s, paint %2 ms, traces %3 ms")
+                onTraffic(QStringLiteral(". Weergave %1 beelden/s, tekenen %2 ms, traces %3 ms")
                               .arg(fps, 0, 'f', 1)
                               .arg(ms, 0, 'f', 1)
                               .arg(drawMs, 0, 'f', 1));
@@ -526,21 +1835,14 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent)
     // kept by WaveView itself, trace/*).
     {
         QSettings s;
-        restoreGeometry(s.value(QStringLiteral("window/geometry")).toByteArray());
+        const bool restored = restoreGeometry(s.value(QStringLiteral("window/geometry")).toByteArray());
         restoreState(s.value(QStringLiteral("window/state")).toByteArray());
-        dock->hide();
-        auto syncLeftWidth = [this](bool collapsed) {
-            const int w = collapsed ? 148 : 272;
-            m_leftDock->setFixedWidth(w);
-            resizeDocks({m_leftDock}, {w}, Qt::Horizontal);
-        };
-        const bool collapsed = s.value(QStringLiteral("ui/controlsCollapsed"), false).toBool();
-        m_controls->setCollapsed(collapsed);
-        syncLeftWidth(collapsed);
-        connect(m_controls, &ControlDock::collapsedChanged, this, [syncLeftWidth](bool c) {
-            QSettings().setValue(QStringLiteral("ui/controlsCollapsed"), c);
-            syncLeftWidth(c);
-        });
+        addDockWidget(Qt::RightDockWidgetArea, m_leftDock);
+        m_leftDock->setFixedWidth(304);
+        m_leftDock->show();
+        m_controls->setCollapsed(false);
+
+        m_adjustRestoredHeight = restored && !s.value(QStringLiteral("window/frontPanelHeightAdjusted")).toBool();
         m_autoReAct->setChecked(s.value(QStringLiteral("link/reconnect"), true).toBool());
         m_parAct->setChecked(s.value(QStringLiteral("link/parallel"), false).toBool());
     }
@@ -551,17 +1853,189 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent)
         if (idx >= 0)
             m_ports->setCurrentIndex(idx);
     }
+    if (!connectOnStartup)
+        return;
     if (!autoPort.isEmpty()) {
         const int idx = m_ports->findData(autoPort);
-        if (idx >= 0)
-            m_ports->setCurrentIndex(idx);
+        if (idx < 0) {
+            m_lastPort = autoPort;
+            if (m_autoReAct->isChecked())
+                m_reTimer->start();
+            return;
+        }
+        m_ports->setCurrentIndex(idx);
     }
     if (m_ports->count() > 0 && !m_ports->currentData().toString().isEmpty())
-        QTimer::singleShot(250, this, &MainWindow::toggleConnect);
+        QTimer::singleShot(250, this, [this] {
+            if (!m_online && !m_userClose)
+                toggleConnect();
+        });
+}
+
+bool MainWindow::hasRoundedCase() const
+{
+    return !isFullScreen() && !isMaximized();
+}
+
+void MainWindow::updateCaseMargins()
+{
+    setContentsMargins(hasRoundedCase() ? kWindowCaseMargins : kFullScreenCaseMargins);
+}
+
+void MainWindow::changeEvent(QEvent *event)
+{
+    QMainWindow::changeEvent(event);
+    if (event->type() == QEvent::WindowStateChange) {
+        updateCaseMargins();
+        update();
+    }
+}
+
+void MainWindow::paintEvent(QPaintEvent *event)
+{
+    QPainter painter(this);
+    painter.setCompositionMode(QPainter::CompositionMode_Source);
+    painter.fillRect(event->rect(), Qt::transparent);
+    painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+
+    if (!hasRoundedCase()) {
+        painter.fillRect(event->rect(), theme::color("#27323c"));
+        return;
+    }
+
+    painter.setRenderHint(QPainter::Antialiasing);
+    const QRectF body = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+    QLinearGradient caseFinish(0, body.top(), 0, body.bottom());
+    caseFinish.setColorAt(0.0, theme::color("#34434e"));
+    caseFinish.setColorAt(0.14, theme::color("#27323c"));
+    caseFinish.setColorAt(0.9, theme::color("#27323c"));
+    caseFinish.setColorAt(1.0, theme::color("#222d36"));
+    QLinearGradient rim(0, body.top(), 0, body.bottom());
+    rim.setColorAt(0.0, theme::color("#748590"));
+    rim.setColorAt(0.25, theme::color("#495b68"));
+    rim.setColorAt(1.0, theme::color("#111a22"));
+    painter.setBrush(caseFinish);
+    painter.setPen(QPen(QBrush(rim), 1.0));
+    painter.drawRoundedRect(body, kCaseRadius, kCaseRadius);
+}
+
+void MainWindow::toggleFullScreen()
+{
+    setWindowState(windowState() ^ Qt::WindowFullScreen);
+}
+
+bool MainWindow::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == menuWidget() || watched->objectName() == QLatin1String("scopeBrand")) {
+        if (event->type() == QEvent::MouseButtonDblClick
+            && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton) {
+            toggleFullScreen();
+            return true;
+        }
+        if (event->type() == QEvent::MouseButtonPress
+            && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton
+            && !isFullScreen() && windowHandle() && windowHandle()->startSystemMove())
+            return true;
+    }
+    return QMainWindow::eventFilter(watched, event);
+}
+
+#ifdef Q_OS_WIN
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, qintptr *result)
+#else
+bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, long *result)
+#endif
+{
+    const MSG &msg = *static_cast<const MSG *>(message);
+    if (msg.message == WM_NCHITTEST && !isFullScreen() && !isMaximized()) {
+        RECT bounds{};
+        if (GetWindowRect(msg.hwnd, &bounds)) {
+            const int border = qRound(6 * devicePixelRatioF());
+            const int x = GET_X_LPARAM(msg.lParam);
+            const int y = GET_Y_LPARAM(msg.lParam);
+            const bool left = x < bounds.left + border;
+            const bool right = x >= bounds.right - border;
+            const bool top = y < bounds.top + border;
+            const bool bottom = y >= bounds.bottom - border;
+            if (top || bottom || left || right) {
+                if (top)
+                    *result = left ? HTTOPLEFT : right ? HTTOPRIGHT : HTTOP;
+                else if (bottom)
+                    *result = left ? HTBOTTOMLEFT : right ? HTBOTTOMRIGHT : HTBOTTOM;
+                else
+                    *result = left ? HTLEFT : HTRIGHT;
+                return true;
+            }
+        }
+    }
+    return QMainWindow::nativeEvent(eventType, message, result);
+}
+#endif
+
+void MainWindow::lockMinimumWindowSize()
+{
+    const bool showMeasurements = !m_meas->isHidden();
+    const bool showDecoder = !m_decoder->isHidden();
+    const bool showAnalysis = !m_analysis->isHidden();
+    m_meas->show();
+
+    // Reserve room for either lower panel, even when both are closed at startup.
+    m_analysis->hide();
+    m_decoder->show();
+    layout()->activate();
+    QSize minimum = minimumSizeHint();
+    m_decoder->hide();
+    m_analysis->show();
+    layout()->activate();
+    minimum = minimum.expandedTo(minimumSizeHint());
+    const int heightOutsideControls = height() - m_controls->height();
+    minimum.setHeight(qMax(minimum.height(), heightOutsideControls + m_controls->minimumSizeHint().height()));
+    const QMargins currentMargins = contentsMargins();
+    minimum.rheight() += kWindowCaseMargins.top() + kWindowCaseMargins.bottom()
+                         - currentMargins.top() - currentMargins.bottom();
+    m_decoder->setVisible(showDecoder);
+    m_analysis->setVisible(showAnalysis);
+    m_meas->setVisible(showMeasurements);
+    setMinimumSize(minimum);
+}
+
+void MainWindow::showEvent(QShowEvent *event)
+{
+    QMainWindow::showEvent(event);
+    if (m_windowSizeLocked)
+        return;
+    m_windowSizeLocked = true;
+    lockMinimumWindowSize();
+    if (isMaximized() || isFullScreen())
+        return;
+
+    const QScreen *display = screen();
+    const QRect available = display ? display->availableGeometry() : geometry();
+    QRect fitted = geometry();
+    if (m_adjustRestoredHeight)
+        fitted.setHeight(fitted.height() + kFrontPanelHeightIncrease);
+    fitted.setSize(fitted.size().boundedTo(available.size()).expandedTo(minimumSize()));
+    fitted.moveLeft(qBound(available.left(), fitted.left(),
+                           qMax(available.left(), available.right() - fitted.width() + 1)));
+    fitted.moveTop(qBound(available.top(), fitted.top(),
+                          qMax(available.top(), available.bottom() - fitted.height() + 1)));
+    if (fitted != geometry())
+        setGeometry(fitted);
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
+    if (m_firmwareDialog->busy()) {
+        event->ignore();
+        return;
+    }
+    if (m_analysis->sweepBusy()) {
+        m_closeAfterSweep = true;
+        emit m_analysis->cancelSweep();
+        event->ignore();
+        return;
+    }
     // SYST:PAR OFF must reach the meter before the worker goes: onClosed (or 4 s) closes again.
     if (!m_forceQuit && (m_leaving || leaveParallel())) {
         if (!m_quitting)
@@ -573,19 +2047,30 @@ void MainWindow::closeEvent(QCloseEvent *event)
     }
     QSettings s;
     s.setValue(QStringLiteral("window/geometry"), saveGeometry());
-    // Do not persist docks hidden by Clean view or DMM/GEN pages.
-    if (!m_clean && m_stack->currentIndex() == 0)
+    s.setValue(QStringLiteral("window/frontPanelHeightAdjusted"), true);
+    // Do not persist docks hidden by Clean view.
+    if (!m_clean)
         s.setValue(QStringLiteral("window/state"), saveState());
     else if (!m_normalState.isEmpty())
         s.setValue(QStringLiteral("window/state"), m_normalState);
     s.setValue(QStringLiteral("link/reconnect"), m_autoReAct->isChecked());
     s.setValue(QStringLiteral("link/parallel"), m_parAct->isChecked());
-    if (!m_lastPort.isEmpty())
-        s.setValue(QStringLiteral("link/port"), m_lastPort);
+    const QString selectedPort = m_ports->currentData().toString();
+    if (!selectedPort.isEmpty())
+        s.setValue(QStringLiteral("link/port"), selectedPort);
+    if (m_languageSwitch.has_value())
+        s.setValue(QStringLiteral("appearance/language"), *m_languageSwitch ? QStringLiteral("en")
+                                                                           : QStringLiteral("nl"));
+    s.sync();
     m_userClose = true;
     m_reTimer->stop();
     m_modeTimer->stop();
     QMainWindow::closeEvent(event);
+    if (event->isAccepted()) {
+        if (m_languageSwitch.has_value())
+            emit languageChangeRequested(*m_languageSwitch, m_languagePort);
+        emit closeAccepted();
+    }
 }
 
 bool MainWindow::leaveParallel()
@@ -601,16 +2086,115 @@ bool MainWindow::leaveParallel()
         m_parOurs = true; // an unanswered ON: ours until a link reads 0
     m_parallel = m_parTried = false; // m_parOurs stays until a link reads 0: the OFF can be lost
     m_dmm->setPrefixed(false);
-    m_mode->setEnabled(false);
+    updateInstrumentButtons();
     m_connect->setEnabled(false);
-    m_connect->setText(tr("Disconnecting"));
+    m_connect->setToolTip(tr("Verbinding wordt verbroken"));
     return true;
 }
 
-void MainWindow::updateModeTip()
+void MainWindow::updateInstrumentButtons()
 {
-    m_mode->setToolTip(m_parallel ? tr("Switch meter mode (parallel mode: the USB link stays)")
-                                  : tr("Switch meter mode. The USB connection restarts on a change"));
+    for (auto *button : {m_generatorButton, m_multimeterButton}) {
+        button->setEnabled(m_online && !m_meterMode.isEmpty() && m_modeWant.isEmpty() && !m_leaving
+                           && (!m_analysis || !m_analysis->sweepBusy()));
+        const bool selected = (button == m_generatorButton && m_meterMode == QLatin1String("GEN"))
+            || (button == m_multimeterButton && m_meterMode == QLatin1String("DMM"));
+        button->setCheckable(true);
+        button->setChecked(selected);
+        const QString name = button->accessibleName().isEmpty() ? button->text() : button->accessibleName();
+        const QString hint = selected ? tr("Gebruik Sluiten om terug te gaan naar de oscilloscoop.")
+                                      : tr("Open %1 in het hoofdscherm.").arg(name);
+        button->setToolTip(name + QLatin1Char('\n') + hint);
+    }
+}
+
+void MainWindow::requestMeterMode(const QString &mode)
+{
+    if (!m_online || m_userClose || m_leaving || !m_modeWant.isEmpty()
+        || m_analysis->sweepBusy() || m_gen->applying())
+        return;
+    if (mode == m_meterMode) {
+        showInstrumentPanel();
+        return;
+    }
+
+    if (mode == QLatin1String("GEN") && m_meterMode == QLatin1String("SCOP") && m_view->hasFrame())
+        m_gen->setScopeCapture(m_view->frame());
+
+    if (mode == QLatin1String("SCOP") && m_meterMode == QLatin1String("GEN"))
+        m_view->resetCapture();
+
+    m_modeWant = mode;
+    m_modeWantClock.start();
+    m_scopeNotice->setText(tr("De meter wisselt van modus…"));
+    m_scopeNotice->show();
+    updateInstrumentButtons();
+    showInstrumentPanel();
+    for (auto *button : {m_run, m_arm, m_center, m_force, m_autoscale})
+        button->setEnabled(false);
+    m_saveViewAct->setEnabled(false);
+    m_saveRecordAct->setEnabled(false);
+    m_controls->setOnline(false);
+    m_horiz->setOnline(false);
+    m_dmm->setActive(false);
+    m_gen->setActive(false);
+    m_decoder->setActive(false);
+    updateLowerPanels();
+    emit wantPumpStop();
+    const QString command = QStringLiteral("SYST:MODE %1").arg(mode);
+    if (m_parallel) {
+        emit wantSet(command);
+        emit wantLatestRequest(5, QStringLiteral("SYST:MODE?"), false, QStringLiteral("mode"));
+    } else {
+        // Legacy firmware reopens USB for a mode switch. Reconnect even when
+        // automatic recovery from an unexpected disconnect is disabled.
+        m_modeSwitching = true;
+        emit wantModeSwitch(command);
+    }
+}
+
+void MainWindow::showInstrumentPanel()
+{
+    QWidget *screen = m_view->parentWidget();
+    const QString mode = m_modeWant.isEmpty() ? m_meterMode : m_modeWant;
+    if (m_meterSettingsOpen && m_modeWant.isEmpty())
+        screen = m_meterSettingsScreen;
+    else if (mode == QLatin1String("GEN"))
+        screen = m_generatorScreen;
+    else if (mode == QLatin1String("DMM"))
+        screen = m_multimeterScreen;
+    else if (m_modeWant == QLatin1String("SCOP"))
+        screen = m_scopeStack->currentWidget();
+
+    if (screen != m_meterSettingsScreen)
+        m_meterSettingsOpen = false;
+    m_meterSettingsButton->setChecked(screen == m_meterSettingsScreen);
+    m_meterSettingsButton->setEnabled(m_modeWant.isEmpty());
+    const int tab = m_meterTabs->currentIndex();
+    const bool scope = mode == QLatin1String("SCOP");
+    const bool dmm = mode == QLatin1String("DMM") || m_parallel;
+    const bool visible = screen == m_meterSettingsScreen;
+    const bool available = m_online && (tab == 3 || (tab == 1 && m_meterPaths)
+        || (m_meterMenus && ((tab == 0 && scope) || (tab == 2 && dmm))));
+    m_meterSettingsNotice->setText(tab == 2 && m_online && !dmm
+        ? tr("Open de multimeter om de multimeterinstellingen te gebruiken.")
+        : tab == 0 && m_online && !scope ? tr("Open de oscilloscoop om de scope-instellingen te gebruiken.")
+        : tr("Verbind een meter met ondersteuning voor SCPI-apparaatmenu’s."));
+    m_meterSettingsNotice->setVisible(!available);
+    m_meterControls->setActive(visible && available && tab == 0);
+    m_meterDeviceControls->setActive(visible && available && tab == 1);
+    m_meterDmmControls->setActive(visible && available && tab == 2);
+    m_meterFiles->setActive(visible && available && tab == 3, scope && m_meterMenus);
+    m_firmwareDialog->setMeter(m_online && scope && !m_firmwareModel.isEmpty(),
+                              m_firmwareModel, m_firmwareVersion);
+
+    m_scopeStack->setCurrentWidget(screen);
+    if (screen != m_view->parentWidget())
+        m_view->cancelCursorPlacement();
+    m_leftDock->setVisible(!m_clean);
+    const bool ready = m_online && m_modeWant.isEmpty();
+    m_generatorClose->setEnabled(ready);
+    m_multimeterClose->setEnabled(ready);
 }
 
 MainWindow::~MainWindow()
@@ -626,22 +2210,24 @@ void MainWindow::refreshPorts()
     const auto ports = QSerialPortInfo::availablePorts();
     for (const auto &p : ports) {
         if (p.vendorIdentifier() == kZoyiVid && p.productIdentifier() == kZoyiPid) {
-            m_ports->insertItem(0, QStringLiteral("%1 - ZOYI %2")
-                                              .arg(p.portName(), p.description()),
-                                p.portName());
+            m_ports->insertItem(0, p.portName(), p.portName());
         }
     }
     for (const auto &p : ports) {
         if (p.vendorIdentifier() == kZoyiVid && p.productIdentifier() == kZoyiPid)
             continue;
-        m_ports->addItem(QStringLiteral("%1 - %2").arg(p.portName(), p.description()),
-                         p.portName());
+        m_ports->addItem(p.portName(), p.portName());
     }
 }
 
 void MainWindow::toggleConnect()
 {
     if (m_online) {
+        if (m_analysis->sweepBusy()) {
+            m_disconnectAfterSweep = true;
+            emit m_analysis->cancelSweep();
+            return;
+        }
         m_userClose = true;
         m_reTimer->stop();
         if (!leaveParallel())
@@ -659,20 +2245,20 @@ void MainWindow::toggleConnect()
 void MainWindow::onOpened(const QString &port)
 {
     m_online = true;
-    if (port != m_lastPort)
+    if (port != m_lastPort) {
         m_parOurs = false; // another meter: a parallel mode found there is not ours
+        m_gen->setScopeCapture(WaveFrame{});
+    }
     m_port = port;
-    m_connect->setText(tr("Disconnect"));
-    m_connect->setProperty("cls", QStringLiteral("stop"));
-    repolish(m_connect);
+    m_connect->setAccessibleName(tr("Verbreken"));
+    m_connect->setIcon(connectionIcon(true));
+    m_connect->setToolTip(tr("Verbreken") + QLatin1Char('\n') + tr("Verbreek de verbinding met de meter"));
     m_ports->setEnabled(false);
     m_refresh->setEnabled(false);
     setChipState(QStringLiteral("ok"), tr("ONLINE"));
     setLinkChip(QStringLiteral("#4ade80"), port);
     m_shotAct->setEnabled(true);
     m_remoteAct->setEnabled(true);
-    m_deviceAct->setEnabled(true);
-    m_mode->setEnabled(true);
     m_lastPort = port;
     m_userClose = false;
     m_reTimer->stop();
@@ -687,7 +2273,7 @@ void MainWindow::onOpened(const QString &port)
     m_parAsks = 1;
     m_parZeros = m_parTick = 0;
     m_dmm->setPrefixed(false);
-    updateModeTip();
+    updateInstrumentButtons();
     emit wantRequest(6, QStringLiteral("SYST:PAR?"), false); // even with the option off: it may be on
     m_modeTimer->start(2500);
     // 4: what the firmware serves, in any mode (the pump probes it only in scope mode);
@@ -696,32 +2282,37 @@ void MainWindow::onOpened(const QString &port)
     emit wantLatestRequest(4, QStringLiteral("SYST:CAP?"), false, QStringLiteral("cap"));
     m_capTimer->start();
     m_modePoll->start();
+    m_firmwareDialog->onConnect();
+    if (m_controls->currentDetails() == m_infoPage)
+        refreshDeviceInfo();
 }
 
 void MainWindow::onClosed()
 {
     m_online = false;
+    m_firmwareModel.clear();
+    m_firmwareVersion.clear();
+    m_firmwareDialog->onDisconnect();
+    m_meterMenus = false;
+    m_meterPaths = false;
+    m_decoder->setExtendedProtocols(false);
     m_port.clear();
     m_modeTimer->stop();
-    m_connect->setText(tr("Connect"));
+    m_connect->setAccessibleName(tr("Verbinden"));
     m_connect->setEnabled(true);
-    m_connect->setProperty("cls", QStringLiteral("primary"));
-    repolish(m_connect);
+    m_connect->setIcon(connectionIcon(false));
+    m_connect->setToolTip(tr("Verbinden") + QLatin1Char('\n') + tr("Verbind met de geselecteerde poort"));
     m_ports->setEnabled(true);
     m_refresh->setEnabled(true);
     setChipState(QStringLiteral("stop"), tr("OFFLINE"));
-    setLinkChip(QStringLiteral("#64748b"), tr("not connected"));
+    setLinkChip(QStringLiteral("#64748b"), tr("niet verbonden"));
     m_remoteAct->setChecked(false);
-    const bool onScope = m_stack->currentIndex() == 0;
-    for (QPushButton *b : {m_run, m_arm, m_center, m_force, m_autoscale}) {
+    for (QPushButton *b : {m_run, m_arm, m_center, m_force, m_autoscale})
         b->setEnabled(false);
-        b->setVisible(onScope);
-    }
-    m_saveMenu->setEnabled(false);
+    m_saveViewAct->setEnabled(false);
+    m_saveRecordAct->setEnabled(false);
     m_shotAct->setEnabled(false);
     m_remoteAct->setEnabled(false);
-    m_deviceAct->setEnabled(false);
-    m_mode->setEnabled(false);
     m_meterMode.clear();
     m_dmm->setActive(false);
     m_gen->setActive(false);
@@ -731,13 +2322,19 @@ void MainWindow::onClosed()
     if (m_parTried && !m_parKnown)
         m_parOurs = true; // an unanswered ON (it can re-enumerate the meter): ours on the next link
     m_parallel = m_parTried = m_parKnown = m_leaving = false;
-    m_modeWant.clear();
+    if (m_userClose)
+        m_modeWant.clear();
     m_dmm->setPrefixed(false);
-    updateModeTip();
+    m_scopeNotice->setVisible(!m_modeWant.isEmpty());
+    updateInstrumentButtons();
+    showInstrumentPanel();
     m_analysis->reset();
-    m_analysisAct->setEnabled(false);
+    m_decoder->setActive(false);
+    m_spectrumAct->setEnabled(false);
+    m_bodeAct->setEnabled(false);
+    updateLowerPanels();
     m_capsShown.clear();
-    if (!m_userClose && m_autoReAct->isChecked() && !m_lastPort.isEmpty())
+    if (!m_userClose && (m_autoReAct->isChecked() || !m_modeWant.isEmpty() || m_firmwareDialog->restarting() || m_firmwareDialog->waitingForFirmwareVersion()) && !m_lastPort.isEmpty())
         m_reTimer->start();
     if (m_quitting)
         QTimer::singleShot(0, this, &QWidget::close);
@@ -745,7 +2342,7 @@ void MainWindow::onClosed()
     m_horiz->setOnline(false);
     m_meas->setOnline(false);
     m_view->setTrigger(1, 0.0, false);
-    m_statLed->setText(QStringLiteral("<span style=\"color:#64748b\">&#9679;</span>"));
+    theme::setRichText(m_statLed, QStringLiteral("<span style=\"color:#64748b\">&#9679;</span>"));
     m_statTrig->setText(tr("offline"));
     m_statAcq->clear();
     m_statCore->clear();
@@ -763,13 +2360,13 @@ void MainWindow::setStatusTele(double srat, int mdep, double coreHz, int known)
     if ((known & (1 << DeviceState::YMdep)) && mdep > 0)
         acq << (mdep >= 1024 && mdep % 1024 == 0 ? QStringLiteral("%1K").arg(mdep / 1024)
                                                  : QString::number(mdep))
-                   + tr(" pts");
+                   + tr(" punten");
     if ((known & (1 << DeviceState::YSrat)) && srat > 0.0)
-        acq << fmt::seconds(1.0 / srat) + tr("/pt");
+        acq << fmt::seconds(1.0 / srat) + tr("/punt");
     m_statAcq->setText(acq.join(QStringLiteral(", ")));
     if (known & (1 << DeviceState::YPerf)) {
         const bool ok = std::abs(coreHz - 200e6) <= 0.5;
-        m_statCore->setText(QStringLiteral("core <b style=\"color:%1\">%2 MHz</b>")
+        theme::setRichText(m_statCore, tr("klok <b style=\"color:%1\">%2 MHz</b>")
                                 .arg(ok ? QStringLiteral("#e2e8f0") : QStringLiteral("#f87171"))
                                 .arg(coreHz / 1e6, 0, 'f', 0));
     } else {
@@ -779,20 +2376,20 @@ void MainWindow::setStatusTele(double srat, int mdep, double coreHz, int known)
 
 void MainWindow::onAcqStatus(const QString &stat)
 {
-    if (!m_online)
+    if (!m_online || m_meterMode != QLatin1String("SCOP") || !m_modeWant.isEmpty())
         return;
     // TRIG:STAT? -> chip states. AUTO = Auto sweep running untriggered.
     m_acqRunning = !stat.startsWith(QLatin1String("STOP"));
     if (stat.startsWith(QLatin1String("TD")))
-        setChipState(QStringLiteral("ok"), tr("TRIGGERED"));
+        setChipState(QStringLiteral("ok"), tr("GETRIGGERD"));
     else if (stat.startsWith(QLatin1String("WAIT")))
-        setChipState(QStringLiteral("wait"), tr("WAITING"));
+        setChipState(QStringLiteral("wait"), tr("WACHT"));
     else if (stat.startsWith(QLatin1String("AUTO")))
         setChipState(QStringLiteral("wait"), tr("AUTO"));
     else if (stat.startsWith(QLatin1String("RUN")))
-        setChipState(QStringLiteral("ok"), tr("RUNNING"));
+        setChipState(QStringLiteral("ok"), tr("BEZIG"));
     else if (stat.startsWith(QLatin1String("ROLL")))
-        setChipState(QStringLiteral("ok"), tr("ROLL")); // Pump-made state
+        setChipState(QStringLiteral("ok"), tr("ROLLEND")); // Pump-made state
     else
         setChipState(QStringLiteral("stop"), tr("STOP"));
     // Status bar: LED green when triggered, amber waiting/auto, gray else.
@@ -801,14 +2398,18 @@ void MainWindow::onAcqStatus(const QString &stat)
                                 || stat.startsWith(QLatin1String("AUTO"))
                             ? QStringLiteral("#fbbf24")
                             : QStringLiteral("#64748b");
-    m_statLed->setText(QStringLiteral("<span style=\"color:%1\">&#9679;</span>").arg(led));
+    theme::setRichText(m_statLed, QStringLiteral("<span style=\"color:%1\">&#9679;</span>").arg(led));
     m_statTrig->setText(QStringLiteral("<b>%1</b>").arg(m_chip->text()));
-    const QString cls = m_acqRunning ? QStringLiteral("primary") : QStringLiteral("stop");
-    const QString text = stat.startsWith(QLatin1String("WAIT")) ? tr("Armed")
-                         : m_acqRunning                        ? tr("Run")
-                                                               : tr("Stopped");
-    if (m_run->text() != text || m_run->property("cls").toString() != cls) {
-        m_run->setText(text);
+    const QString cls = m_acqRunning ? QStringLiteral("primary") : QString();
+    const QString text = m_acqRunning ? tr("Loopt") : tr("Gestopt");
+    m_run->setChecked(m_acqRunning);
+    m_screenRun->setText(text);
+    if (m_run->property("cls").toString() != cls) {
+        const QString action = m_acqRunning ? tr("Stop opname") : tr("Start opname");
+        m_run->setAccessibleName(action);
+        m_run->setToolTip(action + QLatin1Char('\n') + tr("Start of stop de golfvormopname (spatiebalk)"));
+        const QIcon icon = acquisitionIcon(m_acqRunning);
+        m_run->setIcon(icon);
         m_run->setProperty("cls", cls);
         repolish(m_run);
     }
@@ -816,13 +2417,13 @@ void MainWindow::onAcqStatus(const QString &stat)
 
 void MainWindow::onFailed(const QString &what)
 {
-    setChipState(QStringLiteral("wait"), tr("ERROR"));
-    setLinkChip(QStringLiteral("#f87171"), tr("link error"));
+    setChipState(QStringLiteral("wait"), tr("FOUT"));
+    setLinkChip(QStringLiteral("#f87171"), tr("verbindingsfout"));
     const QString w = what.toLower();
     const bool busy = w.contains(QLatin1String("denied")) || w.contains(QLatin1String("busy"))
                       || w.contains(QLatin1String("in use"));
-    statusBar()->showMessage(busy ? tr("Port in use by another program") : what, 8000);
-    if (!m_userClose && m_autoReAct->isChecked() && !m_lastPort.isEmpty())
+    statusBar()->showMessage(busy ? tr("Poort in gebruik door een ander programma") : what, 8000);
+    if (!m_userClose && (m_autoReAct->isChecked() || m_firmwareDialog->restarting() || m_firmwareDialog->waitingForFirmwareVersion()) && !m_lastPort.isEmpty())
         m_reTimer->start();
 }
 
@@ -844,15 +2445,8 @@ void MainWindow::onPumpReply(int tag, const QString &text, const QByteArray &raw
     } else if (tag == 5) {
         // The 2 s poll: only a clear answer moves the page (a NAN or a stray line does not).
         const QString t = text.trimmed().toUpper();
-        if (t == QLatin1String("SCOP") || t == QLatin1String("DMM") || t == QLatin1String("GEN")) {
+        if (t == QLatin1String("SCOP") || t == QLatin1String("DMM") || t == QLatin1String("GEN"))
             setMeterMode(t);
-            if (t == m_modeWant || (!m_modeWant.isEmpty() && m_modeWantClock.elapsed() > 10000)) // DMM power-on waits
-                m_modeWant.clear();
-            if (!m_modeSwitching && m_modeWant.isEmpty()) { // a switch that never reached the meter: show the real mode
-                const QSignalBlocker b(m_mode);
-                m_mode->setCurrentIndex(qMax(0, m_mode->findData(t)));
-            }
-        }
     } else if (tag == 6) {
         if (m_leaving)
             return; // a late reply must not send SYST:PAR ON again
@@ -860,18 +2454,16 @@ void MainWindow::onPumpReply(int tag, const QString &text, const QByteArray &raw
         if (t == QLatin1String("1")) { // on (by us, or left on): follow it whatever the option says
             m_parKnown = true;
             if (!m_parallel)
-                onTraffic(QStringLiteral(". parallel mode: mode changes keep the link"));
+                onTraffic(tr(". Parallelmodus actief. Moduswissels behouden de verbinding."));
             m_parallel = true;
             m_parOurs = m_parOurs || m_parTried; // ours, on this link or a lost one (else found on)
             m_dmm->setPrefixed(true); // unprefixed DMM commands follow the session's profile only
-            updateModeTip();
         } else if (t == QLatin1String("0")) {
             if (m_parallel) { // turned off elsewhere: a later ON is not ours
                 m_parallel = m_parOurs = false;
                 m_parKnown = true;
                 m_dmm->setPrefixed(false);
-                updateModeTip();
-                onTraffic(QStringLiteral(". parallel mode off"));
+                onTraffic(tr(". Parallelmodus uit"));
                 return;
             }
             if (m_parTried && ++m_parZeros < 3)
@@ -905,75 +2497,107 @@ void MainWindow::onPumpReply(int tag, const QString &text, const QByteArray &raw
             m_capTimer->stop();
             onCaps(caps);
         }
+    } else if (tag == FirmwareDialog::ReplyTag) {
+        m_firmwareDialog->onReply(text);
+    } else if (tag >= 8 && tag <= 19) {
+        m_meterFiles->onReply(tag, text, raw);
+    } else if (tag >= 90 && tag <= 99) {
+        m_meterDeviceControls->onReply(tag, text);
+    } else if (tag >= 80 && tag <= 89) {
+        m_meterDmmControls->onReply(tag, text);
+    } else if (tag >= ScopeSettingsPanel::FirstTag && tag <= ScopeSettingsPanel::LastTag) {
+        m_meterControls->onReply(tag, text);
     } else if (tag >= DmmPanel::kTagFirst && tag <= DmmPanel::kTagLast) {
         m_dmm->onReply(tag, text);
     } else if (tag >= GenPanel::kTagFirst && tag <= GenPanel::kTagLast) {
-        m_gen->onReply(tag, text);
-    } else if (tag >= AnalysisPanel::kTagFirst && tag <= AnalysisPanel::kTagLast) {
+        m_gen->onReply(tag, text, raw);
+    } else if ((tag >= AnalysisPanel::kTagFirst && tag <= AnalysisPanel::kTagLast)
+               || (tag >= 30 && tag <= 39) || (tag >= 240 && tag <= 255)) {
         m_analysis->onReply(tag, text, raw);
+    } else if (tag >= DecoderPanel::kTagFirst && tag <= DecoderPanel::kTagLast) {
+        m_decoder->onReply(tag, text, raw);
     } else if (tag >= 60 && tag < 60 + m_infoVals.size()) {
-        // ", " so the label can wrap the long comma lists (PERF, BOOT).
+        // Space out the comma-separated device response for the field and its tooltip.
         QString t = text;
         t.replace(QLatin1Char(','), QLatin1String(", "));
-        m_infoVals.at(tag - 60)->setText(t.isEmpty() ? QStringLiteral("--") : t);
-        if (m_info)
-            m_info->adjustSize(); // grow for the wrapped lines
+        auto *field = m_infoVals.at(tag - 60);
+        field->setText(t.isEmpty() ? QStringLiteral("—") : t);
+        field->setCursorPosition(0);
+        field->setToolTip(t);
 
     }
 }
 
 void MainWindow::onCaps(const DeviceCaps &caps)
 {
-    m_analysis->setAvailable(caps.spec, caps.bode);
-    m_analysisAct->setEnabled(caps.spec || caps.bode);
+    m_firmwareModel = caps.model;
+    m_firmwareVersion = caps.fw;
+    m_meterMenus = caps.data.contains(QStringLiteral("CONT"));
+    m_meterPaths = caps.data.contains(QStringLiteral("MENU")) || m_meterMenus;
+    if (QVersionNumber::fromString(caps.fw) >= QVersionNumber(0, 23, 0) || m_meterMenus)
+        m_decoder->setExtendedProtocols(true);
+    m_analysis->setAvailable(caps.spec, caps.bode, m_meterMenus, caps.data.contains(QStringLiteral("BODECTL")));
+    showInstrumentPanel();
     if (caps.cap && caps.model + caps.fw != m_capsShown) {
         m_capsShown = caps.model + caps.fw;
         statusBar()->showMessage(tr("%1, OpenOSC %2").arg(caps.model, caps.fw), 6000);
     }
-    updateAnalysis();
+    updateLowerPanels();
 }
 
-void MainWindow::updateAnalysis()
+void MainWindow::updateLowerPanels()
 {
-    if (!m_analysis)
+    const bool scope = m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty();
+    const bool spectrum = m_spectrumAct->isEnabled() && m_spectrumAct->isChecked();
+    const bool bode = m_bodeAct->isEnabled() && m_bodeAct->isChecked();
+    const bool analysis = !m_clean && scope && !m_meterSettingsOpen && m_online && (spectrum || bode);
+    if (analysis) {
+        m_decoder->hide();
+        m_analysis->setPage(bode ? AnalysisPanel::Bode : AnalysisPanel::Spectrum);
+        m_analysis->show();
+    } else {
+        m_analysis->hide();
+        m_decoder->setVisible(!m_clean && (scope || !m_online) && m_decoderAct->isChecked()
+                              && m_scopeStack->currentWidget() == m_view->parentWidget());
+    }
+    m_analysis->setActive(analysis);
+}
+
+void MainWindow::setMeterMode(const QString &mode, bool refresh)
+{
+    if (!m_online || m_modeSwitching || (!m_modeWant.isEmpty() && mode != m_modeWant))
         return;
-    m_analysis->setActive(m_online && m_meterMode == QLatin1String("SCOP") && m_analysisShown
-                          && m_analysisAct->isEnabled());
-}
-
-void MainWindow::setMeterMode(const QString &mode)
-{
     m_modeTimer->stop();
-    if (!m_online || mode == m_meterMode)
+    if (!refresh && mode == m_meterMode && m_modeWant.isEmpty())
         return;
+    if (mode == QLatin1String("GEN") && m_modeWant.isEmpty()
+        && m_meterMode == QLatin1String("SCOP") && m_view->hasFrame())
+        m_gen->setScopeCapture(m_view->frame());
+    m_modeWant.clear();
     const bool scope = mode == QLatin1String("SCOP");
-    if (!scope && !m_clean && m_stack->currentIndex() == 0)
-        m_normalState = saveState();
     m_meterMode = mode;
-    {
-        const QSignalBlocker b(m_mode);
-        m_mode->setCurrentIndex(qMax(0, m_mode->findData(mode)));
-    }
-    // Scope-only buttons are hidden on the DMM and GEN pages, not just
-    // disabled: the QSS primary style made a disabled Run look live (test
-    // pass 1, bug 3) and the bar ran out of room (bug 2).
-    for (QPushButton *b : {m_run, m_arm, m_center, m_force, m_autoscale}) {
+    m_spectrumAct->setEnabled(scope);
+    m_bodeAct->setEnabled(scope);
+    for (QPushButton *b : {m_run, m_arm, m_center, m_force, m_autoscale})
         b->setEnabled(scope);
-        b->setVisible(scope);
-    }
-    m_saveMenu->setEnabled(scope);
+    m_saveViewAct->setEnabled(scope);
+    m_saveRecordAct->setEnabled(scope);
     m_controls->setOnline(scope);
     m_horiz->setOnline(scope);
-    m_leftDock->setVisible(scope);
+    m_meas->setOnline(scope);
+    m_decoder->setActive(scope);
     m_dmm->setActive(mode == QLatin1String("DMM"));
     m_gen->setActive(mode == QLatin1String("GEN"));
-    m_stack->setCurrentIndex(scope ? 0 : mode == QLatin1String("DMM") ? 1 : 2);
-    updateAnalysis();
+    updateInstrumentButtons();
+    showInstrumentPanel();
+    updateLowerPanels();
+    m_scopeNotice->hide();
     if (scope) {
         emit wantPumpStart();
     } else {
         emit wantPumpStop(); // the link may have stayed up: no scope traffic in DMM/GEN
-        setChipState(QStringLiteral("ok"), mode == QLatin1String("DMM") ? tr("DMM") : tr("GEN"));
+        const QString instrument = mode == QLatin1String("DMM") ? tr("Multimeter") : tr("Generator");
+        setChipState(QStringLiteral("ok"), instrument.toUpper());
         m_statTrig->setText(QStringLiteral("<b>%1</b>").arg(m_chip->text()));
     }
 }
@@ -981,7 +2605,7 @@ void MainWindow::setMeterMode(const QString &mode)
 void MainWindow::saveCsv(bool whole)
 {
     if (whole ? !m_view->hasRecord() : !m_view->hasFrame()) {
-        statusBar()->showMessage(whole ? tr("No whole record fetched yet") : tr("No frame yet"),
+        statusBar()->showMessage(whole ? tr("De volledige opnamebuffer is nog niet opgehaald") : tr("Nog geen opname"),
                                  6000);
         return;
     }
@@ -993,7 +2617,7 @@ void MainWindow::saveCsv(bool whole)
         if (f.ch[c].valid && !f.ch[c].v.isEmpty())
             chans << c;
     if (chans.isEmpty()) {
-        statusBar()->showMessage(tr("The frame holds no channel data"), 6000);
+        statusBar()->showMessage(tr("De opname bevat geen kanaalgegevens"), 6000);
         return;
     }
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
@@ -1002,12 +2626,12 @@ void MainWindow::saveCsv(bool whole)
             .arg(whole ? QStringLiteral("record") : QStringLiteral("frame"),
                  QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"))));
     const QString path = QFileDialog::getSaveFileName(
-        this, whole ? tr("Save whole record") : tr("Save shown frame"), def, tr("CSV (*.csv)"));
+        this, whole ? tr("Volledige opnamebuffer opslaan") : tr("Getoonde opname opslaan"), def, tr("CSV (*.csv)"));
     if (path.isEmpty())
         return;
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        statusBar()->showMessage(tr("Could not write %1").arg(path), 8000);
+        statusBar()->showMessage(tr("Kan %1 niet schrijven").arg(path), 8000);
         return;
     }
     QTextStream out(&file);
@@ -1054,64 +2678,33 @@ void MainWindow::saveCsv(bool whole)
         out << cells.join(QLatin1Char(',')) << '\n';
     }
     out.flush();
-    statusBar()->showMessage(tr("Saved %1 rows to %2").arg(rows).arg(path), 8000);
+    statusBar()->showMessage(tr("%1 rijen opgeslagen in %2").arg(rows).arg(path), 8000);
 }
 
 void MainWindow::showDeviceInfo()
 {
-    static const char *const names[] = {"Identity (*IDN?)",
-                                        "Performance (SYST:PERF?)",
-                                        "Memory (SYST:MEM?)",
-                                        "Boot timing (SYST:BOOT?)",
-                                        "Stalls (SYST:STAL?)",
-                                        "Core clock MHz (SYST:CLOC:MODE?)",
-                                        "SCPI version (SYST:VERS?)"};
-    static const char *const cmds[] = {"*IDN?",      "SYST:PERF?",      "SYST:MEM?", "SYST:BOOT?",
+    m_controls->selectDetails(m_infoPage);
+    refreshDeviceInfo();
+}
+
+void MainWindow::refreshDeviceInfo()
+{
+    static const char *const cmds[] = {"*IDN?", "SYST:PERF?", "SYST:MEM?", "SYST:BOOT?",
                                        "SYST:STAL?", "SYST:CLOC:MODE?", "SYST:VERS?"};
-    constexpr int n = int(sizeof cmds / sizeof *cmds);
-    if (!m_info) {
-        m_info = new QDialog(this);
-        m_info->setWindowTitle(tr("Device"));
-        auto *form = new QFormLayout(m_info);
-        for (int i = 0; i < n; ++i) {
-            auto *v = new QLabel(QStringLiteral("--"), m_info);
-            v->setTextInteractionFlags(Qt::TextSelectableByMouse);
-            v->setFont(theme::monoFont());
-            v->setWordWrap(true);
-            v->setMinimumWidth(420);
-            form->addRow(tr(names[i]), v);
-            m_infoVals << v;
-        }
-        auto *app = new QLabel(QLatin1String(ZOYI_GUI_VERSION), m_info);
-        app->setFont(theme::monoFont());
-        app->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        form->addRow(tr("zoyi_gui version"), app);
-        auto *again = new QPushButton(tr("Refresh"), m_info);
-        connect(again, &QPushButton::clicked, this, &MainWindow::showDeviceInfo);
-        form->addRow(QString(), again);
-        auto *note = new QLabel(tr("Fields: PERF = uptime ms, core Hz, captures, projections, "
-                                   "flushes, cycles. MEM = valid, total, used, peak, free, "
-                                   "largest free, fragmentation %. Backlight, power and file "
-                                   "settings have no SCPI command yet."),
-                                m_info);
-        note->setWordWrap(true);
-        note->setProperty("cls", QStringLiteral("dim"));
-        form->addRow(note);
+    for (QLineEdit *value : m_infoVals) {
+        value->setText(m_online ? tr("Uitlezen…") : QStringLiteral("—"));
+        value->setToolTip(m_online ? QString() : tr("Verbind de meter om deze gegevens uit te lezen."));
     }
-    for (QLabel *l : m_infoVals)
-        l->setText(QStringLiteral("..."));
     if (m_online)
-        for (int i = 0; i < n; ++i)
+        for (int i = 0; i < int(std::size(cmds)); ++i)
             emit wantRequest(60 + i, QString::fromLatin1(cmds[i]), false);
-    m_info->show();
-    m_info->raise();
 }
 
 void MainWindow::saveScreenshot(const QByteArray &bmp)
 {
     QImage img = QImage::fromData(bmp, "BMP");
     if (img.isNull()) {
-        statusBar()->showMessage(tr("Screenshot failed: no image from the meter"), 8000);
+        statusBar()->showMessage(tr("Schermopname mislukt: de meter stuurde geen beeld"), 8000);
         return;
     }
     QGuiApplication::clipboard()->setImage(img);
@@ -1119,29 +2712,29 @@ void MainWindow::saveScreenshot(const QByteArray &bmp)
     const QString def = QDir(dir).filePath(
         QStringLiteral("zoyi_%1.png")
             .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"))));
-    const QString path = QFileDialog::getSaveFileName(this, tr("Save meter screenshot"), def,
-                                                      tr("PNG image (*.png)"));
+    const QString path = QFileDialog::getSaveFileName(this, tr("Schermopname van de meter opslaan"), def,
+                                                      tr("PNG-afbeelding (*.png)"));
     if (path.isEmpty()) {
-        statusBar()->showMessage(tr("Screenshot copied to the clipboard"), 5000);
+        statusBar()->showMessage(tr("Schermopname naar het klembord gekopieerd"), 5000);
         return;
     }
     if (img.save(path, "PNG"))
-        statusBar()->showMessage(tr("Screenshot saved and copied: %1").arg(path), 8000);
+        statusBar()->showMessage(tr("Schermopname opgeslagen als %1 en naar het klembord gekopieerd").arg(path), 8000);
     else
-        statusBar()->showMessage(tr("Could not save %1").arg(path), 8000);
+        statusBar()->showMessage(tr("Kan %1 niet opslaan").arg(path), 8000);
 }
 
 void MainWindow::onTraffic(const QString &line)
 {
-    QString color = QStringLiteral("#94a3b8"); // "->" sent
+    const char *color = kConsoleColors[0]; // "->" sent
     if (line.startsWith(QLatin1String("<-")))
-        color = QStringLiteral("#e2e8f0");
+        color = kConsoleColors[1];
     else if (line.startsWith(QLatin1Char('!')))
-        color = QStringLiteral("#f87171");
+        color = kConsoleColors[2];
     else if (line.startsWith(QLatin1Char('.')))
-        color = QStringLiteral("#64748b");
+        color = kConsoleColors[3];
     m_console->appendHtml(QStringLiteral("<span style=\"color:%1\">[%2] %3</span>")
-                              .arg(color,
+                              .arg(theme::color(color).name(),
                                    QTime::currentTime().toString(QStringLiteral("HH:mm:ss.zzz")),
                                    line.toHtmlEscaped()));
     if (m_verbose)
@@ -1151,14 +2744,27 @@ void MainWindow::onTraffic(const QString &line)
 void MainWindow::onResponse(qint64 cookie, const QString &cmd, const QString &answer)
 {
     Q_UNUSED(cookie);
-    if (cmd == QLatin1String("*IDN?")) {
-        // IDN: vendor,model,serial,version -> "COM28 - vendor version"
-        const QStringList parts = answer.split(QLatin1Char(','));
-        if (parts.size() >= 4 && !m_port.isEmpty())
-            setLinkChip(QStringLiteral("#4ade80"),
-                        QStringLiteral("%1 - %2 %3")
-                            .arg(m_port, parts.at(0).trimmed(), parts.at(3).trimmed()));
-    }
+    if (cmd != QLatin1String("*IDN?") || !m_online || m_port.isEmpty() || answer.size() > 160)
+        return;
+
+    // A fragment of waveform data can also contain commas. Accept only a
+    // short, printable identity before using it in the status bar.
+    static const QRegularExpression printable(QStringLiteral("\\A[ -~]+\\z"));
+    static const QRegularExpression name(QStringLiteral("\\A[A-Za-z0-9][A-Za-z0-9 ._+()/:-]*\\z"));
+    const QStringList parts = answer.split(QLatin1Char(','));
+    if (parts.size() != 4 || !printable.match(answer).hasMatch())
+        return;
+    const QString vendor = parts.at(0).trimmed();
+    const QString version = parts.at(3).trimmed();
+    if (vendor.size() > 32 || version.size() > 48
+        || !name.match(vendor).hasMatch() || !name.match(version).hasMatch())
+        return;
+    setLinkChip(QStringLiteral("#4ade80"), QStringLiteral("%1 - %2 %3").arg(m_port, vendor, version));
+    if (vendor.compare(QStringLiteral("OpenOSC"), Qt::CaseInsensitive) == 0)
+        m_firmwareDialog->onMeterIdentity(parts.at(2).trimmed(), version);
+    if (vendor.compare(QStringLiteral("OpenOSC"), Qt::CaseInsensitive) == 0
+        && QVersionNumber::fromString(version) >= QVersionNumber(0, 23, 0))
+        m_decoder->setExtendedProtocols(true);
 }
 
 void MainWindow::onScpiError(const QString &err)
@@ -1168,6 +2774,8 @@ void MainWindow::onScpiError(const QString &err)
 
 void MainWindow::sendManual()
 {
+    if (m_analysis->sweepBusy())
+        return;
     const QString cmd = m_input->text().trimmed();
     if (cmd.isEmpty())
         return;
@@ -1187,6 +2795,11 @@ void MainWindow::setChipState(const QString &cls, const QString &text)
 
 void MainWindow::setLinkChip(const QString &ledColor, const QString &text)
 {
-    m_link->setText(QStringLiteral("<span style=\"color:%1\">&#9679;</span>  %2")
-                        .arg(ledColor, text.toHtmlEscaped()));
+    m_link->ensurePolished();
+    // Reserve room for the dot and the chip's padding.
+    const QString visible = QFontMetrics(m_link->font()).elidedText(text, Qt::ElideRight,
+                                                                   kLinkChipMaxWidth - 44);
+    theme::setRichText(m_link, QStringLiteral("<span style=\"color:%1\">&#9679;</span>  %2")
+                        .arg(ledColor, visible.toHtmlEscaped()));
+    m_link->setToolTip(visible == text ? QString() : text.toHtmlEscaped());
 }

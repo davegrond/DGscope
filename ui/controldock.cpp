@@ -1,12 +1,23 @@
+#include <QStackedWidget>
+
+#include "theme.h"
+#include <QComboBox>
 #include "controldock.h"
+#include "scopeicons.h"
+#include "scopedial.h"
+#include "core/measure.h"
 
 #include <QButtonGroup>
+#include <QCheckBox>
 #include <QEvent>
 #include <QFrame>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPushButton>
+#include <QSettings>
+#include <QSignalBlocker>
 #include <QStyle>
 #include <QVBoxLayout>
 
@@ -14,15 +25,27 @@
 
 namespace {
 
+constexpr meas::Kind kScopeReadoutKinds[] = {meas::Vpp, meas::Fc, meas::Rms};
+constexpr QMargins kLowerControlCardMargins = theme::kScopeCardMargins + QMargins(0, 0, 0, 3);
+
 // Glyphs as escapes: source files stay ASCII.
-const QChar kUp(0x25B2), kDown(0x25BC), kLeft(0x25C4), kRight(0x25BA);
 const QChar kMicro(0x00B5);
 
 // V/div steps of the firmware at 1x (VoltageRanges::Values, mV).
 const int kMv[] = {20, 40, 50, 100, 200, 500, 1000, 2000, 2500, 5000, 10000};
 constexpr int kMvCount = int(sizeof kMv / sizeof kMv[0]);
+int scaleIndex(const ChannelState &state)
+{
+    const double millivolts = state.scal * 1000.0 / state.prob;
+    int nearest = 0;
+    for (int i = 1; i < kMvCount; ++i) {
+        if (std::abs(kMv[i] - millivolts) < std::abs(kMv[nearest] - millivolts))
+            nearest = i;
+    }
+    return nearest;
+}
+
 const int kProbes[3] = {1, 10, 100};
-const QColor kChColor[2] = {QColor(0xfa, 0xcc, 0x15), QColor(0x38, 0xbd, 0xf8)};
 
 void repolish(QWidget *w)
 {
@@ -44,18 +67,6 @@ void setSegChecked(QPushButton *b, bool on)
     b->setChecked(on);
 }
 
-QPushButton *arrow(QChar glyph, const QString &tip, QWidget *parent)
-{
-    auto *b = new QPushButton(QString(glyph), parent);
-    b->setProperty("cls", QStringLiteral("arrow"));
-    b->setToolTip(tip);
-    b->setFocusPolicy(Qt::NoFocus);
-    b->setAutoRepeat(true);
-    b->setAutoRepeatDelay(400);
-    b->setAutoRepeatInterval(120);
-    return b;
-}
-
 QLabel *value(QWidget *parent)
 {
     auto *l = new QLabel(parent);
@@ -64,22 +75,36 @@ QLabel *value(QWidget *parent)
     return l;
 }
 
-QLabel *rowLabel(const QString &text, QWidget *parent)
-{
-    auto *l = new QLabel(text, parent);
-    l->setProperty("cls", QStringLiteral("rowLabel"));
-    l->setFixedWidth(52);
-    return l;
-}
+// Scope pages share a minimum size. Instrument modes have extra room above the stack.
+class ScopeDetails : public QStackedWidget {
+public:
+    explicit ScopeDetails(QWidget *parent) : QStackedWidget(parent)
+    {
+        connect(this, &QStackedWidget::currentChanged, this, [this] { updateGeometry(); });
+    }
 
-QPushButton *seg(const QString &text, QWidget *parent)
-{
-    auto *b = new QPushButton(text, parent);
-    b->setProperty("cls", QStringLiteral("seg"));
-    b->setCheckable(true);
-    b->setFocusPolicy(Qt::NoFocus);
-    return b;
-}
+    QSize sizeHint() const override
+    {
+        QWidget *page = currentWidget();
+        return page && page->property("instrumentDetails").toBool() ? page->sizeHint() : minimumSizeHint();
+    }
+
+    bool hasHeightForWidth() const override { return false; }
+
+    QSize minimumSizeHint() const override
+    {
+        QWidget *page = currentWidget();
+        if (!page || page->property("instrumentDetails").toBool())
+            return page ? page->minimumSizeHint() : QSize();
+        QSize minimum(0, theme::kFunctionPanelMinimumHeight);
+        for (int i = 0; i < count(); ++i) {
+            QWidget *scopePage = widget(i);
+            if (!scopePage->property("instrumentDetails").toBool())
+                minimum = minimum.expandedTo(scopePage->minimumSizeHint());
+        }
+        return minimum;
+    }
+};
 
 } // namespace
 
@@ -124,39 +149,78 @@ ControlDock::ControlDock(QWidget *parent)
     : QWidget(parent)
 {
     setObjectName(QStringLiteral("controlDock"));
+    setProperty("frontPanel", true);
     setAttribute(Qt::WA_StyledBackground, true);
     auto *lay = new QVBoxLayout(this);
-    lay->setContentsMargins(8, 8, 8, 8);
-    lay->setSpacing(8);
+    lay->setContentsMargins(8, 6, 8, 6);
+    lay->setSpacing(4);
 
-    m_toggleBtn = new QPushButton(QStringLiteral("\u00AB ") + tr("Controls"), this);
+    m_toggleBtn = new QPushButton(QStringLiteral("\u00AB ") + tr("Bediening"), this);
     m_toggleBtn->setProperty("cls", QStringLiteral("collapseTab"));
     m_toggleBtn->setFlat(true);
     m_toggleBtn->setFocusPolicy(Qt::NoFocus);
     m_toggleBtn->setCursor(Qt::PointingHandCursor);
-    m_toggleBtn->setToolTip(tr("Collapse / expand the channel and trigger controls"));
+    m_toggleBtn->setToolTip(tr("Klap de kanaal- en triggerbediening in of uit"));
     connect(m_toggleBtn, &QPushButton::clicked, this,
             [this] { setCollapsed(!m_collapsed); });
     lay->addWidget(m_toggleBtn, 0, Qt::AlignLeft);
 
     m_fullBox = new QWidget(this);
-    auto *fullLay = new QVBoxLayout(m_fullBox);
-    fullLay->setContentsMargins(0, 0, 0, 0);
-    fullLay->setSpacing(8);
-    fullLay->addWidget(buildCard(0));
-    fullLay->addWidget(buildCard(1));
-    fullLay->addWidget(buildTrigCard());
-    fullLay->addWidget(buildCursorCard());
-    lay->addWidget(m_fullBox);
+    m_frontLayout = new QVBoxLayout(m_fullBox);
+    m_frontLayout->setContentsMargins(0, 0, 0, 0);
+    m_frontLayout->setSpacing(4);
+    m_channelBox = new QWidget(m_fullBox);
+    auto *channels = new QVBoxLayout(m_channelBox);
+    channels->setContentsMargins(0, 0, 0, 0);
+    channels->setSpacing(4);
+    channels->addWidget(buildCard(0));
+    channels->addWidget(buildCard(1));
+    m_frontLayout->addWidget(m_channelBox);
+    auto *triggerFrame = new QFrame(m_fullBox);
+    triggerFrame->setObjectName(QStringLiteral("frontTriggerCard"));
+    triggerFrame->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    auto *triggerLayout = new QVBoxLayout(triggerFrame);
+    triggerLayout->setContentsMargins(kLowerControlCardMargins);
+    triggerLayout->setSpacing(theme::kScopeCardSpacing);
+    auto *heading = new QHBoxLayout;
+    heading->setSpacing(4);
+    auto *name = new QLabel(triggerFrame);
+    theme::setRichText(name, QStringLiteral("<span style=\"color:#fb923c\">&#9632;</span> TRIGGER"));
+    name->setProperty("cls", QStringLiteral("cardTitle"));
+    name->setFixedHeight(theme::kScopeCardHeadingHeight);
+    heading->addWidget(name, 1);
+    m_triggerZero = new QPushButton(tr("0 V"), triggerFrame);
+    setScopeIconButton(m_triggerZero, tr("Zet het triggerniveau op 0 V"),
+        scopeIcon({{{6,2},{10,2},{12,5},{12,11},{10,14},{6,14},{4,11},{4,5},{6,2}}, {{6,10},{10,6}}}));
+    connect(m_triggerZero, &QPushButton::clicked, this,
+            [this] { emit triggerValue(DeviceState::TLev, 0.0); });
+    heading->addWidget(m_triggerZero);
+    m_triggerType = new QPushButton(tr("Type"), triggerFrame);
+    m_triggerType->setObjectName(QStringLiteral("triggerTypeButton"));
+    setScopeIconButton(m_triggerType, tr("Triggertype"),
+        scopeIcon({{{2,4},{14,4}}, {{2,8},{14,8}}, {{2,12},{14,12}}, {{6,2},{6,6}}, {{11,6},{11,10}}, {{5,10},{5,14}}}),
+        tr("Kies flank, pulsbreedte, runt, stijg-/daaltijd of video"));
+    heading->addWidget(m_triggerType);
+    triggerLayout->addLayout(heading);
+
+    m_triggerCard = new QStackedWidget(triggerFrame);
+    m_triggerPage = buildTrigCard();
+    m_triggerCard->addWidget(m_triggerPage);
+    triggerLayout->addWidget(m_triggerCard);
+    m_frontLayout->addWidget(triggerFrame);
+    m_details = new ScopeDetails(m_fullBox);
+    connect(m_details, &QStackedWidget::currentChanged, this, &ControlDock::detailsChanged);
+    m_details->setObjectName(QStringLiteral("scopeDetails"));
+    m_details->addWidget(new QWidget(m_details));
+    addDetailsPage(buildScopeReadoutCard());
+    m_frontLayout->addWidget(m_details, 1);
+    lay->addWidget(m_fullBox, 1);
 
     m_sumBox = buildSummaryBox();
     m_sumBox->hide();
     lay->addWidget(m_sumBox);
 
-    lay->addStretch(1);
-    // The original design had a 238 px dock, but at that width the Position and Level
-    // value boxes clip ("-2.90 div" showed as ".90 d").
-    setFixedWidth(272);
+
     m_hold.setSingleShot(true);
     connect(&m_hold, &QTimer::timeout, this, [this] {
         if (m_havePending) {
@@ -165,6 +229,161 @@ ControlDock::ControlDock(QWidget *parent)
         }
     });
     setOnline(false);
+}
+
+void ControlDock::setFrontSections(QWidget *acquisition, QWidget *horizontal,
+                                   QWidget *functions, QLabel *detailsTitle)
+{
+    m_toggleBtn->hide();
+    m_frontLayout->insertWidget(0, acquisition);
+    m_frontLayout->insertWidget(2, horizontal);
+    const int detailsIndex = m_frontLayout->indexOf(m_details);
+    m_frontLayout->removeWidget(m_details);
+    auto *detailCard = new QFrame(m_fullBox);
+    detailCard->setObjectName(QStringLiteral("scopeDetailCard"));
+    auto *detailLayout = new QVBoxLayout(detailCard);
+    detailLayout->setContentsMargins(0, 0, 0, 0);
+    detailLayout->setSpacing(0);
+    detailLayout->addWidget(detailsTitle);
+    detailLayout->addWidget(m_details, 1);
+    m_frontLayout->insertWidget(detailsIndex, functions);
+    m_frontLayout->insertWidget(detailsIndex + 1, detailCard, 1);
+}
+
+void ControlDock::addTriggerControls(QWidget *controls, QHBoxLayout *actions)
+{
+    actions->addWidget(m_trig.noiseFilter);
+    actions->addWidget(m_triggerAlign);
+    actions->addStretch();
+    auto *layout = qobject_cast<QVBoxLayout *>(m_triggerCard->parentWidget()->layout());
+    layout->insertWidget(layout->indexOf(m_triggerCard), controls);
+}
+
+void ControlDock::addTriggerSettings(QWidget *page)
+{
+    page->setSizePolicy(page->sizePolicy().horizontalPolicy(), QSizePolicy::Ignored);
+    m_triggerCard->addWidget(page);
+}
+
+void ControlDock::showTriggerSettings(bool advanced)
+{
+    // Let only the active page contribute to the card height.
+    auto *settingsPage = m_triggerCard->widget(1);
+    m_triggerPage->setSizePolicy(m_triggerPage->sizePolicy().horizontalPolicy(),
+                                advanced ? QSizePolicy::Ignored : QSizePolicy::Preferred);
+    settingsPage->setSizePolicy(settingsPage->sizePolicy().horizontalPolicy(),
+                                advanced ? QSizePolicy::Preferred : QSizePolicy::Ignored);
+    m_triggerCard->setCurrentIndex(advanced ? 1 : 0);
+    if (advanced)
+        setScopeIconButton(m_triggerType, tr("Terug"),
+            scopeIcon({{{7,3},{2,8},{7,13}}, {{2,8},{13,8}}}), tr("Terug naar de standaard triggerinstellingen"));
+    else
+        setScopeIconButton(m_triggerType, tr("Triggertype"),
+            scopeIcon({{{2,4},{14,4}}, {{2,8},{14,8}}, {{2,12},{14,12}}, {{6,2},{6,6}}, {{11,6},{11,10}}, {{5,10},{5,14}}}),
+            tr("Kies flank, pulsbreedte, runt, stijg-/daaltijd of video"));
+    m_triggerType->setEnabled(m_online || advanced);
+}
+
+bool ControlDock::triggerSettingsShown() const
+{
+    return m_triggerCard->currentIndex() == 1;
+}
+
+void ControlDock::setTriggerCardVisible(bool visible)
+{
+    m_triggerCard->parentWidget()->setVisible(visible);
+}
+
+int ControlDock::addDetailsPage(QWidget *page)
+{
+    page->setProperty("functionSettings", true);
+    if (auto *layout = page->layout()) {
+        constexpr int margin = theme::kFunctionPanelMargin;
+        layout->setContentsMargins(margin, margin, margin, margin);
+        layout->setSpacing(theme::kFunctionPanelSpacing);
+    }
+    return m_details->addWidget(page);
+}
+
+void ControlDock::showDetails(int page)
+{
+    m_details->setCurrentIndex(m_details->currentIndex() == page ? Overview : page);
+}
+
+void ControlDock::selectDetails(int page)
+{
+    m_details->setCurrentIndex(page);
+}
+
+int ControlDock::currentDetails() const
+{
+    return m_details->currentIndex();
+}
+
+QWidget *ControlDock::buildScopeReadoutCard()
+{
+    auto *card = new QFrame(this);
+    card->setObjectName(QStringLiteral("card"));
+    auto *column = new QVBoxLayout(card);
+    column->setContentsMargins(9, 5, 9, 5);
+    column->setSpacing(3);
+    auto *layout = new QGridLayout;
+    layout->setHorizontalSpacing(12);
+    layout->setVerticalSpacing(8);
+    layout->addWidget(new QLabel(tr("Kanaal"), card), 0, 0);
+    column->addLayout(layout);
+    column->addStretch();
+
+    constexpr unsigned defaults = (1u << meas::Vpp) | (1u << meas::Fc) | (1u << meas::Rms);
+    for (int c = 0; c < 2; ++c) {
+        const QString channel = QStringLiteral("CH%1").arg(c + 1);
+        auto *heading = new QLabel(channel, card);
+        theme::setInlineStyle(heading, QStringLiteral("color: %1").arg(theme::channelToken(c)));
+        layout->addWidget(heading, c + 1, 0);
+        const QString key = QStringLiteral("trace/readouts/%1").arg(channel);
+        m_scopeReadoutMask[c] = QSettings().value(key, defaults).toUInt() & defaults;
+        int row = 0;
+        for (const auto kind : kScopeReadoutKinds) {
+            const QString label = tr(meas::tag(kind));
+            if (c == 0)
+                layout->addWidget(new QLabel(label, card), 0, row + 1, Qt::AlignCenter);
+            auto *check = new QCheckBox(card);
+            m_scopeReadoutChecks[c][row] = check;
+            check->setObjectName(QStringLiteral("scopeReadout_%1_%2").arg(channel, label));
+            check->setAccessibleName(QStringLiteral("%1 %2").arg(channel, label));
+            if (kind == meas::Fc)
+                check->setToolTip(tr("De frequentieteller van de meter is beschikbaar op het triggerkanaal."));
+            const unsigned bit = 1u << kind;
+            connect(check, &QCheckBox::toggled, this, [this, c, bit, key](bool on) {
+                m_scopeReadoutMask[c] = on ? m_scopeReadoutMask[c] | bit : m_scopeReadoutMask[c] & ~bit;
+                QSettings().setValue(key, m_scopeReadoutMask[c]);
+                refreshScopeReadouts(c);
+            });
+            layout->addWidget(check, c + 1, row + 1, Qt::AlignCenter);
+            ++row;
+        }
+    }
+    for (int i = 0; i < 4; ++i)
+        layout->setColumnStretch(i, 1);
+    return card;
+}
+
+void ControlDock::refreshScopeReadouts(int c)
+{
+    const ChannelState &channel = m_state.ch[c];
+    const bool on = m_online && (channel.known & (1 << DeviceState::Disp)) && channel.disp;
+    const unsigned shown = on ? m_scopeReadoutMask[c] : 0u;
+    int row = 0;
+    for (const auto kind : kScopeReadoutKinds) {
+        auto *check = m_scopeReadoutChecks[c][row++];
+        const QSignalBlocker block(check);
+        check->setEnabled(on);
+        check->setChecked(shown & (1u << kind));
+    }
+    if (m_visibleScopeReadoutMask[c] != shown) {
+        m_visibleScopeReadoutMask[c] = shown;
+        emit scopeReadoutMaskChanged(c, shown);
+    }
 }
 
 QWidget *ControlDock::buildSummaryBox()
@@ -178,28 +397,28 @@ QWidget *ControlDock::buildSummaryBox()
         auto *card = new QFrame(box);
         card->setObjectName(QStringLiteral("sumCard"));
         card->setCursor(Qt::PointingHandCursor);
-        card->setToolTip(tr("Click to expand controls"));
+        card->setToolTip(tr("Klik om de bediening uit te klappen"));
         card->installEventFilter(this);
         auto *v = new QVBoxLayout(card);
         v->setContentsMargins(10, 8, 10, 8);
         v->setSpacing(2);
-        auto *name = new QLabel(QStringLiteral("<span style=\"color:%1\">&#9632;</span> %2")
-                                    .arg(colorHex, title),
-                                card);
+        auto *name = new QLabel(card);
+        theme::setRichText(name, QStringLiteral("<span style=\"color:%1\">&#9632;</span> %2")
+                                 .arg(colorHex, title));
         name->setProperty("cls", QStringLiteral("cardTitle"));
         v->addWidget(name);
         return std::pair<QFrame *, QVBoxLayout *>{card, v};
     };
 
     for (int c = 0; c < 2; ++c) {
-        auto [card, v] = makeSumCard(kChColor[c].name(), QStringLiteral("CH%1").arg(c + 1));
+        auto [card, v] = makeSumCard(theme::channelToken(c), QStringLiteral("CH%1").arg(c + 1));
         m_sumCh[c].scale = new QLabel(QStringLiteral("--"), card);
         m_sumCh[c].scale->setProperty("cls", QStringLiteral("sumBig"));
         m_sumCh[c].meta = new QLabel(QStringLiteral("--"), card);
         m_sumCh[c].meta->setProperty("cls", QStringLiteral("sumSm"));
         m_sumCh[c].pos = new QLabel(QStringLiteral("--"), card);
         m_sumCh[c].pos->setProperty("cls", QStringLiteral("sumSm"));
-        auto *hint = new QLabel(tr("click to adjust"), card);
+        auto *hint = new QLabel(tr("klik om aan te passen"), card);
         hint->setProperty("cls", QStringLiteral("sumHint"));
         v->addWidget(m_sumCh[c].scale);
         v->addWidget(m_sumCh[c].meta);
@@ -215,7 +434,7 @@ QWidget *ControlDock::buildSummaryBox()
     m_sumTrig.level->setProperty("cls", QStringLiteral("sumSm"));
     m_sumTrig.sweep = new QLabel(QStringLiteral("--"), tcard);
     m_sumTrig.sweep->setProperty("cls", QStringLiteral("sumSm"));
-    auto *thint = new QLabel(tr("click to adjust"), tcard);
+    auto *thint = new QLabel(tr("klik om aan te passen"), tcard);
     thint->setProperty("cls", QStringLiteral("sumHint"));
     tv->addWidget(m_sumTrig.main);
     tv->addWidget(m_sumTrig.level);
@@ -228,7 +447,7 @@ QWidget *ControlDock::buildSummaryBox()
     m_sumCur->setProperty("cls", QStringLiteral("sumSm"));
     m_sumCur->setTextFormat(Qt::RichText);
     m_sumCur->setWordWrap(true);
-    auto *chint = new QLabel(tr("click to adjust"), ccard);
+    auto *chint = new QLabel(tr("klik om aan te passen"), ccard);
     chint->setProperty("cls", QStringLiteral("sumHint"));
     cv->addWidget(m_sumCur);
     cv->addWidget(chint);
@@ -244,9 +463,9 @@ void ControlDock::setCollapsed(bool collapsed)
     m_collapsed = collapsed;
     m_fullBox->setVisible(!collapsed);
     m_sumBox->setVisible(collapsed);
-    setFixedWidth(collapsed ? 148 : 272);
-    m_toggleBtn->setText(collapsed ? QStringLiteral("\u00BB ") + tr("Controls")
-                                   : QStringLiteral("\u00AB ") + tr("Controls"));
+
+    m_toggleBtn->setText(collapsed ? QStringLiteral("\u00BB ") + tr("Bediening")
+                                   : QStringLiteral("\u00AB ") + tr("Bediening"));
     emit collapsedChanged(collapsed);
 }
 
@@ -268,269 +487,210 @@ QWidget *ControlDock::buildCard(int c)
     const int ch = c + 1;
     auto *card = new QFrame(this);
     card->setObjectName(QStringLiteral("card"));
+    card->setProperty("channelCard", true);
     auto *v = new QVBoxLayout(card);
-    v->setContentsMargins(10, 9, 10, 9);
-    v->setSpacing(6);
+    v->setContentsMargins(theme::kScopeCardMargins);
+    v->setSpacing(theme::kScopeCardSpacing);
 
-    // Header: swatch + name, probe label, display switch.
-    auto *h = new QHBoxLayout;
-    auto *name = new QLabel(QStringLiteral("<span style=\"color:%1\">&#9632;</span> CH%2")
-                                .arg(kChColor[c].name())
-                                .arg(ch),
-                            card);
+    auto *header = new QHBoxLayout;
+    header->setSpacing(5);
+    auto *name = new QLabel(tr("KANAAL %1").arg(ch), card);
     name->setProperty("cls", QStringLiteral("cardTitle"));
-    h->addWidget(name);
-    h->addStretch(1);
-    k.probeLbl = new QLabel(card);
-    k.probeLbl->setProperty("cls", QStringLiteral("dim"));
-    h->addWidget(k.probeLbl);
+    theme::setInlineStyle(name, QStringLiteral("color: %1").arg(theme::channelToken(c)));
+    name->setFixedHeight(theme::kScopeCardHeadingHeight);
+    header->addWidget(name, 1);
+
+    k.coupling = new QComboBox(card);
+    k.coupling->setFixedSize(47, 22);
+    k.coupling->setToolTip(tr("Koppeling CH%1").arg(ch));
+    k.coupling->setAccessibleName(k.coupling->toolTip());
+    k.coupling->addItem(QStringLiteral("DC"), 0);
+    k.coupling->addItem(QStringLiteral("AC"), 1);
+    connect(k.coupling, QOverload<int>::of(&QComboBox::activated), this,
+            [this, ch, combo = k.coupling](int i) {
+        emit channelValue(ch, DeviceState::Coup, combo->itemData(i).toDouble());
+    });
+    k.probe = new QComboBox(card);
+    k.probe->setObjectName(QStringLiteral("scopeProbe%1").arg(ch));
+    k.probe->setFixedSize(60, 22);
+    k.probe->setToolTip(tr("Probefactor CH%1").arg(ch));
+    k.probe->setAccessibleName(k.probe->toolTip());
+    for (int ratio : kProbes)
+        k.probe->addItem(QStringLiteral("%1 x").arg(ratio), ratio);
+    connect(k.probe, QOverload<int>::of(&QComboBox::activated), this,
+            [this, ch, combo = k.probe](int i) {
+        emit channelValue(ch, DeviceState::Prob, combo->itemData(i).toDouble());
+    });
+    header->addWidget(k.coupling);
+    header->addWidget(k.probe);
+
     k.on = new QPushButton(card);
-    k.on->setProperty("cls", QStringLiteral("switch"));
+    setScopeIconButton(k.on, tr("Kanaal %1 aan of uit").arg(ch),
+        scopeIcon({{{8,2},{8,8}}, {{5,4},{3,6},{3,10},{5,13},{8,14},{11,13},{13,10},{13,6},{11,4}}}));
     k.on->setCheckable(true);
-    k.on->setFocusPolicy(Qt::NoFocus);
-    k.on->setToolTip(tr("Show or hide CH%1").arg(ch));
+
     connect(k.on, &QPushButton::clicked, this,
             [this, ch](bool on) { emit channelValue(ch, DeviceState::Disp, on ? 1.0 : 0.0); });
-    h->addWidget(k.on);
-    v->addLayout(h);
+    header->addWidget(k.on);
+    v->addLayout(header);
 
-    // V/div: arrows around a big value.
-    auto *vd = new QHBoxLayout;
-    vd->setSpacing(6);
-    auto *up = arrow(kUp, tr("Increase CH%1 V/div (wider voltage range)").arg(ch), card);
-    auto *dn = arrow(kDown, tr("Decrease CH%1 V/div (zoom in vertically)").arg(ch), card);
+    k.scaleDial = new ScopeDial(card);
+    k.scaleDial->setObjectName(QStringLiteral("scopeScaleDial%1").arg(ch));
+    k.scaleDial->setAccessibleName(tr("V/div CH%1").arg(ch));
+    k.scaleDial->setToolTip(tr("V/div CH%1. Klik links of rechts, sleep omhoog of omlaag, of gebruik het scrollwiel.").arg(ch));
+    k.scaleDial->setWrapping(false);
+    k.scaleDial->setRange(0, kMvCount - 1);
+    k.scaleDial->setValue(0);
+    k.scaleDial->setChannel(c);
+    k.scaleDial->setEnabled(false);
+    connect(k.scaleDial, &QDial::valueChanged, this, [this, c](int index) { setScaleIndex(c, index); });
+    auto *controls = new QGridLayout;
+    controls->setSpacing(theme::kScopeCardSpacing);
+    controls->setColumnStretch(2, 1);
+    controls->addWidget(k.scaleDial, 0, 0, 2, 1);
+    auto *scaleLabel = new QLabel(tr("V/div"), card);
+    scaleLabel->setObjectName(QStringLiteral("scopeScaleLabel%1").arg(ch));
+    scaleLabel->setFixedWidth(theme::kScopeControlLabelWidth);
+    controls->addWidget(scaleLabel, 0, 1);
     k.scale = value(card);
-    k.scale->setProperty("big", true);
-    connect(up, &QPushButton::clicked, this, [this, c] { stepScale(c, +1); });
-    connect(dn, &QPushButton::clicked, this, [this, c] { stepScale(c, -1); });
-    // Down on the left, up on the right.
-    vd->addWidget(dn);
-    vd->addWidget(k.scale, 1);
-    vd->addWidget(up);
-    v->addLayout(vd);
+    k.scale->setProperty("dialValue", true);
+    k.scale->setObjectName(QStringLiteral("scopeScaleValue%1").arg(ch));
+    k.scale->setFixedSize(theme::kScopeDisplayWidth, theme::kScopeDisplayHeight);
+    controls->addWidget(k.scale, 0, 2, Qt::AlignLeft);
 
-    // Position in divisions: arrows, value, zero.
-    auto *pr = new QHBoxLayout;
-    pr->setSpacing(5);
-    pr->addWidget(rowLabel(tr("Position"), card));
-    auto *pu = arrow(kUp, tr("Move CH%1 trace up").arg(ch), card);
-    auto *pd = arrow(kDown, tr("Move CH%1 trace down").arg(ch), card);
+    controls->addWidget(new QLabel(tr("Positie"), card), 1, 1);
+    auto *pu = new QPushButton(card);
+    auto *pd = new QPushButton(card);
+    setScopeIconButton(pu, tr("Verplaats de trace van CH%1 omhoog").arg(ch),
+        scopeIcon({{{3,9},{8,4},{13,9}}, {{8,4},{8,13}}}));
+    setScopeIconButton(pd, tr("Verplaats de trace van CH%1 omlaag").arg(ch),
+        scopeIcon({{{3,7},{8,12},{13,7}}, {{8,12},{8,3}}}));
+    for (auto *button : {pu, pd}) {
+        button->setAutoRepeat(true);
+        button->setAutoRepeatDelay(400);
+        button->setAutoRepeatInterval(120);
+    }
     k.pos = value(card);
-    auto *pz = new QPushButton(QStringLiteral("0"), card);
-    pz->setProperty("cls", QStringLiteral("iconbtn"));
-    pz->setFocusPolicy(Qt::NoFocus);
-    pz->setToolTip(tr("Move CH%1 back to the center line").arg(ch));
+    k.pos->setFixedSize(43, theme::kScopeDisplayHeight);
+    auto *pz = new QPushButton(card);
+    setScopeIconButton(pz, tr("Zet CH%1 terug op de middenlijn").arg(ch),
+        scopeIcon({{{2,8},{14,8}}, {{8,2},{8,14}}, {{6,6},{10,6},{10,10},{6,10},{6,6}}}));
     connect(pu, &QPushButton::clicked, this, [this, c] { stepPos(c, +0.2); });
     connect(pd, &QPushButton::clicked, this, [this, c] { stepPos(c, -0.2); });
     connect(pz, &QPushButton::clicked, this,
             [this, ch] { emit channelValue(ch, DeviceState::Offs, 0.0); });
-    pr->addWidget(pd);
-    pr->addWidget(k.pos, 1);
-    pr->addWidget(pu);
-    pr->addWidget(pz);
-    v->addLayout(pr);
-
-    // Coupling (AC/DC only: no GND in the firmware).
-    auto *cr = new QHBoxLayout;
-    cr->setSpacing(0);
-    cr->addWidget(rowLabel(tr("Coupling"), card));
-    cr->addSpacing(5);
-    auto *cg = new QButtonGroup(card);
-    k.ac = seg(QStringLiteral("AC"), card);
-    k.dc = seg(QStringLiteral("DC"), card);
-    cg->addButton(k.ac);
-    cg->addButton(k.dc);
-    k.ac->setToolTip(tr("AC coupling (blocks DC offset)"));
-    k.dc->setToolTip(tr("DC coupling (shows AC and DC)"));
-    connect(k.ac, &QPushButton::clicked, this,
-            [this, ch] { emit channelValue(ch, DeviceState::Coup, 1.0); });
-    connect(k.dc, &QPushButton::clicked, this,
-            [this, ch] { emit channelValue(ch, DeviceState::Coup, 0.0); });
-    cr->addWidget(k.ac, 1);
-    cr->addWidget(k.dc, 1);
-    v->addLayout(cr);
-
-    // Probe presets (the firmware also takes 50/500/1000 over SCPI).
-    auto *pb = new QHBoxLayout;
-    pb->setSpacing(0);
-    pb->addWidget(rowLabel(tr("Probe"), card));
-    pb->addSpacing(5);
-    auto *pg = new QButtonGroup(card);
-    for (int i = 0; i < 3; ++i) {
-        k.prob[i] = seg(QStringLiteral("%1x").arg(kProbes[i]), card);
-        k.prob[i]->setToolTip(tr("Set CH%1 probe attenuation to %2x").arg(ch).arg(kProbes[i]));
-        pg->addButton(k.prob[i]);
-        const double p = kProbes[i];
-        connect(k.prob[i], &QPushButton::clicked, this,
-                [this, ch, p] { emit channelValue(ch, DeviceState::Prob, p); });
-        pb->addWidget(k.prob[i], 1);
-    }
-    v->addLayout(pb);
+    auto *position = new QHBoxLayout;
+    position->setSpacing(3);
+    position->addWidget(k.pos);
+    position->addWidget(pd);
+    position->addWidget(pu);
+    position->addWidget(pz);
+    position->addStretch();
+    controls->addLayout(position, 1, 2);
+    v->addLayout(controls);
     return card;
 }
 
 QWidget *ControlDock::buildTrigCard()
 {
     TrigCard &k = m_trig;
-    auto *card = new QFrame(this);
-    card->setObjectName(QStringLiteral("card"));
+    auto *card = new QWidget(this);
     auto *v = new QVBoxLayout(card);
-    v->setContentsMargins(10, 9, 10, 9);
-    v->setSpacing(6);
+    v->setContentsMargins(0, 0, 0, 0);
+    v->setSpacing(3);
 
-    auto *h = new QHBoxLayout;
-    auto *name = new QLabel(QStringLiteral("<span style=\"color:#fb923c\">&#9632;</span> TRIGGER"),
-                            card);
-    name->setProperty("cls", QStringLiteral("cardTitle"));
-    h->addWidget(name);
-    h->addStretch(1);
-    auto *edge = new QLabel(tr("Edge"), card);
-    edge->setProperty("cls", QStringLiteral("dim"));
-    h->addWidget(edge);
-    v->addLayout(h);
+    auto *settings = new QGridLayout;
+    settings->setHorizontalSpacing(8);
+    settings->setVerticalSpacing(3);
+    settings->setColumnStretch(0, 1);
+    settings->setColumnStretch(1, 1);
+    v->addLayout(settings);
 
-    // One segmented row: label + buttons in an exclusive group.
-    auto segRow = [&](const QString &label, std::initializer_list<QPushButton **> btns,
-                      std::initializer_list<QString> texts) {
-        auto *r = new QHBoxLayout;
-        r->setSpacing(0);
-        r->addWidget(rowLabel(label, card));
-        r->addSpacing(5);
-        auto *g = new QButtonGroup(card);
-        auto t = texts.begin();
-        for (QPushButton **b : btns) {
-            *b = seg(*t++, card);
-            g->addButton(*b);
-            r->addWidget(*b, 1);
+    const auto segments = [card](const QString &label, std::initializer_list<QPushButton **> buttons) {
+        auto *row = new QHBoxLayout;
+        row->setSpacing(theme::kScopeCardSpacing);
+        auto *caption = new QLabel(label, card);
+        caption->setFixedWidth(theme::kScopeControlLabelWidth);
+        caption->setProperty("triggerCaption", true);
+        row->addWidget(caption);
+        auto *group = new QButtonGroup(card);
+        for (auto **target : buttons) {
+            auto *button = new QPushButton(card);
+            button->setCheckable(true);
+            button->setProperty("pageSelector", true);
+            button->setFocusPolicy(Qt::TabFocus);
+            group->addButton(button);
+            row->addWidget(button);
+            *target = button;
         }
-        v->addLayout(r);
+        row->addStretch();
+        return row;
     };
 
-    segRow(tr("Source"), {&k.src[0], &k.src[1]}, {QStringLiteral("CH1"), QStringLiteral("CH2")});
+    settings->setHorizontalSpacing(3);
+    settings->addLayout(segments(tr("Bron"), {&k.src[0], &k.src[1]}), 0, 0);
+    settings->addLayout(segments(tr("Flank"), {&k.rise, &k.fall}), 0, 1);
+    setScopeIconButton(k.src[0], tr("Trigger op CH%1 (het kanaal moet aan staan)").arg(1),
+        scopeIcon({{{1,8},{4,8},{6,3},{8,12}}, {{10,6},{12,4},{12,12}}, {{10,12},{14,12}}}));
+    setScopeIconButton(k.src[1], tr("Trigger op CH%1 (het kanaal moet aan staan)").arg(2),
+        scopeIcon({{{1,8},{4,8},{6,3},{8,12}}, {{10,5},{12,4},{14,5},{14,7},{10,11},{10,12},{14,12}}}));
     for (int i = 0; i < 2; ++i) {
-        k.src[i]->setToolTip(tr("Trigger on CH%1 (channel must be on)").arg(i + 1));
         connect(k.src[i], &QPushButton::clicked, this,
                 [this, i] { emit triggerValue(DeviceState::TSour, i + 1); });
     }
-
-    // Arrows as escapes (ASCII source): up-right / down-right.
-    segRow(tr("Slope"), {&k.rise, &k.fall},
-           {QString(QChar(0x2197)) + tr(" Rising"), QString(QChar(0x2198)) + tr(" Falling")});
-    k.rise->setToolTip(tr("Trigger on rising edge"));
-    k.fall->setToolTip(tr("Trigger on falling edge"));
+    setScopeIconButton(k.rise, tr("Stijgende flank"),
+        scopeIcon({{{2,12},{7,12},{7,4},{14,4}}, {{10,7},{14,4},{10,1}}}));
+    setScopeIconButton(k.fall, tr("Dalende flank"),
+        scopeIcon({{{2,4},{7,4},{7,12},{14,12}}, {{10,9},{14,12},{10,15}}}));
     connect(k.rise, &QPushButton::clicked, this,
             [this] { emit triggerValue(DeviceState::TSlop, 1.0); });
     connect(k.fall, &QPushButton::clicked, this,
             [this] { emit triggerValue(DeviceState::TSlop, 0.0); });
 
-    auto *lr = new QHBoxLayout;
-    lr->setSpacing(5);
-    lr->addWidget(rowLabel(tr("Level"), card));
-    auto *lu = arrow(kUp, tr("Raise trigger level"), card);
-    auto *ld = arrow(kDown, tr("Lower trigger level"), card);
-    k.level = value(card);
-    auto *lz = new QPushButton(QStringLiteral("0"), card);
-    lz->setProperty("cls", QStringLiteral("iconbtn"));
-    lz->setFocusPolicy(Qt::NoFocus);
-    lz->setToolTip(tr("Reset trigger level to 0 V"));
-    connect(lu, &QPushButton::clicked, this, [this] { stepLevel(+1); });
-    connect(ld, &QPushButton::clicked, this, [this] { stepLevel(-1); });
-    connect(lz, &QPushButton::clicked, this,
-            [this] { emit triggerValue(DeviceState::TLev, 0.0); });
-    lr->addWidget(ld);
-    lr->addWidget(k.level, 1);
-    lr->addWidget(lu);
-    lr->addWidget(lz);
-    v->addLayout(lr);
-
-    segRow(tr("Sweep"), {&k.swe[0], &k.swe[1], &k.swe[2]},
-           {tr("Auto"), tr("Normal"), tr("Single")});
+    auto *sweep = segments(tr("Modus"), {&k.swe[0], &k.swe[1], &k.swe[2]});
+    sweep->setContentsMargins(0, 3, 0, 0);
+    settings->addLayout(sweep, 1, 0, 1, 2);
+    const QIcon sweepIcons[] = {
+        scopeIcon({{{2,11},{5,5},{8,11}}, {{3,9},{7,9}}, {{9,8},{11,5},{13,10},{15,7}}}),
+        scopeIcon({{{3,12},{3,4},{12,12},{12,4}}}),
+        scopeIcon({{{2,11},{5,11},{5,5},{11,5},{11,11},{14,11}}})
+    };
+    const QString sweepNames[] = {tr("Automatische trigger"), tr("Normale trigger"), tr("Eenmalige trigger")};
     const QString sweTips[3] = {
-        tr("Auto sweep: triggers on signal, or free-runs if none"),
-        tr("Normal sweep: updates only when triggered"),
-        tr("Single sweep: captures one trigger and stops"),
+        tr("Auto: wacht op een trigger en meet vrij door als die uitblijft"),
+        tr("Normaal: werkt de grafiek alleen bij na een trigger"),
+        tr("Eenmalig: legt na een trigger één opname vast en stopt"),
     };
     for (int i = 0; i < 3; ++i) {
-        k.swe[i]->setToolTip(sweTips[i]);
+        setScopeIconButton(k.swe[i], sweepNames[i], sweepIcons[i], sweTips[i]);
         connect(k.swe[i], &QPushButton::clicked, this,
                 [this, i] { emit triggerValue(DeviceState::TSwe, i); });
     }
 
-    segRow(tr("Noise rej"), {&k.nrejOff, &k.nrejOn}, {tr("Off"), tr("On")});
-    k.nrejOff->setToolTip(tr("Turn trigger noise rejection off"));
-    k.nrejOn->setToolTip(tr("Turn trigger noise rejection on (reduces false triggers on noisy signals)"));
-    connect(k.nrejOff, &QPushButton::clicked, this,
-            [this] { emit triggerValue(DeviceState::TNrej, 0.0); });
-    connect(k.nrejOn, &QPushButton::clicked, this,
-            [this] { emit triggerValue(DeviceState::TNrej, 1.0); });
+    k.noiseFilter = new QPushButton(card);
+    k.noiseFilter->setObjectName(QStringLiteral("triggerNoiseFilter"));
+    k.noiseFilter->setCheckable(true);
+    setScopeIconButton(k.noiseFilter, tr("Ruisfilter"),
+        scopeIcon({{{2,3},{14,3},{10,8},{10,12},{6,14},{6,8},{2,3}}}),
+        tr("Onderdruk valse triggers door ruis"));
+    connect(k.noiseFilter, &QPushButton::clicked, this,
+            [this](bool on) { emit triggerValue(DeviceState::TNrej, on ? 1.0 : 0.0); });
 
-    // PC-side setting, not on the meter: on by default.
-    segRow(tr("Align"), {&k.alignOff, &k.alignOn}, {tr("Off"), tr("On")});
-    const QString alignTip =
-        tr("PC sub-sample trigger alignment: shifts each raw frame so the level "
-           "crossing sits exactly at t = 0 (removes the one-sample jitter)");
-    k.alignOff->setToolTip(alignTip);
-    k.alignOn->setToolTip(alignTip);
-    k.alignOn->setChecked(true);
-    connect(k.alignOff, &QPushButton::clicked, this, [this] { emit trigAlignChanged(false); });
-    connect(k.alignOn, &QPushButton::clicked, this, [this] { emit trigAlignChanged(true); });
-
-    auto *hint = new QLabel(tr("Level tag on the grid is draggable."), card);
-    hint->setProperty("cls", QStringLiteral("dim"));
-    v->addWidget(hint);
-    return card;
-}
-
-QWidget *ControlDock::buildCursorCard()
-{
-    auto *card = new QFrame(this);
-    card->setObjectName(QStringLiteral("card"));
-    auto *v = new QVBoxLayout(card);
-    v->setContentsMargins(10, 8, 10, 8);
-    v->setSpacing(5);
-
-    auto *h = new QHBoxLayout;
-    h->setSpacing(4);
-    auto *title = new QLabel(tr("CURSORS"), card);
-    title->setProperty("cls", QStringLiteral("cardTitle"));
-    h->addWidget(title);
-    h->addStretch(1);
-
-    m_curTime = seg(tr("Time"), card);
-    m_curLevel = seg(tr("Level"), card);
-    m_curCh = new QPushButton(QStringLiteral("CH1"), card);
-    m_curCh->setProperty("cls", QStringLiteral("seg"));
-    m_curCh->setFocusPolicy(Qt::NoFocus);
-    m_curTime->setToolTip(tr("A/B time cursors, drag them on the plot"));
-    m_curLevel->setToolTip(tr("A/B level cursors, drag them on the plot"));
-    m_curCh->setToolTip(tr("Channel the level cursors read"));
-    for (QPushButton *b : {m_curTime, m_curLevel, m_curCh})
-        h->addWidget(b);
-    v->addLayout(h);
-
-    m_curReadout = new QLabel(QStringLiteral("--"), card);
-    m_curReadout->setProperty("cls", QStringLiteral("sumSm"));
-    m_curReadout->setTextFormat(Qt::RichText);
-    m_curReadout->setWordWrap(true);
-    m_curReadout->setMinimumHeight(2 * m_curReadout->fontMetrics().lineSpacing() + 4);
-    m_curReadout->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-    v->addWidget(m_curReadout);
-
-    auto emitMode = [this] {
-        emit cursorModeChanged((m_curTime->isChecked() ? 1 : 0)
-                               | (m_curLevel->isChecked() ? 2 : 0));
-    };
-    connect(m_curTime, &QPushButton::toggled, this, emitMode);
-    connect(m_curLevel, &QPushButton::toggled, this, emitMode);
-    connect(m_curCh, &QPushButton::clicked, this, [this] {
-        const int ch = m_curCh->text() == QLatin1String("CH1") ? 1 : 0;
-        m_curCh->setText(QStringLiteral("CH%1").arg(ch + 1));
-        emit cursorChannelChanged(ch);
+    m_triggerAlign = new QPushButton(card);
+    m_triggerAlign->setObjectName(QStringLiteral("triggerAlignTrace"));
+    m_triggerAlign->setCheckable(true);
+    setScopeIconButton(m_triggerAlign, tr("Trace uitlijnen"),
+        scopeIcon({{{8,2},{8,14}}, {{2,11},{5,11},{11,5},{14,5}}, {{2,8},{5,8}}, {{11,8},{14,8}}}),
+        tr("Verschuif de opname met een fractie van een sample zodat het signaal de triggerdrempel op t = 0 kruist."));
+    m_triggerAlign->setChecked(QSettings().value(QStringLiteral("trace/align"), true).toBool());
+    connect(m_triggerAlign, &QPushButton::clicked, this, [this](bool on) {
+        QSettings().setValue(QStringLiteral("trace/align"), on);
+        emit trigAlignChanged(on);
     });
     return card;
 }
 
-void ControlDock::setCursorReadout(int mode, double tA, double tB, double vA, double vB, int ch)
+void ControlDock::setCursorReadout(int mode, double tA, double tB, double vA, double vB, int)
 {
     QStringList parts, lparts;
     const QString tag = QStringLiteral("<span style=\"color:#64748b\">%1</span>&nbsp;");
@@ -546,8 +706,8 @@ void ControlDock::setCursorReadout(int mode, double tA, double tB, double vA, do
         }
     }
     if (mode & 2) {
-        lparts << tag.arg(QStringLiteral("A%1").arg(ch + 1)) + fmt::volts(vA);
-        lparts << tag.arg(QStringLiteral("B%1").arg(ch + 1)) + fmt::volts(vB);
+        lparts << tag.arg(QStringLiteral("A")) + fmt::volts(vA);
+        lparts << tag.arg(QStringLiteral("B")) + fmt::volts(vB);
         lparts << tag.arg(QStringLiteral("dV")) + fmt::volts(vB - vA);
     }
     const QString sep = QStringLiteral("&nbsp;&nbsp;");
@@ -558,9 +718,8 @@ void ControlDock::setCursorReadout(int mode, double tA, double tB, double vA, do
         lines << lparts.join(sep);
     const QString text = lines.isEmpty() ? QStringLiteral("--")
                                          : lines.join(QStringLiteral("<br>"));
-    m_curReadout->setText(text);
     if (m_sumCur)
-        m_sumCur->setText(text);
+        theme::setRichText(m_sumCur, text);
 }
 
 void ControlDock::refreshTrig()
@@ -578,17 +737,17 @@ void ControlDock::refreshTrig()
     const bool slopKnown = t.known & (1 << DeviceState::TSlop);
     setSegChecked(k.rise, slopKnown && t.rising);
     setSegChecked(k.fall, slopKnown && !t.rising);
-    if ((t.known & (1 << DeviceState::TLev)) && std::isfinite(t.level))
-        k.level->setText((t.level >= 0.0 ? QStringLiteral("+") : QString())
-                         + fmt::volts(t.level));
-    else
-        k.level->setText(QStringLiteral("--"));
+    const QString level = (t.known & (1 << DeviceState::TLev)) && std::isfinite(t.level)
+        ? (t.level >= 0.0 ? QStringLiteral("+") : QString()) + fmt::volts(t.level)
+        : QStringLiteral("--");
     const bool sweKnown = t.known & (1 << DeviceState::TSwe);
     for (int i = 0; i < 3; ++i)
         setSegChecked(k.swe[i], sweKnown && t.sweep == i);
     const bool nrKnown = t.known & (1 << DeviceState::TNrej);
-    setSegChecked(k.nrejOff, nrKnown && !t.nrej);
-    setSegChecked(k.nrejOn, nrKnown && t.nrej);
+    k.noiseFilter->setChecked(nrKnown && t.nrej);
+    const QString noiseState = !nrKnown ? QStringLiteral("\u2014") : t.nrej ? tr("Aan") : tr("Uit");
+    k.noiseFilter->setToolTip(tr("Ruisfilter · %1").arg(noiseState) + QLatin1Char('\n')
+                              + tr("Onderdruk valse triggers door ruis"));
 
     const QString dash = QStringLiteral("--");
     if (sourKnown || slopKnown) {
@@ -598,8 +757,9 @@ void ControlDock::refreshTrig()
     } else {
         m_sumTrig.main->setText(dash);
     }
-    m_sumTrig.level->setText(tr("level %1").arg(k.level->text()));
-    static const char *const kSweNames[3] = {"Auto", "Normal", "Single"};
+    emit triggerLevelTextChanged(level);
+    m_sumTrig.level->setText(tr("niveau %1").arg(level));
+    static const char *const kSweNames[3] = {"Auto", "Normaal", "Eenmalig"};
     m_sumTrig.sweep->setText(sweKnown && t.sweep >= 0 && t.sweep < 3
                                  ? tr(kSweNames[t.sweep])
                                  : dash);
@@ -609,7 +769,7 @@ void ControlDock::stepLevel(int dir)
 {
     TriggerState &t = m_state.trig;
     const ChannelState &cs = m_state.ch[qBound(1, t.source, 2) - 1];
-    if (!(t.known & (1 << DeviceState::TLev)) || !std::isfinite(t.level) || cs.scal <= 0.0)
+    if (!m_online || !(t.known & (1 << DeviceState::TLev)) || !std::isfinite(t.level) || cs.scal <= 0.0)
         return;
     // Optimistic like stepPos: auto-repeat steps from the new value.
     t.level += dir * cs.scal / 25.0;
@@ -621,17 +781,26 @@ void ControlDock::stepLevel(int dir)
 void ControlDock::setOnline(bool online)
 {
     m_online = online;
-    for (QPushButton *b : findChildren<QPushButton *>()) {
-        if (b != m_toggleBtn && b != m_curTime && b != m_curLevel && b != m_curCh)
-            b->setEnabled(online);
+    emit onlineChanged(online);
+    m_triggerZero->setEnabled(online);
+    m_trig.noiseFilter->setEnabled(online);
+    m_triggerAlign->setEnabled(online);
+    m_triggerType->setEnabled(online || triggerSettingsShown());
+    for (auto *group : {m_channelBox, m_triggerPage})
+        for (auto *button : group->findChildren<QPushButton *>())
+            button->setEnabled(online);
+    for (auto &card : m_card) {
+        card.coupling->setEnabled(online);
+        card.probe->setEnabled(online);
     }
     if (!online) {
         m_hold.stop();
+        m_lastStep.invalidate();
         m_havePending = false;
         m_state = DeviceState{};
-        for (int c = 0; c < 2; ++c)
-            refresh(c);
     }
+    for (int c = 0; c < 2; ++c)
+        refresh(c);
     refreshTrig();
 }
 
@@ -664,54 +833,56 @@ void ControlDock::applyState(const DeviceState &s)
 
 void ControlDock::refresh(int c)
 {
+    refreshScopeReadouts(c);
     const ChannelState &cs = m_state.ch[c];
     Card &k = m_card[c];
     const QString dash = QStringLiteral("--");
     k.on->setChecked(cs.disp);
-    k.on->setText(cs.disp ? tr("ON") : tr("OFF"));
+
     repolish(k.on);
-    k.probeLbl->setText(cs.known & (1 << DeviceState::Prob)
-                            ? QStringLiteral("%1x").arg(cs.prob, 0, 'g', 4)
-                            : dash);
-    k.scale->setText(cs.known & (1 << DeviceState::Scal) ? fmt::volts(cs.scal) + tr("/div")
-                                                         : dash);
+    const bool scaleKnown = (cs.known & (1 << DeviceState::Scal)) && cs.scal > 0.0;
+    k.scale->setText(scaleKnown ? fmt::volts(cs.scal) : dash);
+    k.scaleDial->setEnabled(m_online && scaleKnown && cs.prob > 0.0);
+    {
+        const QSignalBlocker block(k.scaleDial);
+        k.scaleDial->setValue(scaleKnown && cs.prob > 0.0 ? scaleIndex(cs) : 0);
+    }
     if ((cs.known & (1 << DeviceState::Offs)) && cs.scal > 0.0) {
         const double d = cs.offs / cs.scal;
-        k.pos->setText(QStringLiteral("%1%2 div").arg(d >= 0 ? "+" : "").arg(d, 0, 'f', 2));
+        k.pos->setText(QStringLiteral("%1%2").arg(d >= 0 ? "+" : "").arg(d, 0, 'f', 2));
         k.pos->setToolTip(fmt::volts(cs.offs));
     } else {
         k.pos->setText(dash);
     }
     const bool coupKnown = cs.known & (1 << DeviceState::Coup);
-    setSegChecked(k.ac, coupKnown && cs.ac);
-    setSegChecked(k.dc, coupKnown && !cs.ac);
-    for (int i = 0; i < 3; ++i)
-        setSegChecked(k.prob[i], (cs.known & (1 << DeviceState::Prob))
-                                     && std::abs(cs.prob - kProbes[i]) < 1e-9);
+    k.coupling->setCurrentIndex(coupKnown ? (cs.ac ? 1 : 0) : -1);
+    k.probe->setCurrentIndex(-1);
+    if (cs.known & (1 << DeviceState::Prob)) {
+        const int ratio = qRound(cs.prob);
+        int index = k.probe->findData(ratio);
+        if (index < 0) {
+            k.probe->addItem(QStringLiteral("%1 x").arg(ratio), ratio);
+            index = k.probe->count() - 1;
+        }
+        k.probe->setCurrentIndex(index);
+    }
 
     const bool dispKnown = cs.known & (1 << DeviceState::Disp);
-    m_sumCh[c].scale->setText(dispKnown && !cs.disp ? tr("OFF") : k.scale->text());
+    m_sumCh[c].scale->setText(dispKnown && !cs.disp ? tr("UIT")
+                              : scaleKnown ? k.scale->text() + tr("/div") : dash);
+    emit channelSummaryChanged(c + 1, m_sumCh[c].scale->text());
     const QString coupStr = coupKnown ? (cs.ac ? QStringLiteral("AC") : QStringLiteral("DC")) : dash;
-    m_sumCh[c].meta->setText(QStringLiteral("%1 \u00B7 %2").arg(coupStr, k.probeLbl->text()));
-    m_sumCh[c].pos->setText(tr("pos %1").arg(k.pos->text()));
+    m_sumCh[c].meta->setText(QStringLiteral("%1 \u00B7 %2").arg(coupStr, k.probe->currentText()));
+    m_sumCh[c].pos->setText(tr("positie %1").arg(k.pos->text()));
+    const int active = m_state.ch[0].disp ? 0 : m_state.ch[1].disp ? 1 : -1;
+    emit displayChannelChanged(active + 1, active >= 0 ? m_sumCh[active].scale->text() : dash);
 }
 
-void ControlDock::stepScale(int c, int dir)
+void ControlDock::setScaleIndex(int c, int idx)
 {
     ChannelState &cs = m_state.ch[c];
-    if (!(cs.known & (1 << DeviceState::Scal)) || cs.scal <= 0.0 || cs.prob <= 0.0)
+    if (!m_online || !(cs.known & (1 << DeviceState::Scal)) || cs.scal <= 0.0 || cs.prob <= 0.0)
         return;
-    const double mv = cs.scal / cs.prob * 1000.0;
-    int idx = 0;
-    double best = 1e300;
-    for (int i = 0; i < kMvCount; ++i) {
-        const double d = std::abs(std::log(kMv[i] / mv));
-        if (d < best) {
-            best = d;
-            idx = i;
-        }
-    }
-    idx = qBound(0, idx + dir, kMvCount - 1);
     const double v = kMv[idx] / 1000.0 * cs.prob;
     if (std::abs(v - cs.scal) < 1e-12)
         return;
@@ -739,85 +910,123 @@ void ControlDock::stepPos(int c, double divs)
 
 // ------------------------------------------------------------------ HorizBar
 
-HorizBar::HorizBar(QWidget *parent)
-    : QWidget(parent)
+HorizBar::HorizBar(ScopeDial *timeDial, QPushButton *center, QWidget *parent)
+    : QFrame(parent)
 {
     setObjectName(QStringLiteral("horiz"));
     setAttribute(Qt::WA_StyledBackground, true);
-    auto *h = new QHBoxLayout(this);
-    h->setContentsMargins(10, 6, 10, 6);
-    h->setSpacing(10);
-    auto *l1 = new QLabel(tr("HORIZONTAL"), this);
-    l1->setProperty("cls", QStringLiteral("barLabel"));
-    h->addWidget(l1);
-    m_btn[0] = arrow(kLeft, tr("Slower timebase (zoom out horizontally)"), this);
+    auto *column = new QVBoxLayout(this);
+    column->setContentsMargins(kLowerControlCardMargins);
+    column->setSpacing(theme::kScopeCardSpacing);
+    auto *heading = new QLabel(tr("HORIZONTAAL"), this);
+    heading->setProperty("cls", QStringLiteral("cardTitle"));
+    heading->setFixedHeight(theme::kScopeCardHeadingHeight);
+    column->addWidget(heading);
+
+    auto *settings = new QGridLayout;
+    settings->setSpacing(theme::kScopeCardSpacing);
+    settings->setColumnStretch(2, 1);
+    settings->addWidget(timeDial, 0, 0, 2, 1);
+    auto *timeLabel = new QLabel(tr("Tijd/div"), this);
+    timeLabel->setObjectName(QStringLiteral("scopeTimeDialLabel"));
+    timeLabel->setFixedWidth(theme::kScopeControlLabelWidth);
+    settings->addWidget(timeLabel, 0, 1);
     m_tb = value(this);
-    m_tb->setMinimumWidth(110);
-    m_btn[1] = arrow(kRight, tr("Faster timebase (zoom in horizontally)"), this);
-    connect(m_btn[0], &QPushButton::clicked, this, [this] { emit timebaseStep(+1); });
-    connect(m_btn[1], &QPushButton::clicked, this, [this] { emit timebaseStep(-1); });
-    h->addWidget(m_btn[0]);
-    h->addWidget(m_tb);
-    h->addWidget(m_btn[1]);
-    auto *l2 = new QLabel(tr("POSITION"), this);
-    l2->setProperty("cls", QStringLiteral("barLabel"));
-    h->addSpacing(10);
-    h->addWidget(l2);
+    m_tb->setObjectName(QStringLiteral("scopeTimeDialValue"));
+    m_tb->setProperty("dialValue", true);
+    m_tb->setFixedSize(theme::kScopeDisplayWidth, theme::kScopeDisplayHeight);
+    settings->addWidget(m_tb, 0, 2, Qt::AlignLeft);
+    settings->addWidget(new QLabel(tr("Positie"), this), 1, 1);
     m_pos = value(this);
-    m_pos->setMinimumWidth(96);
-    h->addWidget(m_pos);
+    m_pos->setObjectName(QStringLiteral("scopeTimePosition"));
+    m_pos->setFixedSize(theme::kScopeDisplayWidth, theme::kScopeDisplayHeight);
+    auto *position = new QHBoxLayout;
+    position->setSpacing(theme::kScopeCardSpacing);
+    position->addWidget(m_pos);
+    position->addWidget(center);
+    position->addStretch();
+    settings->addLayout(position, 1, 2);
 
-    // Roll: the meter's ACQ:ROLL. Off/On segments like Noise rej.
-    auto *l3 = new QLabel(tr("ROLL"), this);
-    l3->setProperty("cls", QStringLiteral("barLabel"));
-    h->addSpacing(10);
-    h->addWidget(l3);
-    auto *g = new QButtonGroup(this);
-    auto *rr = new QHBoxLayout;
-    rr->setSpacing(0);
-    m_rollOff = seg(tr("Off"), this);
-    m_rollOn = seg(tr("On"), this);
-    g->addButton(m_rollOff);
-    g->addButton(m_rollOn);
-    rr->addWidget(m_rollOff);
-    rr->addWidget(m_rollOn);
-    h->addLayout(rr);
-    const QString rollTip =
-        tr("Roll mode: at 200 ms/div and slower, in Auto sweep, the trace scrolls in "
-           "from the right as it is captured, like a chart recorder");
-    m_rollOff->setToolTip(rollTip);
-    m_rollOn->setToolTip(rollTip);
-    connect(m_rollOff, &QPushButton::clicked, this, [this] { emit rollChanged(false); });
-    connect(m_rollOn, &QPushButton::clicked, this, [this] { emit rollChanged(true); });
+    auto *roll = new QHBoxLayout;
+    roll->setSpacing(theme::kScopeCardSpacing);
+    settings->addWidget(new QLabel(tr("Buffer"), this), 2, 1);
+    m_roll = new QPushButton(this);
+    m_roll->setObjectName(QStringLiteral("scopeRoll"));
+    m_roll->setCheckable(true);
+    setScopeIconButton(m_roll, tr("Rolmodus"),
+        scopeIcon({{{2,8},{4,8},{6,4},{8,12},{10,8},{14,8}}, {{11,5},{14,8},{11,11}}}),
+        tr("Bij 200 ms/div of langzamer rolt de trace van rechts het scherm in."));
+    m_recordDepth = new QComboBox(this);
+    m_recordDepth->setObjectName(QStringLiteral("recordDepth"));
+    m_recordDepth->setAccessibleName(tr("Opnamediepte per kanaal"));
+    m_recordDepth->setToolTip(tr("Geheugendiepte per kanaal. De meter kiest een passend opnamegeheugen."));
+    m_recordDepth->setFixedSize(theme::kScopeDisplayWidth, theme::kScopeButtonHeight);
+    m_recordDepth->setPlaceholderText(tr("Geheugen"));
+    connect(m_recordDepth, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
+        if (index >= 0 && index < m_depthPresets)
+            emit recordDepthChanged(m_recordDepth->itemData(index).toInt());
+    });
+    roll->addWidget(m_recordDepth);
+    roll->addWidget(m_roll);
+    roll->addStretch();
+    settings->addLayout(roll, 2, 2);
+    column->addLayout(settings);
+    connect(m_roll, &QPushButton::clicked, this, &HorizBar::rollChanged);
 
-    h->addStretch(1);
     setOnline(false);
 }
 
 void HorizBar::setOnline(bool online)
 {
-    for (QPushButton *b : m_btn)
-        b->setEnabled(online);
-    m_rollOff->setEnabled(online);
-    m_rollOn->setEnabled(online);
+    m_online = online;
+    m_recordDepth->setEnabled(online && m_recordDepth->currentIndex() >= 0);
+    m_roll->setEnabled(online);
     if (!online) {
         m_tb->setText(QStringLiteral("--"));
+        emit timebaseTextChanged(QStringLiteral("--"));
         m_pos->setText(QStringLiteral("--"));
         setRoll(false, false);
+        setRecordDepth(0);
     }
+}
+
+void HorizBar::setRecordDepth(int points, int channels)
+{
+    if (channels != m_depthChannels) {
+        m_depthChannels = channels;
+        m_recordDepth->clear();
+        // The firmware budgets 64K–512K total, divided among active channels.
+        for (int kib : {32, 64, 128, 256, 512})
+            if ((kib != 32 || channels != 1) && (kib != 512 || channels != 2))
+                m_recordDepth->addItem(tr("%1K punten").arg(kib), kib * 1024);
+        m_depthPresets = m_recordDepth->count();
+    }
+    const int reportedIndex = m_recordDepth->findData(points);
+    if (m_recordDepth->count() > m_depthPresets && reportedIndex != m_depthPresets)
+        m_recordDepth->removeItem(m_depthPresets);
+    int index = reportedIndex;
+    if (points > 0 && index < 0) {
+        const QString label = points % 1024 == 0 ? tr("%1K punten").arg(points / 1024)
+                                                 : tr("%1 punten").arg(points);
+        m_recordDepth->addItem(label, points);
+        index = m_depthPresets;
+    }
+    m_recordDepth->setCurrentIndex(index);
+    m_recordDepth->setEnabled(m_online && index >= 0);
 }
 
 void HorizBar::setRoll(bool known, bool on)
 {
-    setSegChecked(m_rollOff, known && !on);
-    setSegChecked(m_rollOn, known && on);
+    m_roll->setChecked(known && on);
 }
 
 void HorizBar::setHoriz(double scal, double pos)
 {
     if (scal <= 0.0)
         return;
-    m_tb->setText(fmt::seconds(scal) + tr("/div"));
+    const QString time = fmt::seconds(scal);
+    m_tb->setText(time);
+    emit timebaseTextChanged(time);
     // TIM:OFFS from TRIG:POS (same knob, meter probe).
     const double offs = (0.5 - pos / 100.0) * 10.0 * scal;
     const QString s = fmt::seconds(offs);

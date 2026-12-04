@@ -20,10 +20,12 @@ QT_PREFIX := $(shell brew --prefix qt)
 QT_BASE   := $(shell brew --prefix qtbase)
 QT_FW     := $(QT_PREFIX)/lib
 MOC       := $(QT_BASE)/share/qt/libexec/moc
+RCC       := $(dir $(MOC))rcc
 MACDEPLOY := $(QT_PREFIX)/bin/macdeployqt
 else
 QT_FW     := $(QT_DIR)/lib
 MOC       := $(QT_DIR)/libexec/moc
+RCC       := $(dir $(MOC))rcc
 MACDEPLOY := $(QT_DIR)/bin/macdeployqt
 endif
 
@@ -35,11 +37,11 @@ APP    := $(BUILD)/ZoyiGUI.app
 # the Command Line Tools folder, which can hold a stale copy.
 # The sources include <QWidget>, not <QtWidgets/QWidget>, so each framework's
 # Headers folder goes on the include path. -isystem keeps warnings out of Qt.
-QT_INCS   := $(foreach m,QtCore QtGui QtWidgets QtSerialPort,-isystem $(QT_FW)/$(m).framework/Headers)
+QT_INCS   := $(foreach m,QtCore QtGui QtWidgets QtSerialPort QtNetwork,-isystem $(QT_FW)/$(m).framework/Headers)
 SDK       := $(shell xcrun --show-sdk-path)
 # The oldest macOS every bundled Qt framework runs on (the highest of their
 # LC_BUILD_VERSION minos), so the app states it instead of failing to load.
-QT_MODS   := QtCore QtGui QtWidgets QtSerialPort
+QT_MODS   := QtCore QtGui QtWidgets QtSerialPort QtNetwork
 MACOS_MIN := $(or $(shell for f in $(QT_MODS); do otool -l $(QT_FW)/$$f.framework/$$f | awk '/minos/ {print $$2; exit}'; done | sort -t. -k1,1n -k2,2n | tail -1),12.0)
 # ARCHS="arm64 x86_64" builds one binary for Apple Silicon and Intel Macs (official Qt is universal).
 ARCHS     ?=
@@ -52,11 +54,11 @@ CXXFLAGS  := -std=c++17 -O2 -g -Wall -Wextra -mmacosx-version-min=$(MACOS_MIN) $
              -F$(QT_FW) $(QT_INCS) -I.
 LDFLAGS   := -mmacosx-version-min=$(MACOS_MIN) $(ARCHFLAGS) -F$(QT_FW) \
              -framework QtWidgets -framework QtGui -framework QtCore \
-             -framework QtSerialPort \
+             -framework QtSerialPort -framework QtNetwork -lz \
              -Wl,-rpath,$(QT_FW)
 
 SRCS := main.cpp $(wildcard core/*.cpp) $(wildcard ui/*.cpp)
-OBJS := $(patsubst %.cpp,$(BUILD)/%.o,$(SRCS))
+OBJS := $(patsubst %.cpp,$(BUILD)/%.o,$(SRCS)) $(BUILD)/qrc_displays.o
 
 MOC_HEADERS := core/scpiclient.h core/framepump.h ui/mainwindow.h ui/waveview.h \
                ui/overview.h ui/controldock.h ui/measbar.h ui/dmmpanel.h ui/genpanel.h ui/analysispanel.h
@@ -73,6 +75,13 @@ $(TARGET): $(OBJS) $(MOC_OBJS)
 $(BUILD)/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
+
+$(BUILD)/qrc_displays.cpp: ui/displays.qrc ui/zoyi-segments.ttf ui/english.json
+	@mkdir -p $(dir $@)
+	$(RCC) -name zoyi_displays $< -o $@
+
+$(BUILD)/qrc_displays.o: $(BUILD)/qrc_displays.cpp
+	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 $(BUILD)/moc_%.cpp: %.h
 	@mkdir -p $(dir $@)

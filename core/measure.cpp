@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
+#include <vector>
 
 // Line for line with the firmware (upstream cbbcf51, 0.16.1) where it
 // matters for the numbers: thresholds, integer comparisons, the period
@@ -191,6 +193,8 @@ public:
         ++index_;
     }
     bool active() const { return active_; }
+    uint32_t risingCount() const { return edges_; }
+    double lastRising() const { return last_; }
     double retryCandidate() const
     {
         const uint32_t periods = edges_ ? edges_ - 1 : 0;
@@ -407,13 +411,13 @@ Summary summarize(const int8_t *codes, int count, double samplesPerSecond)
     return result;
 }
 
-const char *const kTags[Count] = {"f", "Vpp", "RMS", "T", "Avg", "Min", "Max", "AC",
-                                  "Duty", "n", "", "FC", "Amp", "Top", "Bot"};
-const char *const kNames[Count] = {"Frequency", "Peak to peak", "RMS", "Period", "Mean",
-                                   "Minimum", "Maximum", "AC RMS", "Duty",
-                                   "Pulses (rising edges)", "Off", "Hardware counter",
-                                   "Amplitude (Top - Bottom)", "Top (robust high)",
-                                   "Bottom (robust low)"};
+const char *const kTags[Count] = {"f", "Vpp", "RMS", "T", "Gem.", "Min", "Max", "AC",
+                                  "Puls %", "n", "", "FC", "Amp", "Hoog", "Laag"};
+const char *const kNames[Count] = {"Frequentie", "Piek-piekspanning", "RMS", "Periode", "Gemiddelde",
+                                   "Minimum", "Maximum", "AC RMS", "Relatieve pulsbreedte",
+                                   "Pulsen (stijgende flanken)", "Uit", "Frequentieteller van de meter",
+                                   "Amplitude (hoog - laag)", "Hoog niveau (zonder uitschieters)",
+                                   "Laag niveau (zonder uitschieters)"};
 const char *const kUnits[Count] = {"Hz", "V", "V", "s", "V", "V", "V", "V", "%", "", "", "Hz",
                                    "V", "V", "V"};
 
@@ -427,6 +431,75 @@ int supported(const Result &r, Kind k)
 }
 
 } // namespace
+
+Cycle findCycle(const float *samples, const float *peaks, int count,
+                double voltsPerCode, double nearSample)
+{
+    if (!samples || count < 5)
+        return {};
+    const auto sample = [samples, peaks](int i) -> double {
+        return peaks ? 0.5 * (double(samples[i]) + peaks[i]) : samples[i];
+    };
+    double low = sample(0), high = low;
+    for (int i = 0; i < count; ++i) {
+        const double value = sample(i);
+        if (!std::isfinite(value))
+            return {};
+        low = std::min(low, value);
+        high = std::max(high, value);
+    }
+    const double amplitude = high - low;
+    if (!(amplitude >= std::max(4 * voltsPerCode, 1e-12)))
+        return {};
+
+    Cycle best;
+    double bestDistance = std::numeric_limits<double>::infinity();
+    for (const bool rising : {true, false}) {
+        EdgeScanner scanner;
+        constexpr int normalization = 4096;
+        scanner.begin(0, normalization);
+        std::vector<double> crossings;
+        const auto scan = [&] {
+            crossings.clear();
+            uint32_t edges = 0;
+            for (int i = 0; i < count; ++i) {
+                const int code = int(std::lround((sample(i) - low) / amplitude * normalization));
+                scanner.feed(rising ? code : normalization - code);
+                if (scanner.risingCount() != edges) {
+                    crossings.push_back(scanner.lastRising());
+                    edges = scanner.risingCount();
+                }
+            }
+        };
+        scan();
+        if (const double candidate = scanner.retryCandidate()) {
+            scanner.confirm(candidate);
+            scan();
+        }
+        Summary summary;
+        scanner.finish(1.0, summary);
+        if (!summary.hasFrequency)
+            continue;
+        const double period = 1.0 / summary.frequencyHz;
+        for (size_t i = 1; i < crossings.size(); ++i) {
+            const double a = crossings[i - 1], b = crossings[i];
+            if (b - a < 4.0 || std::abs(b - a - period) > 0.2 * period)
+                continue;
+            const double distance = std::abs((a + b) / 2.0 - nearSample);
+            if (distance < bestDistance) {
+                best = {a, b, low + amplitude / 2.0, low + amplitude / 2.0};
+                bestDistance = distance;
+            }
+        }
+    }
+
+    if (best.valid())
+        for (int i = int(std::ceil(best.start)); i <= int(std::floor(best.end)); ++i) {
+            best.low = std::min<double>(best.low, samples[i]);
+            best.high = std::max<double>(best.high, peaks ? peaks[i] : samples[i]);
+        }
+    return best;
+}
 
 Result screenBasis(const int8_t *codes, int n, double rate, double zero, double factor)
 {

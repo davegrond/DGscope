@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFrame>
 #include <QTextStream>
@@ -10,17 +11,19 @@ class QLabel;
 class QPushButton;
 class QTimer;
 class DmmTrend;
+class DmmBarGraph;
+class DmmReadout;
 
 // DMM page. Shown when the meter is in DMM mode (SYST:MODE DMM).
-// Polls SYST:DMM:RES? 4 times a second and SYST:DMM:STAT? once a second
-// through MainWindow -> FramePump::request (tags 20-29). Function keys send
+// Requests the current reading more often than statistics. Replacing older
+// queued requests keeps the readout current when the link is busy. Function keys send
 // CONF:*, the rest AUTO, RANG, SYST:DMM:HOLD/REL, FUNC2 and
 // SYST:DMM:TEMP:UNIT. Each set is followed by a fresh poll, so the page
 // always shows what the meter reports, never what was asked.
 class DmmPanel : public QFrame {
     Q_OBJECT
 public:
-    explicit DmmPanel(QWidget *parent = nullptr);
+    explicit DmmPanel(QWidget *parent = nullptr, bool compact = false, bool largeDisplay = false);
 
     static constexpr int kTagFirst = 20;
     static constexpr int kTagLast = 29;
@@ -30,41 +33,54 @@ public:
     void onReply(int tag, const QString &text);
 
 signals:
-    void wantRequest(int tag, const QString &cmd, bool raw);
+    void wantRequest(int tag, const QString &cmd, bool raw, const QString &key);
     void wantSet(const QString &cmd);
+    void continuityChanged(bool closed);
 
 private:
-    enum Tag { TRes = 20, TStat, TRanges, TUnit };
+    enum Tag { TRes = 20, TStat, TRanges, TUnit, TType };
+    void request(Tag tag, const QString &cmd);
     void poll();
     void set(const QString &cmd);
     void applyResult(const QString &text);
     void applyStats(const QString &text);
     void applyRanges(const QString &text);
     void toggleLog(bool on);
+    void setReadout(const QString &value, const QString &unit = {});
     QString unitFor(int fn) const;
+    void setContinuity(bool closed);
 
     QTimer *m_timer = nullptr;
-    int m_tick = 0;
+    QTimer *m_continuityTimeout = nullptr;
+    QElapsedTimer m_statsClock;
+    QString m_lastResult;
     bool m_prefixed = false;
     bool m_active = false;
+    bool m_filtered = false;
+    bool m_trendGap = false;
+    bool m_continuityClosed = false;
+    unsigned long m_continuitySeq = 0;
     int m_fn = -1;           // dmm::Function index, -1 unknown
     QVector<double> m_ranges; // full scales of the current function
     unsigned long m_lastSeq = 0;
 
-    QLabel *m_value = nullptr;
-    QLabel *m_unit = nullptr;
+    DmmReadout *m_readout = nullptr;
     QLabel *m_func = nullptr;
     QLabel *m_second = nullptr;
     QLabel *m_flags = nullptr;
     QLabel *m_stats = nullptr;
     QList<QPushButton *> m_fnButtons;
+    QComboBox *m_functions = nullptr;
     QPushButton *m_auto = nullptr;
     QComboBox *m_range = nullptr;
     QPushButton *m_hold = nullptr;
     QPushButton *m_rel = nullptr;
     QPushButton *m_freq = nullptr;
     QComboBox *m_tunit = nullptr;
+    QComboBox *m_thermocouple = nullptr;
     QPushButton *m_log = nullptr;
+    QPushButton *m_filter = nullptr;
+    DmmBarGraph *m_barGraph = nullptr;
     DmmTrend *m_trend = nullptr;
     QFile m_logFile;
     QTextStream m_logOut;

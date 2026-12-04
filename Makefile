@@ -11,10 +11,11 @@ QT_PREFIX := /ucrt64/qt6-static
 QT_LIBDIR := $(QT_PREFIX)/lib
 QT_PLUGINS := $(QT_PREFIX)/share/qt6/plugins
 MOC       := $(QT_PREFIX)/share/qt6/bin/moc.exe
+RCC       := $(QT_PREFIX)/share/qt6/bin/rcc.exe
 
 QT_INCDIR := $(QT_PREFIX)/include/qt6
 QT_INCS   := -I$(QT_INCDIR) -I$(QT_INCDIR)/QtCore -I$(QT_INCDIR)/QtGui \
-             -I$(QT_INCDIR)/QtWidgets -I$(QT_INCDIR)/QtSerialPort
+             -I$(QT_INCDIR)/QtWidgets -I$(QT_INCDIR)/QtSerialPort -I$(QT_INCDIR)/QtNetwork
 INCS      := $(QT_INCS) -I.
 # Compiler only: Qt as -isystem, so -MMD leaves Qt headers out of the .d
 # files. g++ writes them as C:/msys64/... and make reads "C:" as a target.
@@ -32,11 +33,11 @@ CXX      := g++
 # -> deterministic death). -DQT_STATIC: belt and braces for static kits.
 CXXFLAGS := -std=c++17 -O2 -g -Wall -Wextra \
             -DQT_NO_DEBUG -DQT_CORE_LIB -DQT_GUI_LIB -DQT_WIDGETS_LIB \
-            -DQT_SERIALPORT_LIB
+            -DQT_SERIALPORT_LIB -DQT_NETWORK_LIB
 LDFLAGS  := -static -mwindows
 
 SRCS := $(wildcard *.cpp) $(wildcard core/*.cpp) $(wildcard ui/*.cpp)
-OBJS := $(patsubst %.cpp,$(BUILD)/%.o,$(SRCS))
+OBJS := $(patsubst %.cpp,$(BUILD)/%.o,$(SRCS)) $(BUILD)/qrc_displays.o
 
 # Headers containing Q_OBJECT.
 # core/x.h -> $(BUILD)/moc_core/x.cpp (mirrored under BUILD, keeps names unique).
@@ -50,13 +51,13 @@ vpath %.h core ui .
 # top-level Qt libs explicit (a .prl lists only dependencies), then the
 # .prl closure, minus libraries this kit lists but does not need.
 PRL_LIBS := $(shell sh prl-libs.sh $(QT_PREFIX) $(QT_LIBDIR) $(QT_PLUGINS) \
-    $(QT_PLUGINS)/platforms/qwindows.prl \
-    $(QT_LIBDIR)/Qt6Widgets.prl $(QT_LIBDIR)/Qt6SerialPort.prl \
+    $(QT_PLUGINS)/platforms/qwindows.prl $(QT_PLUGINS)/tls/qschannelbackend.prl \
+    $(QT_LIBDIR)/Qt6Widgets.prl $(QT_LIBDIR)/Qt6SerialPort.prl $(QT_LIBDIR)/Qt6Network.prl \
     | tr ' ' '\n' \
     | grep -vE '^(-lssl|-lglib-2\.0|-lintl|-lpcre2-8|%/|.*libQt6OpenGL\.a)$$' \
     | tr '\n' ' ')
-QT_LIBS := $(QT_PLUGINS)/platforms/libqwindows.a -L$(QT_LIBDIR) \
-    -lQt6Widgets -lQt6SerialPort $(PRL_LIBS) -ldbghelp -lbcrypt
+QT_LIBS := $(QT_PLUGINS)/platforms/libqwindows.a $(QT_PLUGINS)/tls/libqschannelbackend.a -L$(QT_LIBDIR) \
+    -lQt6Widgets -lQt6SerialPort -lQt6Network $(PRL_LIBS) -lssl -lcrypto -ldbghelp -lbcrypt -lwinmm -lz
 # -lbcrypt: MSYS2's static libcrypto calls BCryptGenRandom and its .prl
 # does not name bcrypt.
 
@@ -69,6 +70,13 @@ $(TARGET): $(OBJS) $(MOC_OBJS)
 $(BUILD)/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	MSYS2_ARG_CONV_EXCL=-MT $(CXX) $(CXXFLAGS) $(CXX_INCS) -MMD -MP -MT$@ -c $< -o $@
+
+$(BUILD)/qrc_displays.cpp: ui/displays.qrc ui/zoyi-segments.ttf ui/english.json
+	@mkdir -p $(dir $@)
+	$(RCC) -name zoyi_displays $< -o $@
+
+$(BUILD)/qrc_displays.o: $(BUILD)/qrc_displays.cpp
+	MSYS2_ARG_CONV_EXCL=-MT $(CXX) $(CXXFLAGS) $(CXX_INCS) -c $< -o $@
 
 $(BUILD)/moc_%.cpp: %.h
 	@mkdir -p $(dir $@)

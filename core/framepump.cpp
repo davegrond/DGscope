@@ -1,7 +1,10 @@
 #include "framepump.h"
 
 #include "lanczos.h"
+#include "desktopanalysis.h"
+#include <QRegularExpression>
 #include "scpiclient.h"
+#include "softwaretrigger.h"
 
 #include <QDateTime>
 #include <QSettings>
@@ -14,6 +17,8 @@ FramePump::FramePump(QObject *parent)
     // object and its children, so parentless members would keep UI-thread
     // affinity while the worker starts/stops them - unsupported and a
     // heap-corruption hazard.
+    , m_bodeDelay(this)
+    , m_bodeTimeout(this)
     , m_retry(this)
     , m_setupRetry(this)
     , m_watchdog(this)
@@ -23,8 +28,23 @@ FramePump::FramePump(QObject *parent)
     , m_idlePoll(this)
     , m_ovPos(this)
 {
+    m_bodeDelay.setSingleShot(true);
+    m_bodeTimeout.setSingleShot(true);
+    connect(&m_bodeDelay, &QTimer::timeout, this, &FramePump::captureBode);
+    connect(&m_bodeTimeout, &QTimer::timeout, this, [this] {
+        if (!m_bode.restoring)
+            finishBode(tr("Geen antwoord van de meter tijdens de sweep."));
+        else if (m_bode.restoreAttempts < 2)
+            restoreBode();
+        else
+            endBode(tr("Het herstel van de meterinstellingen is niet bevestigd."), true);
+    });
     // The view's saved render mode (WaveView reads the same key); renderSincChanged after.
-    m_alignSinc = QSettings().value(QStringLiteral("trace/sinc"), true).toBool();
+    const QSettings preferences;
+    m_align = preferences.value(QStringLiteral("trace/align"), true).toBool();
+    m_overviewLine = preferences.value(QStringLiteral("trace/overviewLine"), false).toBool();
+    m_stableTrigger = preferences.value(QStringLiteral("trace/stableTrigger"), false).toBool();
+    m_alignSinc = preferences.value(QStringLiteral("trace/sinc"), true).toBool();
     // Bench override of the rate cap: ZOYI_GUI_MIN_CYCLE_MS=0 runs uncapped.
     bool capOk = false;
     const int cap = qEnvironmentVariableIntValue("ZOYI_GUI_MIN_CYCLE_MS", &capOk);
@@ -101,6 +121,9 @@ void FramePump::start()
     m_dispGot = 0;
     m_setupMask = 0;
     m_setupQuiet = false;
+    m_autoScaling = false;
+    m_fftClock.invalidate();
+    m_edgeTrigger = true;
     m_refreshMask = 0;
     m_recPoll = false;
     m_recCheckAfterScal = false;
@@ -156,7 +179,7 @@ void FramePump::start()
     m_client->submit(QLatin1String(kCaps[6]), cookie(SCap, 6), true, true, true);
     m_client->submit(QLatin1String(kCaps[7]), cookie(SCap, 7), true, false, true);
     m_client->submit(QStringLiteral("*CLS"), 0, false, false, true);
-    emit info(QStringLiteral(". pump start (%1 pts/ch cap)")
+    emit info(tr(". Ophalen gestart (max. %1 punten per kanaal)")
                   .arg(m_points > 0 ? QString::number(m_points)
                                     : QStringLiteral("full window")));
     // Which channels are displayed decides what gets read every cycle.
@@ -171,6 +194,8 @@ void FramePump::stop()
 {
     if (!m_active)
         return;
+    if (m_bode.active)
+        endBode(tr("Verbinding onderbroken tijdens Bode. Controleer de generatoruitgang op de meter."), false);
     m_active = false;
     if (m_client) // the link may stay up (DMM/GEN): no queued scope traffic after this
         m_client->dropPumpWork();
@@ -185,14 +210,14 @@ void FramePump::stop()
     m_idle = false;
     m_recBusy = false;
     m_rolling = false;
-    emit info(QStringLiteral(". pump stop"));
+    emit info(tr(". Ophalen gestopt"));
 }
 
-void FramePump::sendSetup(bool quiet)
+void FramePump::sendSetup(bool quiet, bool horizontalKnown)
 {
     const int first = m_chOn[0] ? 1 : (m_chOn[1] ? 2 : 0);
     if (!first) {
-        emit info(QStringLiteral("! no channels displayed - waiting (turn a CH on)"));
+        emit info(tr("! Geen kanaal actief. Zet een kanaal aan."));
         m_watchdog.stop(); // nothing to cycle: the setup retry polls instead
         m_setupRetry.start();
         return;
@@ -201,10 +226,10 @@ void FramePump::sendSetup(bool quiet)
     // Horizontal truth for the screen window, then the WAV context. POIN 0
     // first so the barrier PRE reports the raw record (count + base
     // interval); the screen STAR/STOP follow once those are known.
-    m_client->submit(QStringLiteral("TIM:SCAL?"), cookie(SScal, 0), true, false,
-                     quiet);
-    m_client->submit(QStringLiteral("TRIG:POS?"), cookie(SPos, 0), true, false,
-                     quiet);
+    if (!horizontalKnown) {
+        m_client->submit(QStringLiteral("TIM:SCAL?"), cookie(SScal, 0), true, false, quiet);
+        m_client->submit(QStringLiteral("TRIG:POS?"), cookie(SPos, 0), true, false, quiet);
+    }
     m_client->submit(QStringLiteral("TRIG:STAT?"), cookie(RStat, 0), true, false,
                      quiet);
     m_client->submit(QStringLiteral("WAV:SOUR CHAN%1").arg(first), 0, false, false,
@@ -282,7 +307,7 @@ void FramePump::sendWindow(const QString &leadSet, bool ahead, bool checkRec)
                          true, key, ahead);
     m_client->submit(QStringLiteral("WAV:STAR?"), cookie(SWin, 0), true, false, true,
                      key, ahead);
-    emit info(QStringLiteral(". window STAR %1 STOP %2 of %3 (%4 s/div, trig %5%)")
+    emit info(tr(". Meetvenster STAR %1 STOP %2 van %3 (%4 s/div, trigger %5%)")
                   .arg(m_winStart)
                   .arg(m_winStart + m_winCount - 1)
                   .arg(m_recN)
@@ -301,7 +326,7 @@ double FramePump::recordStart(double preT0, int count, double xinc)
         return preT0;
     if (!m_xorigFallbackLogged) {
         m_xorigFallbackLogged = true;
-        emit info(QStringLiteral(". PRE xorig 0 at POS %1%, record start taken from POS")
+        emit info(QStringLiteral(". PRE xorig 0 bij POS %1%. Bufferstart bepaald via POS.")
                       .arg(m_pos, 0, 'f', 1));
     }
     return -(m_pos / 100.0) * double(count) * xinc;
@@ -317,10 +342,13 @@ void FramePump::computeScreenWindow()
                                                       : double(m_recN);
     const int n = qRound(qBound(1.0, screenN, double(m_recN)));
     int start = 1 + qRound(posFrac * double(m_recN - n)); // STAR is 1-based
-    // Running pan: dragging scrolls through the record,
-    // the trigger stays put. Same record, the window just slides.
-    if (m_viewShift != 0.0 && m_baseInt > 0.0)
-        start = qBound(1, start + qRound(m_viewShift / m_baseInt), qMax(1, m_recN - n + 1));
+    // Match the plot's trigger-relative time, using the acquired record's
+    // origin. The actual trigger position can differ from the requested POS.
+    if (m_baseInt > 0.0 && m_scal > 0.0 && m_recN > 1) {
+        const double left = -posFrac * 10.0 * m_scal + m_viewShift;
+        const double sample = (left - m_recT0) / m_baseInt;
+        start = 1 + qRound(qBound(0.0, sample, double(m_recN - n)));
+    }
     // Margin beyond both screen edges (fixed 2026-11-19): the sinc
     // kernel needs real neighbors at the visible edges (edge wiggle), and
     // a drag preview needs data past the edge (gap after release). Half a
@@ -337,15 +365,17 @@ void FramePump::computeScreenWindow()
 
 void FramePump::kickCycle()
 {
-    if (!m_active || !m_client)
+    if (m_bode.active)
+        return;
+    if (!m_active || !m_client || m_autoScaling)
         return;
     m_pace.stop(); // a window barrier may also kick; never two cycles
     m_retry.stop(); // ditto for a pending NAN retry
     const bool roll = rolling();
     if (roll != m_rolling) {
         m_rolling = roll;
-        emit info(roll ? QStringLiteral(". roll mode on (%1 s/div, Auto)").arg(m_scal)
-                       : QStringLiteral(". roll mode off"));
+        emit info(roll ? tr(". Rolmodus aan (%1 s/div, Auto)").arg(m_scal)
+                       : tr(". Rolmodus uit"));
         emit status(roll ? QStringLiteral("ROLL") : QStringLiteral("RUN"));
         m_preCache[0].clear();
         m_preCache[1].clear();
@@ -374,7 +404,8 @@ void FramePump::kickCycle()
 void FramePump::capsDone()
 {
     m_caps.done = true;
-    emit info(QStringLiteral(". caps: POIN %1, STALl %2, BOOT %3, PEAK %4, FRAMe %5, ENV %6, MEAS %7, CAP %8")
+    emit info(QStringLiteral(". Ondersteuning: POIN %1, STALl %2, BOOT %3, PEAK %4, FRAMe %5, ENV %6, MEAS "
+                             "%7, CAP %8")
                   .arg(m_caps.poin ? "yes" : "no", m_caps.stall ? "yes" : "no",
                        m_caps.boot ? "yes" : "no", m_caps.peak ? "yes" : "no",
                        m_caps.frame ? "yes" : "no", m_caps.env ? "yes" : "no",
@@ -403,21 +434,321 @@ void FramePump::requestLatest(int tag, const QString &cmd, bool raw, const QStri
 
 void FramePump::sendCommand(const QString &cmd)
 {
+    if (m_bode.active)
+        return;
     if (!m_client)
         return;
     m_client->submit(cmd, 0, false, false, false, QString(), true);
 }
 
+void FramePump::requestFirmware(int tag, const QString &cmd)
+{
+    if (m_client) {
+        const int timeout = cmd == QLatin1String("MMEM:UPL:END?") ? 30000 : 8000;
+        m_client->submit(cmd, (qint64(1) << 40) | (SUser << 8) | (tag & 0xff), true, false,
+                         true, {}, true, timeout);
+    }
+}
+
+void FramePump::sendFirmwareWrite(const QString &cmd, const QByteArray &data)
+{
+    if (m_client && !m_bode.active)
+        m_client->submit(cmd, 0, false, false, true, {}, true, 0, data);
+}
+
+void FramePump::uploadGeneratorWave(const QByteArray &codes)
+{
+    if (!m_client || m_bode.active || codes.size() < 4 || codes.size() > 2048 || codes.size() % 2)
+        return;
+    m_client->submit(QStringLiteral("SOUR:ARB:DATA"), 0, false, false, false, {}, true, 0, codes);
+}
+
+void FramePump::autoScale()
+{
+    if (m_bode.active)
+        return;
+    // OpenOSC's AutoSetup may trial very slow timebases. *OPC? waits
+    // for the final setup or restoration, up to 602 s on the meter.
+    constexpr int completionMs = 605000;
+    if (!m_active || !m_client || m_autoScaling)
+        return;
+    m_autoScaling = true;
+    emit autoScaleState(true, false);
+    ++m_gen;
+    dropRecord();
+    m_client->dropQueued(QStringLiteral("HORIZ"));
+    m_client->dropPumpWork();
+    m_pace.stop();
+    m_retry.stop();
+    m_ovPos.stop();
+    m_refresh.stop();
+    m_idlePoll.stop();
+    m_watchdog.stop();
+    m_setupRetry.stop();
+    m_viewShift = 0.0;
+    m_manualWin = false;
+    m_idle = false;
+    m_refreshMask = 0;
+    m_recPoll = m_recChanged = m_horizCheck = m_recCheckAfterScal = false;
+    m_nanSkips = 0;
+    m_ovAfterSettle = false;
+    m_settle = 0;
+    m_client->submit(QStringLiteral("AUToscale"), 0, false, false, false, QString(), true);
+    m_client->submit(QStringLiteral("*OPC?"), cookie(SAuto, 0), true, false, true,
+                     QString(), true, completionMs);
+    m_watchdog.start(completionMs + 5000);
+}
+
+void FramePump::startBode(double firstHz, double lastHz, int points)
+{
+    if (m_bode.active)
+        return;
+    if (!m_client || !m_active || !m_running || m_autoScaling || m_idle) {
+        emit bodeStatus(false, tr("Zet de oscilloscoop op Loopt en wacht op een opname."));
+        return;
+    }
+    if (!std::isfinite(firstHz) || !std::isfinite(lastHz) || firstHz < 10 || lastHz > 200000
+        || firstHz >= lastHz || points < 3 || points > 101) {
+        emit bodeStatus(false, tr("Kies een oplopend bereik van 10 Hz tot 200 kHz."));
+        return;
+    }
+
+    m_bode = BodeSweep{};
+    m_bode.active = true;
+    for (int i = 0; i < points; ++i)
+        m_bode.frequencies.append(firstHz * std::pow(lastHz / firstHz, double(i) / (points - 1)));
+    ++m_gen;
+    dropRecord();
+    m_client->dropQueued(QStringLiteral("HORIZ"));
+    m_client->dropPumpWork();
+    m_refresh.stop();
+    m_watchdog.stop();
+    m_idlePoll.stop();
+    m_pace.stop();
+    m_retry.stop();
+    m_setupRetry.stop();
+    emit bodeStatus(true, tr("Generator- en scope-instellingen uitlezen…"));
+    submitBode(QStringLiteral("SOUR:FUNC?"), BSnapshot);
+}
+
+void FramePump::submitBode(const QString &command, Step step, int index, bool raw)
+{
+    m_bodeTimeout.start(4500);
+    m_client->submit(command, cookie(step, index), true, raw, true, QStringLiteral("bode"), true);
+}
+
+void FramePump::setBode(const QString &command)
+{
+    m_client->submit(command, 0, false, false, true, QStringLiteral("bode"), true);
+}
+
+void FramePump::bodeText(Step step, int index, const QString &answer)
+{
+    m_bodeTimeout.stop();
+    const QString text = answer.trimmed();
+    if (step == BSnapshot) {
+        static const char *const queries[] = {"SOUR:FUNC?", "SOUR:FREQ?", "OUTP?", "TIM:SCAL?",
+                                              "TRIG:SWE?", "CHAN1:DISP?", "CHAN2:DISP?", "TRIG:STAT?"};
+        static const QRegularExpression shape(QStringLiteral("^(SIN|SQU|TRI|HALF|POS|RAMP)$"));
+        bool ok = false;
+        const double number = text.toDouble(&ok);
+        if (index == 0 && !shape.match(text).hasMatch()) {
+            finishBode(tr("Kies eerst een gewone generatorgolfvorm, zoals Sinus."));
+            return;
+        }
+        if ((index == 1 || index == 3) && !(ok && std::isfinite(number) && number > 0)) {
+            finishBode(tr("De generator- of scope-instelling kon niet worden uitgelezen."));
+            return;
+        }
+        if ((index == 2 && text != QLatin1String("0") && text != QLatin1String("1"))
+            || (index == 4 && text != QLatin1String("AUTO") && text != QLatin1String("NORM"))) {
+            finishBode(tr("Gebruik de oscilloscoop in doorlopende modus (Auto of Normaal)."));
+            return;
+        }
+        if ((index == 5 || index == 6) && text != QLatin1String("1")) {
+            finishBode(tr("Schakel CH1 en CH2 in. Gebruik CH1 als ingang en CH2 als uitgang."));
+            return;
+        }
+        if (index == 7 && (text == QLatin1String("STOP") || text.isEmpty() || text == QLatin1String("NAN"))) {
+            finishBode(tr("Start de opname voordat je een sweep start."));
+            return;
+        }
+        m_bode.saved.append(text);
+        if (index + 1 < int(std::size(queries))) {
+            submitBode(QString::fromLatin1(queries[index + 1]), BSnapshot, index + 1);
+            return;
+        }
+        m_bode.changed = true;
+        setBode(QStringLiteral("OUTP 0"));
+        setBode(QStringLiteral("SOUR:FREQ 1000"));
+        setBode(QStringLiteral("SOUR:FUNC SIN"));
+        setBode(QStringLiteral("TRIG:SWE AUTO"));
+        setBode(QStringLiteral("WAV:MODE RAW"));
+        setBode(QStringLiteral("WAV:FORM BYTE"));
+        setBode(QStringLiteral("WAV:SOUR CHAN1"));
+        setBode(QStringLiteral("WAV:STAR 1"));
+        setBode(QStringLiteral("WAV:POIN 0"));
+        setBode(QStringLiteral("WAV:POIN:MODE STR"));
+        submitBode(QStringLiteral("SOUR:FUNC?"), BSetup);
+    } else if (step == BSetup) {
+        if (index == 0 && text == QLatin1String("SIN"))
+            submitBode(QStringLiteral("TRIG:SWE?"), BSetup, 1);
+        else if (index == 1 && text == QLatin1String("AUTO"))
+            nextBodePoint();
+        else
+            finishBode(tr("De meter bevestigde de sinusinstelling of Auto-trigger niet."));
+    } else if (step == BFrequency) {
+        bool ok = false;
+        const double actual = text.toDouble(&ok);
+        if (!ok || !std::isfinite(actual) || std::abs(actual - m_bode.hz) > 0.002 * m_bode.hz + 0.002) {
+            finishBode(tr("De generator bevestigde de sweepfrequentie niet."));
+            return;
+        }
+        m_bode.hz = actual;
+        if (m_bode.point == 0) {
+            setBode(QStringLiteral("OUTP 1"));
+            submitBode(QStringLiteral("OUTP?"), BOutput);
+        } else {
+            m_bodeDelay.start(150 + int(8000 / m_bode.hz));
+        }
+    } else if (step == BOutput) {
+        if (text != QLatin1String("1")) {
+            finishBode(tr("De meter bevestigde de generatoruitgang niet."));
+            return;
+        }
+        m_bodeDelay.start(150 + int(8000 / m_bode.hz));
+    } else if (step == BPre) {
+        const QStringList pre = text.split(QLatin1Char(','));
+        const int available = pre.value(2).toInt();
+        const double dt = pre.value(4).toDouble();
+        if (available < 32 || !(dt > 0) || !std::isfinite(dt)) {
+            if (m_bode.captureAttempts < 2) {
+                m_bodeDelay.start(150);
+                return;
+            }
+            finishBode(tr("Geen bruikbare USB-opname voor de sweep ontvangen."));
+            return;
+        }
+        const int samples = qRound(qBound(32.0, std::ceil(6 / (m_bode.hz * dt)), double(available)));
+        setBode(QStringLiteral("WAV:STOP %1").arg(samples));
+        setBode(QStringLiteral("WAV:POIN 4096"));
+        submitBode(QStringLiteral("WAV:FRAM?"), BFrame, 0, true);
+    } else if (step == BRestore) {
+        bool ok = false;
+        const double number = text.toDouble(&ok);
+        const double saved = m_bode.saved.at(index).toDouble();
+        const bool same = index == 1 || index == 3
+            ? ok && std::abs(number - saved) <= std::abs(saved) * 1e-5 + 1e-9
+            : text == m_bode.saved.at(index);
+        if (!same) {
+            if (m_bode.restoreAttempts < 2)
+                restoreBode();
+            else
+                endBode(tr("Het herstel van de meterinstellingen is niet bevestigd."), true);
+            return;
+        }
+        if (index == 2) {
+            endBode(m_bode.status, true);
+            return;
+        }
+        if (index == 4) {
+            // Only reconnect the external circuit after the other settings are confirmed.
+            setBode(QStringLiteral("OUTP %1").arg(m_bode.saved.at(2)));
+            submitBode(QStringLiteral("OUTP?"), BRestore, 2);
+            return;
+        }
+        const int next = index == 1 ? 3 : index + 1;
+        static const char *const queries[] = {"SOUR:FUNC?", "SOUR:FREQ?", "OUTP?", "TIM:SCAL?", "TRIG:SWE?"};
+        submitBode(QString::fromLatin1(queries[next]), BRestore, next);
+    }
+}
+
+void FramePump::nextBodePoint()
+{
+    if (m_bode.point >= m_bode.frequencies.size()) {
+        finishBode(tr("Sweep klaar · %1 van %2 punten bruikbaar.").arg(m_bode.valid).arg(m_bode.point));
+        return;
+    }
+    m_bode.hz = m_bode.frequencies.at(m_bode.point);
+    m_bode.captureAttempts = 0;
+    const double desired = 0.6 / m_bode.hz;
+    const double scale = ladderStep(desired, +1);
+    emit bodeStatus(true, tr("Punt %1/%2 · %3 Hz").arg(m_bode.point + 1)
+                      .arg(m_bode.frequencies.size()).arg(m_bode.hz, 0, 'g', 6));
+    setBode(QStringLiteral("TIM:SCAL %1").arg(scale, 0, 'g', 9));
+    setBode(QStringLiteral("SOUR:FREQ %1").arg(m_bode.hz, 0, 'f', 3));
+    submitBode(QStringLiteral("SOUR:FREQ?"), BFrequency);
+}
+
+void FramePump::captureBode()
+{
+    ++m_bode.captureAttempts;
+    setBode(QStringLiteral("WAV:POIN 0"));
+    setBode(QStringLiteral("WAV:SNAP"));
+    submitBode(QStringLiteral("WAV:PRE?"), BPre);
+}
+
+void FramePump::cancelBode()
+{
+    if (m_bode.active && !m_bode.restoring)
+        finishBode(tr("Sweep gestopt."));
+}
+
+void FramePump::finishBode(const QString &message)
+{
+    if (!m_bode.changed) {
+        endBode(message, true);
+        return;
+    }
+    m_bode.status = message;
+    m_bode.restoring = true;
+    emit bodeStatus(true, tr("Generator- en scope-instellingen herstellen…"));
+    restoreBode();
+}
+
+void FramePump::restoreBode()
+{
+    m_bodeDelay.stop();
+    ++m_bode.restoreAttempts;
+    ++m_gen;
+    m_client->dropQueued(QStringLiteral("bode"));
+    setBode(QStringLiteral("OUTP 0"));
+    setBode(QStringLiteral("SOUR:FREQ 1000"));
+    setBode(QStringLiteral("SOUR:FUNC %1").arg(m_bode.saved.at(0)));
+    setBode(QStringLiteral("SOUR:FREQ %1").arg(m_bode.saved.at(1)));
+    setBode(QStringLiteral("TIM:SCAL %1").arg(m_bode.saved.at(3)));
+    setBode(QStringLiteral("TRIG:SWE %1").arg(m_bode.saved.at(4)));
+    submitBode(QStringLiteral("SOUR:FUNC?"), BRestore);
+}
+
+void FramePump::endBode(QString message, bool resume)
+{
+    m_bodeDelay.stop();
+    m_bodeTimeout.stop();
+    m_client->dropQueued(QStringLiteral("bode"));
+    m_bode = BodeSweep{};
+    if (resume) {
+        m_ovDue = true;
+        resyncSetup();
+    }
+    emit bodeStatus(false, message);
+}
+
 void FramePump::onText(qint64 cookieV, const QString &cmd, const QString &answer)
 {
-    Q_UNUSED(cmd);
     const int step = int((cookieV >> 8) & 0xff);
     const int ch = int(cookieV & 0xff);
+    if (m_bode.active && current(cookieV) && step >= BSnapshot && step <= BRestore) {
+        bodeText(Step(step), ch, answer);
+        return;
+    }
     if ((cookieV >> 40) == 1 && step == SUser) {
+        if (m_active && cmd == QLatin1String("TRIG:MODE?"))
+            updateTriggerType(answer.trimmed());
         emit reply(ch, answer.trimmed(), QByteArray());
         return;
     }
-    if (!m_active)
+    if (!m_active || m_bode.active)
         return;
     // State answers are plain reads, valid whatever the gen: a window
     // barrier bumps gen while the connect-time reads are still queued.
@@ -433,7 +764,7 @@ void FramePump::onText(qint64 cookieV, const QString &cmd, const QString &answer
         // back the old value, and the dock has to snap back to it.
         if (changed || step == SSet)
             emit stateChanged(m_state);
-        if (step == SSet) {
+        if (step == SSet && !m_autoScaling) {
             // The set released the frame lease: restart the cycle (idle:
             // refetch the held record so the new vertical state shows).
             if (m_idle) {
@@ -511,8 +842,9 @@ void FramePump::onText(qint64 cookieV, const QString &cmd, const QString &answer
             m_refreshMask |= 1;
         }
     } else if (step == SPos || step == RPos) {
-        const double v = answer.toDouble();
-        if (v >= 0.0 && v <= 100.0) {
+        bool ok = false;
+        const double v = answer.toDouble(&ok);
+        if (ok && v >= 0.0 && v <= 100.0) {
             if (step == RPos && std::abs(v - m_pos) >= 0.05)
                 m_ovPos.start(); // moved on the meter: the record moved too
             m_pos = v;
@@ -521,6 +853,53 @@ void FramePump::onText(qint64 cookieV, const QString &cmd, const QString &answer
             m_setupMask |= 2;
             m_refreshMask |= 2;
         }
+    } else if (step == SAuto) {
+        m_deepDue = !m_running;
+        m_ovDue = true;
+        if (answer.trimmed() != QLatin1String("1")) {
+            m_autoScaling = false;
+            emit autoScaleState(false, false);
+            resyncSetup();
+            return;
+        }
+        m_client->submit(QStringLiteral("ACQ:SETT?"), cookie(SAutoSettings, 0), true, false, true,
+                         QString(), true);
+    } else if (step == SAutoSettings) {
+        m_autoScaling = false;
+        const QStringList fields = answer.trimmed().split(QLatin1Char('|'));
+        bool scaleOk = false, posOk = false;
+        const double scale = fields.value(0).toDouble(&scaleOk);
+        const double position = fields.value(6).toDouble(&posOk);
+        if (fields.size() < 20 || !scaleOk || !posOk || !std::isfinite(scale) || scale <= 0.0
+            || !std::isfinite(position) || position < 0.0 || position > 100.0
+            || (fields.at(10) != QLatin1String("0") && fields.at(10) != QLatin1String("1"))
+            || (fields.at(15) != QLatin1String("0") && fields.at(15) != QLatin1String("1"))) {
+            emit autoScaleState(false, false);
+            resyncSetup();
+            return;
+        }
+        m_scal = scale;
+        m_pos = position;
+        m_offs = (0.5 - m_pos / 100.0) * 10.0 * m_scal;
+        m_setupMask = 3;
+        m_setupQuiet = true;
+        m_preCache[0].clear();
+        m_preCache[1].clear();
+        constexpr int offsets[] = {0, 3, 4, 1, 2}; // DeviceState fields in ACQ:SETT order
+        for (int c = 0; c < 2; ++c) {
+            const int start = 10 + c * 5;
+            m_chOn[c] = fields.at(start) == QLatin1String("1");
+            for (int f = 0; f < DeviceState::FieldCount; ++f)
+                applyPoll(c * DeviceState::FieldCount + f, fields.at(start + offsets[f]));
+        }
+        applyPoll(DeviceState::kTrigBase + DeviceState::TSour, fields.at(2));
+        applyPoll(DeviceState::kTrigBase + DeviceState::TSlop, fields.at(3));
+        applyPoll(DeviceState::kTrigBase + DeviceState::TLev, fields.at(4));
+        applyPoll(DeviceState::kTrigBase + DeviceState::TNrej, fields.at(5));
+        updateTriggerType(fields.value(20));
+        emit stateChanged(m_state);
+        emit autoScaleState(false, true);
+        sendSetup(true, true);
     } else if (step == RStat || step == SRun) {
         onStatus(answer.trimmed(), step == SRun);
     } else if (step == KSeq) {
@@ -589,7 +968,7 @@ void FramePump::onText(qint64 cookieV, const QString &cmd, const QString &answer
             if (count > 0 && xinc > 0.0) {
                 if (m_setupQuiet
                     && (count != m_recN || std::abs(xinc - m_baseInt) > 1e-6 * xinc)) {
-                    emit info(QStringLiteral(". record now %1 pts, %2 s/pt (was %3, %4)")
+                    emit info(tr(". Opnamebuffer nu %1 punten, %2 s/punt (was %3, %4)")
                                   .arg(count)
                                   .arg(xinc)
                                   .arg(m_recN)
@@ -597,6 +976,7 @@ void FramePump::onText(qint64 cookieV, const QString &cmd, const QString &answer
                 }
                 m_recN = count;
                 m_baseInt = xinc;
+                m_recT0 = recordStart(f.at(5).toDouble(), count, xinc);
                 m_setupMask |= 4;
                 baseOk = true;
             }
@@ -606,7 +986,7 @@ void FramePump::onText(qint64 cookieV, const QString &cmd, const QString &answer
             sendWindow(QString(), false, false);
         } else {
             // Nothing would ever restart the pump. Redo the setup.
-            emit info(QStringLiteral("! base PRE unusable (%1), setup again in 2 s")
+            emit info(QStringLiteral("! Basisgegevens PRE onbruikbaar (%1). Nieuwe poging over 2 s.")
                           .arg(answer));
             m_watchdog.stop();
             m_setupRetry.start();
@@ -617,6 +997,8 @@ void FramePump::onText(qint64 cookieV, const QString &cmd, const QString &answer
             const int count = f.at(2).toInt();
             const double xinc = f.at(4).toDouble();
             const bool sameRate = std::abs(xinc - m_baseInt) <= 1e-6 * xinc;
+            if (count > 0 && xinc > 0.0 && !m_rolling)
+                m_recT0 = recordStart(f.at(5).toDouble(), count, xinc);
             // Roll timebase: the record grows sample by sample, so a
             // count change at the same rate is not a new record. Redoing
             // the window on it looped forever at 500 ms/div.
@@ -625,7 +1007,7 @@ void FramePump::onText(qint64 cookieV, const QString &cmd, const QString &answer
                 if (count > 0)
                     m_recN = count;
             } else if (count > 0 && xinc > 0.0 && (count != m_recN || !sameRate)) {
-                emit info(QStringLiteral(". record now %1 pts, %2 s/pt (was %3, %4)")
+                emit info(tr(". Opnamebuffer nu %1 punten, %2 s/punt (was %3, %4)")
                               .arg(count)
                               .arg(xinc)
                               .arg(m_recN)
@@ -698,13 +1080,13 @@ void FramePump::onText(qint64 cookieV, const QString &cmd, const QString &answer
             // at slow timebases, or the DMA copy race). Skip and retry. Log
             // the first skip of a run only, the count when it ends.
             if (m_nanSkips++ == 0)
-                emit info(QStringLiteral(". seq %1 - frame skipped").arg(answer));
+                emit info(tr(". Opname %1 overgeslagen").arg(answer));
             m_retry.start();
             return;
         }
         const bool waited = m_nanSkips > 0;
         if (m_nanSkips > 1)
-            emit info(QStringLiteral(". seq NAN run ended, %1 frames skipped")
+            emit info(tr(". Reeks met NAN beëindigd. %1 opnamen overgeslagen.")
                           .arg(m_nanSkips));
         m_nanSkips = 0;
         if (seq != m_seq) {
@@ -739,7 +1121,7 @@ bool FramePump::applyCyclePre(int ch, const QString &answer)
         const QStringList f = answer.split(QLatin1Char(','));
         ChannelFrame &cf = m_cycle.ch[ch - 1];
         if (f.size() < 10) {
-            emit info(QStringLiteral("! short PRE (%1)").arg(answer));
+            emit info(QStringLiteral("! Onvolledig PRE-antwoord (%1)").arg(answer));
             return false;
         }
         m_cyclePeak[ch - 1] = f.at(1).toInt() == 1;
@@ -752,7 +1134,7 @@ bool FramePump::applyCyclePre(int ch, const QString &answer)
         cf.vdiv = cf.yinc * kCodesPerDiv;
         cf.offs = cf.yorg * cf.yinc;
         if (cf.count <= 0 || cf.xinc <= 0.0 || cf.yinc <= 0.0) {
-            emit info(QStringLiteral("! bad PRE (%1) - channel %2 skipped")
+            emit info(tr("! Ongeldig PRE-antwoord (%1). Kanaal %2 overgeslagen.")
                           .arg(answer)
                           .arg(ch));
             return false;
@@ -803,6 +1185,30 @@ void FramePump::onRaw(qint64 cookieV, const QString &cmd, const QByteArray &data
         return;
     }
     if (!m_active)
+        return;
+    const int captureStep = int((cookieV >> 8) & 0xff);
+    if (m_bode.active && current(cookieV) && captureStep == BFrame) {
+        m_bodeTimeout.stop();
+        WaveFrame capture;
+        bool parsed = false;
+        double gain = qQNaN(), phase = qQNaN();
+        if (parseBlock(data, capture.seq, capture.ch, parsed)) {
+            const double origin = capture.ch[0].xorig;
+            const auto source = desktopAnalysis::fundamental(capture.ch[0], m_bode.hz, origin);
+            const auto output = desktopAnalysis::fundamental(capture.ch[1], m_bode.hz, origin);
+            if (std::abs(source) > 0 && std::abs(output) > 0) {
+                const auto ratio = output / source;
+                gain = 20 * std::log10(std::abs(ratio));
+                phase = std::arg(ratio) * 180 / desktopAnalysis::pi;
+                ++m_bode.valid;
+            }
+        }
+        emit bodePoint(m_bode.hz, gain, phase);
+        ++m_bode.point;
+        nextBodePoint();
+        return;
+    }
+    if (m_bode.active)
         return;
     if (((cookieV >> 8) & 0xff) == SCap) {
         const int idx = int(cookieV & 0xff);
@@ -881,6 +1287,15 @@ void FramePump::onRaw(qint64 cookieV, const QString &cmd, const QByteArray &data
     channelDone();
 }
 
+void FramePump::updateTriggerType(const QString &mode)
+{
+    if (mode == QLatin1String("EDGE"))
+        m_edgeTrigger = true;
+    else if (mode == QLatin1String("PULS") || mode == QLatin1String("RUNT")
+             || mode == QLatin1String("SLOP") || mode == QLatin1String("VID"))
+        m_edgeTrigger = false;
+}
+
 bool FramePump::rolling() const
 {
     // Firmware rule (request.hpp): ACQ:ROLL on, TIM:SCAL >= 200 ms/div,
@@ -888,7 +1303,7 @@ bool FramePump::rolling() const
     const TriggerState &t = m_state.trig;
     const Telemetry &y = m_state.tele;
     const bool rollOn = !(y.known & (1 << DeviceState::YRoll)) || y.roll;
-    return m_running && !m_idle && rollOn && m_scal >= 0.2 * (1.0 - 1e-6)
+    return m_edgeTrigger && m_running && !m_idle && rollOn && m_scal >= 0.2 * (1.0 - 1e-6)
            && (t.known & (1 << DeviceState::TSwe)) && t.sweep == 0;
 }
 
@@ -954,7 +1369,7 @@ bool FramePump::parseBlock(const QByteArray &data, int &seq, ChannelFrame (&out)
     const int nch = hdr.size() >= 2 ? hdr.at(1).toInt(&nchOk) : 0;
     if (!seqOk || !nchOk || nch < 1 || nch > 2) {
         if (err)
-            *err = QStringLiteral("! bad WAV:FRAM? header");
+            *err = tr("! Ongeldige kop van WAV:FRAM?");
         return false;
     }
     ++pos;
@@ -974,7 +1389,7 @@ bool FramePump::parseBlock(const QByteArray &data, int &seq, ChannelFrame (&out)
         const QStringList f = line.split(QLatin1Char(','));
         if (f.size() < 11 || !f.at(0).startsWith(QLatin1String("CHAN"))) {
             if (err)
-                *err = QStringLiteral("! bad block channel line (%1)").arg(line);
+                *err = tr("! Ongeldige kanaalregel in gegevensblok (%1)").arg(line);
             return false;
         }
         const int c = f.at(0).mid(4).toInt();
@@ -1005,7 +1420,7 @@ bool FramePump::parseBlock(const QByteArray &data, int &seq, ChannelFrame (&out)
         const int need = pts * bpp;
         if (pos + need > data.size()) {
             if (err)
-                *err = QStringLiteral("! short block payload (%1 < %2)")
+                *err = QStringLiteral("! Onvolledig gegevensblok (%1 < %2)")
                            .arg(data.size() - pos)
                            .arg(need);
             return false;
@@ -1041,7 +1456,7 @@ void FramePump::handleFrameBlock(const QByteArray &data)
         if (!m_rolling) {
             const bool fast = m_cycleStopwatch.elapsed() < 250;
             if (m_nanSkips++ == 0)
-                emit info(QStringLiteral(". frame NAN - frame skipped"));
+                emit info(tr(". NAN-antwoord. Opname overgeslagen."));
             // A fast NAN (< 250 ms, not a 1 s waitFrame timeout) means
             // WAV:FRAM? failed immediately: typically -222 because the
             // record shrank (CH2 toggled, timebase/depth changed on meter)
@@ -1068,7 +1483,7 @@ void FramePump::handleFrameBlock(const QByteArray &data)
     if (!m_rolling) {
         const bool waited = m_nanSkips > 0;
         if (m_nanSkips > 1)
-            emit info(QStringLiteral(". seq NAN run ended, %1 frames skipped")
+            emit info(tr(". Reeks met NAN beëindigd. %1 opnamen overgeslagen.")
                           .arg(m_nanSkips));
         m_nanSkips = 0;
         if (seq != m_seq) {
@@ -1095,6 +1510,14 @@ void FramePump::handleFrameBlock(const QByteArray &data)
             cf.xorig = right - double(cf.count - 1) * cf.xinc;
             cf.tshift = 0.0;
         } else {
+            if (m_winPoin == 0 && m_baseInt > 0.0
+                && std::abs(cf.xinc - m_baseInt) > 1e-6 * cf.xinc) {
+                // This new acquisition already uses another sampling plan.
+                // Re-read the record before positioning its window.
+                m_ovDue = true;
+                resyncSetup();
+                return;
+            }
             cf.stride = m_baseInt > 0.0 ? qMax(1, qRound(cf.xinc / m_baseInt)) : 1;
             if (m_baseInt > 0.0) {
                 const double t0 = cf.xorig - double(m_winStart - 1) * m_baseInt;
@@ -1203,16 +1626,39 @@ void FramePump::frameDone()
     // step this frame is good only if the meter's answer confirms the
     // window it was fetched with.
     bool resend = false;
+    if (m_running && !m_rolling && m_scal > 0.0 && m_baseInt > 0.0) {
+        const double span = 10.0 * m_scal;
+        const double minCenter = m_cycle.recT0 + span / 2.0;
+        const double maxCenter = m_cycle.recT1 - span / 2.0;
+        const double center = minCenter <= maxCenter
+            ? qBound(minCenter, m_offs + m_viewShift, maxCenter)
+            : (m_cycle.recT0 + m_cycle.recT1) / 2.0;
+        bool haveTrace = false, inView = false;
+        for (const ChannelFrame &ch : m_cycle.ch) {
+            if (!ch.valid || ch.count < 2)
+                continue;
+            haveTrace = true;
+            const double last = ch.xorig + (ch.count - 1) * ch.xinc;
+            inView |= ch.xorig < center + span / 2.0 && last > center - span / 2.0;
+        }
+        if (haveTrace && !inView) {
+            const int start = m_winStart, count = m_winCount;
+            computeScreenWindow();
+            resend = start != m_winStart || count != m_winCount;
+        }
+    }
     if (m_refreshMask == 3) {
         m_refreshMask = 0;
         if (m_running && !m_rolling) {
             const int oldStart = m_winStart, oldCount = m_winCount;
             computeScreenWindow();
-            resend = m_winStart != oldStart || m_winCount != oldCount;
+            resend |= m_winStart != oldStart || m_winCount != oldCount;
             if (m_settle == 1)
                 m_settle = resend ? 2 : 0;
         }
     }
+    if (resend)
+        m_settle = 2; // keep the previous trace until the corrected window answers
     if (!m_running)
         m_settle = 0;
     if (m_rolling) {
@@ -1223,8 +1669,9 @@ void FramePump::frameDone()
         m_ovDue = m_ovAfterSettle = false;
     }
     m_cycle.settled = m_settle == 0;
-    if (m_align && !m_rolling)
-        alignTrigger();
+    const bool aligned = m_edgeTrigger && m_align && !m_rolling && alignTrigger();
+    if (m_edgeTrigger && m_stableTrigger && !aligned)
+        recoverTrigger();
     emit frame(m_cycle);
     ++m_frames;
     rateTick();
@@ -1245,22 +1692,35 @@ void FramePump::frameDone()
         m_ovAfterSettle = false;
         m_ovDue = true;
     }
-    if (m_running && m_ovDue) {
-        m_ovDue = false;
+    const bool fftDue = m_running && !m_rolling && m_desktopFft && m_cycle.settled
+        && m_recN > 0 && m_baseInt > 0.0 && (!m_fftClock.isValid() || m_fftClock.elapsed() >= 500);
+    if (m_running && (m_ovDue || fftDue)) {
+        const bool overviewDue = m_ovDue;
+        if (fftDue)
+            m_fftClock.restart();
         // From about 20 ms/div the screen window is the whole record, and
         // every capture comes 500 ms or more after the last, so a fetch
         // here ran on every frame: 0.4 f/s at 50 ms/div where the meter
         // gives 2.1 (measured 2026-11-20). The frame already holds
         // the record: hand it to the strip as is.
         const int edge = m_recN / 100;
-        if (m_recN > 0 && m_winStart <= 1 + edge
+        if ((!(m_overviewLine || fftDue) || m_winPoin == 0) && m_recN > 0 && m_winStart <= 1 + edge
             && m_winStart + m_winCount - 1 >= m_recN - edge) {
             WaveFrame r = m_cycle;
             r.full = true;
             r.settled = true;
-            emit record(r);
+            m_ovDue = false;
+            if (overviewDue)
+                emit record(r);
+            if (fftDue)
+                emit fftFrame(r);
         } else {
-            startRecordFetch(false);
+            // Share the transfer if both views need it. Keep larger overview
+            // requests separate so continuous FFT traffic stays bounded.
+            const bool shared = overviewDue && fftDue && m_recN <= kSpectrumCaptureSamples;
+            m_ovDue = overviewDue && fftDue && !shared;
+            startRecordFetch(false, shared ? RecordPurpose::Both
+                                          : fftDue ? RecordPurpose::Spectrum : RecordPurpose::Overview);
             return;
         }
     }
@@ -1312,6 +1772,8 @@ void FramePump::frameDone()
 
 void FramePump::refreshHoriz()
 {
+    if (m_bode.active)
+        return;
     if (!m_active || !m_client)
         return;
     m_refreshMask = 0;
@@ -1366,10 +1828,12 @@ double FramePump::ladderStep(double cur, int dir)
 
 void FramePump::stepTimeScale(double s)
 {
+    if (m_bode.active)
+        return;
     // View requested a new timebase (wheel). Send SCAL + window as one
     // coalesced group; local state updates immediately so the preview and
     // the next window agree even before the device answers.
-    if (!m_active || !m_client || !m_running)
+    if (!m_active || !m_client || !m_running || m_autoScaling)
         return;
     if (s <= 0.0)
         return;
@@ -1413,9 +1877,11 @@ void FramePump::stepTimeScale(double s)
 
 void FramePump::setViewShift(double s)
 {
+    if (m_bode.active)
+        return;
     // Running pan: only WAV:STAR/STOP move, no TRIG:POS or TIM:OFFS, so the
     // meter's capture (and its record) is unchanged. Ignored in roll mode.
-    if (!m_active || !m_client || !m_running || m_idle || m_rolling)
+    if (!m_active || !m_client || !m_running || m_idle || m_rolling || m_autoScaling)
         return;
     m_viewShift = s;
     computeScreenWindow();
@@ -1425,10 +1891,12 @@ void FramePump::setViewShift(double s)
 
 void FramePump::setViewWindow(double center, double span)
 {
+    if (m_bode.active)
+        return;
     // Stopped-mode deep zoom/pan: the view owns STAR/STOP directly and
     // every change re-fetches real samples (POIN 0 when it fits, so the
     // window is never decimated).
-    if (!m_active || !m_client || m_running || m_baseInt <= 0.0)
+    if (!m_active || !m_client || m_running || m_baseInt <= 0.0 || m_autoScaling)
         return;
     const int start =
         1 + qRound((center - span / 2.0 - m_recT0) / m_baseInt);
@@ -1449,10 +1917,10 @@ void FramePump::rateTick()
                 pts = qMax(pts, c.count);
         QString align;
         if (m_align && m_alignHit + m_alignMiss > 0)
-            align = QStringLiteral(", trig align %1/%2")
+            align = tr(", triggeruitlijning %1/%2")
                         .arg(m_alignHit)
                         .arg(m_alignHit + m_alignMiss);
-        emit info(QStringLiteral(". pump %1 f/s (%2 pts/ch%3)")
+        emit info(tr(". Ophalen met %1 opnamen/s (%2 punten/kanaal%3)")
                       .arg(m_frames * 1000.0 / ms, 0, 'f', 1)
                       .arg(pts)
                       .arg(align));
@@ -1473,8 +1941,8 @@ void FramePump::onStatus(const QString &answer, bool barrier)
     bool resumed = false;
     if (run != m_running) {
         m_running = run;
-        emit info(run ? QStringLiteral(". acquisition running (%1)").arg(answer)
-                      : QStringLiteral(". acquisition stopped"));
+        emit info(run ? tr(". Opname loopt (%1)").arg(answer)
+                      : tr(". Opname gestopt"));
         if (run) {
             m_deepDue = false;
             if (m_idle || m_manualWin) {
@@ -1513,21 +1981,31 @@ void FramePump::resumeFromIdle()
     m_refresh.start(1500);
 }
 
-void FramePump::startRecordFetch(bool deep)
+void FramePump::setOverviewLine(bool on)
+{
+    m_overviewLine = on;
+    if (m_running && !m_rolling)
+        m_ovDue = true;
+}
+
+void FramePump::startRecordFetch(bool deep, RecordPurpose purpose)
 {
     m_recBusy = true;
     m_recDeep = deep;
+    m_recPurpose = purpose;
     m_rec = WaveFrame{};
     m_recPending = 0;
     m_sour = 0; // the chain moves WAV:SOUR: the next cycle sets it again
     const QString key = QStringLiteral("REC");
-    if (!deep && m_recN > 0 && m_baseInt > 0.0 && m_caps.env) {
+    if (!deep && purpose == RecordPurpose::Overview && !m_overviewLine
+        && m_recN > 0 && m_baseInt > 0.0 && m_caps.env) {
         m_client->submit(QStringLiteral("WAV:ENV? 400"), cookie(KEnv, 0), true, true,
                          true, key, true);
         m_watchdog.start(4000);
         return;
     }
     if (!deep && m_recN > 0 && m_baseInt > 0.0) {
+        const int count = purpose == RecordPurpose::Spectrum ? qMin(m_recN, kSpectrumCaptureSamples) : m_recN;
         // Running overview from frameDone(): read the whole record from the
         // frame ALREADY leased by this cycle (no WAV:SNAP, no repeated
         // WAV:PRE?). Sending WAV:SNAP or a second WAV:PRE? in Normal trigger
@@ -1539,7 +2017,7 @@ void FramePump::startRecordFetch(bool deep)
                 continue;
             ChannelFrame &rf = m_rec.ch[i];
             const ChannelFrame &cf = m_cycle.ch[i];
-            rf.count = m_recN;
+            rf.count = count;
             rf.xinc = m_baseInt;
             rf.xorig = m_recT0;
             rf.yinc = cf.yinc;
@@ -1553,7 +2031,7 @@ void FramePump::startRecordFetch(bool deep)
                              true, key, true);
             m_client->submit(QStringLiteral("WAV:STAR 1"), 0, false, false, true, key,
                              true);
-            m_client->submit(QStringLiteral("WAV:STOP %1").arg(m_recN), 0, false, false,
+            m_client->submit(QStringLiteral("WAV:STOP %1").arg(count), 0, false, false,
                              true, key, true);
             m_client->submit(QStringLiteral("WAV:POIN 0"), 0, false, false, true, key,
                              true);
@@ -1585,7 +2063,7 @@ bool FramePump::dropRecord()
         return false;
     m_client->dropQueued(QStringLiteral("REC"));
     m_recBusy = false;
-    if (!m_recDeep)
+    if (!m_recDeep && m_recPurpose != RecordPurpose::Spectrum)
         m_ovDue = true; // the overview was cut short: fetch it again later
     return true;
 }
@@ -1635,14 +2113,17 @@ void FramePump::finishRecord()
                 }
             }
         }
-        if (m_rec.running)
-            emit info(QStringLiteral(". overview record %1 pts").arg(cf.count));
-        emit record(m_rec);
+        if (m_rec.running && m_recPurpose != RecordPurpose::Spectrum)
+            emit info(tr(". Bufferoverzicht met %1 punten").arg(cf.count));
+        if (m_recPurpose != RecordPurpose::Spectrum)
+            emit record(m_rec);
+        if (m_desktopFft && m_recPurpose != RecordPurpose::Overview)
+            emit fftFrame(m_rec);
     }
     if (m_recDeep && !m_running) {
         m_deepDue = false;
         if (first < 0) {
-            emit info(QStringLiteral("! stopped: whole-record fetch returned no data"));
+            emit info(tr("! De meter is gestopt en stuurde geen opnamebuffer"));
             kickCycle(); // keep the stopped path (window re-fetches) going
             return;
         }
@@ -1651,7 +2132,7 @@ void FramePump::finishRecord()
         m_pace.stop();
         m_retry.stop();
         m_idlePoll.start();
-        emit info(QStringLiteral(". stopped: whole record held (%1 pts/ch), pump idle")
+        emit info(tr(". Gestopt. Opnamebuffer bewaard (%1 punten/kanaal).")
                       .arg(m_rec.ch[first].count));
         return;
     }
@@ -1660,6 +2141,8 @@ void FramePump::finishRecord()
 
 void FramePump::runStop(bool run)
 {
+    if (m_bode.active)
+        return;
     if (!m_active || !m_client)
         return;
     // Unquiet: echoed in the console with its SYST:ERR? check. The status
@@ -1672,6 +2155,8 @@ void FramePump::runStop(bool run)
 
 void FramePump::arm()
 {
+    if (m_bode.active)
+        return;
     if (!m_active || !m_client)
         return;
     m_client->submit(QStringLiteral("SING"), 0, false, false, false, QString(), true);
@@ -1681,6 +2166,8 @@ void FramePump::arm()
 
 void FramePump::center()
 {
+    if (m_bode.active)
+        return;
     // Running only (not roll): stopped, the view centers locally inside the held record.
     if (!m_active || !m_client || !m_running || m_idle || m_rolling)
         return;
@@ -1772,7 +2259,7 @@ bool FramePump::applyPoll(int idx, const QString &answer)
             m_recPoll = true;
             if (m_running)
                 m_ovDue = true;
-            emit info(QStringLiteral(". CH%1 %2").arg(c + 1).arg(v ? "on" : "off"));
+            emit info(QStringLiteral(". CH%1 %2").arg(c + 1).arg(v ? tr("aan") : tr("uit")));
         }
         break;
     }
@@ -1817,6 +2304,8 @@ bool FramePump::applyTrigPoll(int idx, const QString &answer)
             if (s != 1 && s != 2)
                 return false;
             changed = first || s != t.source;
+            if (changed)
+                m_state.tele.known &= ~((1 << DeviceState::YFcnt) | (1 << DeviceState::YFqual));
             t.source = s;
             break;
         }
@@ -1903,8 +2392,8 @@ bool FramePump::applyTrigPoll(int idx, const QString &answer)
         setD(y.coreHz, hz, first);
         if (std::abs(hz - 200e6) > 0.5 && !m_perfWarned) {
             m_perfWarned = true;
-            emit info(QStringLiteral("! core clock %1 MHz, not 200: USB data needs the "
-                                     "200/100 profile")
+            emit info(QStringLiteral("! Klokfrequentie %1 MHz. Gegevensoverdracht via USB vereist het "
+                                     "200/100-profiel.")
                           .arg(hz / 1e6, 0, 'f', 1));
         }
         break;
@@ -1956,6 +2445,8 @@ void FramePump::pollTick()
 
 void FramePump::setTriggerValue(int field, double value)
 {
+    if (m_bode.active)
+        return;
     if (!m_active || !m_client || field < 0 || field >= DeviceState::TrigFieldCount)
         return;
     QString arg;
@@ -1964,7 +2455,7 @@ void FramePump::setTriggerValue(int field, double value)
         const int ch = value >= 1.5 ? 2 : 1;
         // The meter refuses (-221) a source that is not displayed.
         if (!m_chOn[ch - 1]) {
-            emit info(QStringLiteral(". TRIG:EDGE:SOUR CHAN%1 not sent: CH%1 is off").arg(ch));
+            emit info(tr(". TRIG:EDGE:SOUR CHAN%1 niet verzonden. CH%1 staat uit.").arg(ch));
             return;
         }
         arg = QStringLiteral("CHAN%1").arg(ch);
@@ -1983,7 +2474,7 @@ void FramePump::setTriggerValue(int field, double value)
         if ((cs.known & need) == need && cs.scal > 0.0) {
             const double lo = -4.0 * cs.scal - cs.offs, hi = 4.0 * cs.scal - cs.offs;
             if (value < lo || value > hi) {
-                emit info(QStringLiteral(". TRIG:EDGE:LEV %1 clamped to the screen")
+                emit info(QStringLiteral(". TRIG:EDGE:LEV %1 begrensd tot het zichtbare bereik")
                               .arg(value, 0, 'g', 6));
                 value = qBound(lo, value, hi);
             }
@@ -2014,6 +2505,8 @@ void FramePump::setTriggerValue(int field, double value)
 
 void FramePump::setRoll(bool on)
 {
+    if (m_bode.active)
+        return;
     if (!m_active || !m_client)
         return;
     // kickCycle re-evaluates rolling() from the read-back, so the pump
@@ -2025,10 +2518,21 @@ void FramePump::setRoll(bool on)
     submitPoll(DeviceState::kTeleBase + DeviceState::YRoll, SSet, true, key);
 }
 
+void FramePump::setRecordDepth(int points)
+{
+    if (m_bode.active || !m_active || !m_client || points <= 0)
+        return;
+    const QString key = QStringLiteral("recordDepth");
+    m_client->dropQueued(key);
+    m_client->submit(QStringLiteral("ACQ:MDEP %1").arg(points), 0, false, false, false, key, true);
+    submitPoll(DeviceState::kTeleBase + DeviceState::YMdep, SSet, true, key);
+    submitPoll(DeviceState::kTeleBase + DeviceState::YSrat, SPoll, true, key);
+}
+
 void FramePump::setTrigAlign(bool on)
 {
     m_align = on;
-    emit info(QStringLiteral(". trigger alignment %1").arg(on ? "on" : "off"));
+    emit info(tr(". Triggeruitlijning %1").arg(on ? tr("aan") : tr("uit")));
 }
 
 void FramePump::setTrigAlignSinc(bool on)
@@ -2036,7 +2540,7 @@ void FramePump::setTrigAlignSinc(bool on)
     m_alignSinc = on;
 }
 
-void FramePump::alignTrigger()
+bool FramePump::alignTrigger()
 {
     // Sub-sample trigger alignment: the meter puts the trigger
     // on a whole sample, so a frame lands up to one sample left or right of
@@ -2052,11 +2556,11 @@ void FramePump::alignTrigger()
     const int need = (1 << DeviceState::TSour) | (1 << DeviceState::TSlop)
                      | (1 << DeviceState::TLev);
     if ((t.known & need) != need || !std::isfinite(t.level))
-        return;
+        return false;
     const ChannelFrame &cf = m_cycle.ch[qBound(1, t.source, 2) - 1];
     const int n = cf.v.size();
     if (!cf.valid || cf.stride != 1 || cf.xinc <= 0.0 || n < 4)
-        return;
+        return false;
     const double i0 = (0.0 - cf.xorig) / cf.xinc; // t = 0 in samples
     const int base = int(std::floor(i0));
     const float L = float(t.level);
@@ -2105,7 +2609,7 @@ void FramePump::alignTrigger()
         cross = cf.xorig + best * cf.xinc;
     if (best > 1e8 || std::abs(cross) > 1.5 * cf.xinc) {
         ++m_alignMiss;
-        return;
+        return false;
     }
     ++m_alignHit;
     for (ChannelFrame &c : m_cycle.ch) {
@@ -2114,10 +2618,29 @@ void FramePump::alignTrigger()
         c.xorig -= cross;
         c.tshift = -cross;
     }
+    return true;
+}
+
+void FramePump::recoverTrigger()
+{
+    const TriggerState &trigger = m_state.trig;
+    constexpr int required = (1 << DeviceState::TSour) | (1 << DeviceState::TSlop)
+                             | (1 << DeviceState::TLev) | (1 << DeviceState::TSwe);
+    if (!m_cycle.running || m_cycle.roll || !m_cycle.settled || m_viewShift != 0.0
+        || trigger.sweep != 0 || (trigger.known & required) != required)
+        return;
+
+    // Search a quarter of the displayed span either side of t=0. Mark
+    // only the plot's origin; measurements and exported samples keep their timebase.
+    const auto &channel = m_cycle.ch[qBound(1, trigger.source, 2) - 1];
+    m_cycle.viewTriggerShift = softwareTriggerShift(channel, trigger.level, trigger.rising,
+                                                     2.5 * m_cycle.scal);
 }
 
 void FramePump::setChannelValue(int ch, int field, double value)
 {
+    if (m_bode.active)
+        return;
     if (!m_active || !m_client || ch < 1 || ch > 2 || field < 0
         || field >= DeviceState::FieldCount)
         return;
@@ -2139,7 +2662,7 @@ void FramePump::setChannelValue(int ch, int field, double value)
         if ((cs.known & (1 << DeviceState::Scal)) && cs.scal > 0.0) {
             const double lim = 4.0 * cs.scal * (1.0 - 1e-5);
             if (std::abs(value) > lim) {
-                emit info(QStringLiteral(". CHAN%1:OFFS %2 clamped to +-4 div (%3)")
+                emit info(QStringLiteral(". CHAN%1:OFFS %2 begrensd tot +-4 div (%3)")
                               .arg(ch)
                               .arg(value, 0, 'g', 6)
                               .arg(lim, 0, 'g', 6));
@@ -2178,6 +2701,8 @@ void FramePump::setChannelValue(int ch, int field, double value)
 
 void FramePump::setTimeOffset(double s)
 {
+    if (m_bode.active)
+        return;
     if (!m_active || !m_client || !m_running || m_idle)
         return;
     m_offs = s;
@@ -2191,7 +2716,15 @@ void FramePump::onWatchdog()
 {
     if (!m_active || m_idle)
         return;
-    emit info(QStringLiteral("! pump stall - resync"));
+    emit info(tr("! Ophalen vastgelopen. Verbinding opnieuw synchroniseren."));
+    if (m_autoScaling) {
+        m_autoScaling = false;
+        m_deepDue = !m_running;
+        m_ovDue = true;
+        emit autoScaleState(false, false);
+        resyncSetup();
+        return;
+    }
     ++m_gen; // drop any in-flight response
     restartAfterBarrier(); // a stuck record chain is dropped, the window re-sent
 }

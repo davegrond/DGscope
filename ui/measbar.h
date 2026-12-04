@@ -29,11 +29,15 @@ public slots:
     // Hardware counter (MEAS:FCNT?, trigger channel) at the right end.
     void setCounter(bool known, double hz, int quality, int channel);
 
+signals:
+    void scopeReadoutChanged(int ch, meas::Kind kind, const QString &value);
+
 protected:
     bool eventFilter(QObject *o, QEvent *e) override;
 
 private:
     void rebuild();
+    void saveSelection(int channel) const;
     void paintValues();
     void addMenu(int ch, QPushButton *anchor);
 
