@@ -4,6 +4,7 @@
 
 #include "theme.h"
 
+#include <QButtonGroup>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
@@ -13,6 +14,8 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QMouseEvent>
+#include <QSaveFile>
 #include <QtEndian>
 #include <QSettings>
 #include <QLocale>
@@ -30,11 +33,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <iterator>
 
 namespace {
-// SOUR:FUNC? replies, in firmware Shape order (src/scpi/generator.cpp).
-enum class Shape { Sine, Square, Triangle, HalfSine, PositiveSine, Sawtooth };
+// SOUR:FUNC? replies, in firmware shape order (src/scpi/generator.cpp).
+enum class WaveShape { Sine, Square, Triangle, HalfSine, PositiveSine, Sawtooth };
 struct ShapeChoice {
     const char *command;
     const char *label;
@@ -53,6 +57,59 @@ constexpr int kLoadedShape = kFirstPreset + int(std::size(kPresetNames));
 constexpr int kAmplitudeStepPreset = kLoadedShape - 1;
 constexpr int kDraftShape = kLoadedShape + 1;
 constexpr int kCyclesInAmplitudePreset = 10;
+constexpr int kMaxWavePoints = 1024;
+constexpr int kMaxDacCode = 4095;
+
+int codeAt(const QByteArray &wave, int index)
+{
+    return uchar(wave.at(2 * index)) | (int(uchar(wave.at(2 * index + 1))) << 8);
+}
+
+void setCode(QByteArray &wave, int index, int code)
+{
+    qToLittleEndian<quint16>(code, wave.data() + 2 * index);
+}
+
+double arbitraryFrequency(double requestedHz, int points)
+{
+    return qMax<qint64>(1, qRound64(requestedHz * points)) / double(points);
+}
+
+struct WaveLimits {
+    int minPoints;
+    int maxPoints;
+    double nominalMaxRate;
+};
+
+WaveLimits waveLimits(const QString &model)
+{
+    if (model == QLatin1String("ZT706S"))
+        return {20, 255, 200e6};
+    if (model == QLatin1String("ZT703S"))
+        return {2, kMaxWavePoints, 6.25e6};
+    return {2, kMaxWavePoints, 0.0};
+}
+
+QByteArray resizedWave(const QByteArray &wave, int points)
+{
+    const int oldPoints = wave.size() / 2;
+    if (oldPoints == points)
+        return wave;
+    QByteArray result(2 * points, '\0');
+    for (int i = 0; i < points; ++i) {
+        if (oldPoints == 0) {
+            setCode(result, i, 2048);
+            continue;
+        }
+        // A table represents one repeating period, including the final-to-first interval.
+        const double position = double(i) * oldPoints / points;
+        const int left = int(position);
+        const int a = codeAt(wave, left);
+        const int b = codeAt(wave, (left + 1) % oldPoints);
+        setCode(result, i, qRound(a + (b - a) * (position - left)));
+    }
+    return result;
+}
 
 QByteArray presetCodes(int index)
 {
@@ -164,7 +221,7 @@ protected:
 
         const QByteArray codes = index == kDraftShape ? m_draftWave
                                : index == kLoadedShape ? m_loadedWave : presetCodes(index);
-        const Shape shape = Shape(index);
+        const WaveShape shape = WaveShape(index);
         const double duty = m_duty->value() / 100.0;
         constexpr double pi = 3.14159265358979323846;
         constexpr int samplesPerPeriod = 96;
@@ -193,10 +250,7 @@ protected:
             };
             if (index >= kFirstPreset) {
                 const int points = codes.size() / 2;
-                const auto sampleLevel = [&](int sample) {
-                    const int code = uchar(codes.at(2 * sample)) | (int(uchar(codes.at(2 * sample + 1))) << 8);
-                    return code / 4095.0;
-                };
+                const auto sampleLevel = [&](int sample) { return codeAt(codes, sample) / double(kMaxDacCode); };
                 if (amplitudeSteps && points > 2) {
                     // Draw a smooth curve through the actual DAC samples. Keep
                     // the uploaded table and the other presets' edges intact.
@@ -225,29 +279,29 @@ protected:
                 continue;
             }
             switch (shape) {
-            case Shape::Square:
+            case WaveShape::Square:
                 point(0.0, 1.0);
                 point(duty, 1.0);
                 point(duty, 0.0);
                 point(1.0, 0.0);
                 break;
-            case Shape::Triangle:
+            case WaveShape::Triangle:
                 point(0.0, 0.0);
                 point(0.5, 1.0);
                 point(1.0, 0.0);
                 break;
-            case Shape::Sawtooth:
+            case WaveShape::Sawtooth:
                 point(0.0, 0.0);
                 point(1.0, 1.0);
                 break;
-            case Shape::Sine:
-            case Shape::HalfSine:
-            case Shape::PositiveSine:
+            case WaveShape::Sine:
+            case WaveShape::HalfSine:
+            case WaveShape::PositiveSine:
                 for (int i = 0; i <= samplesPerPeriod; ++i) {
                     const double phase = double(i) / samplesPerPeriod;
                     const double sine = std::sin(2.0 * pi * phase);
-                    const double level = shape == Shape::Sine ? 0.5 + 0.5 * sine
-                                       : shape == Shape::HalfSine ? std::max(0.0, sine)
+                    const double level = shape == WaveShape::Sine ? 0.5 + 0.5 * sine
+                                       : shape == WaveShape::HalfSine ? std::max(0.0, sine)
                                                                   : std::sin(pi * phase);
                     point(phase, level);
                 }
@@ -318,6 +372,239 @@ private:
     bool m_scope;
 };
 } // namespace
+
+class GeneratorSketch final : public QWidget {
+public:
+    GeneratorSketch(QWidget *parent, std::function<void(const QByteArray &)> changed)
+        : QWidget(parent), m_changed(std::move(changed))
+    {
+        setObjectName(QStringLiteral("generatorSketchCanvas"));
+        setFixedHeight(290);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        setCursor(Qt::CrossCursor);
+        setMouseTracking(true);
+    }
+
+    const QByteArray &wave() const { return m_wave; }
+    bool canUndo() const { return !m_history.isEmpty(); }
+
+    void setWave(const QByteArray &wave, bool undoable = false)
+    {
+        if (undoable && wave != m_wave)
+            remember();
+        if (!undoable)
+            m_history.clear();
+        resetGesture();
+        m_wave = wave;
+        update();
+    }
+
+    void setLineMode(bool lineMode)
+    {
+        m_lineMode = lineMode;
+        resetGesture();
+        update();
+    }
+
+    void resample(int points) { replaceWave(resizedWave(m_wave, points)); }
+    void clearWave() { replaceWave(resizedWave({}, m_wave.size() / 2)); }
+
+    void undo()
+    {
+        if (m_history.isEmpty())
+            return;
+        resetGesture();
+        m_wave = m_history.takeLast();
+        notifyChange();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        theme::drawInstrumentPlotBackground(painter, rect());
+        const QRectF plot = plotRect();
+        painter.setPen(QPen(theme::color(theme::kInstrumentPlotGrid), 1));
+        for (int i = 1; i < 8; ++i) {
+            const double x = plot.left() + i * plot.width() / 8;
+            painter.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()));
+        }
+        for (int i = 1; i < 4; ++i) {
+            const double y = plot.top() + i * plot.height() / 4;
+            painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y));
+        }
+        painter.setPen(QPen(theme::color(theme::kInstrumentPlotFrame), 1));
+        painter.drawRect(plot);
+        painter.setPen(theme::color("#94a3b8"));
+        const auto label = [&](double y, const QString &text) {
+            painter.drawText(QRectF(1, y - 10, plot.left() - 6, 20), Qt::AlignRight | Qt::AlignVCenter, text);
+        };
+        label(plot.top(), QStringLiteral("4095"));
+        label(plot.center().y(), QStringLiteral("2048"));
+        label(plot.bottom(), QStringLiteral("0"));
+        const int count = m_wave.size() / 2;
+        if (count < 2)
+            return;
+        const auto toPixel = [plot, count](QPoint sample) {
+            return QPointF(plot.left() + sample.x() * plot.width() / (count - 1),
+                           plot.bottom() - sample.y() * plot.height() / kMaxDacCode);
+        };
+        painter.setRenderHint(QPainter::Antialiasing);
+        const QColor ink = theme::color("#e879c9");
+        painter.setPen(QPen(ink, 2));
+        QPolygonF points;
+        points.reserve(count);
+        for (int i = 0; i < count; ++i)
+            points.append(toPixel(QPoint(i, codeAt(m_wave, i))));
+        painter.drawPolyline(points);
+        if (m_anchor.x() >= 0) {
+            painter.setPen(QPen(ink, 1, Qt::DashLine));
+            painter.drawLine(toPixel(m_anchor), toPixel(m_cursor));
+            painter.drawEllipse(toPixel(m_anchor), 3, 3);
+        }
+    }
+
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->button() != Qt::LeftButton || m_wave.size() < 4 || !plotRect().contains(mousePosition(event)))
+            return;
+        const QPoint point = toSample(mousePosition(event));
+        m_cursor = point;
+        if (m_lineMode) {
+            if (m_anchor.x() >= 0) {
+                commitLine(point);
+            } else {
+                m_anchor = point;
+                m_pressPosition = mousePosition(event);
+                m_pressed = true;
+                update();
+            }
+            return;
+        }
+        m_pressed = true;
+        m_beforeStroke = m_wave;
+        m_last = point;
+        paintSegment(point, point);
+    }
+
+    void mouseMoveEvent(QMouseEvent *event) override
+    {
+        if (m_wave.size() < 4)
+            return;
+        m_cursor = toSample(mousePosition(event));
+        if (!m_lineMode && m_pressed && event->buttons().testFlag(Qt::LeftButton)) {
+            paintSegment(m_last, m_cursor);
+            m_last = m_cursor;
+        } else if (m_anchor.x() >= 0) {
+            update();
+        }
+    }
+
+    void mouseReleaseEvent(QMouseEvent *event) override
+    {
+        if (event->button() != Qt::LeftButton || !m_pressed)
+            return;
+        m_pressed = false;
+        const QPoint point = toSample(mousePosition(event));
+        if (m_lineMode) {
+            if ((mousePosition(event) - m_pressPosition).manhattanLength() >= 4)
+                commitLine(point);
+        } else {
+            paintSegment(m_last, point);
+            const auto before = std::move(m_beforeStroke);
+            if (before != m_wave) {
+                remember(before);
+                notifyChange();
+            }
+        }
+    }
+
+private:
+    QRectF plotRect() const { return QRectF(rect()).adjusted(45, 14, -14, -14); }
+
+    static QPointF mousePosition(const QMouseEvent *event)
+    {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+        return event->position();
+#else
+        return event->localPos();
+#endif
+    }
+
+    QPoint toSample(const QPointF &point) const
+    {
+        const QRectF plot = plotRect();
+        const double x = qBound(0.0, (point.x() - plot.left()) / plot.width(), 1.0);
+        const double y = qBound(0.0, (plot.bottom() - point.y()) / plot.height(), 1.0);
+        return QPoint(qRound(x * (m_wave.size() / 2 - 1)), qRound(y * kMaxDacCode));
+    }
+
+    void paintSegment(QPoint start, QPoint end)
+    {
+        if (start.x() == end.x()) {
+            setCode(m_wave, end.x(), end.y());
+        } else {
+            if (start.x() > end.x())
+                std::swap(start, end);
+            const double slope = double(end.y() - start.y()) / (end.x() - start.x());
+            for (int x = start.x(); x <= end.x(); ++x)
+                setCode(m_wave, x, qRound(start.y() + slope * (x - start.x())));
+        }
+        update();
+    }
+
+    void commitLine(QPoint end)
+    {
+        const QByteArray before = m_wave;
+        paintSegment(m_anchor, end);
+        resetGesture();
+        if (before != m_wave) {
+            remember(before);
+            notifyChange();
+        }
+    }
+
+    void replaceWave(const QByteArray &wave)
+    {
+        if (wave != m_wave) {
+            setWave(wave, true);
+            notifyChange();
+        }
+    }
+
+    void remember() { remember(m_wave); }
+
+    void remember(const QByteArray &wave)
+    {
+        if (m_history.size() == 32)
+            m_history.removeFirst();
+        m_history.append(wave);
+    }
+
+    void resetGesture()
+    {
+        m_pressed = false;
+        m_anchor = QPoint(-1, 0);
+        m_beforeStroke.clear();
+    }
+
+    void notifyChange()
+    {
+        m_changed(m_wave);
+        update();
+    }
+
+    std::function<void(const QByteArray &)> m_changed;
+    QByteArray m_wave;
+    QByteArray m_beforeStroke;
+    QVector<QByteArray> m_history;
+    QPoint m_anchor{-1, 0};
+    QPoint m_cursor;
+    QPoint m_last;
+    QPointF m_pressPosition;
+    bool m_lineMode = false;
+    bool m_pressed = false;
+};
 
 GenPanel::GenPanel(QWidget *parent, bool compact, bool embeddedPreview)
     : QFrame(parent)
@@ -582,12 +869,12 @@ GenPanel::GenPanel(QWidget *parent, bool compact, bool embeddedPreview)
         shapeRow->addWidget(m_duty);
         connect(m_shape, QOverload<int>::of(&QComboBox::currentIndexChanged), dutyLabel,
                 [this, dutyLabel](int index) {
-            const bool showDuty = index == int(::Shape::Square);
+            const bool showDuty = index == int(::WaveShape::Square);
             dutyLabel->setVisible(showDuty);
             m_duty->setVisible(showDuty);
         });
-        dutyLabel->setVisible(m_shape->currentIndex() == int(::Shape::Square));
-        m_duty->setVisible(m_shape->currentIndex() == int(::Shape::Square));
+        dutyLabel->setVisible(m_shape->currentIndex() == int(::WaveShape::Square));
+        m_duty->setVisible(m_shape->currentIndex() == int(::WaveShape::Square));
         if (wideControls)
             shapeRow->addStretch();
         form->addRow(shapeRow);
@@ -610,6 +897,13 @@ GenPanel::GenPanel(QWidget *parent, bool compact, bool embeddedPreview)
             loadCsvWave(path);
     });
     sourceRow->addWidget(m_loadCsv);
+    m_sketchToggle = new QPushButton(tr("Golfvorm tekenen"), this);
+    m_sketchToggle->setObjectName(QStringLiteral("generatorSketchToggle"));
+    m_sketchToggle->setCheckable(true);
+    m_sketchToggle->setToolTip(tr("Bewerk één periode in het golfscherm van de generator."));
+    m_sketchToggle->hide();
+    connect(m_sketchToggle, &QPushButton::toggled, this, &GenPanel::showSketch);
+    sourceRow->addWidget(m_sketchToggle);
     for (int c = 0; c < 2; ++c) {
         m_replay[c] = new QPushButton(tr("CH%1 afspelen").arg(c + 1), this);
         m_replay[c]->setObjectName(QStringLiteral("generatorReplayCh%1").arg(c + 1));
@@ -709,13 +1003,164 @@ GenPanel::GenPanel(QWidget *parent, bool compact, bool embeddedPreview)
         scroll->setWidget(surface);
 }
 
-QWidget *GenPanel::createScopePreview(QWidget *parent)
+void GenPanel::addScopePreview(QVBoxLayout *layout)
 {
+    auto *parent = layout->parentWidget();
     auto *preview = new GeneratorPreview(m_shape, m_duty, m_freq, m_unitChoice, m_loadedWave, m_draftWave,
                                          parent, GeneratorPreview::Size::Scope);
+    m_scopePreview = preview;
     preview->setAccessibleName(tr("Voorbeeld van de generatorgolf"));
     connect(this, &GenPanel::previewDataChanged, preview, qOverload<>(&QWidget::update));
-    return preview;
+    layout->addWidget(preview);
+
+    m_sketchPage = new QWidget(parent);
+    auto *editor = new QVBoxLayout(m_sketchPage);
+    editor->setContentsMargins(0, 0, 0, 0);
+    editor->setSpacing(6);
+    m_sketch = new GeneratorSketch(m_sketchPage, [this](const QByteArray &wave) {
+        selectDraftWave(wave, tr("Eigen golfvorm"));
+        updateSketchControls();
+    });
+    m_sketch->setAccessibleName(tr("Golfvorm tekenen"));
+    editor->addWidget(m_sketch);
+    auto *tools = new QHBoxLayout;
+    tools->setSpacing(6);
+    const auto button = [this, tools](const QString &text, const char *name) {
+        auto *control = new QPushButton(text, m_sketchPage);
+        control->setObjectName(QString::fromLatin1(name));
+        tools->addWidget(control);
+        return control;
+    };
+    auto *freehand = button(tr("Vrij tekenen"), "generatorSketchFreehand");
+    auto *line = button(tr("Lijn"), "generatorSketchLine");
+    auto *modes = new QButtonGroup(m_sketchPage);
+    for (auto *mode : {freehand, line}) {
+        mode->setCheckable(true);
+        modes->addButton(mode);
+    }
+    freehand->setChecked(true);
+    connect(line, &QPushButton::toggled, m_sketch, &GeneratorSketch::setLineMode);
+    line->setToolTip(tr("Klik twee punten of sleep een rechte lijn."));
+    m_sketchUndo = button(tr("Ongedaan maken"), "generatorSketchUndo");
+    connect(m_sketchUndo, &QPushButton::clicked, m_sketch, &GeneratorSketch::undo);
+    auto *clear = button(tr("Wissen"), "generatorSketchClear");
+    connect(clear, &QPushButton::clicked, m_sketch, &GeneratorSketch::clearWave);
+    auto *save = button(tr("CSV opslaan"), "generatorSketchSave");
+    connect(save, &QPushButton::clicked, this, [this] {
+        QFileDialog dialog(this, tr("Golfvorm opslaan"), QString(), tr("CSV (*.csv)"));
+        dialog.setAcceptMode(QFileDialog::AcceptSave);
+        dialog.setDefaultSuffix(QStringLiteral("csv"));
+        dialog.selectFile(QStringLiteral("golfvorm.csv"));
+        if (dialog.exec() == QDialog::Accepted)
+            saveCsvWave(dialog.selectedFiles().first());
+    });
+    tools->addStretch(1);
+    auto *pointsLabel = new QLabel(tr("Punten"), m_sketchPage);
+    tools->addWidget(pointsLabel);
+    m_sketchPoints = new QSpinBox(m_sketchPage);
+    m_sketchPoints->setObjectName(QStringLiteral("generatorSketchPoints"));
+    m_sketchPoints->setAccessibleName(pointsLabel->text());
+    m_sketchPoints->setKeyboardTracking(false);
+    tools->addWidget(m_sketchPoints);
+    connect(m_sketchPoints, QOverload<int>::of(&QSpinBox::valueChanged), m_sketch, &GeneratorSketch::resample);
+    editor->addLayout(tools);
+    m_sketchRate = new QLabel(m_sketchPage);
+    m_sketchRate->setObjectName(QStringLiteral("generatorSketchRate"));
+    m_sketchRate->setWordWrap(true);
+    editor->addWidget(m_sketchRate);
+    connect(m_freq, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &GenPanel::updateSketchControls);
+    connect(m_unitChoice, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &GenPanel::updateSketchControls);
+    connect(m_shape, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
+        if (m_sketchToggle->isChecked() && index != kDraftShape)
+            showSketch(true);
+    });
+    connect(m_duty, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this] {
+        if (m_sketchToggle->isChecked() && m_shape->currentIndex() == int(WaveShape::Square))
+            showSketch(true);
+    });
+    layout->addWidget(m_sketchPage);
+    m_sketchPage->hide();
+    m_sketchToggle->show();
+}
+
+void GenPanel::setMeterModel(const QString &model)
+{
+    if (m_meterModel == model)
+        return;
+    m_meterModel = model;
+    if (m_sketchToggle->isChecked())
+        showSketch(true);
+}
+
+QByteArray GenPanel::sketchSeed() const
+{
+    const int index = m_shape->currentIndex();
+    if (index == kDraftShape)
+        return m_draftWave;
+    if (index == kLoadedShape)
+        return m_loadedWave;
+    if (index >= kFirstPreset)
+        return presetCodes(index);
+
+    QByteArray wave(kPresetPoints * 2, '\0');
+    constexpr double pi = 3.14159265358979323846;
+    for (int i = 0; i < kPresetPoints; ++i) {
+        const double phase = double(i) / kPresetPoints;
+        double level = 0.5;
+        switch (WaveShape(index)) {
+        case WaveShape::Sine: level = 0.5 + 0.5 * std::sin(2 * pi * phase); break;
+        case WaveShape::Square: level = phase < m_duty->value() / 100.0 ? 1.0 : 0.0; break;
+        case WaveShape::Triangle: level = 1.0 - std::abs(2.0 * phase - 1.0); break;
+        case WaveShape::HalfSine: level = std::max(0.0, std::sin(2 * pi * phase)); break;
+        case WaveShape::PositiveSine: level = std::sin(pi * phase); break;
+        case WaveShape::Sawtooth: level = phase; break;
+        }
+        setCode(wave, i, qRound(level * kMaxDacCode));
+    }
+    return wave;
+}
+
+void GenPanel::showSketch(bool on)
+{
+    if (!m_sketch)
+        return;
+    if (on) {
+        const auto seed = sketchSeed();
+        const auto limits = waveLimits(m_meterModel);
+        const int points = qBound(limits.minPoints, seed.isEmpty() ? kPresetPoints : int(seed.size() / 2), limits.maxPoints);
+        const auto wave = resizedWave(seed, points);
+        if (m_sketch->wave() != wave)
+            m_sketch->setWave(wave);
+        if (!seed.isEmpty() && seed != wave) {
+            selectDraftWave(wave, tr("Eigen golfvorm"));
+            emit applyMessage(tr("De golfvorm is herschaald naar %1 punten voor deze meter.").arg(points));
+        }
+    }
+    m_scopePreview->setVisible(!on);
+    m_sketchPage->setVisible(on);
+    m_sketchToggle->setText(on ? tr("Tekenen sluiten") : tr("Golfvorm tekenen"));
+    updateSketchControls();
+}
+
+void GenPanel::updateSketchControls()
+{
+    if (!m_sketch)
+        return;
+    m_sketchPage->setEnabled(m_active && !applying());
+    const int points = m_sketch->wave().size() / 2;
+    if (!m_sketchToggle->isChecked() || points < 2)
+        return;
+    const auto limits = waveLimits(m_meterModel);
+    const QSignalBlocker block(m_sketchPoints);
+    m_sketchPoints->setRange(limits.minPoints, limits.maxPoints);
+    m_sketchPoints->setValue(points);
+    m_sketchUndo->setEnabled(m_sketch->canUndo());
+    const double hz = arbitraryFrequency(frequencyHz(), points);
+    const auto format = [this](double value) { return locale().toString(value, 'g', 8); };
+    QString text = tr("Nominale frequentie %1 Hz · %2 Sa/s").arg(format(hz), format(hz * points));
+    if (limits.nominalMaxRate > 0)
+        text += tr(" · Richtwaarde maximaal %1 Hz").arg(format(limits.nominalMaxRate / points));
+    m_sketchRate->setText(text);
 }
 
 void GenPanel::setScopeCapture(const WaveFrame &capture)
@@ -738,6 +1183,7 @@ void GenPanel::updateWaveSources()
 {
     const bool arbitraryAvailable = m_shape->count() > kLoadedShape;
     m_loadCsv->setEnabled(arbitraryAvailable);
+    m_sketchToggle->setEnabled(arbitraryAvailable);
     for (int c = 0; c < 2; ++c)
         m_replay[c]->setEnabled(arbitraryAvailable && m_capture[c].volts.size() > 1);
 }
@@ -758,27 +1204,34 @@ bool GenPanel::loadCsvWave(const QString &path)
     if (!m_active || !m_loadCsv->isEnabled())
         return false;
     QFile file(path);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text) || file.size() > 16384) {
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text) || file.size() > 64 * 1024) {
         emit applyMessage(tr("Het CSV-bestand kan niet worden geopend of is te groot."));
         return false;
     }
 
     QByteArray codes;
     int lineNumber = 0;
+    bool firstContent = true;
+    const auto limits = waveLimits(m_meterModel);
     while (!file.atEnd()) {
         QByteArray line = file.readLine().trimmed();
         if (++lineNumber == 1 && line.startsWith("\xEF\xBB\xBF"))
-            line.remove(0, 3);
-        if (line.isEmpty())
+            line = line.mid(3).trimmed();
+        if (line.isEmpty() || line.startsWith('#'))
             continue;
+        if (firstContent && line.toLower() == "code") {
+            firstContent = false;
+            continue;
+        }
+        firstContent = false;
         bool valid = false;
         const int code = line.toInt(&valid);
         if (!valid || code < 0 || code > 4095) {
             emit applyMessage(tr("Ongeldige DAC-code op CSV-regel %1. Gebruik gehele getallen van 0 tot 4095.").arg(lineNumber));
             return false;
         }
-        if (codes.size() >= 2048) {
-            emit applyMessage(tr("Het CSV-bestand mag maximaal 1024 meetpunten bevatten."));
+        if (codes.size() / 2 >= limits.maxPoints) {
+            emit applyMessage(tr("Deze meter ondersteunt maximaal %1 punten per golfvorm.").arg(limits.maxPoints));
             return false;
         }
         char sample[2];
@@ -789,8 +1242,35 @@ bool GenPanel::loadCsvWave(const QString &path)
         emit applyMessage(tr("De CSV-golfvorm moet minstens twee leesbare meetpunten bevatten."));
         return false;
     }
+    if (codes.size() / 2 < limits.minPoints) {
+        emit applyMessage(tr("Deze meter vereist minimaal %1 punten per golfvorm.").arg(limits.minPoints));
+        return false;
+    }
     selectDraftWave(codes, QFileInfo(path).completeBaseName());
+    if (m_sketchToggle->isChecked()) {
+        m_sketch->setWave(codes, true);
+        updateSketchControls();
+    }
     emit applyMessage(tr("Golfvorm geladen. Gebruik SET om deze naar de meter te sturen."));
+    return true;
+}
+
+bool GenPanel::saveCsvWave(const QString &path)
+{
+    if (!m_active || applying() || !m_sketch || !m_sketchToggle->isChecked() || m_sketch->wave().size() < 4)
+        return false;
+    const QByteArray &wave = m_sketch->wave();
+    QByteArray csv("code\n");
+    for (int i = 0; i < wave.size() / 2; ++i) {
+        csv += QByteArray::number(codeAt(wave, i));
+        csv += '\n';
+    }
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(csv) != csv.size() || !file.commit()) {
+        emit applyMessage(tr("De golfvorm kon niet worden opgeslagen."));
+        return false;
+    }
+    emit applyMessage(tr("Golfvorm opgeslagen als %1.").arg(QFileInfo(path).fileName()));
     return true;
 }
 
@@ -819,6 +1299,10 @@ void GenPanel::replayCapture(int channel)
         qToLittleEndian<quint16>(code, codes.data() + 2 * i);
     }
     selectDraftWave(codes, tr("Scope-opname CH%1").arg(channel + 1));
+    if (m_sketchToggle->isChecked()) {
+        m_sketch->setWave(codes, true);
+        updateSketchControls();
+    }
     m_freq->setValue(1.0 / (samples.size() * capture.interval * kHzPerUnit[m_frequencyUnit]));
     emit applyMessage(tr("Opname herschaald naar het DAC-bereik. Gebruik SET om af te spelen."));
 }
@@ -836,6 +1320,7 @@ void GenPanel::setActive(bool on)
 {
     if (m_active == on) {
         setEnabled(on && !applying());
+        updateSketchControls();
         return;
     }
     m_active = on;
@@ -845,8 +1330,12 @@ void GenPanel::setActive(bool on)
     m_apply->setText(tr("SET"));
     setOutputLed(false);
     setEnabled(on);
+    updateSketchControls();
     if (!on)
         return; // The scope preview remains visible during the mode handover.
+    m_sketchToggle->setChecked(false);
+    if (m_sketch)
+        m_sketch->setWave({});
     m_arbPoints = 0;
     m_loadedWave.clear();
     m_draftWave.clear();
@@ -905,7 +1394,12 @@ void GenPanel::apply(bool returnToScope, bool outputOn)
         }
         const QString shape = arbitrary ? QStringLiteral("ARB") : QString::fromLatin1(kShapes[shapeIndex].command);
         const double requestedHz = frequencyHz();
-        const double hz = arbitrary ? qMax<qint64>(1, qRound64(requestedHz * points)) / double(points) : requestedHz;
+        const auto limits = waveLimits(m_meterModel);
+        if (arbitrary && (points < limits.minPoints || points > limits.maxPoints)) {
+            emit applyMessage(tr("Kies tussen %1 en %2 punten voor deze meter.").arg(limits.minPoints).arg(limits.maxPoints));
+            return;
+        }
+        const double hz = arbitrary ? arbitraryFrequency(requestedHz, points) : requestedHz;
         const QString freq = QString::number(hz, 'f', 3);
         const QString profile = QString::fromLatin1(kProfs[m_prof->currentIndex()]);
         const QString drive = m_drive->currentIndex() ? QStringLiteral("PWM") : QStringLiteral("FACT");
@@ -963,6 +1457,7 @@ void GenPanel::apply(bool returnToScope, bool outputOn)
     if (returnToScope)
         m_apply->setText(tr("Bezig…"));
     setEnabled(false);
+    updateSketchControls();
     emit applyMessage(tr("Generatorinstellingen toepassen…"));
     sendNext();
 }
@@ -987,6 +1482,7 @@ void GenPanel::finishApply(const QString &error)
     m_steps.clear();
     m_apply->setText(tr("SET"));
     setEnabled(m_active);
+    updateSketchControls();
     emit applyMessage(error.isEmpty() ? tr("Generatorinstellingen bevestigd.") : error);
     if (error.isEmpty() && m_returnToScope)
         emit returnToScope();
@@ -1089,7 +1585,8 @@ void GenPanel::onReply(int tag, const QString &text, const QByteArray &raw)
             updateWaveSources();
         }
         if (m_confirmed.value(TFunc) == QLatin1String("ARB")) {
-            m_shape->setCurrentIndex(kLoadedShape);
+            if (m_shape->currentIndex() != kDraftShape)
+                m_shape->setCurrentIndex(kLoadedShape);
             if (points > 0)
                 emit wantRequest(TArbData, QString::fromLatin1(query(TArbData)), true);
         }
@@ -1105,21 +1602,26 @@ void GenPanel::onReply(int tag, const QString &text, const QByteArray &raw)
                     index = i;
                     break;
                 }
-            if (m_shape->currentIndex() != kDraftShape)
+            if (m_shape->currentIndex() != kDraftShape) {
+                const bool selectionChanged = m_shape->currentIndex() != index;
                 m_shape->setCurrentIndex(index);
+                if (!selectionChanged && m_sketchToggle->isChecked())
+                    showSketch(true);
+            }
         }
         break;
     case TFunc:
         if (t == QLatin1String("ARB")) {
             m_confirmed.insert(TFunc, t);
-            if (m_shape->count() > kLoadedShape)
+            if (m_shape->count() > kLoadedShape && m_shape->currentIndex() != kDraftShape)
                 m_shape->setCurrentIndex(kLoadedShape);
             break;
         }
         for (int i = 0; i < int(std::size(kShapes)); ++i) {
             if (t == QLatin1String(kShapes[i].command)) {
                 m_confirmed.insert(TFunc, t);
-                m_shape->setCurrentIndex(i);
+                if (m_shape->currentIndex() != kDraftShape)
+                    m_shape->setCurrentIndex(i);
                 break;
             }
         }

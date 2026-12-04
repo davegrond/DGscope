@@ -12,6 +12,8 @@ class QLabel;
 class QPushButton;
 class QSpinBox;
 class QTimer;
+class QVBoxLayout;
+class GeneratorSketch;
 struct WaveFrame;
 
 // Generator page. Shown when the meter is in GEN mode
@@ -28,8 +30,9 @@ public:
 
     void setActive(bool on);
     void onReply(int tag, const QString &text, const QByteArray &raw = {});
-    QWidget *createScopePreview(QWidget *parent);
+    void addScopePreview(QVBoxLayout *layout);
     void setScopeCapture(const WaveFrame &capture);
+    void setMeterModel(const QString &model);
     bool applying() const { return !m_steps.isEmpty(); }
 
 signals:
@@ -55,7 +58,11 @@ private:
     void updateOutput(const QString &state);
     void setOutputLed(bool lit);
     void updateWaveSources();
+    void showSketch(bool on);
+    void updateSketchControls();
+    QByteArray sketchSeed() const;
     bool loadCsvWave(const QString &path);
+    bool saveCsvWave(const QString &path);
     void replayCapture(int channel);
     void selectDraftWave(const QByteArray &codes, const QString &name);
     struct ReplayCapture {
@@ -70,8 +77,16 @@ private:
     int m_arbPoints = 0;
     QByteArray m_loadedWave;
     QByteArray m_draftWave;
+    QString m_meterModel;
     ReplayCapture m_capture[2];
     QPushButton *m_loadCsv = nullptr;
+    QPushButton *m_sketchToggle = nullptr;
+    QPushButton *m_sketchUndo = nullptr;
+    QSpinBox *m_sketchPoints = nullptr;
+    QLabel *m_sketchRate = nullptr;
+    QWidget *m_scopePreview = nullptr;
+    QWidget *m_sketchPage = nullptr;
+    GeneratorSketch *m_sketch = nullptr;
     QPushButton *m_replay[2] = {nullptr, nullptr};
     int m_frequencyUnit = 0;
     QBoxLayout *m_columns = nullptr;

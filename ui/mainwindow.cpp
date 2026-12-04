@@ -14,6 +14,7 @@
 #include "devicesettingspanel.h"
 #include "meterfilespanel.h"
 #include "firmwaredialog.h"
+#include "meterthemeeditor.h"
 #include <QTabBar>
 #include "measbar.h"
 #include "overview.h"
@@ -479,6 +480,13 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         scopeIcon({{{8,1},{11.5,2},{14,4.5},{15,8},{14,11.5},{11.5,14},{8,15},
                     {4.5,14},{2,11.5},{1,8},{2,4.5},{4.5,2},{8,1}},
                    {{8,1},{8,15}}, {{8,5},{13,5}}, {{8,8},{14,8}}, {{8,11},{13,11}}}));
+    m_meterThemeButton = iconButton(linkRow, "editMeterThemeButton", tr("Thema’s bewerken"),
+        scopeIcon({{{7,3},{2,3},{2,14},{13,14},{13,9}}, {{5,11},{6,8},{12,2},{15,5},{9,11},{5,11}},
+                   {{10.5,3.5},{13.5,6.5}}}));
+    m_meterThemeButton->setCheckable(true);
+    m_meterThemeButton->setToolTip(tr("Thema’s bewerken") + QLatin1Char('\n')
+                                   + tr("Bewerk het kleurthema van het scherm op de meter."));
+    InstrumentLed::onButton(m_meterThemeButton);
     const bool english = language::savedEnglish();
     auto *languageToggle = iconButton(linkRow, "languageToggle", english ? QStringLiteral("Nederlands")
                                                                      : QStringLiteral("English"),
@@ -627,7 +635,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     generatorDivider->setObjectName(QStringLiteral("generatorDivider"));
     generatorDivider->setFixedHeight(1);
     generatorBody->addWidget(generatorDivider);
-    generatorBody->addWidget(m_gen->createScopePreview(generatorCard));
+    m_gen->addScopePreview(generatorBody);
     generatorLayout->addWidget(generatorCard);
     generatorLayout->addStretch(1);
 
@@ -747,6 +755,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     });
     connect(m_meterSettingsButton, &QPushButton::clicked, this, [this](bool on) {
         m_meterSettingsOpen = on && m_modeWant.isEmpty();
+        if (m_meterSettingsOpen)
+            m_meterThemeOpen = false;
         showInstrumentPanel();
         updateLowerPanels();
     });
@@ -757,6 +767,21 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     });
     m_dmm->setActive(false);
     m_gen->setActive(false);
+    QPushButton *closeMeterTheme = nullptr;
+    auto *themeLayout = instrumentScreen(tr("Meterthema"), QStringLiteral("meterTheme"),
+                                          m_meterThemeScreen, closeMeterTheme, false);
+    auto *themeCard = settingsCard(m_meterThemeScreen);
+    themeCard->layout()->addWidget(new MeterThemeEditor(themeCard));
+    themeLayout->addWidget(themeCard, 1);
+    const auto setMeterThemeOpen = [this](bool on) {
+        m_meterThemeOpen = on && m_modeWant.isEmpty();
+        if (m_meterThemeOpen)
+            m_meterSettingsOpen = false;
+        showInstrumentPanel();
+        updateLowerPanels();
+    };
+    connect(m_meterThemeButton, &QPushButton::clicked, this, setMeterThemeOpen);
+    connect(closeMeterTheme, &QPushButton::clicked, this, [setMeterThemeOpen] { setMeterThemeOpen(false); });
     m_view->setSmooth(smooth->isChecked());
     m_view->setStabilized(stabilize->isChecked());
     m_view->setStableTrigger(stableTrigger->isChecked());
@@ -2162,19 +2187,25 @@ void MainWindow::showInstrumentPanel()
 {
     QWidget *screen = m_view->parentWidget();
     const QString mode = m_modeWant.isEmpty() ? m_meterMode : m_modeWant;
-    if (m_meterSettingsOpen && m_modeWant.isEmpty())
+    if (m_meterThemeOpen && m_modeWant.isEmpty())
+        screen = m_meterThemeScreen;
+    else if (m_meterSettingsOpen && m_modeWant.isEmpty())
         screen = m_meterSettingsScreen;
     else if (mode == QLatin1String("GEN"))
         screen = m_generatorScreen;
     else if (mode == QLatin1String("DMM"))
         screen = m_multimeterScreen;
-    else if (m_modeWant == QLatin1String("SCOP"))
+    else if (m_modeWant == QLatin1String("SCOP") && m_scopeStack->currentWidget() != m_meterThemeScreen)
         screen = m_scopeStack->currentWidget();
 
     if (screen != m_meterSettingsScreen)
         m_meterSettingsOpen = false;
     m_meterSettingsButton->setChecked(screen == m_meterSettingsScreen);
     m_meterSettingsButton->setEnabled(m_modeWant.isEmpty());
+    if (screen != m_meterThemeScreen)
+        m_meterThemeOpen = false;
+    m_meterThemeButton->setChecked(screen == m_meterThemeScreen);
+    m_meterThemeButton->setEnabled(m_modeWant.isEmpty());
     const int tab = m_meterTabs->currentIndex();
     const bool scope = mode == QLatin1String("SCOP");
     const bool dmm = mode == QLatin1String("DMM") || m_parallel;
@@ -2296,6 +2327,7 @@ void MainWindow::onClosed()
 {
     m_online = false;
     m_firmwareModel.clear();
+    m_gen->setMeterModel(QString());
     m_firmwareVersion.clear();
     m_firmwareDialog->onDisconnect();
     m_meterMenus = false;
@@ -2536,6 +2568,7 @@ void MainWindow::onPumpReply(int tag, const QString &text, const QByteArray &raw
 void MainWindow::onCaps(const DeviceCaps &caps)
 {
     m_firmwareModel = caps.model;
+    m_gen->setMeterModel(caps.model);
     m_firmwareVersion = caps.fw;
     m_meterMenus = caps.data.contains(QStringLiteral("CONT"));
     m_meterPaths = caps.data.contains(QStringLiteral("MENU")) || m_meterMenus;
@@ -2555,7 +2588,7 @@ void MainWindow::updateLowerPanels()
     const bool scope = m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty();
     const bool spectrum = m_spectrumAct->isEnabled() && m_spectrumAct->isChecked();
     const bool bode = m_bodeAct->isEnabled() && m_bodeAct->isChecked();
-    const bool analysis = !m_clean && scope && !m_meterSettingsOpen && m_online && (spectrum || bode);
+    const bool analysis = !m_clean && scope && !m_meterSettingsOpen && !m_meterThemeOpen && m_online && (spectrum || bode);
     if (analysis) {
         m_decoder->hide();
         m_analysis->setPage(bode ? AnalysisPanel::Bode : AnalysisPanel::Spectrum);

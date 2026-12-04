@@ -145,6 +145,7 @@ private:
     QWidget *m_generatorScreen = nullptr;
     QWidget *m_multimeterScreen = nullptr;
     QWidget *m_meterSettingsScreen = nullptr;
+    QWidget *m_meterThemeScreen = nullptr;
     class ScopeSettingsPanel *m_meterControls = nullptr;
     class ScopeSettingsPanel *m_meterDmmControls = nullptr;
     class DeviceSettingsPanel *m_meterDeviceControls = nullptr;
@@ -153,8 +154,10 @@ private:
     class MeterFilesPanel *m_meterFiles = nullptr;
     class QTabBar *m_meterTabs = nullptr;
     QPushButton *m_meterSettingsButton = nullptr;
+    QPushButton *m_meterThemeButton = nullptr;
     QLabel *m_meterSettingsNotice = nullptr;
     bool m_meterSettingsOpen = false;
+    bool m_meterThemeOpen = false;
     bool m_meterMenus = false;
     bool m_meterPaths = false;
     QPushButton *m_generatorClose = nullptr;
