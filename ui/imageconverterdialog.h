@@ -14,10 +14,12 @@ private:
     void chooseImages();
     void showImage(int row);
     void saveImage();
+    void saveOnMeter();
 
     QListWidget *m_images;
     QLabel *m_preview;
     QLabel *m_status;
     QPushButton *m_save;
+    QPushButton *m_saveOnMeter;
     QImage m_canvas;
 };

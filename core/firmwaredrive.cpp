@@ -2,8 +2,10 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QStorageInfo>
+#include <QTemporaryFile>
 
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -19,10 +21,8 @@
 namespace firmwareDrive {
 namespace {
 
-QString targetFolder(const QString &root, Mode mode)
+QString checkedFolder(const QString &root, const QStringList &components)
 {
-    const QStringList components = mode == Mode::Factory ? QStringList{QStringLiteral("firmware")}
-        : QStringList{QStringLiteral("openosc"), QStringLiteral("UPDATE")};
     QString current = root;
     for (const auto &component : components) {
         const QFileInfo next(QDir(current).filePath(component));
@@ -32,6 +32,12 @@ QString targetFolder(const QString &root, Mode mode)
         current = next.canonicalFilePath();
     }
     return current;
+}
+
+QString targetFolder(const QString &root, Mode mode)
+{
+    return mode == Mode::Factory ? checkedFolder(root, {QStringLiteral("firmware")})
+        : checkedFolder(root, {QStringLiteral("openosc"), QStringLiteral("UPDATE")});
 }
 
 #ifdef Q_OS_WIN
@@ -152,6 +158,64 @@ CopyResult copy(const Volume &volume, const QString &name, const QByteArray &dat
     if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit())
         return CopyResult::Failed;
     return CopyResult::Saved;
+}
+
+QString saveScreenshot(const Volume &volume, const QString &sourceBaseName, const QByteArray &png)
+{
+    if (volume.mode != Mode::Recovery || png.isEmpty() || volume.folder.isEmpty()
+        || targetFolder(volume.root, Mode::Recovery) != volume.folder)
+        return {};
+
+    const QString openosc = checkedFolder(volume.root, {QStringLiteral("openosc")});
+    if (openosc.isEmpty())
+        return {};
+    const auto screenshots = QStringLiteral("SCREENSHOTS");
+    const QFileInfo target(QDir(openosc).filePath(screenshots));
+    if (!target.exists() && !target.isSymLink())
+        QDir(openosc).mkdir(screenshots);
+    const auto folder = checkedFolder(openosc, {screenshots});
+    if (folder.isEmpty())
+        return {};
+
+    static const QRegularExpression unsupported(QStringLiteral("[^A-Za-z0-9_-]+"));
+    QString baseName = sourceBaseName.left(120).replace(unsupported, QStringLiteral("-"));
+    if (baseName.isEmpty())
+        baseName = QStringLiteral("image");
+    baseName += QStringLiteral("-openosc");
+
+    const QDir directory(folder);
+    QTemporaryFile pending(directory.filePath(QStringLiteral(".dgscope-XXXXXX.tmp")));
+    bool staged = false;
+    for (int attempt = 1; attempt <= 100; ++attempt) {
+        const auto suffix = attempt == 1 ? QString() : QStringLiteral("-%1").arg(attempt);
+        const auto name = baseName + suffix + QStringLiteral(".png");
+        const auto path = directory.filePath(name);
+        const QFileInfo existing(path);
+        if (existing.isSymLink())
+            continue;
+        if (existing.exists()) {
+            QFile file(path);
+            if (existing.isFile() && file.open(QIODevice::ReadOnly) && file.size() == png.size()
+                && file.readAll() == png)
+                return name;
+            continue;
+        }
+        if (!staged) {
+            if (!pending.open() || pending.write(png) != png.size() || !pending.flush())
+                return {};
+            pending.close();
+            staged = true;
+        }
+        // QTemporaryFile renames on the same volume without replacing an existing file.
+        if (pending.rename(path)) {
+            pending.setAutoRemove(false);
+            return name;
+        }
+        const QFileInfo afterRename(path);
+        if (!afterRename.exists() && !afterRename.isSymLink())
+            return {};
+    }
+    return {};
 }
 
 }

@@ -19,5 +19,6 @@ enum class CopyResult { Saved, AlreadyPresent, Conflict, Failed };
 
 QList<Volume> mountedVolumes();
 CopyResult copy(const Volume &volume, const QString &name, const QByteArray &data);
+QString saveScreenshot(const Volume &volume, const QString &sourceBaseName, const QByteArray &png);
 
 }

@@ -1,11 +1,13 @@
 #include "imageconverterdialog.h"
 
+#include "core/firmwaredrive.h"
 #include "core/openoscimage.h"
 
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QImageReader>
+#include <QInputDialog>
 #include <QListWidget>
 #include <QPixmap>
 #include <QSaveFile>
@@ -21,19 +23,27 @@ QString label(const char *text) { return QCoreApplication::translate("ImageConve
 ImageConverterDialog::ImageConverterDialog(QWidget *parent)
     : InstrumentDialog(label("Afbeeldingen converteren"), QStringLiteral("imageConverter"), parent),
       m_images(new QListWidget(this)), m_preview(new QLabel(this)), m_status(new QLabel(this)),
-      m_save(new QPushButton(label("OpenOSC-PNG opslaan"), this))
+      m_save(new QPushButton(label("OpenOSC-PNG opslaan"), this)),
+      m_saveOnMeter(new QPushButton(label("Opslaan op meter"), this))
 {
-    setMinimumSize(615, 490);
-    resize(650, 490);
+    setMinimumSize(615, 525);
+    resize(650, 525);
     auto *open = new QPushButton(label("Afbeeldingen kiezen"), this);
     open->setObjectName(QStringLiteral("imageConverterOpen"));
     m_save->setObjectName(QStringLiteral("imageConverterSave"));
-    m_save->setProperty("mainAction", true);
+    m_saveOnMeter->setObjectName(QStringLiteral("imageConverterSaveOnMeter"));
+    m_saveOnMeter->setToolTip(label("Sla de geselecteerde PNG op in openosc/SCREENSHOTS op de Recovery-schijf."));
+    m_saveOnMeter->setProperty("mainAction", true);
+    m_saveOnMeter->setEnabled(false);
+#ifndef Q_OS_WIN
+    m_saveOnMeter->hide();
+#endif
     m_save->setEnabled(false);
     auto *actions = new QHBoxLayout;
     actions->addWidget(open);
     actions->addStretch();
     actions->addWidget(m_save);
+    actions->addWidget(m_saveOnMeter);
     contentLayout()->addLayout(actions);
 
     m_images->setObjectName(QStringLiteral("imageConverterFiles"));
@@ -61,6 +71,7 @@ ImageConverterDialog::ImageConverterDialog(QWidget *parent)
     hint->setObjectName(QStringLiteral("imageConverterHint"));
     hint->setWordWrap(true);
     contentLayout()->addWidget(hint);
+    m_status->setObjectName(QStringLiteral("imageConverterStatus"));
     m_status->setTextFormat(Qt::PlainText);
     m_status->setWordWrap(true);
     m_status->setText(label("Kies een afbeelding om het voorbeeld te zien."));
@@ -68,6 +79,7 @@ ImageConverterDialog::ImageConverterDialog(QWidget *parent)
     connect(open, &QPushButton::clicked, this, &ImageConverterDialog::chooseImages);
     connect(m_images, &QListWidget::currentRowChanged, this, &ImageConverterDialog::showImage);
     connect(m_save, &QPushButton::clicked, this, &ImageConverterDialog::saveImage);
+    connect(m_saveOnMeter, &QPushButton::clicked, this, &ImageConverterDialog::saveOnMeter);
 }
 
 void ImageConverterDialog::chooseImages()
@@ -98,6 +110,7 @@ void ImageConverterDialog::showImage(int row)
     m_canvas = item ? openoscImage::load(item->data(Qt::UserRole).toString()) : QImage{};
     m_preview->setPixmap(QPixmap::fromImage(m_canvas));
     m_save->setEnabled(!m_canvas.isNull());
+    m_saveOnMeter->setEnabled(!m_canvas.isNull());
     m_status->setText(!item ? label("Kies een afbeelding om het voorbeeld te zien.")
         : m_canvas.isNull() ? label("Deze afbeelding kan niet worden geopend.") : QString());
 }
@@ -130,4 +143,48 @@ void ImageConverterDialog::saveImage()
     }
     preferences.setValue(QStringLiteral("imageConverter/saveDirectory"), QFileInfo(path).absolutePath());
     m_status->setText(label("OpenOSC-PNG opgeslagen als %1.").arg(QFileInfo(path).fileName()));
+}
+
+void ImageConverterDialog::saveOnMeter()
+{
+    const auto *item = m_images->currentItem();
+    if (!item || m_canvas.isNull())
+        return;
+
+    QList<firmwareDrive::Volume> recovery;
+    for (const auto &volume : firmwareDrive::mountedVolumes()) {
+        if (volume.mode == firmwareDrive::Mode::Recovery)
+            recovery.append(volume);
+    }
+    if (recovery.isEmpty()) {
+        m_status->setText(label("Geen OpenOSC Recovery-schijf gevonden. Start de meter met F2 ingedrukt, "
+                                "verbind via USB en probeer opnieuw."));
+        return;
+    }
+
+    auto destination = recovery.first();
+    if (recovery.size() > 1) {
+        QStringList roots;
+        for (const auto &volume : recovery)
+            roots.append(QDir::toNativeSeparators(volume.root));
+        bool accepted = false;
+        const auto name = QInputDialog::getItem(this, label("Opslaan op meter"),
+            label("Kies de OpenOSC Recovery-schijf."), roots, 0, false, &accepted);
+        if (!accepted)
+            return;
+        destination = recovery.at(roots.indexOf(name));
+    }
+
+    // Recheck the device after the selection dialog in case it was unplugged.
+    for (const auto &volume : firmwareDrive::mountedVolumes()) {
+        if (volume.mode != firmwareDrive::Mode::Recovery || volume.identity != destination.identity)
+            continue;
+        const QFileInfo original(item->data(Qt::UserRole).toString());
+        const auto name = firmwareDrive::saveScreenshot(volume, original.completeBaseName(),
+                                                        openoscImage::encodePng(m_canvas));
+        m_status->setText(name.isEmpty() ? label("De afbeelding kon niet op de meter worden opgeslagen.")
+            : label("%1 staat in openosc/SCREENSHOTS op de meter. Werp de schijf veilig uit.").arg(name));
+        return;
+    }
+    m_status->setText(label("De OpenOSC Recovery-schijf is niet meer beschikbaar."));
 }
