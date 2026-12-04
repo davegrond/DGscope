@@ -1,4 +1,4 @@
 #pragma once
 
 // The app's version: window title, status bar, device information page (Info.plist.in carries it too).
-#define ZOYI_GUI_VERSION "0.1.8+smooth.nl.113"
+#define ZOYI_GUI_VERSION "0.1.8+smooth.nl.114"
