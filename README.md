@@ -8,27 +8,6 @@ Connect your OpenOSC-equipped scopemeter over USB and work on a larger screen. D
 
 ![Oscilloscope with automatic time and voltage markers, a waveform overview and physical-style controls](docs/beta/oscilloscope.png)
 
-## Image Converter
-
-**Image Converter** turns photos and diagrams into 320 × 240 RGB PNG files for the OpenOSC screenshot viewer on the ZT703S and ZT706S. It works offline and supports both English and Dutch.
-
-1. Open **Instrument menus → Instrument files → Convert images**.
-2. Choose one or more images. Select a file to preview it on a 320 × 240 canvas. Large images are scaled to fit without changing their proportions. Small images are centred at their original size on a black background.
-3. On Windows, start the meter with **F2** held and connect the Recovery drive over USB. Click **Save to instrument** to place the PNG in `openosc/SCREENSHOTS`. If the filename already exists, DGscope adds a numbered suffix. You can also use **Save OpenOSC PNG** to save a local copy.
-4. Safely eject the drive and restart the meter normally. Open **Settings → Files & USB → Screenshots** on the meter.
-
-The converter supports JPEG, PNG and BMP. See the [original OpenOSC Image Converter](https://github.com/Nikonist/OpenOSC-Image-Converter) and [OpenOSC PNG format](https://github.com/bve/OpenOSC/blob/v0.23.3/src/screenshot/png.cpp) for the device format.
-
-## Wave Sketch and instrument themes
-
-- **Wave Sketch.** Draw a generator waveform freehand or with straight segments, edit the sample count and rate, and undo changes. Open or save OpenOSC waveform CSV files. You can also use a scope capture as a starting point. On instruments with arbitrary waveform support, **SET** transfers the waveform to the meter.
-- **Instrument Theme Editor.** The pencil icon beside the app theme button opens a colour editor in the scope area. Preview the palette on the scope, multimeter, generator and menu screens. Start from a preset, edit individual colours, then open or save an OpenOSC theme JSON file.
-- **Get current instrument theme.** Shut down the meter normally and restart it with **F2** held. Once Windows shows the OpenOSC recovery drive, open the editor and click **Get current instrument theme**. DGscope checks whether the meter was using the built-in appearance or a custom theme. This reads the meter over its recovery drive. The normal COM connection exposes measurement data and supported files. [OpenOSC desktop SCPI](https://github.com/bve/OpenOSC/blob/main/docs/SCPI_DESKTOP.md#files)
-
-| Wave Sketch | Instrument Theme Editor |
-| --- | --- |
-| [![English waveform editor with a stepped-amplitude sine wave](docs/beta/wave-sketch.png)](docs/beta/wave-sketch.png) | [![English instrument theme editor with a live colour preview](docs/beta/instrument-theme-editor.png)](docs/beta/instrument-theme-editor.png) |
-
 ## From waveform to measurement
 
 The scope, overview and analysis plots share a recessed display. The channel, timebase and trigger dials have knurled rims and colour-coded pointers. The settings card identifies the active function. Use the sun icon beside the theme controls to toggle trace glow.
@@ -58,6 +37,27 @@ DGscope includes **nine desktop app themes** (Standard, Black, White, Dark blue,
 | Light | Dark blue | Dark mode |
 | --- | --- | --- |
 | [![Light theme with a white scope background](docs/beta/theme-light.png)](docs/beta/theme-light.png) | [![Dark blue theme with a navy control panel](docs/beta/theme-navy.png)](docs/beta/theme-navy.png) | [![Deep dark theme with a near-black scope background](docs/beta/theme-dark-mode.png)](docs/beta/theme-dark-mode.png) |
+
+## Image Converter
+
+**Image Converter** turns photos and diagrams into 320 × 240 RGB PNG files for the OpenOSC screenshot viewer on the ZT703S and ZT706S. It works offline and supports both English and Dutch.
+
+1. Open **Instrument menus → Instrument files → Convert images**.
+2. Choose one or more images. Select a file to preview it on a 320 × 240 canvas. Large images are scaled to fit without changing their proportions. Small images are centred at their original size on a black background.
+3. On Windows, start the meter with **F2** held and connect the Recovery drive over USB. Click **Save to instrument** to place the PNG in `openosc/SCREENSHOTS`. If the filename already exists, DGscope adds a numbered suffix. You can also use **Save OpenOSC PNG** to save a local copy.
+4. Safely eject the drive and restart the meter normally. Open **Settings → Files & USB → Screenshots** on the meter.
+
+The converter supports JPEG, PNG and BMP. See the [original OpenOSC Image Converter](https://github.com/Nikonist/OpenOSC-Image-Converter) and [OpenOSC PNG format](https://github.com/bve/OpenOSC/blob/v0.23.3/src/screenshot/png.cpp) for the device format.
+
+## Wave Sketch and instrument themes
+
+- **Wave Sketch.** Draw a generator waveform freehand or with straight segments, edit the sample count and rate, and undo changes. Open or save OpenOSC waveform CSV files. You can also use a scope capture as a starting point. On instruments with arbitrary waveform support, **SET** transfers the waveform to the meter.
+- **Instrument Theme Editor.** The pencil icon beside the app theme button opens a colour editor in the scope area. Preview the palette on the scope, multimeter, generator and menu screens. Start from a preset, edit individual colours, then open or save an OpenOSC theme JSON file.
+- **Get current instrument theme.** Shut down the meter normally and restart it with **F2** held. Once Windows shows the OpenOSC recovery drive, open the editor and click **Get current instrument theme**. DGscope checks whether the meter was using the built-in appearance or a custom theme. This reads the meter over its recovery drive. The normal COM connection exposes measurement data and supported files. [OpenOSC desktop SCPI](https://github.com/bve/OpenOSC/blob/main/docs/SCPI_DESKTOP.md#files)
+
+| Wave Sketch | Instrument Theme Editor |
+| --- | --- |
+| [![English waveform editor with a stepped-amplitude sine wave](docs/beta/wave-sketch.png)](docs/beta/wave-sketch.png) | [![English instrument theme editor with a live colour preview](docs/beta/instrument-theme-editor.png)](docs/beta/instrument-theme-editor.png) |
 
 ## Getting started
 
