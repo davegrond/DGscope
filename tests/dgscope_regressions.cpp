@@ -367,6 +367,35 @@ void checkMeasurementHelp(const QString &lowerBound, const QString &uncertain)
     QToolTip::hideText();
 }
 
+void checkScopeControlsGrip()
+{
+    MainWindow window(QString(), false, nullptr, false);
+    window.resize(1440, 960);
+    window.show();
+    QApplication::processEvents();
+
+    auto *grip = window.findChild<QPushButton *>(QStringLiteral("scopeControlsGrip"));
+    auto *dock = window.findChild<QWidget *>(QStringLiteral("channelsDock"));
+    auto *view = window.findChild<WaveView *>();
+    require(grip && grip->isVisible() && dock && dock->isVisible() && view,
+            "scope controls and collapse grip start visible");
+    const int originalWidth = view->width();
+    const auto clickGrip = [grip] {
+        const QPoint point = grip->rect().center();
+        sendMouse(*grip, QEvent::MouseButtonPress, point, Qt::LeftButton, Qt::LeftButton);
+        sendMouse(*grip, QEvent::MouseButtonRelease, point, Qt::LeftButton, Qt::NoButton);
+        QApplication::processEvents();
+    };
+
+    clickGrip();
+    require(dock->isHidden() && grip->isVisible() && view->width() > originalWidth,
+            "one click hides the controls and widens the scope with the grip still available");
+    clickGrip();
+    require(dock->isVisible() && view->width() == originalWidth,
+            "a second click restores the controls and the original scope width");
+    std::puts("PASS: scope controls grip collapses and restores the side panel");
+}
+
 void checkResizableAnalysis()
 {
     const auto prepare = [](MainWindow &window) {
@@ -489,6 +518,7 @@ int main(int argc, char **argv)
     checkOverviewDrag();
     checkMeterSave();
     checkResizableAnalysis();
+    checkScopeControlsGrip();
     checkMeasurementHelp(QStringLiteral("> Ondergrens."), QStringLiteral("? Onzekere waarde."));
     checkFunctionHeading(QStringLiteral("Weergave"));
     language::EnglishTranslator english;

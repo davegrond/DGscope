@@ -190,6 +190,38 @@ constexpr QMargins kFullScreenCaseMargins(7, 3, 7, 4);
 
 namespace {
 
+void paintScopeGrip(QPainter &painter, QPoint center, bool highlighted)
+{
+    const QRect grip(center.x() - 22, center.y() - 4, 44, 8);
+    painter.setPen(theme::color("#748590"));
+    painter.setBrush(theme::color(highlighted ? "#355a6b" : "#162631"));
+    painter.drawRect(grip);
+    for (int offset : {7, 18, 29}) {
+        painter.fillRect(QRect(grip.x() + offset, grip.y() + 3, 8, 3),
+                         theme::color("#e2e8f0"));
+    }
+}
+
+class ScopeControlsGrip : public QPushButton
+{
+public:
+    explicit ScopeControlsGrip(QWidget *parent) : QPushButton(parent)
+    {
+        setFixedSize(13, 46);
+        setCheckable(true);
+        setCursor(Qt::PointingHandCursor);
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.translate(rect().center());
+        painter.rotate(90);
+        paintScopeGrip(painter, QPoint(), underMouse() || hasFocus() || isDown());
+    }
+};
+
 class ScopePanelGrip : public QSplitterHandle
 {
 public:
@@ -202,14 +234,7 @@ protected:
     {
         QSplitterHandle::paintEvent(event);
         QPainter painter(this);
-        const QRect grip(width() / 2 - 22, height() / 2 - 4, 44, 8);
-        painter.setPen(theme::color("#748590"));
-        painter.setBrush(theme::color(underMouse() ? "#355a6b" : "#162631"));
-        painter.drawRect(grip);
-        for (int offset : {7, 18, 29}) {
-            painter.fillRect(QRect(grip.x() + offset, grip.y() + 3, 8, 3),
-                             theme::color("#e2e8f0"));
-        }
+        paintScopeGrip(painter, rect().center(), underMouse());
     }
 };
 
@@ -725,7 +750,15 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(measurementDetails, &QPushButton::toggled, m_meas, &QWidget::setVisible);
     measurementDetails->setChecked(preferences.value(QStringLiteral("window/measurementBar"), false).toBool());
     scopeLayout->addWidget(bottom);
-    setCentralWidget(centerBox);
+    auto *scopeBody = new QWidget(this);
+    auto *scopeRow = new QHBoxLayout(scopeBody);
+    scopeRow->setContentsMargins(0, 0, 0, 0);
+    scopeRow->setSpacing(1);
+    auto *controlsGrip = new ScopeControlsGrip(scopeBody);
+    controlsGrip->setObjectName(QStringLiteral("scopeControlsGrip"));
+    scopeRow->addWidget(centerBox, 1);
+    scopeRow->addWidget(controlsGrip, 0, Qt::AlignVCenter);
+    setCentralWidget(scopeBody);
     const auto instrumentScreen = [this](const QString &title, const QString &name,
                                          QWidget *&screen, QPushButton *&close, bool closeMeterMode = true) {
         screen = new QWidget(m_scopeStack);
@@ -936,6 +969,18 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     left->setTitleBarWidget(new QWidget(left));
     m_controls = new ControlDock(left);
     left->setWidget(m_controls);
+
+    const auto updateGripLabel = [controlsGrip](bool collapsed) {
+        const QString label = collapsed ? tr("Scopebediening uitklappen") : tr("Scopebediening inklappen");
+        controlsGrip->setAccessibleName(label);
+        controlsGrip->setToolTip(label);
+    };
+    updateGripLabel(false);
+    connect(controlsGrip, &QPushButton::toggled, this, [this, updateGripLabel](bool collapsed) {
+        m_controlsCollapsed = collapsed;
+        m_leftDock->setVisible(!m_clean && !collapsed);
+        updateGripLabel(collapsed);
+    });
 
     const auto section = [this](const QString &title) {
         auto *card = new QFrame(m_controls);
@@ -1849,7 +1894,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     key("C", m_center);
     // Clean view (OBS capture): plot only, no toolbar, docks,
     // status bar or rows. F11 or the plot's context menu toggles it.
-    auto cleanToggle = [this, bottom, dock, screenHeader] {
+    auto cleanToggle = [this, bottom, dock, screenHeader, controlsGrip] {
         const bool clean = !m_clean;
         if (clean)
             m_normalState = saveState();
@@ -1858,6 +1903,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         statusBar()->setVisible(!clean);
         bottom->setVisible(!clean);
         screenHeader->setVisible(!clean);
+        controlsGrip->setVisible(!clean);
         if (clean)
             dock->hide();
         else if (!m_normalState.isEmpty())
@@ -2393,7 +2439,7 @@ void MainWindow::showInstrumentPanel()
     m_scopeStack->setCurrentWidget(screen);
     if (screen != m_view->parentWidget())
         m_view->cancelCursorPlacement();
-    m_leftDock->setVisible(!m_clean);
+    m_leftDock->setVisible(!m_clean && !m_controlsCollapsed);
     const bool ready = m_online && m_modeWant.isEmpty();
     m_generatorClose->setEnabled(ready);
     m_multimeterClose->setEnabled(ready);

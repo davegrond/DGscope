@@ -89,6 +89,8 @@
   "BODE:STAT? gaf %1": "BODE:STAT? returned %1",
   "Balkgrafiek actuele meting": "Live measurement bar graph",
   "Baudrate": "Baud rate",
+  "Scopebediening inklappen": "Collapse scope controls",
+  "Scopebediening uitklappen": "Expand scope controls",
   "Bediening": "Controls",
   "Bediening op afstand": "Remote control",
   "Beeld (CSV)": "View (CSV)",
