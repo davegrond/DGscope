@@ -8,6 +8,7 @@
 
 #include <QAbstractItemView>
 #include <QComboBox>
+#include <QHash>
 #include <QHeaderView>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -616,6 +617,15 @@ void DecoderPanel::showData(const QByteArray &raw)
     const auto lines = raw.split('\n');
     int row = 0;
     QVector<DecodeTimeline::Event> events;
+    // The column name -> field index map is built once: names.indexOf() inside
+    // the row loop made this O(rows x fields x columns) on long captures.
+    QHash<QString, int> columnOf;
+    // One layout pass at the end instead of one per inserted cell.
+    struct UpdatesGuard {
+        explicit UpdatesGuard(QTableWidget *table) : table(table) { table->setUpdatesEnabled(false); }
+        ~UpdatesGuard() { table->setUpdatesEnabled(true); }
+        QTableWidget *table;
+    } updatesGuard(m_table);
     for (QByteArray line : lines) {
         if (line.endsWith('\r'))
             line.chop(1);
@@ -638,6 +648,8 @@ void DecoderPanel::showData(const QByteArray &raw)
             names = csvFields(line);
             if (!names.contains(QStringLiteral("start_s")) || !names.contains(QStringLiteral("kind")))
                 break;
+            for (int i = 0; i < names.size(); ++i)
+                columnOf.insert(names.at(i), i);
             continue;
         }
         const auto fields = csvFields(line);
@@ -646,7 +658,9 @@ void DecoderPanel::showData(const QByteArray &raw)
             finish(tr("Het decoderresultaat is onvolledig of onleesbaar."));
             return;
         }
-        const auto get = [&](const char *key) { return fields.value(names.indexOf(QLatin1String(key))); };
+        const auto get = [&](const char *key) {
+            return fields.value(columnOf.value(QLatin1String(key), -1));
+        };
         bool timeKnown = false;
         const double seconds = get("start_s").toDouble(&timeKnown);
         const QString time = timeKnown && std::isfinite(seconds) ? fmt::seconds(seconds) : QStringLiteral("--");

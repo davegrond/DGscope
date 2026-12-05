@@ -10,6 +10,12 @@ namespace desktopAnalysis {
 
 constexpr double pi = 3.14159265358979323846;
 
+// The spectrum plot is about a thousand pixels wide, so bins beyond this are
+// never resolved on screen. The record path hands in the whole 64K record; a
+// transform that size ran on the UI thread and cost tens of milliseconds per
+// refresh, so the analysis window is capped here (the record itself stays 64K).
+constexpr int kMaxSpectrumSamples = 8192;
+
 struct Spectrum {
     QVector<double> hz, dbv;
     int peak = -1;
@@ -22,7 +28,7 @@ inline Spectrum spectrum(const ChannelFrame &channel)
     if (!channel.valid || channel.isPeak() || !(channel.xinc > 0) || !std::isfinite(channel.xinc))
         return result;
     int n = 1;
-    while (n * 2 <= channel.v.size() && n < FramePump::kSpectrumCaptureSamples)
+    while (n * 2 <= channel.v.size() && n < kMaxSpectrumSamples)
         n *= 2;
     if (n < 32)
         return result;

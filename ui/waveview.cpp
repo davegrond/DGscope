@@ -512,10 +512,17 @@ void WaveView::drawXY(QPainter &p, const Grid &g)
     const double div = g.h / 8.0;
     const double cx = g.x + g.w / 2.0, cy = g.y + g.h / 2.0;
     const int n = qMin(x.v.size(), y.v.size());
+    // A stopped deep record holds 64K points, and an antialiased stroke over
+    // that many segments stalls the view. XY has no monotone x to bucket on,
+    // so stride-decimate to a few points per screen pixel: the shape of a
+    // Lissajous survives that, and a dense blob stays a blob.
+    const int maxPoints = qMax(1000, 4 * (g.w + g.h));
+    const int stride = qMax(1, (n + maxPoints - 1) / maxPoints);
+    const float *xs = x.v.constData(), *ys = y.v.constData();
     QPainterPath path;
-    for (int i = 0; i < n; ++i) {
-        const double px = cx + (x.v.at(i) + x.offs) / x.vdiv * div;
-        const double py = cy - (y.v.at(i) + y.offs) / y.vdiv * div;
+    for (int i = 0; i < n; i += stride) {
+        const double px = cx + (xs[i] + x.offs) / x.vdiv * div;
+        const double py = cy - (ys[i] + y.offs) / y.vdiv * div;
         if (i == 0)
             path.moveTo(px, py);
         else
