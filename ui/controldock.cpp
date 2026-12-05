@@ -840,14 +840,21 @@ void ControlDock::refresh(int c)
     k.on->setChecked(cs.disp);
 
     repolish(k.on);
+    const bool dispKnown = cs.known & (1 << DeviceState::Disp);
+    // A channel that is switched off carries no signal, so its V/div and
+    // position displays stay dark until the probe is on again.
+    const bool on = dispKnown && cs.disp;
     const bool scaleKnown = (cs.known & (1 << DeviceState::Scal)) && cs.scal > 0.0;
-    k.scale->setText(scaleKnown ? fmt::volts(cs.scal) : dash);
+    k.scale->setText(!on ? QString() : scaleKnown ? fmt::volts(cs.scal) : dash);
     k.scaleDial->setEnabled(m_online && scaleKnown && cs.prob > 0.0);
     {
         const QSignalBlocker block(k.scaleDial);
         k.scaleDial->setValue(scaleKnown && cs.prob > 0.0 ? scaleIndex(cs) : 0);
     }
-    if ((cs.known & (1 << DeviceState::Offs)) && cs.scal > 0.0) {
+    if (!on) {
+        k.pos->clear();
+        k.pos->setToolTip(QString());
+    } else if ((cs.known & (1 << DeviceState::Offs)) && cs.scal > 0.0) {
         const double d = cs.offs / cs.scal;
         k.pos->setText(QStringLiteral("%1%2").arg(d >= 0 ? "+" : "").arg(d, 0, 'f', 2));
         k.pos->setToolTip(fmt::volts(cs.offs));
@@ -867,13 +874,13 @@ void ControlDock::refresh(int c)
         k.probe->setCurrentIndex(index);
     }
 
-    const bool dispKnown = cs.known & (1 << DeviceState::Disp);
     m_sumCh[c].scale->setText(dispKnown && !cs.disp ? tr("UIT")
                               : scaleKnown ? k.scale->text() + tr("/div") : dash);
     emit channelSummaryChanged(c + 1, m_sumCh[c].scale->text());
     const QString coupStr = coupKnown ? (cs.ac ? QStringLiteral("AC") : QStringLiteral("DC")) : dash;
     m_sumCh[c].meta->setText(QStringLiteral("%1 \u00B7 %2").arg(coupStr, k.probe->currentText()));
-    m_sumCh[c].pos->setText(tr("positie %1").arg(k.pos->text()));
+    const QString posText = k.pos->text().isEmpty() ? dash : k.pos->text();
+    m_sumCh[c].pos->setText(tr("positie %1").arg(posText));
     const int active = m_state.ch[0].disp ? 0 : m_state.ch[1].disp ? 1 : -1;
     emit displayChannelChanged(active + 1, active >= 0 ? m_sumCh[active].scale->text() : dash);
 }
