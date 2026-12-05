@@ -1,5 +1,17 @@
 # Changelog
 
+## Beta 1.17 – 2026-12-05
+
+- Release preparation is now one command: `make release BETA=1.18` bumps the
+  build number, updates the README download links, regenerates the front-page
+  screenshots, prepends `CHANGELOG.md`, commits and pushes the `release-` tag.
+  The tag workflow builds both Windows packages and publishes
+  `beta-…-windows` and `beta-…-windows7` with their assets and checksums.
+- The GitHub front page and the release notes now show the complete DGscope
+  window, including the trigger knob, channel LCDs, measurement bar and status
+  bar, rendered from a simulated meter state.
+- No application code changed in this build.
+
 DGscope is published as Windows beta builds. The app version shown in the
 status bar is noted with every release.
 
