@@ -945,8 +945,14 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     });
     connect(m_meterSettingsButton, &QPushButton::clicked, this, [this](bool on) {
         m_meterSettingsOpen = on && m_modeWant.isEmpty();
-        if (m_meterSettingsOpen)
+        if (m_meterSettingsOpen) {
             m_meterThemeOpen = false;
+            // Scope and multimeter settings only work in their own mode, so open the page for the mode the meter is in.
+            const int tab = m_meterMode == QLatin1String("DMM") ? 2
+                          : m_meterMode == QLatin1String("SCOP") ? 0 : -1;
+            if (tab >= 0)
+                m_meterTabs->setCurrentIndex(tab);
+        }
         showInstrumentPanel();
         updateLowerPanels();
     });
