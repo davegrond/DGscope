@@ -1,5 +1,13 @@
 # Changelog
 
+## Beta 1.19 – 2026-12-05
+
+- The half accent rings around the CH1, CH2 and trigger knobs have been
+  removed, along with the ring that flashed around a dial while it turned.
+  The pointers keep their channel colour, so the knobs stay easy to tell
+  apart.
+- All front-page screenshots were regenerated from the new build.
+
 ## Beta 1.18 – 2026-12-05
 
 - The coloured rings around the CH1, CH2 and trigger knobs keep their channel
