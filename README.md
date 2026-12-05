@@ -74,7 +74,7 @@ The meter needs [OpenOSC firmware](https://github.com/bve/OpenOSC/releases) with
 
 The app is written in C++17 and uses Qt Widgets, Serial Port, Network and zlib. The downloadable beta was built and tested on Windows. The source also contains build targets for macOS and Linux.
 
-- **Windows:** Install [MSYS2](https://www.msys2.org/). From UCRT64, run `setup_msys2.sh` once, then `make`. Run `make test` to run the Windows regression tests without a connected instrument. Run `make panel-shot` to rewrite the panel screenshots in `docs/beta` from a simulated meter state.
+- **Windows:** Install [MSYS2](https://www.msys2.org/). From UCRT64, run `setup_msys2.sh` once, then `make`. Run `make test` to run the Windows regression tests without a connected instrument. Run `make panel-shot` to rewrite the panel screenshots in `docs/beta` from a simulated meter state. Before a release, run `make release-links BETA=1.16` to point the download links above at the new tags; `make check-release-links` fails when a label and its URL disagree.
 - **macOS:** Install Qt with Homebrew and run `make -f Makefile.mac zip`.
 - **Linux:** Install `qt6-base-dev`, `libqt6serialport6-dev` and `zlib1g-dev`, then run `make -f Makefile.linux`.
 

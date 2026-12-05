@@ -77,6 +77,18 @@ $(TEST_TARGET): $(TEST_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) $(MOC_OBJS)
 test: $(TEST_TARGET)
 	QT_ENABLE_HIGHDPI_SCALING=0 QT_SCALE_FACTOR=1 ./$(TEST_TARGET)
 
+# Release preparation: point the README download links at the new beta
+# tags, labels and URLs in one edit. CI runs --check so a hand-edited line
+# cannot ship a label that disagrees with its URL.
+BETA ?=
+
+release-links:
+	@if [ -z "$(BETA)" ]; then echo "usage: make release-links BETA=1.16"; exit 2; fi
+	sh tools/release-links.sh "$(BETA)"
+
+check-release-links:
+	sh tools/release-links.sh --check
+
 PANELSHOT_TARGET := $(BUILD)/panelshot.exe
 PANELSHOT_OBJ := $(BUILD)/tools/panelshot.o
 
@@ -120,4 +132,4 @@ clean:
 # header it only includes can change its layout. Flag changes need make -B.
 -include $(OBJS:.o=.d) $(MOC_OBJS:.o=.d) $(TEST_OBJ:.o=.d) $(PANELSHOT_OBJ:.o=.d)
 
-.PHONY: all clean test panel-shot
+.PHONY: all clean test panel-shot release-links check-release-links

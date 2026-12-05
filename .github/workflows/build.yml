@@ -11,6 +11,15 @@ permissions:
   contents: write
 
 jobs:
+  readme-links:
+    # Release preparation rewrites the README download links; this keeps the
+    # visible labels and their URLs in step when one is edited by hand.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the README download links
+        run: sh tools/release-links.sh --check
+
   windows:
     runs-on: windows-latest
     defaults:
