@@ -1,0 +1,198 @@
+#!/usr/bin/env bash
+# Prepare one DGscope beta and let the tag workflow publish it.
+#
+#   make release BETA=1.17
+#   bash tools/release.sh 1.17 --yes
+#
+# The steps are deliberately the same every round:
+#   1. bump the build number in core/version.h
+#   2. point the README download links at beta-1.17
+#   3. regenerate the front-page screenshots from a simulated meter state
+#   4. prepend the highlights from release/1.17.md to CHANGELOG.md
+#   5. commit, tag release-1.17, push branch and tag
+#
+# The tag workflow (.github/workflows/build.yml) builds the Windows and
+# Windows 7 packages and creates beta-1.17-windows and beta-1.17-windows7 with
+# their assets, bodies and checksums.
+#
+# Run from the UCRT64 shell so make/g++ and the static Qt kit are on PATH.
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+cd "$ROOT"
+
+BETA=
+NOTES=
+DO_BUILD=1
+DO_SCREENSHOTS=1
+DO_PUSH=1
+DRY_RUN=0
+ASSUME_YES=0
+
+usage() {
+    cat <<'EOF'
+usage: make release BETA=1.17
+       bash tools/release.sh 1.17 [options]
+
+Options:
+  --notes FILE        release highlights (default: release/<beta>.md)
+  --no-build          skip make and make test
+  --no-screenshots    keep the screenshots already in docs/beta
+  --no-push           prepare and commit locally, but do not push
+  --dry-run           print the plan and exit before changing anything
+  --yes               do not ask before pushing
+  -h, --help          show this text
+EOF
+}
+
+die() {
+    echo "release: $*" >&2
+    exit 1
+}
+
+while [ $# -gt 0 ]; do
+    case $1 in
+    --notes)
+        [ $# -ge 2 ] || die "--notes needs a file"
+        NOTES=$2
+        shift 2
+        ;;
+    --no-build)
+        DO_BUILD=0
+        DO_SCREENSHOTS=0
+        shift
+        ;;
+    --no-screenshots)
+        DO_SCREENSHOTS=0
+        shift
+        ;;
+    --no-push)
+        DO_PUSH=0
+        shift
+        ;;
+    --dry-run)
+        DRY_RUN=1
+        shift
+        ;;
+    --yes)
+        ASSUME_YES=1
+        shift
+        ;;
+    -h | --help)
+        usage
+        exit 0
+        ;;
+    -*)
+        die "unknown option $1"
+        ;;
+    *)
+        [ -z "$BETA" ] || die "give exactly one beta number"
+        BETA=$1
+        shift
+        ;;
+    esac
+done
+
+[ -n "$BETA" ] || {
+    usage >&2
+    exit 2
+}
+printf '%s\n' "$BETA" | grep -qE '^[0-9]+\.[0-9]+$' || die "beta must look like 1.17"
+[ -n "$NOTES" ] || NOTES="release/$BETA.md"
+[ -f "$NOTES" ] && [ -s "$NOTES" ] || die "write the release highlights in $NOTES first"
+
+[ -z "$(git status --porcelain)" ] || die "the working tree is not clean"
+[ "$(git branch --show-current)" = smooth-nl ] || die "run this on smooth-nl"
+git fetch fork --quiet
+[ "$(git rev-parse HEAD)" = "$(git rev-parse fork/smooth-nl)" ] \
+    || die "smooth-nl is not in sync with fork/smooth-nl"
+if git ls-remote --exit-code --tags fork "refs/tags/release-$BETA" >/dev/null 2>&1; then
+    die "tag release-$BETA already exists"
+fi
+if git ls-remote --exit-code --tags fork "refs/tags/beta-$BETA-windows" >/dev/null 2>&1; then
+    die "release beta-$BETA-windows already exists"
+fi
+
+VERSION=$(sed -n 's/^#define ZOYI_GUI_VERSION "\(.*\)"/\1/p' core/version.h)
+[ -n "$VERSION" ] || die "cannot read the version from core/version.h"
+BUILD=${VERSION##*.}
+PREFIX=${VERSION%.*}
+NEW_VERSION="$PREFIX.$((BUILD + 1))"
+
+echo "DGscope Beta $BETA"
+echo "  version:   $VERSION -> $NEW_VERSION"
+echo "  notes:     $NOTES"
+echo "  build:     $([ "$DO_BUILD" = 1 ] && echo yes || echo no)"
+echo "  shots:     $([ "$DO_SCREENSHOTS" = 1 ] && echo yes || echo no)"
+echo "  push:      $([ "$DO_PUSH" = 1 ] && echo yes || echo no)"
+if [ "$DRY_RUN" = 1 ]; then
+    echo "dry run: nothing changed"
+    exit 0
+fi
+
+sed -i "s/^#define ZOYI_GUI_VERSION \".*\"/#define ZOYI_GUI_VERSION \"$NEW_VERSION\"/" core/version.h
+sh tools/release-links.sh "$BETA"
+
+# Build after the bump so the screenshots show the version being released.
+if [ "$DO_BUILD" = 1 ]; then
+    make -j4
+    make test
+fi
+if [ "$DO_SCREENSHOTS" = 1 ]; then
+    make screenshots
+fi
+
+ENTRY=$(mktemp)
+{
+    echo "## Beta $BETA – $(date +%F)"
+    echo
+    sed -e 's/[[:space:]]*$//' "$NOTES"
+    echo
+} >"$ENTRY"
+if [ -f CHANGELOG.md ]; then
+    TMP=$(mktemp)
+    {
+        sed -n '1,2p' CHANGELOG.md
+        cat "$ENTRY"
+        sed -n '3,$p' CHANGELOG.md
+    } >"$TMP"
+    mv "$TMP" CHANGELOG.md
+else
+    {
+        echo "# Changelog"
+        echo
+        cat "$ENTRY"
+    } >CHANGELOG.md
+fi
+rm -f "$ENTRY"
+
+git add -A
+git commit -m "$(cat <<EOF
+Prepare Beta $BETA downloads
+
+Version $NEW_VERSION, README links, refreshed screenshots and changelog for
+the Beta $BETA release. The release-$BETA tag lets CI build and publish both
+Windows packages.
+EOF
+)"
+git tag -a "release-$BETA" -m "DGscope Beta $BETA"
+
+if [ "$DO_PUSH" = 0 ]; then
+    echo "prepared locally; push smooth-nl and release-$BETA to publish"
+    exit 0
+fi
+if [ "$ASSUME_YES" = 0 ] && [ -t 0 ]; then
+    read -r -p "Push smooth-nl and release-$BETA? [y/N] " answer
+    case $answer in
+    y | Y | yes | YES) ;;
+    *) die "not pushed" ;;
+    esac
+fi
+
+git push fork smooth-nl
+git push fork "release-$BETA"
+echo
+echo "Pushed. The tag workflow will publish:"
+echo "  https://github.com/davegrond/DGscope/releases/tag/beta-$BETA-windows"
+echo "  https://github.com/davegrond/DGscope/releases/tag/beta-$BETA-windows7"
+echo "  https://github.com/davegrond/DGscope/actions"

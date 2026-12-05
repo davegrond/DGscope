@@ -1,0 +1,287 @@
+// Renders the complete DGscope main window with a simulated meter state to a
+// PNG, so the screenshots on the GitHub front page (and in the release notes)
+// show the whole app instead of only a strip of the control dock:
+//
+//   make screenshots
+//   build/win/appshot.exe --out docs/beta/oscilloscope.png --lang en
+//
+// It runs the real MainWindow, ControlDock, WaveView and MeasBar offscreen and
+// feeds them the same kind of frames the pump would deliver. Nothing appears
+// on the desktop; the app sources stay untouched.
+
+#include <QApplication>
+#include <QComboBox>
+#include <QDial>
+#include <QCommandLineOption>
+#include <QCommandLineParser>
+#include <QDir>
+#include <QEventLoop>
+#include <QFileInfo>
+#include <QHash>
+#include <QLabel>
+#include <QSettings>
+#include <QSignalBlocker>
+#include <QStatusBar>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <QtPlugin>
+
+#include <cmath>
+#include <cstdio>
+
+#include "core/framepump.h"
+#include "ui/controldock.h"
+#include "ui/language.h"
+#include "ui/mainwindow.h"
+#include "ui/measbar.h"
+#include "ui/scopedial.h"
+#include "ui/theme.h"
+#include "ui/waveview.h"
+
+#if defined(_WIN32)
+Q_IMPORT_PLUGIN(QWindowsIntegrationPlugin)
+#endif
+
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+
+const QHash<QString, theme::Mode> &themeNames()
+{
+    static const QHash<QString, theme::Mode> names = {
+        {QStringLiteral("standard"), theme::Mode::Standard},
+        {QStringLiteral("black"), theme::Mode::Black},
+        {QStringLiteral("white"), theme::Mode::White},
+        {QStringLiteral("navy"), theme::Mode::Navy},
+        {QStringLiteral("darkgray"), theme::Mode::DarkGray},
+        {QStringLiteral("forest"), theme::Mode::Forest},
+        {QStringLiteral("purple"), theme::Mode::Purple},
+        {QStringLiteral("warmlight"), theme::Mode::WarmLight},
+        {QStringLiteral("darkmode"), theme::Mode::DarkMode},
+    };
+    return names;
+}
+
+// "none", "1", "2" or "1,2" (CH1/CH2 work too); everything else is ignored.
+QStringList channelsToSwitchOff(const QString &argument)
+{
+    QStringList off;
+    for (const QString &part : argument.split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+        QString name = part.trimmed().toUpper();
+        if (name == QLatin1String("NONE"))
+            return {};
+        if (name.startsWith(QLatin1String("CH")))
+            name = name.mid(2);
+        if (name == QLatin1String("1") || name == QLatin1String("2"))
+            off.append(name);
+    }
+    return off;
+}
+
+// The settings the dock would have read back from the meter.
+DeviceState simulatedState(const QStringList &off)
+{
+    DeviceState state;
+    const int known = (1 << DeviceState::Disp) | (1 << DeviceState::Scal) | (1 << DeviceState::Offs)
+                    | (1 << DeviceState::Coup) | (1 << DeviceState::Prob);
+    for (int c = 0; c < 2; ++c) {
+        state.ch[c].disp = !off.contains(QString::number(c + 1));
+        state.ch[c].scal = 0.1; // V/div, matches the frames below
+        state.ch[c].offs = 0.0;
+        state.ch[c].prob = 1.0;
+        state.ch[c].ac = false;
+        state.ch[c].known = known;
+    }
+    state.trig.source = 1;
+    state.trig.level = 0.0;
+    state.trig.rising = true;
+    state.trig.sweep = 0;
+    state.trig.known = (1 << DeviceState::TSour) | (1 << DeviceState::TSlop) | (1 << DeviceState::TLev)
+                     | (1 << DeviceState::TSwe) | (1 << DeviceState::TNrej);
+    return state;
+}
+
+// One SNAP lease: a 1 kHz sine on CH1 and a 1 kHz square on CH2, 100 mV/div.
+WaveFrame makeFrame(double span, int count, qint64 stampMs, int seq)
+{
+    WaveFrame frame;
+    frame.stampMs = stampMs;
+    frame.seq = seq;
+    frame.running = true;
+    frame.settled = true;
+    frame.scal = span / 10.0;
+    frame.pos = 50.0;
+    frame.recT0 = -0.010;
+    frame.recT1 = 0.010;
+    frame.recN = 65536;
+    frame.baseInt = (frame.recT1 - frame.recT0) / frame.recN;
+    for (int c = 0; c < 2; ++c) {
+        ChannelFrame &channel = frame.ch[c];
+        channel.valid = true;
+        channel.count = count;
+        channel.xorig = -span / 2.0;
+        channel.xinc = span / qMax(1, count - 1);
+        channel.vdiv = 0.1;
+        channel.offs = 0.0;
+        channel.yinc = channel.vdiv / (80.0 / 3.0);
+        channel.v.resize(count);
+        for (int i = 0; i < count; ++i) {
+            const double t = channel.xorig + i * channel.xinc;
+            const double phase = 2.0 * kPi * 1000.0 * t;
+            channel.v[i] = c == 0 ? float(0.125 * std::sin(phase))
+                                  : float(std::sin(phase) >= 0.0 ? 0.06 : -0.06);
+        }
+    }
+    return frame;
+}
+
+void waitMs(int ms)
+{
+    QEventLoop loop;
+    QTimer::singleShot(ms, &loop, &QEventLoop::quit);
+    loop.exec();
+}
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+    // Logical pixels, like the existing 1440x960 screenshots on the front page.
+    qputenv("QT_ENABLE_HIGHDPI_SCALING", "0");
+    qputenv("QT_SCALE_FACTOR", "1");
+
+    QApplication app(argc, argv);
+    QCoreApplication::setApplicationName(QStringLiteral("appshot"));
+    const QTemporaryDir settings;
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
+    app.setOrganizationName(QStringLiteral("DGscopeShot"));
+    app.setApplicationName(QStringLiteral("DGscopeShot"));
+
+    QCommandLineParser parser;
+    parser.setApplicationDescription(QStringLiteral("Render the complete DGscope window with a simulated meter state."));
+    parser.addHelpOption();
+    const QCommandLineOption out({QStringLiteral("o"), QStringLiteral("out")},
+                                 QStringLiteral("PNG to write (missing directories are created)."),
+                                 QStringLiteral("file"), QStringLiteral("docs/beta/oscilloscope.png"));
+    const QCommandLineOption off({QStringLiteral("f"), QStringLiteral("off")},
+                                 QStringLiteral("Channels to switch off: 1, 2, 1,2 or none."),
+                                 QStringLiteral("channels"), QStringLiteral("none"));
+    const QCommandLineOption themeOption({QStringLiteral("t"), QStringLiteral("theme")},
+                                         QStringLiteral("Theme name: standard, black, white, navy, darkgray, forest, purple, warmlight or darkmode."),
+                                         QStringLiteral("name"), QStringLiteral("standard"));
+    const QCommandLineOption languageOption({QStringLiteral("l"), QStringLiteral("lang")},
+                                            QStringLiteral("Interface language: en or nl."),
+                                            QStringLiteral("code"), QStringLiteral("en"));
+    const QCommandLineOption widthOption({QStringLiteral("w"), QStringLiteral("width")},
+                                         QStringLiteral("Window width in pixels."),
+                                         QStringLiteral("px"), QStringLiteral("1440"));
+    const QCommandLineOption heightOption({QStringLiteral("h"), QStringLiteral("height")},
+                                          QStringLiteral("Window height in pixels."),
+                                          QStringLiteral("px"), QStringLiteral("960"));
+    parser.addOptions({out, off, themeOption, languageOption, widthOption, heightOption});
+    parser.process(app);
+
+    language::EnglishTranslator english;
+    const bool wantEnglish = parser.value(languageOption).toLower() != QLatin1String("nl");
+    if (wantEnglish)
+        app.installTranslator(&english);
+
+    app.setStyle(QStringLiteral("Fusion"));
+    theme::apply(themeNames().value(parser.value(themeOption).toLower(), theme::Mode::Standard));
+    app.setFont(theme::sansFont());
+    app.setStyleSheet(theme::stylesheet());
+
+    MainWindow window(QString(), false, nullptr, false);
+    // No meter is attached: keep the UI's outgoing requests out of the client
+    // thread so the simulated online state cannot flip back to offline.
+    QObject::disconnect(&window, nullptr, nullptr, nullptr);
+    window.setAttribute(Qt::WA_DontShowOnScreen, true);
+    window.resize(parser.value(widthOption).toInt(), parser.value(heightOption).toInt());
+    window.show();
+    QCoreApplication::processEvents();
+    window.resize(parser.value(widthOption).toInt(), parser.value(heightOption).toInt());
+    QCoreApplication::processEvents();
+
+    QMetaObject::invokeMethod(&window, "onOpened", Q_ARG(QString, QStringLiteral("COM6")));
+    QMetaObject::invokeMethod(&window, "onPumpReply", Q_ARG(int, 3),
+                              Q_ARG(QString, QStringLiteral("SCOP")), Q_ARG(QByteArray, QByteArray()));
+    QCoreApplication::processEvents();
+
+    const QStringList offChannels = channelsToSwitchOff(parser.value(off));
+    auto *view = window.findChild<WaveView *>();
+    auto *bar = window.findChild<MeasBar *>();
+    auto *dock = window.findChild<ControlDock *>();
+    auto *horiz = window.findChild<HorizBar *>();
+    if (!view || !bar || !dock || !horiz) {
+        std::fprintf(stderr, "appshot: the main window is missing a scope widget\n");
+        return 2;
+    }
+
+    const WaveFrame shown = makeFrame(0.005, 4000, 1000, 41);
+    WaveFrame record = makeFrame(0.020, 20000, 1000, 41);
+    record.full = true;
+    view->setRecord(record);
+    view->setFrame(shown);
+    view->setTrigger(1, 0.0, true);
+
+    bar->setOnline(true);
+    bar->setFrame(shown);
+    bar->setCounter(true, 1000.0, 0, 1);
+
+    dock->setOnline(true);
+    dock->setState(simulatedState(offChannels));
+    horiz->setOnline(true);
+    horiz->setHoriz(0.0005, 0.0);
+    horiz->setRecordDepth(65536, 2);
+    horiz->setRoll(true, false);
+
+    for (const char *name : {"scopeLevelDial", "scopeTimeDial"}) {
+        auto *dial = window.findChild<QDial *>(QString::fromLatin1(name));
+        if (!dial)
+            continue;
+        dial->setEnabled(true);
+        const QSignalBlocker block(dial);
+        dial->setValue(30);
+    }
+
+    QMetaObject::invokeMethod(&window, "onAcqStatus", Q_ARG(QString, QStringLiteral("TD")));
+
+    // The status bar's extra readouts come from the pump on a real link.
+    const auto labels = window.statusBar()->findChildren<QLabel *>(QString(), Qt::FindDirectChildrenOnly);
+    if (labels.size() >= 4) {
+        labels[2]->setText(QStringLiteral("25.0 MS/s, 64K points"));
+        labels[3]->setText(QStringLiteral("clock 200 MHz"));
+    }
+    if (auto *port = window.findChild<QComboBox *>(QStringLiteral("portCombo"))) {
+        port->clear();
+        port->addItem(QStringLiteral("COM6"));
+        port->setCurrentText(QStringLiteral("COM6"));
+        port->setEnabled(false);
+    }
+    // The bottom summary is normally filled by the pump's device state.
+    for (auto *label : window.findChildren<QLabel *>()) {
+        if (!label->property("scopeSummary").toBool())
+            continue;
+        if (label->text().startsWith(QStringLiteral("Opname"))
+            || label->text().startsWith(QStringLiteral("Capture")))
+            label->setText(QStringLiteral("25 MS/s · 64K"));
+        else if (label->text().startsWith(QStringLiteral("Trigger")))
+            label->setText(QStringLiteral("Trigger CH1 ↗"));
+    }
+    if (auto *link = window.findChild<QLabel *>(QStringLiteral("linkChip"))) {
+        theme::setRichText(link, QStringLiteral("<span style=\"color:#4ade80\">&#9679;</span>  COM6 — OpenOSC 0.23.3"));
+    }
+
+    waitMs(400);
+
+    const QString file = parser.value(out);
+    QDir().mkpath(QFileInfo(file).absolutePath());
+    const QImage image = window.grab().toImage();
+    if (!image.save(file, "PNG")) {
+        std::fprintf(stderr, "appshot: cannot write %s\n", qPrintable(file));
+        return 2;
+    }
+    std::printf("appshot: wrote %s (%dx%d)\n", qPrintable(file), image.width(), image.height());
+    return 0;
+}

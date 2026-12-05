@@ -3,7 +3,7 @@ name: build
 on:
   push:
     branches: [main, smooth-nl]
-    tags: ['v*']
+    tags: ['release-*']
   pull_request:
   workflow_dispatch:
 
@@ -61,10 +61,6 @@ jobs:
         with:
           name: DGscope-windows
           path: DGscope-windows.zip
-      - uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
-        with:
-          files: DGscope-windows.zip
 
   windows7:
     # Qt 6 needs Windows 10; the official shared Qt 5.15.2 (MinGW 8.1) still runs on Windows 7.
@@ -108,10 +104,6 @@ jobs:
         with:
           name: DGscope-windows7
           path: DGscope-windows7.zip
-      - uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
-        with:
-          files: DGscope-windows7.zip
 
   macos:
     runs-on: macos-latest
@@ -145,10 +137,6 @@ jobs:
         with:
           name: DGscope-macos
           path: DGscope-macos.zip
-      - uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
-        with:
-          files: DGscope-macos.zip
 
   linux:
     # 22.04 (glibc 2.35) so the AppImage also runs on older distributions.
@@ -190,10 +178,6 @@ jobs:
         with:
           name: DGscope-linux
           path: DGscope-linux-x86_64.AppImage
-      - uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
-        with:
-          files: DGscope-linux-x86_64.AppImage
 
   linux-distro:
     # Building from source against the distribution's Qt, as the README describes.
@@ -204,3 +188,54 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y qt6-base-dev qt6-base-dev-tools libqt6serialport6-dev
       - name: Build
         run: make -j4 -f Makefile.linux
+
+  publish:
+    # A release-1.17 tag publishes both Windows releases with their assets.
+    if: startsWith(github.ref, 'refs/tags/release-')
+    needs: [windows, windows7]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: DGscope-windows
+          path: dist-windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: DGscope-windows7
+          path: dist-windows7
+      - name: Prepare assets
+        run: |
+          set -euo pipefail
+          BETA="${GITHUB_REF_NAME#release-}"
+          mkdir -p out
+          (cd dist-windows && unzip -q DGscope-windows.zip DGscope.exe)
+          mv dist-windows/DGscope.exe "out/DGscope-beta-${BETA}-windows-x64.exe"
+          (cd dist-windows7 && unzip -q DGscope-windows7.zip)
+          mv dist-windows7/DGscope-windows7.zip "out/DGscope-beta-${BETA}-windows7-x64.zip"
+      - name: Compose release notes
+        run: |
+          set -euo pipefail
+          BETA="${GITHUB_REF_NAME#release-}"
+          VERSION=$(sed -n 's/^#define ZOYI_GUI_VERSION "\(.*\)"/\1/p' core/version.h)
+          EXE_SHA=$(sha256sum "out/DGscope-beta-${BETA}-windows-x64.exe" | cut -d' ' -f1)
+          ZIP_SHA=$(sha256sum "out/DGscope-beta-${BETA}-windows7-x64.zip" | cut -d' ' -f1)
+          RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          python3 tools/release-body.py --beta "$BETA" --platform windows --sha "$GITHUB_SHA" \
+            --run "$RUN_URL" --version "$VERSION" --asset-sha "$EXE_SHA" \
+            --notes "release/${BETA}.md" > out/windows.md
+          python3 tools/release-body.py --beta "$BETA" --platform windows7 --sha "$GITHUB_SHA" \
+            --run "$RUN_URL" --version "$VERSION" --asset-sha "$ZIP_SHA" \
+            --notes "release/${BETA}.md" > out/windows7.md
+      - name: Publish both releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          BETA="${GITHUB_REF_NAME#release-}"
+          gh release create "beta-${BETA}-windows" "out/DGscope-beta-${BETA}-windows-x64.exe" \
+            --title "DGscope Beta ${BETA} – Windows 10 and 11 (64-bit)" \
+            --notes-file out/windows.md --prerelease --target "$GITHUB_SHA"
+          gh release create "beta-${BETA}-windows7" "out/DGscope-beta-${BETA}-windows7-x64.zip" \
+            --title "DGscope Beta ${BETA} – Windows 7 (64-bit)" \
+            --notes-file out/windows7.md --prerelease --target "$GITHUB_SHA"

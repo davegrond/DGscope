@@ -74,9 +74,22 @@ The meter needs [OpenOSC firmware](https://github.com/bve/OpenOSC/releases) with
 
 The app is written in C++17 and uses Qt Widgets, Serial Port, Network and zlib. The downloadable beta was built and tested on Windows. The source also contains build targets for macOS and Linux.
 
-- **Windows:** Install [MSYS2](https://www.msys2.org/). From UCRT64, run `setup_msys2.sh` once, then `make`. Run `make test` to run the Windows regression tests without a connected instrument. Run `make panel-shot` to rewrite the panel screenshots in `docs/beta` from a simulated meter state. Before a release, run `make release-links BETA=1.16` to point the download links above at the new tags; `make check-release-links` fails when a label and its URL disagree.
+- **Windows:** Install [MSYS2](https://www.msys2.org/). From UCRT64, run `setup_msys2.sh` once, then `make`. Run `make test` to run the Windows regression tests without a connected instrument. Run `make screenshots` to rewrite the front-page screenshots in `docs/beta` from a simulated meter state. Before a release, `make release-links BETA=1.17` points only the download links above at the new tags; `make check-release-links` fails when a label and its URL disagree.
 - **macOS:** Install Qt with Homebrew and run `make -f Makefile.mac zip`.
 - **Linux:** Install `qt6-base-dev`, `libqt6serialport6-dev` and `zlib1g-dev`, then run `make -f Makefile.linux`.
+
+## Releasing
+
+Write the release highlights in `release/1.17.md`, then run this from the UCRT64 shell:
+
+    make release BETA=1.17
+
+The command bumps `core/version.h`, points the download links above at the new
+tags, regenerates the screenshots in `docs/beta`, prepends `CHANGELOG.md`,
+commits, and pushes the `release-1.17` tag. That tag makes the CI workflow build
+the Windows and Windows 7 packages and publish `beta-1.17-windows` and
+`beta-1.17-windows7` with their assets and checksums. Use `make screenshots` or
+`make release-links` for those steps on their own.
 
 ## Credits and license
 

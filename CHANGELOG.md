@@ -1,0 +1,28 @@
+# Changelog
+
+DGscope is published as Windows beta builds. The app version shown in the
+status bar is noted with every release.
+
+## Beta 1.16 – 2026-12-05
+
+- The channel V/div dials keep the same half accent ring as the trigger knob,
+  drawn in the channel's own colour: yellow for CH1 and blue for CH2.
+- The trigger stays orange, and the timebase dial still flashes its ring only
+  while it turns.
+
+## Beta 1.15 – 2026-12-05
+
+- The control panel screenshots are now rendered by `make panel-shot` from a
+  simulated meter state instead of being captured and cropped by hand.
+- The application itself is unchanged since Beta 1.14.
+
+## Beta 1.14 – 2026-12-05
+
+- The V/div and position displays of a switched-off channel now go blank
+  instead of showing dimmed stale values.
+- The channel controls stay usable while the channel is off.
+
+## Beta 1.13 – 2026-12-05
+
+- The settings tab follows the meter's current mode, so the matching page opens
+  when the meter switches between scope, multimeter and generator.

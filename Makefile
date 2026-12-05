@@ -89,6 +89,12 @@ release-links:
 check-release-links:
 	sh tools/release-links.sh --check
 
+# One command prepares a beta: version, README links, screenshots, changelog,
+# commit, tag and push. The tag workflow builds and publishes both releases.
+release:
+	@if [ -z "$(BETA)" ]; then echo "usage: make release BETA=1.17 [RELEASE_ARGS=--yes]"; exit 2; fi
+	bash tools/release.sh "$(BETA)" --notes "release/$(BETA).md" $(RELEASE_ARGS)
+
 PANELSHOT_TARGET := $(BUILD)/panelshot.exe
 PANELSHOT_OBJ := $(BUILD)/tools/panelshot.o
 
@@ -100,6 +106,26 @@ $(PANELSHOT_TARGET): $(PANELSHOT_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) $(MO
 panel-shot: $(PANELSHOT_TARGET)
 	./$(PANELSHOT_TARGET) --out docs/beta/channel-off-lcds.png
 	./$(PANELSHOT_TARGET) --out docs/beta/nl/channel-off-lcds.png
+
+APPSHOT_TARGET := $(BUILD)/appshot.exe
+APPSHOT_OBJ := $(BUILD)/tools/appshot.o
+
+$(APPSHOT_TARGET): $(APPSHOT_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) $(MOC_OBJS)
+	$(CXX) -static -mconsole -o $@ $^ $(QT_LIBS)
+
+# The complete window, for the GitHub front page and the release notes.
+app-shot: $(APPSHOT_TARGET)
+	./$(APPSHOT_TARGET) --out docs/beta/oscilloscope.png --lang en
+	./$(APPSHOT_TARGET) --out docs/beta/nl/oscilloscope.png --lang nl
+	./$(APPSHOT_TARGET) --out docs/beta/theme-light.png --lang en --theme white
+	./$(APPSHOT_TARGET) --out docs/beta/nl/theme-light.png --lang nl --theme white
+	./$(APPSHOT_TARGET) --out docs/beta/theme-navy.png --lang en --theme navy
+	./$(APPSHOT_TARGET) --out docs/beta/nl/theme-navy.png --lang nl --theme navy
+	./$(APPSHOT_TARGET) --out docs/beta/theme-dark-mode.png --lang en --theme darkmode
+	./$(APPSHOT_TARGET) --out docs/beta/nl/theme-dark-mode.png --lang nl --theme darkmode
+
+# Everything the release preparation regenerates from a simulated meter.
+screenshots: panel-shot app-shot
 
 $(BUILD)/%.o: %.cpp
 	@mkdir -p $(dir $@)
@@ -130,6 +156,6 @@ clean:
 # itself would write C:/..., which never matches. Moc objects need a .d too:
 # a class with no explicit destructor gets its vtable in moc_<class>.o, so a
 # header it only includes can change its layout. Flag changes need make -B.
--include $(OBJS:.o=.d) $(MOC_OBJS:.o=.d) $(TEST_OBJ:.o=.d) $(PANELSHOT_OBJ:.o=.d)
+-include $(OBJS:.o=.d) $(MOC_OBJS:.o=.d) $(TEST_OBJ:.o=.d) $(PANELSHOT_OBJ:.o=.d) $(APPSHOT_OBJ:.o=.d)
 
-.PHONY: all clean test panel-shot release-links check-release-links
+.PHONY: all clean test panel-shot app-shot screenshots release-links check-release-links release
