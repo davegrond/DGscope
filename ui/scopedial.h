@@ -136,7 +136,9 @@ protected:
         p.drawPixmap(QRectF(-100 * unit, -101 * unit, 200 * unit, 208 * unit),
                      face, QRectF(face.rect()));
         const QRectF rim(-rimRadius, -rimRadius, rimRadius * 2, rimRadius * 2);
-        if (isEnabled() && (m_triggerAccent || m_turnPulse.isActive())) {
+        // Channel and trigger dials carry their accent ring permanently;
+        // the other dials flash it while they turn.
+        if (isEnabled() && (m_channel >= 0 || m_triggerAccent || m_turnPulse.isActive())) {
             QColor light = accent;
             light.setAlpha(60);
             const QRectF ring = rim.adjusted(-0.6, -0.6, 0.6, 0.6);
