@@ -1,5 +1,13 @@
 # Changelog
 
+## Beta 1.18 – 2026-12-05
+
+- The coloured rings around the CH1, CH2 and trigger knobs keep their channel
+  colour even before a meter is connected. Beta 1.17 only painted the ring
+  while the dial was enabled, so a freshly started window showed plain knobs.
+  The rings are dimmed, not hidden, while the control is disabled.
+- No other application changes.
+
 ## Beta 1.17 – 2026-12-05
 
 - Release preparation is now one command: `make release BETA=1.18` bumps the
