@@ -8,38 +8,13 @@ Connect your OpenOSC-equipped scopemeter over USB and work on a larger screen. D
 
 ![Oscilloscope with automatic time and voltage markers, a waveform overview and physical-style controls](docs/beta/oscilloscope.png)
 
-## New in Beta 1.9
-
-- The channel, timebase and trigger dials now use the knurled metal rim and recessed face from the design mock-up, with a separate moving pointer and a twelve-division scale.
-
-## New in Beta 1.8
-
-- **Recessed display and machined dials.** The scope, overview and analysis plots share one bezel, with darker rotary caps, metallic edges and color-coded pointers.
-- **Switchable trace glow.** Use the **Glow** button in the toolbar to toggle the halo around the scope, overview and spectrum traces. The blue indicator shows the setting, which is remembered between sessions.
-- **Clearer measurements and controls.** Marked measurements explain clipping on hover, readout values sit closer to their labels, and the channel, timebase and trigger controls share aligned columns.
-- **Reset a panel height.** Double-click the analysis divider to restore the current panel's default height.
-
-## New in Beta 1.7
-
-- **Visible drag handle.** Three small marks in the middle of the divider show where to resize the Spectrum, Bode and Decoder panels.
-
-## New in Beta 1.6
-
-- **Resizable analysis panels.** Drag the divider above Spectrum, Bode or Decoder to give the panel more or less space. DGscope remembers each panel's height between sessions.
-
-## New in Beta 1.5
-
-- **Active function heading.** The instrument panel identifies the open settings card above its controls. When Decoder is active, its heading points you to the controls beneath the waveform. The function icons stay in one row.
-- **Save to instrument.** The Image Converter can save the selected PNG directly to the OpenOSC Recovery drive on Windows. If another image has the same name, DGscope saves the new image with a numbered suffix.
-- **Windows regression tests.** GitHub Actions checks AUTO, brief trigger dropouts, dragging the overview selection, preserving PNGs when saving to the instrument, and the function heading in English and Dutch.
-
 ## Image Converter
 
 **Image Converter** turns photos and diagrams into 320 × 240 RGB PNG files for the OpenOSC screenshot viewer on the ZT703S and ZT706S. It works offline and supports both English and Dutch.
 
 1. Open **Instrument menus → Instrument files → Convert images**.
 2. Choose one or more images. Select a file to preview it on a 320 × 240 canvas. Large images are scaled to fit without changing their proportions. Small images are centred at their original size on a black background.
-3. On Windows, start the meter with **F2** held and connect the Recovery drive over USB. Click **Save to instrument** to place the PNG in `openosc/SCREENSHOTS`. You can also use **Save OpenOSC PNG** to save a local copy.
+3. On Windows, start the meter with **F2** held and connect the Recovery drive over USB. Click **Save to instrument** to place the PNG in `openosc/SCREENSHOTS`. If the filename already exists, DGscope adds a numbered suffix. You can also use **Save OpenOSC PNG** to save a local copy.
 4. Safely eject the drive and restart the meter normally. Open **Settings → Files & USB → Screenshots** on the meter.
 
 The converter supports JPEG, PNG and BMP. See the [original OpenOSC Image Converter](https://github.com/Nikonist/OpenOSC-Image-Converter) and [OpenOSC PNG format](https://github.com/bve/OpenOSC/blob/v0.23.3/src/screenshot/png.cpp) for the device format.
@@ -56,10 +31,12 @@ The converter supports JPEG, PNG and BMP. See the [original OpenOSC Image Conver
 
 ## From waveform to measurement
 
-- **Oscilloscope.** View two channels live. Set coupling, probe attenuation, voltage scale, timebase and trigger from the side panel. Use averaging and stabilization to make repetitive signals easier to read. Inspect a full capture in the overview and place time and voltage markers by hand or automatically.
+The scope, overview and analysis plots share a recessed display. The channel, timebase and trigger dials have knurled rims and colour-coded pointers. The settings card identifies the active function. Use the sun icon beside the theme controls to toggle trace glow.
+
+- **Oscilloscope.** View two channels live. Set coupling, probe attenuation, voltage scale, timebase and trigger from the side panel. Use averaging and stabilization to make repetitive signals easier to read. Inspect a full capture in the overview and place time and voltage markers by hand or automatically. Hover over a flagged measurement to see why it may be clipped.
 - **Signal generator.** Preview the waveform before applying it. Set the frequency in Hz, kHz or MHz, choose an output level and use presets or load a custom waveform. The green output indicator shows when the meter has confirmed that the generator is on.
 - **Multimeter.** Read the large seven-segment display, scaled colour bar and measurement history. Select the measuring function directly and save readings to CSV.
-- **Signal analysis.** View a frequency spectrum alongside the waveform. Follow a spectral peak and adjust the frequency span. Serial decoding and Bode sweeps depend on the features advertised by the connected OpenOSC firmware.
+- **Signal analysis.** View a frequency spectrum alongside the waveform. Follow a spectral peak and adjust the frequency span. Drag the divider to resize Spectrum, Bode or Decoder, or double-click it to reset the panel height. DGscope remembers each panel's height. Serial decoding and Bode sweeps depend on the features advertised by the connected OpenOSC firmware.
 - **Device maintenance.** Browse supported files on the meter and preview recordings in the app. A step-by-step firmware wizard for the ZT703S displays the installed and downloaded versions and guides you through the F1 and F2 update stages.
 
 ## Screenshots
