@@ -136,11 +136,13 @@ protected:
         p.drawPixmap(QRectF(-100 * unit, -101 * unit, 200 * unit, 208 * unit),
                      face, QRectF(face.rect()));
         const QRectF rim(-rimRadius, -rimRadius, rimRadius * 2, rimRadius * 2);
-        // Channel and trigger dials carry their accent ring permanently;
-        // the other dials flash it while they turn.
-        if (isEnabled() && (m_channel >= 0 || m_triggerAccent || m_turnPulse.isActive())) {
+        // Channel and trigger dials carry their accent ring permanently, also
+        // before the meter answers (disabled controls): it keeps each channel
+        // identifiable. The other dials flash it while they turn.
+        const bool accentDial = m_channel >= 0 || m_triggerAccent;
+        if (accentDial || (isEnabled() && m_turnPulse.isActive())) {
             QColor light = accent;
-            light.setAlpha(60);
+            light.setAlpha(isEnabled() ? 60 : 32);
             const QRectF ring = rim.adjusted(-0.6, -0.6, 0.6, 0.6);
             p.setBrush(Qt::NoBrush);
             p.setPen(QPen(light, 4.4, Qt::SolidLine, Qt::RoundCap));
