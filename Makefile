@@ -77,6 +77,18 @@ $(TEST_TARGET): $(TEST_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) $(MOC_OBJS)
 test: $(TEST_TARGET)
 	QT_ENABLE_HIGHDPI_SCALING=0 QT_SCALE_FACTOR=1 ./$(TEST_TARGET)
 
+PANELSHOT_TARGET := $(BUILD)/panelshot.exe
+PANELSHOT_OBJ := $(BUILD)/tools/panelshot.o
+
+$(PANELSHOT_TARGET): $(PANELSHOT_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) $(MOC_OBJS)
+	$(CXX) -static -mconsole -o $@ $^ $(QT_LIBS)
+
+# Regenerate the front-panel screenshots the release notes embed, rendered from
+# a simulated meter state (see tools/panelshot.cpp).
+panel-shot: $(PANELSHOT_TARGET)
+	./$(PANELSHOT_TARGET) --out docs/beta/channel-off-lcds.png
+	./$(PANELSHOT_TARGET) --out docs/beta/nl/channel-off-lcds.png
+
 $(BUILD)/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	MSYS2_ARG_CONV_EXCL=-MT $(CXX) $(CXXFLAGS) $(CXX_INCS) -MMD -MP -MT$@ -c $< -o $@
@@ -106,6 +118,6 @@ clean:
 # itself would write C:/..., which never matches. Moc objects need a .d too:
 # a class with no explicit destructor gets its vtable in moc_<class>.o, so a
 # header it only includes can change its layout. Flag changes need make -B.
--include $(OBJS:.o=.d) $(MOC_OBJS:.o=.d) $(TEST_OBJ:.o=.d)
+-include $(OBJS:.o=.d) $(MOC_OBJS:.o=.d) $(TEST_OBJ:.o=.d) $(PANELSHOT_OBJ:.o=.d)
 
-.PHONY: all clean test
+.PHONY: all clean test panel-shot
