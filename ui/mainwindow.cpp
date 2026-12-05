@@ -291,10 +291,14 @@ void ScopePanelGrip::mouseDoubleClickEvent(QMouseEvent *event)
 
 void addToolbarSeparator(QHBoxLayout *row)
 {
-    auto *line = new QFrame(row->parentWidget());
+    auto *separator = new QWidget(row->parentWidget());
+    auto *layout = new QHBoxLayout(separator);
+    layout->setContentsMargins(4, 0, 4, 0);
+    auto *line = new QFrame(separator);
     line->setObjectName(QStringLiteral("toolbarSeparator"));
     line->setFixedSize(1, 18);
-    row->addWidget(line, 0, Qt::AlignVCenter);
+    layout->addWidget(line);
+    row->addWidget(separator, 0, Qt::AlignVCenter);
 }
 
 QIcon languageFlag(bool english)

@@ -4,7 +4,7 @@
 
 Connect your OpenOSC-equipped scopemeter over USB and work on a larger screen. DGscope puts the controls where you would expect them on a bench oscilloscope, with dedicated channel, timebase and trigger controls next to the waveform. The app supports **English and Dutch**. Use the flag button in the toolbar to switch languages.
 
-**[Beta 1.10 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/beta-1.10-windows/DGscope-beta-1.10-windows-x64.exe)** · **[Beta 1.10 for Windows 7 (64-bit .zip)](https://github.com/davegrond/DGscope/releases/download/beta-1.10-windows7/DGscope-beta-1.10-windows7-x64.zip)** · [Release notes](https://github.com/davegrond/DGscope/releases)
+**[Beta 1.11 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/beta-1.11-windows/DGscope-beta-1.11-windows-x64.exe)** · **[Beta 1.11 for Windows 7 (64-bit .zip)](https://github.com/davegrond/DGscope/releases/download/beta-1.11-windows7/DGscope-beta-1.11-windows7-x64.zip)** · [Release notes](https://github.com/davegrond/DGscope/releases)
 
 ![Oscilloscope with automatic time and voltage markers, a waveform overview and physical-style controls](docs/beta/oscilloscope.png)
 
