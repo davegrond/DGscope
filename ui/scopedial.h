@@ -4,7 +4,6 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPixmap>
-#include <QTimer>
 #include <QWheelEvent>
 
 #include "theme.h"
@@ -20,9 +19,6 @@ public:
         setWrapping(true);
         setValue(30);
         setCursor(Qt::PointingHandCursor);
-        m_turnPulse.setSingleShot(true);
-        m_turnPulse.setInterval(180);
-        connect(&m_turnPulse, &QTimer::timeout, this, QOverload<>::of(&ScopeDial::update));
     }
 
     void setChannel(int channel) { m_channel = channel; }
@@ -135,22 +131,6 @@ protected:
         const qreal unit = rimRadius / 97.0;
         p.drawPixmap(QRectF(-100 * unit, -101 * unit, 200 * unit, 208 * unit),
                      face, QRectF(face.rect()));
-        const QRectF rim(-rimRadius, -rimRadius, rimRadius * 2, rimRadius * 2);
-        // Channel and trigger dials carry their accent ring permanently, also
-        // before the meter answers (disabled controls): it keeps each channel
-        // identifiable. The other dials flash it while they turn.
-        const bool accentDial = m_channel >= 0 || m_triggerAccent;
-        if (accentDial || (isEnabled() && m_turnPulse.isActive())) {
-            QColor light = accent;
-            light.setAlpha(isEnabled() ? 60 : 32);
-            const QRectF ring = rim.adjusted(-0.6, -0.6, 0.6, 0.6);
-            p.setBrush(Qt::NoBrush);
-            p.setPen(QPen(light, 4.4, Qt::SolidLine, Qt::RoundCap));
-            p.drawArc(ring, 4 * 16, 172 * 16);
-            p.setPen(QPen(accent, 1.3, Qt::SolidLine, Qt::RoundCap));
-            p.drawArc(ring, 4 * 16, 172 * 16);
-        }
-
         p.save();
         p.rotate(angle);
         const double pointerHead = m_channel >= 0 ? -rimRadius + 0.2 : -capRadius + 1.5;
@@ -181,7 +161,6 @@ private:
 
     void turn(int steps)
     {
-        const int previous = value();
         if (!wrapping()) {
             setValue(qBound(minimum(), value() + steps * singleStep(), maximum()));
         } else {
@@ -191,13 +170,8 @@ private:
                 setValue(next < minimum() ? maximum() : next > maximum() ? minimum() : next);
             }
         }
-        if (value() != previous) {
-            m_turnPulse.start();
-            update();
-        }
     }
 
-    QTimer m_turnPulse;
     QPointF m_pressPosition;
     qreal m_dragY = 0;
     bool m_dragged = false;
