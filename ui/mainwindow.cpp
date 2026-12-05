@@ -458,18 +458,6 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
                            + tr("Plaats alle markers op één periode van het zichtbare signaal."));
     markersOff->setToolTip(tr("Marker-Off") + QLatin1Char('\n') + tr("Markers uit"));
 
-    addToolbarSeparator(tlay);
-    auto *glow = iconButton(tlay, "traceGlowButton", tr("Gloed"),
-        scopeIcon({{{6,6},{10,6},{11,8},{10,10},{6,10},{5,8},{6,6}},
-                   {{8,1},{8,3}}, {{8,13},{8,15}}, {{1,8},{3,8}}, {{13,8},{15,8}},
-                   {{3,3},{4,4}}, {{12,12},{13,13}}, {{13,3},{12,4}}, {{4,12},{3,13}}}));
-    glow->setText(tr("Gloed"));
-    glow->setFixedWidth(86);
-    glow->setCheckable(true);
-    glow->setChecked(preferences.value(QStringLiteral("trace/glow"), true).toBool());
-    glow->setToolTip(tr("Gloed") + QLatin1Char('\n') + tr("Schakel de zachte gloed rond de scherpe trace."));
-    InstrumentLed::onButton(glow);
-
     auto *stableTrigger = new QPushButton(tr("S-Trigger"), this);
     stableTrigger->setObjectName(QStringLiteral("stableTriggerButton"));
     stableTrigger->setCheckable(true);
@@ -478,14 +466,6 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         scopeIcon({{{1,10},{5,10},{5,5},{9,5}}, {{9,10},{11,12},{15,7}}}),
         tr("Vang een korte onderbreking in het spoor op en zoek in Auto bij een gemiste trigger naar de ingestelde flank."));
     InstrumentLed::onButton(stableTrigger);
-    const QPair<QPushButton *, const char *> traceOptions[] = {
-        {smooth, "trace/smooth"}, {stabilize, "trace/stabilize"}, {stableTrigger, "trace/stableTrigger"},
-        {glow, "trace/glow"}
-    };
-    for (const auto &[button, setting] : traceOptions) {
-        const QString key = QString::fromLatin1(setting);
-        connect(button, &QPushButton::toggled, this, [key](bool checked) { QSettings().setValue(key, checked); });
-    }
     m_shotAct = new QAction(tr("Schermopname meter"), this);
     m_shotAct->setToolTip(tr("Schermopname van het scherm op de meter (Ctrl+P)"));
     connect(m_shotAct, &QAction::triggered, this, [this] {
@@ -600,6 +580,24 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_meterThemeButton->setToolTip(tr("Thema’s bewerken") + QLatin1Char('\n')
                                    + tr("Bewerk het kleurthema van het scherm op de meter."));
     InstrumentLed::onButton(m_meterThemeButton);
+    auto *glow = iconButton(linkRow, "traceGlowButton", tr("Gloed"),
+        scopeIcon({{{6,6},{10,6},{11,8},{10,10},{6,10},{5,8},{6,6}},
+                   {{8,1},{8,3}}, {{8,13},{8,15}}, {{1,8},{3,8}}, {{13,8},{15,8}},
+                   {{3,3},{4,4}}, {{12,12},{13,13}}, {{13,3},{12,4}}, {{4,12},{3,13}}}));
+    glow->setCheckable(true);
+    glow->setChecked(preferences.value(QStringLiteral("trace/glow"), true).toBool());
+    glow->setToolTip(tr("Gloed") + QLatin1Char('\n') + tr("Schakel de zachte gloed rond de scherpe trace."));
+    InstrumentLed::onButton(glow);
+
+    const QPair<QPushButton *, const char *> traceOptions[] = {
+        {smooth, "trace/smooth"}, {stabilize, "trace/stabilize"}, {stableTrigger, "trace/stableTrigger"},
+        {glow, "trace/glow"}
+    };
+    for (const auto &[button, setting] : traceOptions) {
+        const QString key = QString::fromLatin1(setting);
+        connect(button, &QPushButton::toggled, this, [key](bool checked) { QSettings().setValue(key, checked); });
+    }
+
     const bool english = language::savedEnglish();
     auto *languageToggle = iconButton(linkRow, "languageToggle", english ? QStringLiteral("Nederlands")
                                                                      : QStringLiteral("English"),

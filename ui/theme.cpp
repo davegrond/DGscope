@@ -348,9 +348,6 @@ QLabel#topbarLabel {
 }
 
 QWidget#topbar { background: transparent; border: 0; }
-QWidget#topbar QPushButton#traceGlowButton {
-    border-radius: 12px;
-}
 QFrame#toolbarSeparator { background: #4b5a64; border: 0; }
 QLabel#scopeBrand {
     color: #d3e2ea;
