@@ -68,6 +68,7 @@
 #include <QLineEdit>
 #include <QMetaType>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QPushButton>
 #include <QSerialPortInfo>
 #include <QStatusBar>
@@ -205,14 +206,33 @@ void paintScopeGrip(QPainter &painter, QPoint center, bool highlighted)
 class ScopeControlsGrip : public QPushButton
 {
 public:
-    explicit ScopeControlsGrip(QWidget *parent) : QPushButton(parent)
+    ScopeControlsGrip(QWidget *display, QDockWidget *dock, QWidget *parent)
+        : QPushButton(parent), m_display(display), m_dock(dock)
     {
         setFixedSize(13, 46);
         setCheckable(true);
         setCursor(Qt::PointingHandCursor);
+        m_display->installEventFilter(this);
+        m_dock->installEventFilter(this);
+        placeOverSeam();
     }
 
 protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        switch (event->type()) {
+        case QEvent::Move:
+        case QEvent::Resize:
+        case QEvent::Show:
+        case QEvent::Hide:
+            placeOverSeam();
+            break;
+        default:
+            break;
+        }
+        return QPushButton::eventFilter(watched, event);
+    }
+
     void paintEvent(QPaintEvent *) override
     {
         QPainter painter(this);
@@ -220,6 +240,23 @@ protected:
         painter.rotate(90);
         paintScopeGrip(painter, QPoint(), underMouse() || hasFocus() || isDown());
     }
+
+private:
+    void placeOverSeam()
+    {
+        if (!m_display || !m_dock)
+            return;
+        const QPoint topLeft = m_display->mapTo(parentWidget(), QPoint());
+        const int rightEdge = topLeft.x() + m_display->width();
+        const int x = m_dock->isHidden()
+            ? rightEdge - width()
+            : (rightEdge + m_dock->mapTo(parentWidget(), QPoint()).x() - width()) / 2;
+        move(x, topLeft.y() + (m_display->height() - height()) / 2);
+        raise();
+    }
+
+    QPointer<QWidget> m_display;
+    QPointer<QDockWidget> m_dock;
 };
 
 class ScopePanelGrip : public QSplitterHandle
@@ -750,15 +787,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(measurementDetails, &QPushButton::toggled, m_meas, &QWidget::setVisible);
     measurementDetails->setChecked(preferences.value(QStringLiteral("window/measurementBar"), false).toBool());
     scopeLayout->addWidget(bottom);
-    auto *scopeBody = new QWidget(this);
-    auto *scopeRow = new QHBoxLayout(scopeBody);
-    scopeRow->setContentsMargins(0, 0, 0, 0);
-    scopeRow->setSpacing(1);
-    auto *controlsGrip = new ScopeControlsGrip(scopeBody);
-    controlsGrip->setObjectName(QStringLiteral("scopeControlsGrip"));
-    scopeRow->addWidget(centerBox, 1);
-    scopeRow->addWidget(controlsGrip, 0, Qt::AlignVCenter);
-    setCentralWidget(scopeBody);
+    setCentralWidget(centerBox);
     const auto instrumentScreen = [this](const QString &title, const QString &name,
                                          QWidget *&screen, QPushButton *&close, bool closeMeterMode = true) {
         screen = new QWidget(m_scopeStack);
@@ -970,6 +999,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_controls = new ControlDock(left);
     left->setWidget(m_controls);
 
+    auto *controlsGrip = new ScopeControlsGrip(centerBox, left, this);
+    controlsGrip->setObjectName(QStringLiteral("scopeControlsGrip"));
     const auto updateGripLabel = [controlsGrip](bool collapsed) {
         const QString label = collapsed ? tr("Scopebediening uitklappen") : tr("Scopebediening inklappen");
         controlsGrip->setAccessibleName(label);

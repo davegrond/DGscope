@@ -379,6 +379,18 @@ void checkScopeControlsGrip()
     auto *view = window.findChild<WaveView *>();
     require(grip && grip->isVisible() && dock && dock->isVisible() && view,
             "scope controls and collapse grip start visible");
+    const auto *display = window.centralWidget();
+    require(grip->parentWidget() == &window
+                && grip->geometry().intersects(display->geometry())
+                && grip->geometry().intersects(dock->geometry())
+                && window.childAt(grip->geometry().center()) == grip,
+            "the grip overlays both panes without taking layout space");
+    grip->hide();
+    QApplication::processEvents();
+    const int uncoveredWidth = view->width();
+    grip->show();
+    QApplication::processEvents();
+    require(view->width() == uncoveredWidth, "showing the grip keeps the same scope width");
     const int originalWidth = view->width();
     const auto clickGrip = [grip] {
         const QPoint point = grip->rect().center();
