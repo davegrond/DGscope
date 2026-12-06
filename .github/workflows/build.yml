@@ -82,6 +82,9 @@ jobs:
           path: DGscope-windows.zip
 
   macos:
+    # Manual only: the beta ships for Windows, and these builds cost minutes
+    # on every push. Start the workflow by hand to check the source targets.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -115,6 +118,7 @@ jobs:
           path: DGscope-macos.zip
 
   linux:
+    if: github.event_name == 'workflow_dispatch'
     # 22.04 (glibc 2.35) so the AppImage also runs on older distributions.
     runs-on: ubuntu-22.04
     steps:
@@ -156,6 +160,7 @@ jobs:
           path: DGscope-linux-x86_64.AppImage
 
   linux-distro:
+    if: github.event_name == 'workflow_dispatch'
     # Building from source against the distribution's Qt, as the README describes.
     runs-on: ubuntu-24.04
     steps:
