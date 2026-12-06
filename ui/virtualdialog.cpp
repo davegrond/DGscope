@@ -51,7 +51,7 @@ QWidget *stepRow(QWidget *parent, QDoubleSpinBox *spin)
 VirtualDialog::VirtualDialog(QWidget *parent)
     : InstrumentDialog(tr("Virtuele meter"), QStringLiteral("virtualMeterDialog"), parent)
 {
-    setMinimumSize(640, 430);
+    setMinimumSize(660, 540);
     auto *body = contentLayout();
 
     auto *intro = new QLabel(
@@ -121,19 +121,24 @@ QWidget *VirtualDialog::buildCard(int channel)
     grid->setColumnStretch(1, 1);
 
     auto *shape = new QWidget(card);
-    auto *shapeRow = new QHBoxLayout(shape);
-    shapeRow->setContentsMargins(0, 0, 0, 0);
-    shapeRow->setSpacing(4);
+    auto *shapeGrid = new QGridLayout(shape);
+    shapeGrid->setContentsMargins(0, 0, 0, 0);
+    shapeGrid->setHorizontalSpacing(4);
+    shapeGrid->setVerticalSpacing(4);
     c.sine = new QPushButton(tr("Sinus"), shape);
     c.square = new QPushButton(tr("Blokgolf"), shape);
-    for (QPushButton *button : {c.sine, c.square}) {
-        button->setCheckable(true);
-        button->setAutoExclusive(true);
-        shapeRow->addWidget(button);
-    }
+    c.triangle = new QPushButton(tr("Driehoek"), shape);
+    c.sawtooth = new QPushButton(tr("Zaagtand"), shape);
     c.sine->setObjectName(QStringLiteral("virtualCh%1Sine").arg(channel + 1));
     c.square->setObjectName(QStringLiteral("virtualCh%1Square").arg(channel + 1));
-    shapeRow->addStretch();
+    c.triangle->setObjectName(QStringLiteral("virtualCh%1Triangle").arg(channel + 1));
+    c.sawtooth->setObjectName(QStringLiteral("virtualCh%1Sawtooth").arg(channel + 1));
+    QPushButton *shapeButtons[4] = {c.sine, c.square, c.triangle, c.sawtooth};
+    for (int i = 0; i < 4; ++i) {
+        shapeButtons[i]->setCheckable(true);
+        shapeButtons[i]->setAutoExclusive(true);
+        shapeGrid->addWidget(shapeButtons[i], i / 2, i % 2);
+    }
     grid->addWidget(new QLabel(tr("Golfvorm"), card), 0, 0);
     grid->addWidget(shape, 0, 1);
 
@@ -167,6 +172,17 @@ QWidget *VirtualDialog::buildCard(int channel)
     grid->addWidget(new QLabel(tr("DC-niveau"), card), 3, 0);
     grid->addWidget(stepRow(card, c.dc), 3, 1);
 
+    c.phase = new QDoubleSpinBox(card);
+    c.phase->setObjectName(QStringLiteral("virtualCh%1Phase").arg(channel + 1));
+    c.phase->setDecimals(0);
+    c.phase->setRange(0.0, 360.0);
+    c.phase->setSingleStep(15.0);
+    c.phase->setWrapping(true);
+    c.phase->setSuffix(QStringLiteral("°"));
+    c.phase->setKeyboardTracking(false);
+    grid->addWidget(new QLabel(tr("Fase"), card), 4, 0);
+    grid->addWidget(stepRow(card, c.phase), 4, 1);
+
     auto *coupling = new QWidget(card);
     auto *couplingRow = new QHBoxLayout(coupling);
     couplingRow->setContentsMargins(0, 0, 0, 0);
@@ -181,19 +197,21 @@ QWidget *VirtualDialog::buildCard(int channel)
     c.dcCoupling->setObjectName(QStringLiteral("virtualCh%1DcCoupling").arg(channel + 1));
     c.acCoupling->setObjectName(QStringLiteral("virtualCh%1AcCoupling").arg(channel + 1));
     couplingRow->addStretch();
-    grid->addWidget(new QLabel(tr("Koppeling"), card), 4, 0);
-    grid->addWidget(coupling, 4, 1);
+    grid->addWidget(new QLabel(tr("Koppeling"), card), 5, 0);
+    grid->addWidget(coupling, 5, 1);
     layout->addLayout(grid);
     layout->addStretch();
 
     connect(c.enabled, &QCheckBox::toggled, this, [this, channel] { emitCard(channel); });
-    connect(c.sine, &QPushButton::toggled, this, [this, channel] { emitCard(channel); });
-    connect(c.square, &QPushButton::toggled, this, [this, channel] { emitCard(channel); });
+    for (QPushButton *button : shapeButtons)
+        connect(button, &QPushButton::toggled, this, [this, channel] { emitCard(channel); });
     connect(c.amplitude, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
             [this, channel] { emitCard(channel); });
     connect(c.frequency, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
             [this, channel] { emitCard(channel); });
     connect(c.dc, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
+            [this, channel] { emitCard(channel); });
+    connect(c.phase, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
             [this, channel] { emitCard(channel); });
     connect(c.dcCoupling, &QPushButton::clicked, this, [this, channel] {
         if (!m_updating)
@@ -214,16 +232,23 @@ void VirtualDialog::setSources(const VirtualSource &ch1, const VirtualSource &ch
         const VirtualSource &src = sources[c];
         Card &card = m_card[c];
         card.enabled->setChecked(src.enabled);
-        const QSignalBlocker block(card.sine);
-        const QSignalBlocker blockSquare(card.square);
-        card.sine->setChecked(!src.square);
-        card.square->setChecked(src.square);
+        QPushButton *shapes[4] = {card.sine, card.square, card.triangle, card.sawtooth};
+        for (QPushButton *button : shapes)
+            button->blockSignals(true);
+        card.sine->setChecked(src.waveform == VirtualSource::Sine);
+        card.square->setChecked(src.waveform == VirtualSource::Square);
+        card.triangle->setChecked(src.waveform == VirtualSource::Triangle);
+        card.sawtooth->setChecked(src.waveform == VirtualSource::Sawtooth);
+        for (QPushButton *button : shapes)
+            button->blockSignals(false);
         const QSignalBlocker ampBlock(card.amplitude);
         const QSignalBlocker freqBlock(card.frequency);
         const QSignalBlocker dcBlock(card.dc);
+        const QSignalBlocker phaseBlock(card.phase);
         card.amplitude->setValue(src.amplitude);
         card.frequency->setValue(src.frequency);
         card.dc->setValue(src.dc);
+        card.phase->setValue(src.phase);
     }
     m_updating = false;
 }
@@ -263,10 +288,18 @@ void VirtualDialog::emitCard(int channel)
     Card &card = m_card[channel];
     VirtualSource source;
     source.enabled = card.enabled->isChecked();
-    source.square = card.square->isChecked();
+    if (card.square->isChecked())
+        source.waveform = VirtualSource::Square;
+    else if (card.triangle->isChecked())
+        source.waveform = VirtualSource::Triangle;
+    else if (card.sawtooth->isChecked())
+        source.waveform = VirtualSource::Sawtooth;
+    else
+        source.waveform = VirtualSource::Sine;
     source.amplitude = card.amplitude->value();
     source.frequency = card.frequency->value();
     source.dc = card.dc->value();
+    source.phase = card.phase->value();
     source.ac = card.ac;
     emit sourceChanged(channel + 1, source);
 }

@@ -122,6 +122,8 @@ public:
 
 signals:
     void cleanViewToggled(); // : context menu "Clean view" (F11)
+    void copyImageRequested(); // context menu: copy the plot as a PNG image
+    void virtualMeterRequested(); // empty plot: start the internal meter
     void cursorsChanged(int mode, double tA, double tB, double vA, double vB, int ch);
     void cursorPlacementChanged(int marker);
     void cursorNotice(const QString &message);
@@ -209,6 +211,8 @@ private:
     void stabilizeFrame(const WaveFrame &frame);
     bool m_traceGlow = true;
     bool m_simulated = false; // internal meter: label the plot
+    QRectF m_emptyVirtualButton; // clickable offer on an empty plot
+    bool m_emptyHover = false;
     bool m_persist = true;    // intensity fade (phosphor decay)
     // Extras, all persisted (trace/*).
     bool m_infinite = false;  // infinite persistence: ghosts never decay

@@ -130,6 +130,7 @@ private:
     class QAction *m_remoteAct = nullptr;
     class QAction *m_saveViewAct = nullptr;
     class QAction *m_saveRecordAct = nullptr;
+    class QAction *m_copyWaveAct = nullptr;
     class QAction *m_deviceAct = nullptr;
     class QAction *m_autoReAct = nullptr;
     class QAction *m_parAct = nullptr; // SYST:PAR ON: mode changes keep the link (OpenOSC 0.22.10+)
@@ -157,6 +158,8 @@ private:
     void saveScreenshot(const QByteArray &bmp);
     // CSV save of the shown frame (whole = false) or the whole record.
     void saveCsv(bool whole);
+    // Copy the plot, with grid and markers, to the clipboard as a PNG image.
+    void copyWaveform();
     // Device information in the scope settings panel.
     void showDeviceInfo();
     void refreshDeviceInfo();

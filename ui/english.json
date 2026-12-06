@@ -914,5 +914,12 @@
   "Klik om de releasepagina te openen.": "Open the release page in your browser.",
   "Rechtsklik om deze melding uit te zetten.": "Right-click to turn this notice off.",
   "Deze melding verbergen": "Hide this notice",
-  "Niet meer controleren": "Don't check again"
+  "Niet meer controleren": "Don't check again",
+  "Fase": "Phase",
+  "Golfvorm kopiëren": "Copy waveform",
+  "Golfvorm kopiëren (PNG)": "Copy waveform (PNG)",
+  "Kopieer de golfvorm als PNG naar het klembord (Ctrl+Shift+C)": "Copy the waveform to the clipboard as a PNG (Ctrl+Shift+C)",
+  "Golfvorm naar het klembord gekopieerd (PNG)": "Waveform copied to the clipboard (PNG)",
+  "Geen signaal? Start de virtuele meter.": "No signal? Start the virtual meter.",
+  "Virtuele meter starten": "Start virtual meter"
 }

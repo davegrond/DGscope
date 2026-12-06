@@ -1015,7 +1015,7 @@ void checkVirtualMeter()
     require(count == 400, "the decimated block matches its PRE");
 
     VirtualSource square;
-    square.square = true;
+    square.waveform = VirtualSource::Square;
     square.amplitude = 0.5;
     square.frequency = 500.0;
     square.dc = 1.0;
@@ -1054,6 +1054,21 @@ void checkVirtualMeter()
     extremes(ask("WAV:DATA?"), low, high);
     require(std::abs(low + 0.5) < 0.03 && std::abs(high - 0.5) < 0.03,
             "AC coupling removes the DC level");
+
+    VirtualSource triangle;
+    triangle.waveform = VirtualSource::Triangle;
+    triangle.amplitude = 1.0;
+    triangle.frequency = 1000.0;
+    triangle.dc = 0.0;
+    meter.setSource(2, triangle);
+    ask("CHAN2:COUP DC");
+    const QStringList triangleMeas =
+        QString::fromLatin1(ask("WAV:MEAS?")).trimmed().split(QLatin1Char(','));
+    require(triangleMeas.size() == meas::Count + 2, "triangle MEAS returns every field");
+    require(std::abs(triangleMeas.at(meas::Vpp).toDouble() - 2.0) < 0.01,
+            "the triangle reports its peak to peak value");
+    require(std::abs(triangleMeas.at(meas::Rms).toDouble() - 1.0 / std::sqrt(3.0)) < 0.01,
+            "the triangle reports its RMS value, not the sine's");
     std::puts("PASS: the virtual meter serves PRE/DATA and its signal controls");
 }
 

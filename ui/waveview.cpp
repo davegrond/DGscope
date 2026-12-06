@@ -188,6 +188,8 @@ WaveView::WaveView(QWidget *parent)
         }
         QAction *xy = m.addAction(tr("XY (CH1 = X, CH2 = Y)"));
         m.addSeparator();
+        QAction *copyPlot = m.addAction(tr("Golfvorm kopiëren (PNG)"));
+        m.addSeparator();
         QAction *clean = m.addAction(tr("Alleen grafiek (F11)"));
         sinc->setCheckable(true);
         line->setCheckable(true);
@@ -206,7 +208,10 @@ WaveView::WaveView(QWidget *parent)
         if (!picked)
             return;
         QSettings s3;
-        if (picked == clean) {
+        if (picked == copyPlot) {
+            emit copyImageRequested();
+            return;
+        } else if (picked == clean) {
             emit cleanViewToggled();
             return;
         } else if (picked == clr) {
@@ -1408,6 +1413,7 @@ void WaveView::paintEvent(QPaintEvent *event)
 {
     Q_UNUSED(event);
     m_scopeReadoutTips.clear();
+    m_emptyVirtualButton = QRectF();
     QElapsedTimer paintClock;
     paintClock.start();
     QPainter p(this);
@@ -1478,6 +1484,31 @@ void WaveView::paintEvent(QPaintEvent *event)
         p.setFont(f);
         p.drawText(QRect(g.x, qRound(zeroY) + 10, g.w, 24), Qt::AlignCenter,
                    tr("Wachten op opnamen..."));
+        if (!m_simulated && g.h >= 130) {
+            QFont hintFont(theme::monoFamily());
+            hintFont.setPixelSize(11);
+            p.setFont(hintFont);
+            p.setPen(theme::color(0x94, 0xa3, 0xb8));
+            const QRect hint(g.x, qRound(zeroY) + 38, g.w, 18);
+            p.drawText(hint, Qt::AlignCenter, tr("Geen signaal? Start de virtuele meter."));
+            if (g.h >= 190 && g.w >= 260) {
+                QFont buttonFont(theme::monoFamily());
+                buttonFont.setPixelSize(12);
+                buttonFont.setBold(true);
+                const QFontMetrics fm(buttonFont);
+                const QString label = tr("Virtuele meter starten");
+                const int buttonWidth = fm.horizontalAdvance(label) + 34;
+                const QRectF button(g.x + (g.w - buttonWidth) / 2.0,
+                                    hint.bottom() + 8, buttonWidth, 30);
+                p.setPen(Qt::NoPen);
+                p.setBrush(theme::color(m_emptyHover ? "#fbbf24" : "#f59e0b"));
+                p.drawRoundedRect(button, 15, 15);
+                p.setFont(buttonFont);
+                p.setPen(theme::color("#0b1120"));
+                p.drawText(button, Qt::AlignCenter, label);
+                m_emptyVirtualButton = button;
+            }
+        }
         drawSimulationTag(p, g);
         m_lastPaintMs = double(paintClock.elapsed());
         return;
@@ -2069,6 +2100,12 @@ void WaveView::zoomAt(int dir, double frac)
 
 void WaveView::mousePressEvent(QMouseEvent *event)
 {
+    if (event->button() == Qt::LeftButton && !m_have
+        && m_emptyVirtualButton.contains(event->pos())) {
+        emit virtualMeterRequested();
+        event->accept();
+        return;
+    }
     if (m_curPlace >= 0 && event->button() == Qt::LeftButton) {
         const Grid g = grid();
         if (QRect(g.x, g.y, g.w + 1, g.h + 1).contains(event->pos())) {
@@ -2136,6 +2173,11 @@ void WaveView::mouseMoveEvent(QMouseEvent *event)
 {
     m_mouse = event->pos();
     m_mouseIn = true;
+    const bool overEmpty = !m_have && m_emptyVirtualButton.contains(event->pos());
+    if (overEmpty != m_emptyHover) {
+        m_emptyHover = overEmpty;
+        update();
+    }
     if (m_tagDrag >= 0) {
         const int c = m_tagDrag;
         const Grid g = grid();
@@ -2196,8 +2238,8 @@ void WaveView::mouseMoveEvent(QMouseEvent *event)
     }
     if (!m_dragging) {
         const int cur = cursorAt(event->pos());
-        setCursor(cur >= 0                                              ? (cur < 2 ? Qt::SizeHorCursor
-                                                                                   : Qt::SizeVerCursor)
+        setCursor(overEmpty ? Qt::PointingHandCursor
+                  : cur >= 0 ? (cur < 2 ? Qt::SizeHorCursor : Qt::SizeVerCursor)
                   : tagAt(event->pos()) >= 0 || trigTagAt(event->pos()) ? Qt::SizeVerCursor
                                                                         : Qt::CrossCursor);
     }
@@ -2606,6 +2648,9 @@ void WaveView::resizeEvent(QResizeEvent *event)
 void WaveView::leaveEvent(QEvent *event)
 {
     m_mouseIn = false;
-    update();
+    if (m_emptyHover) {
+        m_emptyHover = false;
+        update();
+    }
     QWidget::leaveEvent(event);
 }

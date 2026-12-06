@@ -36,9 +36,12 @@ private:
         QCheckBox *enabled = nullptr;
         QPushButton *sine = nullptr;
         QPushButton *square = nullptr;
+        QPushButton *triangle = nullptr;
+        QPushButton *sawtooth = nullptr;
         QDoubleSpinBox *amplitude = nullptr;
         QDoubleSpinBox *frequency = nullptr;
         QDoubleSpinBox *dc = nullptr;
+        QDoubleSpinBox *phase = nullptr;
         QPushButton *dcCoupling = nullptr;
         QPushButton *acCoupling = nullptr;
         bool ac = false;

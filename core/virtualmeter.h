@@ -10,11 +10,13 @@
 // frequency is independent of the timebase, like a real source. ac mirrors
 // CHANx:COUP: an AC-coupled channel loses its DC level.
 struct VirtualSource {
+    enum Waveform { Sine = 0, Square, Triangle, Sawtooth };
     bool enabled = true;
-    bool square = false;
+    Waveform waveform = Sine;
     double amplitude = 1.0; // V, 0-peak
     double frequency = 1000.0; // Hz
     double dc = 0.0;            // V
+    double phase = 0.0;         // degrees, 0..360
     bool ac = false;            // CHANx:COUP AC
 };
 Q_DECLARE_METATYPE(VirtualSource)

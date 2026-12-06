@@ -563,6 +563,9 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(m_saveViewAct, &QAction::triggered, this, [this] { saveCsv(false); });
     m_saveRecordAct = new QAction(tr("Volledige opnamebuffer (CSV)"), this);
     connect(m_saveRecordAct, &QAction::triggered, this, [this] { saveCsv(true); });
+    m_copyWaveAct = new QAction(tr("Golfvorm kopiëren"), this);
+    m_copyWaveAct->setToolTip(tr("Kopieer de golfvorm als PNG naar het klembord (Ctrl+Shift+C)"));
+    connect(m_copyWaveAct, &QAction::triggered, this, &MainWindow::copyWaveform);
     m_deviceAct = new QAction(tr("Apparaatinformatie"), this);
     connect(m_deviceAct, &QAction::triggered, this, &MainWindow::showDeviceInfo);
     m_spectrumAct = new QAction(tr("Spectrum"), this);
@@ -1330,6 +1333,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     captureGrid->addWidget(actionButton(capturePage, m_saveViewAct, tr("Beeld (CSV)")), 0, 0);
     captureGrid->addWidget(actionButton(capturePage, m_saveRecordAct, tr("Buffer (CSV)")), 0, 1);
     captureGrid->addWidget(screenshotButton, 1, 0);
+    captureGrid->addWidget(actionButton(capturePage, m_copyWaveAct, tr("Golfvorm kopiëren")), 1, 1);
 
     systemPage->setProperty("systemSettings", true);
     auto *systemGrid = buttonGrid(systemPage, 3, 0);
@@ -1992,6 +1996,11 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         if (m_shotAct->isEnabled())
             m_shotAct->trigger();
     });
+    auto *copyWaveKey = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+C")), this);
+    connect(copyWaveKey, &QShortcut::activated, this, [this] {
+        if (m_copyWaveAct->isEnabled())
+            m_copyWaveAct->trigger();
+    });
     // Shortcuts. Line edits and spin boxes keep their own keys (they
     // accept the ShortcutOverride for text keys).
     auto key = [this](const char *seq, QPushButton *b) {
@@ -2152,6 +2161,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(m_view, &WaveView::cursorNotice, this, [this](const QString &message) {
         statusBar()->showMessage(message, 4500);
     });
+    connect(m_view, &WaveView::copyImageRequested, this, &MainWindow::copyWaveform);
+    connect(m_view, &WaveView::virtualMeterRequested, this, &MainWindow::startVirtualMeter);
     auto *cancelCursor = new QShortcut(QKeySequence(Qt::Key_Escape), m_view);
     connect(cancelCursor, &QShortcut::activated, m_view, &WaveView::cancelCursorPlacement);
     connect(m_controls, &ControlDock::scopeReadoutMaskChanged, m_view, &WaveView::setScopeReadoutMask);
@@ -2605,12 +2616,21 @@ void MainWindow::loadVirtualSources()
         VirtualSource &source = m_virtualSource[c];
         const QString base = QStringLiteral("virtual/ch%1/").arg(c + 1);
         source.enabled = settings.value(base + QStringLiteral("enabled"), true).toBool();
-        source.square = settings.value(base + QStringLiteral("square"), c == 1).toBool();
+        // waveform arrived in Beta 1.27; an older setting only had square true/false.
+        const int waveform = settings.value(base + QStringLiteral("waveform"), -1).toInt();
+        if (waveform >= VirtualSource::Sine && waveform <= VirtualSource::Sawtooth) {
+            source.waveform = VirtualSource::Waveform(waveform);
+        } else {
+            source.waveform = settings.value(base + QStringLiteral("square"), c == 1).toBool()
+                                  ? VirtualSource::Square
+                                  : VirtualSource::Sine;
+        }
         source.amplitude =
             settings.value(base + QStringLiteral("amplitude"), c == 0 ? 1.0 : 0.5).toDouble();
         source.frequency =
             settings.value(base + QStringLiteral("frequency"), c == 0 ? 1000.0 : 500.0).toDouble();
         source.dc = settings.value(base + QStringLiteral("dc"), c == 0 ? 0.0 : 1.0).toDouble();
+        source.phase = settings.value(base + QStringLiteral("phase"), 0.0).toDouble();
         source.ac = false;
     }
 }
@@ -2634,10 +2654,13 @@ void MainWindow::applyVirtualSource(int channel, const VirtualSource &source)
     QSettings settings;
     const QString base = QStringLiteral("virtual/ch%1/").arg(channel);
     settings.setValue(base + QStringLiteral("enabled"), source.enabled);
-    settings.setValue(base + QStringLiteral("square"), source.square);
+    settings.setValue(base + QStringLiteral("waveform"), int(source.waveform));
+    // Keep the old key meaningful, so a downgrade still opens a square where one was chosen.
+    settings.setValue(base + QStringLiteral("square"), source.waveform == VirtualSource::Square);
     settings.setValue(base + QStringLiteral("amplitude"), source.amplitude);
     settings.setValue(base + QStringLiteral("frequency"), source.frequency);
     settings.setValue(base + QStringLiteral("dc"), source.dc);
+    settings.setValue(base + QStringLiteral("phase"), source.phase);
     emit wantVirtualSource(channel, source);
 }
 
@@ -2654,8 +2677,6 @@ void MainWindow::checkForUpdates()
                                             Qt::ISODate);
     if (last.isValid() && last.secsTo(QDateTime::currentDateTimeUtc()) < 24 * 3600)
         return;
-    settings.setValue(QStringLiteral("update/lastCheck"),
-                      QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
 
     if (!m_updateNetwork) {
         m_updateNetwork = new QNetworkAccessManager(this);
@@ -2663,6 +2684,9 @@ void MainWindow::checkForUpdates()
             reply->deleteLater();
             if (reply->error() != QNetworkReply::NoError)
                 return;
+            // Only a real answer counts: an offline start should try again next time.
+            QSettings().setValue(QStringLiteral("update/lastCheck"),
+                                 QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
             const auto releases = QJsonDocument::fromJson(reply->readAll()).array();
             for (const auto &entry : releases) {
                 const auto release = entry.toObject();
@@ -3183,6 +3207,7 @@ void MainWindow::setMeterMode(const QString &mode, bool refresh)
         b->setEnabled(scope);
     m_saveViewAct->setEnabled(scope);
     m_saveRecordAct->setEnabled(scope);
+    m_copyWaveAct->setEnabled(scope);
     m_controls->setOnline(scope);
     m_horiz->setOnline(scope);
     m_bufferDepth->setOnline(scope);
@@ -3202,6 +3227,17 @@ void MainWindow::setMeterMode(const QString &mode, bool refresh)
         setChipState(QStringLiteral("ok"), instrument.toUpper());
         m_statTrig->setText(QStringLiteral("<b>%1</b>").arg(m_chip->text()));
     }
+}
+
+void MainWindow::copyWaveform()
+{
+    if (!m_view)
+        return;
+    const QPixmap shot = m_view->grab();
+    if (shot.isNull())
+        return;
+    QGuiApplication::clipboard()->setImage(shot.toImage());
+    statusBar()->showMessage(tr("Golfvorm naar het klembord gekopieerd (PNG)"), 5000);
 }
 
 void MainWindow::saveCsv(bool whole)

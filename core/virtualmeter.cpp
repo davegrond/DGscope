@@ -23,19 +23,36 @@ double wrap01(double v)
     return v < 0.0 ? v + 1.0 : v;
 }
 
+double waveformAt(VirtualSource::Waveform waveform, double cycles)
+{
+    const double p = wrap01(cycles);
+    switch (waveform) {
+    case VirtualSource::Square:
+        return p < 0.5 ? 1.0 : -1.0;
+    case VirtualSource::Triangle:
+        // Peaks at a quarter and three quarters; crosses zero at 0 and 0.5.
+        return 1.0 - 4.0 * std::abs(wrap01(p + 0.25) - 0.5);
+    case VirtualSource::Sawtooth:
+        return 2.0 * p - 1.0;
+    case VirtualSource::Sine:
+        break;
+    }
+    return std::sin(2.0 * kPi * p);
+}
+
 } // namespace
 
 VirtualMeter::VirtualMeter(QObject *parent)
     : QObject(parent)
 {
     m_ch[0].src.enabled = true;
-    m_ch[0].src.square = false;
+    m_ch[0].src.waveform = VirtualSource::Sine;
     m_ch[0].src.amplitude = 1.0;
     m_ch[0].src.frequency = 1000.0;
     m_ch[0].src.dc = 0.0;
 
     m_ch[1].src.enabled = true;
-    m_ch[1].src.square = true;
+    m_ch[1].src.waveform = VirtualSource::Square;
     m_ch[1].src.amplitude = 0.5;
     m_ch[1].src.frequency = 500.0;
     m_ch[1].src.dc = 1.0;
@@ -191,17 +208,26 @@ void VirtualMeter::lockTrigger()
         return;
     const Channel &ch = m_ch[qBound(1, m_trigSrc, 2) - 1];
     const VirtualSource &src = ch.src;
-    if (src.square) {
-        // A square leaves +1 at the start of a period; the falling edge is half a period later.
-        m_phase = m_rising ? 0.0 : 0.5 / src.frequency;
-        return;
+    const double level = channelLevel(m_trigSrc);
+    const double u = qBound(-1.0, (m_trigLevel - level) / src.amplitude, 1.0);
+    double cycles = 0.0; // fraction of a period at the trigger crossing
+    switch (src.waveform) {
+    case VirtualSource::Square:
+        cycles = m_rising ? 0.0 : 0.5;
+        break;
+    case VirtualSource::Triangle:
+        cycles = m_rising ? u / 4.0 : 0.5 - u / 4.0;
+        break;
+    case VirtualSource::Sawtooth:
+        cycles = m_rising ? (u + 1.0) / 2.0 : 0.0;
+        break;
+    case VirtualSource::Sine:
+        cycles = std::asin(u) / (2.0 * kPi);
+        if (!m_rising)
+            cycles = 0.5 - cycles;
+        break;
     }
-    double u = (m_trigLevel - channelLevel(m_trigSrc)) / src.amplitude;
-    u = qBound(-1.0, u, 1.0);
-    double cycles = std::asin(u) / (2.0 * kPi); // fraction of a period after the rising zero crossing
-    if (!m_rising)
-        cycles = 0.5 - cycles;
-    m_phase = cycles / src.frequency;
+    m_phase = cycles / src.frequency - src.phase / (360.0 * src.frequency);
 }
 
 double VirtualMeter::sampleTime(int rawIndex) const
@@ -218,11 +244,8 @@ double VirtualMeter::sample(int channel, double time) const
     const VirtualSource &src = ch.src;
     double volts = src.dc;
     if (src.enabled && src.amplitude > 0.0 && src.frequency > 0.0) {
-        const double cycles = src.frequency * (time + m_phase);
-        const double shape = src.square
-            ? (wrap01(cycles) < 0.5 ? 1.0 : -1.0)
-            : std::sin(2.0 * kPi * cycles);
-        volts += src.amplitude * shape;
+        const double cycles = src.frequency * (time + m_phase) + src.phase / 360.0;
+        volts += src.amplitude * waveformAt(src.waveform, cycles);
     }
     if (ch.ac)
         volts -= src.dc;
@@ -281,7 +304,11 @@ QString VirtualMeter::measureReply() const
     const double amp = live ? std::abs(src.amplitude) : 0.0;
     const double hz = live ? std::abs(src.frequency) : 0.0;
     const double level = ch.ac ? 0.0 : src.dc;
-    const double acRms = src.square ? amp : amp / std::sqrt(2.0);
+    double acRms = amp / std::sqrt(2.0);
+    if (src.waveform == VirtualSource::Square)
+        acRms = amp;
+    else if (src.waveform == VirtualSource::Triangle || src.waveform == VirtualSource::Sawtooth)
+        acRms = amp / std::sqrt(3.0);
     const double rms = std::sqrt(level * level + acRms * acRms);
     QStringList fields;
     fields.reserve(meas::Count + 2);
