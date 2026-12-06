@@ -1,5 +1,16 @@
 # Changelog
 
+## Beta 1.21 – 2026-12-06
+
+- Windows 7 is no longer built or published. DGscope now ships one Windows
+  package: the standalone 64-bit executable for Windows 10 and 11. The last
+  Windows 7 zip, its release tags and the old Windows 7 CI artifacts have
+  been removed from GitHub.
+- The legacy `build_win7.sh` script remains in the source tree for local,
+  unsupported builds only; the release workflow, download links and README
+  no longer refer to it.
+- All front-page screenshots were regenerated from the new build.
+
 ## Beta 1.20 – 2026-12-06
 
 - The capture memory depth can now be picked from the toolbar, in a dropdown
