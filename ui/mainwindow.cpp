@@ -4,6 +4,7 @@
 
 #include "core/framepump.h"
 #include "core/diagnosticreport.h"
+#include "core/linkdiagnostics.h"
 #include "core/version.h"
 #include "core/scpiclient.h"
 #include "controldock.h"
@@ -16,6 +17,7 @@
 #include "meterfilespanel.h"
 #include "firmwaredialog.h"
 #include "feedbackdialog.h"
+#include "connectioncheckdialog.h"
 #include "meterthemeeditor.h"
 #include <QTabBar>
 #include "measbar.h"
@@ -1322,6 +1324,14 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connectionOptions->addWidget(keepUsb);
     connectionOptions->addStretch();
     systemGrid->addLayout(connectionOptions, 1, 0, 1, 3);
+    auto *checkConnection = new QPushButton(tr("Verbinding controleren"), systemPage);
+    checkConnection->setObjectName(QStringLiteral("checkConnectionButton"));
+    checkConnection->setFixedHeight(theme::kFunctionControlHeight);
+    checkConnection->setProperty("mainAction", true);
+    checkConnection->setAccessibleName(checkConnection->text());
+    checkConnection->setToolTip(tr("Controleer poort, IDN, firmware, modus, klok en frames."));
+    systemGrid->addWidget(checkConnection, 2, 0, 1, 3);
+    connect(checkConnection, &QPushButton::clicked, this, &MainWindow::showConnectionCheck);
 
     auto *viewPage = section(QString());
     auto *viewLayout = qobject_cast<QVBoxLayout *>(viewPage->layout());
@@ -1753,6 +1763,12 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty())
             m_view->setRecord(record);
     });
+    connect(m_pump, &FramePump::frame, this, [this](const WaveFrame &) {
+        if (m_connectionSession && m_connectionSession->waitingForFrames()) {
+            m_connectionSession->onFrameSeen();
+            updateConnectionCheck();
+        }
+    });
     connect(m_pump, &FramePump::frame, m_analysis, &AnalysisPanel::setFrame);
     connect(m_pump, &FramePump::record, m_analysis, [this](const WaveFrame &frame) {
         if (!frame.running)
@@ -2012,6 +2028,24 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(m_modeTimer, &QTimer::timeout, this, [this] {
         if (m_online && m_meterMode.isEmpty())
             setMeterMode(QStringLiteral("SCOP"));
+    });
+    m_connectionFrameTimer = new QTimer(this);
+    m_connectionFrameTimer->setSingleShot(true);
+    m_connectionFrameTimer->setInterval(5000);
+    connect(m_connectionFrameTimer, &QTimer::timeout, this, [this] {
+        if (m_connectionSession && m_connectionSession->waitingForFrames()) {
+            m_connectionSession->onFrameTimeout();
+            updateConnectionCheck();
+        }
+    });
+    m_connectionQueryTimer = new QTimer(this);
+    m_connectionQueryTimer->setSingleShot(true);
+    m_connectionQueryTimer->setInterval(10000);
+    connect(m_connectionQueryTimer, &QTimer::timeout, this, [this] {
+        if (m_connectionSession && !m_connectionSession->done()) {
+            m_connectionSession->onLinkLost(tr("Geen antwoord op de diagnosevragen."));
+            updateConnectionCheck();
+        }
     });
     auto *cleanKey = new QShortcut(QKeySequence(Qt::Key_F11), this);
     connect(cleanKey, &QShortcut::activated, this, cleanToggle);
@@ -2604,10 +2638,29 @@ void MainWindow::onOpened(const QString &port)
     m_firmwareDialog->onConnect();
     if (m_controls->currentDetails() == m_infoPage)
         refreshDeviceInfo();
+    if (m_connectionOpening) {
+        m_connectionOpening = false;
+        if (m_connectionSession && !m_connectionSession->done()) {
+            m_connectionSession->onOpened();
+            if (m_connectionDialog)
+                m_connectionDialog->setPort(port, true);
+            sendConnectionQueries();
+        }
+    }
 }
 
 void MainWindow::onClosed()
 {
+    if (m_connectionOpening) {
+        m_connectionOpening = false;
+        if (m_connectionSession && !m_connectionSession->done()) {
+            m_connectionSession->onOpenFailed(tr("De poort kon niet worden geopend."));
+            updateConnectionCheck();
+        }
+    } else if (m_connectionSession && !m_connectionSession->done()) {
+        m_connectionSession->onLinkLost(tr("Verbinding verbroken."));
+        updateConnectionCheck();
+    }
     m_online = false;
     m_firmwareModel.clear();
     m_gen->setMeterModel(QString());
@@ -2738,6 +2791,14 @@ void MainWindow::onAcqStatus(const QString &stat)
 
 void MainWindow::onFailed(const QString &what)
 {
+    if (m_connectionSession && !m_connectionSession->done()) {
+        if (m_connectionOpening)
+            m_connectionSession->onOpenFailed(what);
+        else
+            m_connectionSession->onLinkLost(what);
+        updateConnectionCheck();
+    }
+    m_connectionOpening = false;
     setChipState(QStringLiteral("wait"), tr("FOUT"));
     setLinkChip(QStringLiteral("#f87171"), tr("verbindingsfout"));
     const QString w = what.toLower();
@@ -3074,6 +3135,138 @@ void MainWindow::showFeedback()
     dialog.exec();
 }
 
+void MainWindow::showConnectionCheck()
+{
+    if (m_connectionDialog) {
+        m_connectionDialog->raise();
+        m_connectionDialog->activateWindow();
+        return;
+    }
+    m_connectionDialog = new ConnectionCheckDialog(this);
+    m_connectionDialog->setAttribute(Qt::WA_DeleteOnClose);
+    m_connectionDialog->setWindowModality(Qt::WindowModal);
+    connect(m_connectionDialog, &QDialog::finished, this, &MainWindow::stopConnectionCheck);
+    connect(m_connectionDialog->retryButton(), &QPushButton::clicked,
+            this, &MainWindow::startConnectionCheck);
+    m_connectionDialog->show();
+    startConnectionCheck();
+}
+
+void MainWindow::startConnectionCheck()
+{
+    if (!m_connectionDialog)
+        return;
+    if (m_connectionFrameTimer)
+        m_connectionFrameTimer->stop();
+    if (m_connectionQueryTimer)
+        m_connectionQueryTimer->stop();
+    m_connectionOpening = false;
+    m_connectionSession.reset();
+
+    QString port;
+    bool portPresent = false;
+    if (m_online && !m_port.isEmpty()) {
+        port = m_port;
+        portPresent = true;
+    } else if (m_ports) {
+        port = m_ports->currentData().toString();
+        for (const QSerialPortInfo &info : QSerialPortInfo::availablePorts()) {
+            if (info.portName().compare(port, Qt::CaseInsensitive) == 0) {
+                portPresent = true;
+                break;
+            }
+        }
+    }
+
+    m_connectionSession = std::make_unique<linkdiagnostics::Session>(port, true);
+    const linkdiagnostics::Session::Start step =
+        m_connectionSession->start(portPresent, m_online);
+    m_connectionDialog->setPort(port, m_online);
+    m_connectionDialog->setBusy(true);
+    if (step == linkdiagnostics::Session::Start::Done) {
+        updateConnectionCheck();
+        return;
+    }
+    if (step == linkdiagnostics::Session::Start::Open) {
+        m_connectionOpening = true;
+        m_connectionDialog->setSummary(tr("Poort openen…"));
+        emit wantOpen(port);
+    } else {
+        sendConnectionQueries();
+    }
+    updateConnectionCheck();
+}
+
+void MainWindow::sendConnectionQueries()
+{
+    if (!m_connectionSession)
+        return;
+    if (m_connectionQueryTimer)
+        m_connectionQueryTimer->start();
+    while (std::optional<linkdiagnostics::Session::Query> query = m_connectionSession->nextQuery())
+        emit wantQuery(query->command, query->cookie);
+    updateConnectionCheck();
+}
+
+void MainWindow::updateConnectionCheck()
+{
+    if (!m_connectionDialog || !m_connectionSession)
+        return;
+
+    const QVector<linkdiagnostics::Result> results =
+        m_connectionSession->results(language::savedEnglish());
+    m_connectionDialog->setResults(results);
+
+    if (m_connectionSession->waitingForFrames()) {
+        if (m_connectionQueryTimer)
+            m_connectionQueryTimer->stop();
+        m_connectionDialog->setBusy(true);
+        m_connectionDialog->setSummary(tr("Wachten op frames…"));
+        if (m_connectionFrameTimer && !m_connectionFrameTimer->isActive())
+            m_connectionFrameTimer->start();
+        return;
+    }
+    if (m_connectionFrameTimer)
+        m_connectionFrameTimer->stop();
+    if (!m_connectionSession->done()) {
+        m_connectionDialog->setBusy(true);
+        m_connectionDialog->setSummary(m_connectionOpening ? tr("Poort openen…")
+                                                           : tr("Bezig met controleren…"));
+        return;
+    }
+
+    if (m_connectionQueryTimer)
+        m_connectionQueryTimer->stop();
+    m_connectionDialog->setBusy(false);
+    int failures = 0;
+    int warnings = 0;
+    for (const linkdiagnostics::Result &result : results) {
+        failures += result.status == linkdiagnostics::Status::Fail;
+        warnings += result.status == linkdiagnostics::Status::Warn;
+    }
+    if (failures > 0) {
+        m_connectionDialog->setSummary(failures == 1
+                                           ? tr("1 fout gevonden.")
+                                           : tr("%1 fouten gevonden.").arg(failures));
+    } else if (warnings > 0) {
+        m_connectionDialog->setSummary(warnings == 1
+                                           ? tr("1 aandachtspunt.")
+                                           : tr("%1 aandachtspunten.").arg(warnings));
+    } else {
+        m_connectionDialog->setSummary(tr("Alle controles zijn geslaagd."));
+    }
+}
+
+void MainWindow::stopConnectionCheck()
+{
+    if (m_connectionFrameTimer)
+        m_connectionFrameTimer->stop();
+    if (m_connectionQueryTimer)
+        m_connectionQueryTimer->stop();
+    m_connectionOpening = false;
+    m_connectionSession.reset();
+}
+
 void MainWindow::saveScreenshot(const QByteArray &bmp)
 {
     QImage img = QImage::fromData(bmp, "BMP");
@@ -3117,7 +3310,13 @@ void MainWindow::onTraffic(const QString &line)
 
 void MainWindow::onResponse(qint64 cookie, const QString &cmd, const QString &answer)
 {
-    Q_UNUSED(cookie);
+    if (linkdiagnostics::ownsCookie(cookie)) {
+        if (m_connectionSession) {
+            m_connectionSession->onResponse(cookie, cmd, answer);
+            updateConnectionCheck();
+        }
+        return;
+    }
     if (cmd != QLatin1String("*IDN?") || !m_online || m_port.isEmpty() || answer.size() > 160)
         return;
 

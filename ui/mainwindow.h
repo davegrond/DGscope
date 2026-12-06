@@ -2,7 +2,9 @@
 
 #include <QElapsedTimer>
 #include <QMainWindow>
+#include <QPointer>
 
+#include <memory>
 #include <optional>
 
 class QComboBox;
@@ -22,6 +24,8 @@ class WaveView;
 class ControlDock;
 class HorizBar;
 struct DeviceCaps;
+class ConnectionCheckDialog;
+namespace linkdiagnostics { class Session; }
 
 // Main window: link toolbar (port picker, connect, status chip, IDN),
 // central waveform view (frame pump + plot), and a bottom SCPI console
@@ -139,6 +143,11 @@ private:
     void showDeviceInfo();
     void refreshDeviceInfo();
     void showFeedback();
+    void showConnectionCheck();
+    void startConnectionCheck();
+    void sendConnectionQueries();
+    void updateConnectionCheck();
+    void stopConnectionCheck();
     QWidget *m_info = nullptr;
     int m_infoPage = -1;
     QList<QLineEdit *> m_infoVals;
@@ -213,4 +222,9 @@ private:
     bool m_online = false;
     QString m_port;
     qint64 m_cookie = 0;
+    QPointer<ConnectionCheckDialog> m_connectionDialog;
+    std::unique_ptr<linkdiagnostics::Session> m_connectionSession;
+    QTimer *m_connectionFrameTimer = nullptr;
+    QTimer *m_connectionQueryTimer = nullptr;
+    bool m_connectionOpening = false;
 };

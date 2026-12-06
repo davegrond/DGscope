@@ -1,6 +1,7 @@
 #include "core/version.h"
 #include "core/diagnosticreport.h"
 #include "core/linkdiagnostics.h"
+#include "ui/connectioncheckdialog.h"
 #include "core/firmwaredrive.h"
 #include "core/openoscimage.h"
 #include "ui/feedbackdialog.h"
@@ -13,6 +14,9 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QClipboard>
+#include <QComboBox>
+#include <QPointer>
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
@@ -271,6 +275,177 @@ void checkLinkDiagnostics()
             "the empty port fails");
 
     std::puts("PASS: link diagnostics checks and cookie session");
+}
+
+void checkConnectionCheckDialog()
+{
+    using namespace linkdiagnostics;
+
+    ConnectionCheckDialog dialog(nullptr);
+    dialog.setPort(QStringLiteral("COM6"), true);
+    auto *port = dialog.findChild<QLabel *>(QStringLiteral("connectionCheckPort"));
+    auto *retry = dialog.findChild<QPushButton *>(QStringLiteral("retryConnectionCheck"));
+    auto *copy = dialog.findChild<QPushButton *>(QStringLiteral("copyConnectionCheck"));
+    require(port && port->text().contains(QStringLiteral("COM6")),
+            "the dialog shows the selected port");
+    require(retry && !retry->isEnabled(), "retry is disabled while checking");
+    require(copy && !copy->isEnabled(), "copy is disabled before there are results");
+
+    const QVector<Result> results = {
+        {Check::Port, Status::Pass, QStringLiteral("COM6")},
+        {Check::Open, Status::Pass, QStringLiteral("Poort geopend.")},
+        {Check::Identity, Status::Warn, QStringLiteral("OpenOSC ZT703S")},
+        {Check::Firmware, Status::Pass, QStringLiteral("OpenOSC 0.23.3")},
+        {Check::Mode, Status::Pass, QStringLiteral("SCOP")},
+        {Check::Clock, Status::Pass, QStringLiteral("200.000 MHz")},
+        {Check::Frames, Status::Pass, QStringLiteral("Frames ontvangen.")},
+    };
+    dialog.setResults(results);
+    dialog.setBusy(false);
+    dialog.setSummary(QStringLiteral("Alle controles zijn geslaagd."));
+
+    auto *portStatus = dialog.findChild<QLabel *>(QStringLiteral("diagnosticStatus0"));
+    auto *identityStatus = dialog.findChild<QLabel *>(QStringLiteral("diagnosticStatus2"));
+    auto *framesDetail = dialog.findChild<QLabel *>(QStringLiteral("diagnosticDetail6"));
+    auto *summary = dialog.findChild<QLabel *>(QStringLiteral("connectionCheckSummary"));
+    require(portStatus && portStatus->text() == QStringLiteral("OK"),
+            "a passing check shows OK");
+    require(identityStatus && identityStatus->text() == QStringLiteral("Let op"),
+            "a warning check shows Let op");
+    require(framesDetail && framesDetail->text() == QStringLiteral("Frames ontvangen."),
+            "the dialog shows the check detail");
+    require(summary && summary->text() == QStringLiteral("Alle controles zijn geslaagd."),
+            "the dialog shows the summary");
+    require(retry->isEnabled(), "retry is enabled after the check");
+    require(copy->isEnabled(), "copy is enabled once results exist");
+
+    copy->click();
+    require(QGuiApplication::clipboard()->text() == dialog.reportText(),
+            "copy puts the complete result on the clipboard");
+    require(dialog.reportText().contains(QStringLiteral("Verbinding controleren"))
+                && dialog.reportText().contains(QStringLiteral("Poort: COM6"))
+                && dialog.reportText().contains(QStringLiteral("Frames ontvangen.")),
+            "the result report includes the port and details");
+
+    std::puts("PASS: connection check dialog and report");
+}
+
+void checkConnectionEntry()
+{
+    MainWindow window(QString(), false, nullptr, false);
+    auto *button = window.findChild<QPushButton *>(QStringLiteral("checkConnectionButton"));
+    require(button && button->text() == QStringLiteral("Verbinding controleren"),
+            "the system page offers the connection check");
+    require(button->property("mainAction").toBool(),
+            "the connection check is the main system action");
+    std::puts("PASS: connection check entry on the system page");
+}
+
+void checkConnectionCheckEmptyPort()
+{
+    MainWindow window(QString(), false, nullptr, false);
+    auto *ports = window.findChild<QComboBox *>(QStringLiteral("portCombo"));
+    auto *button = window.findChild<QPushButton *>(QStringLiteral("checkConnectionButton"));
+    require(ports && button, "the system page has a port picker and a check button");
+    ports->clear();
+    button->click();
+    QApplication::processEvents();
+
+    auto *opened = dynamic_cast<ConnectionCheckDialog *>(
+        window.findChild<QWidget *>(QStringLiteral("connectionCheckDialog")));
+    QPointer<ConnectionCheckDialog> dialog = opened;
+    require(dialog && dialog->isVisible(), "the check button opens the dialog");
+    auto *summary = dialog->findChild<QLabel *>(QStringLiteral("connectionCheckSummary"));
+    auto *portStatus = dialog->findChild<QLabel *>(QStringLiteral("diagnosticStatus0"));
+    require(summary && summary->text().contains(QStringLiteral("fout")),
+            "an empty port reports a failure");
+    require(portStatus && portStatus->text() == QStringLiteral("Fout"),
+            "the port row reports the failure");
+    dialog->reject();
+    QApplication::processEvents();
+    require(dialog.isNull() || !dialog->isVisible(), "closing the dialog clears the check");
+    std::puts("PASS: connection check handles an empty port");
+}
+
+void checkConnectionCheckOnline()
+{
+    MainWindow window(QString(), false, nullptr, false);
+    QObject::disconnect(&window, nullptr, nullptr, nullptr);
+    require(QMetaObject::invokeMethod(&window, "onOpened",
+                                      Q_ARG(QString, QStringLiteral("COM6"))),
+            "simulate an open meter connection");
+    QApplication::processEvents();
+
+    auto *button = window.findChild<QPushButton *>(QStringLiteral("checkConnectionButton"));
+    require(button, "the system page has a check button");
+    button->click();
+    QApplication::processEvents();
+    auto *opened = dynamic_cast<ConnectionCheckDialog *>(
+        window.findChild<QWidget *>(QStringLiteral("connectionCheckDialog")));
+    QPointer<ConnectionCheckDialog> dialog = opened;
+    require(dialog && dialog->isVisible(), "the online check opens the dialog");
+
+    struct Answer {
+        const char *command;
+        const char *text;
+    };
+    const Answer answers[] = {
+        {"*IDN?", "OpenOSC,ZT703S,00000000,0.23.3"},
+        {"SYST:CAP?", "MODEL=ZT703S,FW=0.23.3,DATA=WAVE;SPEC"},
+        {"SYST:MODE?", "SCOP"},
+        {"SYST:PERF?", "1,200000000,1,0,0,0,0"},
+        {"SYST:CLOC:MODE?", "200"},
+    };
+    for (int i = 0; i < int(std::size(answers)); ++i) {
+        require(QMetaObject::invokeMethod(
+                    &window, "onResponse",
+                    Q_ARG(qint64, linkdiagnostics::kCookieBase + i),
+                    Q_ARG(QString, QString::fromLatin1(answers[i].command)),
+                    Q_ARG(QString, QString::fromLatin1(answers[i].text))),
+                "answer a diagnostic query");
+    }
+    QApplication::processEvents();
+
+    auto *identity = dialog->findChild<QLabel *>(QStringLiteral("diagnosticStatus2"));
+    auto *summary = dialog->findChild<QLabel *>(QStringLiteral("connectionCheckSummary"));
+    auto *frames = dialog->findChild<QLabel *>(QStringLiteral("diagnosticStatus6"));
+    require(identity && identity->text() == QStringLiteral("OK"),
+            "an online check reuses the link and passes IDN");
+    require(frames && frames->text() == QStringLiteral("Bezig…"),
+            "the scope check waits for a frame");
+    require(summary && summary->text().contains(QStringLiteral("frames")),
+            "the dialog reports the frame wait");
+    dialog->reject();
+    QApplication::processEvents();
+    require(dialog.isNull() || !dialog->isVisible(), "closing the online check stops it");
+    std::puts("PASS: connection check reuses an online link");
+}
+
+void checkConnectionCheckEnglish()
+{
+    QSettings().setValue(QStringLiteral("appearance/language"), QStringLiteral("en"));
+    ConnectionCheckDialog dialog(nullptr);
+    dialog.setPort(QStringLiteral("COM6"), true);
+    const QVector<linkdiagnostics::Result> results = {
+        {linkdiagnostics::Check::Port, linkdiagnostics::Status::Pass, QStringLiteral("COM6")},
+        {linkdiagnostics::Check::Open, linkdiagnostics::Status::Warn, QStringLiteral("Warning detail")},
+    };
+    dialog.setResults(results);
+    dialog.setBusy(false);
+    auto *portStatus = dialog.findChild<QLabel *>(QStringLiteral("diagnosticStatus0"));
+    auto *openStatus = dialog.findChild<QLabel *>(QStringLiteral("diagnosticStatus1"));
+    auto *retry = dialog.findChild<QPushButton *>(QStringLiteral("retryConnectionCheck"));
+    require(portStatus && portStatus->text() == QStringLiteral("OK"),
+            "English keeps the OK status");
+    require(openStatus && openStatus->text() == QStringLiteral("Warning"),
+            "English translates the warning status");
+    require(retry && retry->text() == QStringLiteral("Check again"),
+            "English translates the retry button");
+    require(dialog.reportText().startsWith(QStringLiteral("Check connection"))
+                && dialog.reportText().contains(QStringLiteral("Port: COM6")),
+            "English translates the result report");
+    QSettings().remove(QStringLiteral("appearance/language"));
+    std::puts("PASS: connection check in English");
 }
 
 WaveFrame sineCapture(bool running, int sequence)
@@ -759,6 +934,10 @@ int main(int argc, char **argv)
     checkVersionIdentity();
     checkDiagnosticReport();
     checkLinkDiagnostics();
+    checkConnectionCheckDialog();
+    checkConnectionEntry();
+    checkConnectionCheckEmptyPort();
+    checkConnectionCheckOnline();
     checkAutoscale();
     checkTriggerDropout();
     checkTraceGlow();
@@ -776,6 +955,7 @@ int main(int argc, char **argv)
             "the English feedback actions are translated");
     checkFunctionHeading(QStringLiteral("Display"));
     checkMeasurementHelp(QStringLiteral("> Lower bound."), QStringLiteral("? Uncertain value."));
+    checkConnectionCheckEnglish();
     std::puts("PASS: clipping tooltips in Dutch and English");
     std::puts("PASS: right-hand function heading in Dutch and English");
 }
