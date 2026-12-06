@@ -2,7 +2,7 @@
 // PNG, so the screenshots on the GitHub front page (and in the release notes)
 // show the whole app instead of only a strip of the control dock:
 //
-//   make screenshots
+//   make app-shot
 //   build/win/appshot.exe --out docs/beta/oscilloscope.png --lang en
 //
 // It runs the real MainWindow, ControlDock, WaveView and MeasBar offscreen and

@@ -119,7 +119,8 @@ APPSHOT_OBJ := $(BUILD)/tools/appshot.o
 $(APPSHOT_TARGET): $(APPSHOT_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) $(MOC_OBJS)
 	$(CXX) -static -mconsole -o $@ $^ $(QT_LIBS)
 
-# The complete window, for the GitHub front page and the release notes.
+# A single complete window, handy for one-off shots; make screenshots uses
+# gallery-shot for every front-page image.
 app-shot: $(APPSHOT_TARGET)
 	./$(APPSHOT_TARGET) --out docs/beta/oscilloscope.png --lang en
 	./$(APPSHOT_TARGET) --out docs/beta/nl/oscilloscope.png --lang nl
@@ -130,8 +131,20 @@ app-shot: $(APPSHOT_TARGET)
 	./$(APPSHOT_TARGET) --out docs/beta/theme-dark-mode.png --lang en --theme darkmode
 	./$(APPSHOT_TARGET) --out docs/beta/nl/theme-dark-mode.png --lang nl --theme darkmode
 
+GALLERYSHOT_TARGET := $(BUILD)/galleryshot.exe
+GALLERYSHOT_OBJ := $(BUILD)/tools/galleryshot.o
+
+$(GALLERYSHOT_TARGET): $(GALLERYSHOT_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) $(MOC_OBJS)
+	$(CXX) -static -mconsole -o $@ $^ $(QT_LIBS)
+
+# Every page screenshot the front page embeds, in both languages, rendered
+# from a simulated meter state (see tools/galleryshot.cpp).
+gallery-shot: $(GALLERYSHOT_TARGET)
+	./$(GALLERYSHOT_TARGET) --out docs/beta --lang en
+	./$(GALLERYSHOT_TARGET) --out docs/beta/nl --lang nl
+
 # Everything the release preparation regenerates from a simulated meter.
-screenshots: panel-shot app-shot
+screenshots: panel-shot gallery-shot
 
 $(BUILD)/%.o: %.cpp
 	@mkdir -p $(dir $@)
@@ -169,6 +182,6 @@ clean:
 # itself would write C:/..., which never matches. Moc objects need a .d too:
 # a class with no explicit destructor gets its vtable in moc_<class>.o, so a
 # header it only includes can change its layout. Flag changes need make -B.
--include $(OBJS:.o=.d) $(MOC_OBJS:.o=.d) $(TEST_OBJ:.o=.d) $(PANELSHOT_OBJ:.o=.d) $(APPSHOT_OBJ:.o=.d)
+-include $(OBJS:.o=.d) $(MOC_OBJS:.o=.d) $(TEST_OBJ:.o=.d) $(PANELSHOT_OBJ:.o=.d) $(APPSHOT_OBJ:.o=.d) $(GALLERYSHOT_OBJ:.o=.d)
 
-.PHONY: all clean test check-version panel-shot app-shot screenshots release-links check-release-links release
+.PHONY: all clean test check-version panel-shot app-shot gallery-shot screenshots release-links check-release-links release
