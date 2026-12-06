@@ -138,6 +138,7 @@ private:
     // Device information in the scope settings panel.
     void showDeviceInfo();
     void refreshDeviceInfo();
+    void showFeedback();
     QWidget *m_info = nullptr;
     int m_infoPage = -1;
     QList<QLineEdit *> m_infoVals;

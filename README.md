@@ -69,6 +69,10 @@ The converter supports JPEG, PNG and BMP. See the [original OpenOSC Image Conver
 
 The meter needs [OpenOSC firmware](https://github.com/bve/OpenOSC/releases) with desktop SCPI support. Check the meter's high-speed clock setting if the app connects but no waveform data arrives.
 
+## Feedback
+
+Found a bug or have an idea? [Open an issue](https://github.com/davegrond/DGscope/issues/new/choose). For a bug, use **Info → Probleem melden** in the app (the English interface calls it **Report a problem**). DGscope shows a report with its version, operating system and Qt versions and the current meter connection. Review the text, copy it and paste it into the bug report. The report contains no measurements or SCPI traffic; it does include the COM port and the meter model and firmware.
+
 ## Build from source
 
 The app is written in C++17 and uses Qt Widgets, Serial Port, Network and zlib. The downloadable beta was built and tested on Windows. The source also contains build targets for macOS and Linux.

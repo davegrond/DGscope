@@ -1,0 +1,69 @@
+name: Bug report
+description: Report a problem with DGscope
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve DGscope. Please include the diagnostic report from **Info → Probleem melden** (**Report a problem** in English). It contains no measurements or SCPI traffic.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected instead.
+      placeholder: The scope stopped updating when...
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Connect the ZT703S over USB.
+        2. Open ...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostic report
+      description: Paste the report from Info → Probleem melden. Remove anything you do not want to share.
+      render: text
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: DGscope version
+      description: Shown in the status bar, for example Beta 1.22 (144).
+      placeholder: Beta 1.22 (144)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Meter connection
+      options:
+        - USB / COM port
+        - Not connected
+        - Other
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I used the latest beta from the releases page.
+          required: true
+        - label: I removed private information from the report.
+          required: true

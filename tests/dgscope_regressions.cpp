@@ -1,6 +1,8 @@
 #include "core/version.h"
+#include "core/diagnosticreport.h"
 #include "core/firmwaredrive.h"
 #include "core/openoscimage.h"
+#include "ui/feedbackdialog.h"
 #include "ui/language.h"
 #include "ui/mainwindow.h"
 #include "ui/measbar.h"
@@ -60,7 +62,61 @@ void checkVersionIdentity()
     require(info && info->text().contains(QStringLiteral("Beta %1").arg(beta))
             && info->text().contains(QString::fromLatin1(ZOYI_GUI_VERSION)),
             "the information page shows the beta and the build string");
+    auto *feedback = window.findChild<QPushButton *>(QStringLiteral("feedbackButton"));
+    require(feedback && feedback->text() == QStringLiteral("Probleem melden"),
+            "the information page offers a feedback button");
     std::puts("PASS: one beta and build identity across the UI");
+}
+
+void checkDiagnosticReport()
+{
+    DiagnosticReportInput input;
+    input.generatedAt = QStringLiteral("2026-12-06T12:00:00");
+    input.appVersion = QStringLiteral("DGscope Beta 1.22 (build 144) · 0.1.8+smooth.nl.144");
+    input.os = QStringLiteral("Windows 11 · 10.0.22631 · x86_64");
+    input.qt = QStringLiteral("6.8.0");
+    input.connected = true;
+    input.port = QStringLiteral("COM6");
+    input.meterModel = QStringLiteral("ZT703S");
+    input.firmware = QStringLiteral("OpenOSC 0.23.3");
+    input.clock = QStringLiteral("200");
+    input.scpiVersion = QStringLiteral("1.0");
+
+    const QString dutch = diagnosticReport(input, false);
+    require(dutch.startsWith(QStringLiteral("DGscope diagnostisch rapport")),
+            "the Dutch report has a title");
+    require(dutch.contains(QStringLiteral("Poort: COM6")), "the report shows the port");
+    require(dutch.contains(QStringLiteral("ZT703S")) && dutch.contains(QStringLiteral("OpenOSC 0.23.3")),
+            "the report shows the meter and firmware");
+    require(dutch.contains(QStringLiteral("Klok (MHz): 200")), "the report shows the clock");
+    require(dutch.contains(QStringLiteral("geen meetwaarden of SCPI-verkeer")),
+            "the Dutch report states what it excludes");
+
+    const QString english = diagnosticReport(input, true);
+    require(english.startsWith(QStringLiteral("DGscope diagnostic report")),
+            "the English report has a title");
+    require(english.contains(QStringLiteral("Port: COM6")), "the English report shows the port");
+    require(english.contains(QStringLiteral("no measurements or SCPI traffic")),
+            "the English report states what it excludes");
+
+    input.connected = false;
+    input.port.clear();
+    input.meterModel.clear();
+    input.firmware.clear();
+    input.clock.clear();
+    input.scpiVersion.clear();
+    const QString offline = diagnosticReport(input, false);
+    require(offline.contains(QStringLiteral("Status: niet verbonden")), "the report shows an offline link");
+    require(!offline.contains(QStringLiteral("Poort:")) && !offline.contains(QStringLiteral("Meter:")),
+            "an offline report omits link details");
+
+    FeedbackDialog dialog(dutch, nullptr);
+    require(dialog.reportText() == dutch, "the feedback dialog shows the report");
+    require(dialog.findChild<QPushButton *>(QStringLiteral("copyDiagnosticReport")),
+            "the feedback dialog offers copying");
+    require(dialog.findChild<QPushButton *>(QStringLiteral("openDiagnosticIssue")),
+            "the feedback dialog offers opening GitHub");
+    std::puts("PASS: diagnostic report in Dutch and English");
 }
 
 WaveFrame sineCapture(bool running, int sequence)
@@ -547,6 +603,7 @@ int main(int argc, char **argv)
     app.setStyleSheet(theme::stylesheet());
 
     checkVersionIdentity();
+    checkDiagnosticReport();
     checkAutoscale();
     checkTriggerDropout();
     checkTraceGlow();
@@ -558,6 +615,10 @@ int main(int argc, char **argv)
     checkFunctionHeading(QStringLiteral("Weergave"));
     language::EnglishTranslator english;
     require(app.installTranslator(&english), "load the English translations");
+    require(english.translate("MainWindow", "Probleem melden") == QStringLiteral("Report a problem"),
+            "the English feedback button is translated");
+    require(english.translate("FeedbackDialog", "Kopieer rapport") == QStringLiteral("Copy report"),
+            "the English feedback actions are translated");
     checkFunctionHeading(QStringLiteral("Display"));
     checkMeasurementHelp(QStringLiteral("> Lower bound."), QStringLiteral("? Uncertain value."));
     std::puts("PASS: clipping tooltips in Dutch and English");

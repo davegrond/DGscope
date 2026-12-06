@@ -3,6 +3,7 @@
 #include "theme.h"
 
 #include "core/framepump.h"
+#include "core/diagnosticreport.h"
 #include "core/version.h"
 #include "core/scpiclient.h"
 #include "controldock.h"
@@ -14,6 +15,7 @@
 #include "devicesettingspanel.h"
 #include "meterfilespanel.h"
 #include "firmwaredialog.h"
+#include "feedbackdialog.h"
 #include "meterthemeeditor.h"
 #include <QTabBar>
 #include "measbar.h"
@@ -54,6 +56,7 @@
 #include <QShowEvent>
 #include <QScreen>
 #include <QSettings>
+#include <QSysInfo>
 #include <QTextStream>
 #include <QGuiApplication>
 #include <QImage>
@@ -1533,14 +1536,18 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     actions->setSpacing(theme::kFunctionPanelSpacing);
     auto *infoBack = new QPushButton(tr("Terug"), m_info);
     auto *infoRefresh = new QPushButton(tr("Vernieuwen"), m_info);
-    infoBack->setFixedHeight(theme::kFunctionControlHeight);
-    infoRefresh->setFixedHeight(theme::kFunctionControlHeight);
+    auto *infoFeedback = new QPushButton(tr("Probleem melden"), m_info);
+    infoFeedback->setObjectName(QStringLiteral("feedbackButton"));
+    for (auto *button : {infoBack, infoRefresh, infoFeedback})
+        button->setFixedHeight(theme::kFunctionControlHeight);
     infoRefresh->setProperty("mainAction", true);
     actions->addWidget(infoBack);
     actions->addStretch();
+    actions->addWidget(infoFeedback);
     actions->addWidget(infoRefresh);
     connect(infoBack, &QPushButton::clicked, systemButton, &QPushButton::click);
     connect(infoRefresh, &QPushButton::clicked, this, &MainWindow::refreshDeviceInfo);
+    connect(infoFeedback, &QPushButton::clicked, this, &MainWindow::showFeedback);
     auto *infoLayout = qobject_cast<QVBoxLayout *>(m_info->layout());
     infoLayout->addWidget(deviceField, 0, Qt::AlignLeft);
     infoLayout->addWidget(deviceValues);
@@ -3018,6 +3025,53 @@ void MainWindow::refreshDeviceInfo()
     if (m_online)
         for (int i = 0; i < int(std::size(cmds)); ++i)
             emit wantRequest(60 + i, QString::fromLatin1(cmds[i]), false);
+}
+
+void MainWindow::showFeedback()
+{
+    DiagnosticReportInput input;
+    input.generatedAt = QDateTime::currentDateTime().toString(Qt::ISODate);
+    input.appVersion = QStringLiteral("%1 Beta %2 (build %3) · %4")
+                           .arg(QLatin1String(DGSCOPE_APP_NAME), QLatin1String(DGSCOPE_BETA))
+                           .arg(DGSCOPE_BUILD)
+                           .arg(QLatin1String(ZOYI_GUI_VERSION));
+
+    QStringList osParts;
+    const QString product = QSysInfo::prettyProductName();
+    const QString kernel = QSysInfo::kernelVersion();
+    const QString architecture = QSysInfo::currentCpuArchitecture();
+    if (!product.isEmpty())
+        osParts << product;
+    if (!kernel.isEmpty())
+        osParts << kernel;
+    if (!architecture.isEmpty())
+        osParts << architecture;
+    input.os = osParts.join(QStringLiteral(" · "));
+
+    input.qt = QString::fromLatin1(qVersion());
+    input.connected = m_online;
+    input.port = m_online ? m_port : QString();
+    input.meterModel = m_firmwareModel;
+    if (!m_firmwareVersion.isEmpty()) {
+        input.firmware = m_firmwareVersion.startsWith(QLatin1String("OpenOSC"), Qt::CaseInsensitive)
+            ? m_firmwareVersion
+            : QStringLiteral("OpenOSC %1").arg(m_firmwareVersion);
+    }
+
+    const auto infoValue = [this](int index) {
+        if (index >= m_infoVals.size())
+            return QString();
+        const QString value = m_infoVals.at(index)->text();
+        return value == QStringLiteral("—") || value == tr("Uitlezen…") ? QString() : value;
+    };
+    if (m_online) {
+        input.clock = infoValue(5);
+        input.scpiVersion = infoValue(6);
+    }
+
+    const bool english = language::savedEnglish();
+    FeedbackDialog dialog(diagnosticReport(input, english), this);
+    dialog.exec();
 }
 
 void MainWindow::saveScreenshot(const QByteArray &bmp)

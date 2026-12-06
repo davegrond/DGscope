@@ -855,5 +855,14 @@
   "De afbeelding kon niet op de meter worden opgeslagen.": "The image could not be saved to the instrument.",
   "%1 staat in openosc/SCREENSHOTS op de meter. Werp de schijf veilig uit.": "%1 is in openosc/SCREENSHOTS on the instrument. Safely eject the drive.",
   "De OpenOSC Recovery-schijf is niet meer beschikbaar.": "The OpenOSC recovery drive is no longer available.",
-  "De decoderinstellingen staan onder de golfvorm.": "The decoder settings are below the waveform."
+  "De decoderinstellingen staan onder de golfvorm.": "The decoder settings are below the waveform.",
+  "Probleem melden": "Report a problem",
+  "Kopieer dit rapport en plak het in de GitHub-issue.": "Copy this report and paste it into the GitHub issue.",
+  "Het rapport bevat app-, systeem- en verbindingsgegevens, maar geen meetwaarden of SCPI-verkeer.": "The report contains app, system and connection details, but no measurements or SCPI traffic.",
+  "Diagnostisch rapport": "Diagnostic report",
+  "Kopieer rapport": "Copy report",
+  "Open GitHub-issue": "Open GitHub issue",
+  "Rapport gekopieerd naar het klembord.": "Report copied to the clipboard.",
+  "GitHub-issue geopend. Het rapport staat op het klembord.": "GitHub issue opened. The report is on the clipboard.",
+  "Kon de GitHub-issue niet openen.": "Could not open the GitHub issue."
 }
