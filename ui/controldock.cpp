@@ -494,9 +494,10 @@ QWidget *ControlDock::buildCard(int c)
 
     auto *header = new QHBoxLayout;
     header->setSpacing(theme::kScopeCardSpacing);
-    auto *name = new QLabel(tr("KANAAL %1").arg(ch), card);
+    auto *name = new QLabel(card);
+    theme::setRichText(name, QStringLiteral("<span style=\"color:%1\">&#9632;</span> %2")
+                                 .arg(theme::channelToken(c), tr("KANAAL %1").arg(ch)));
     name->setProperty("cls", QStringLiteral("cardTitle"));
-    theme::setInlineStyle(name, QStringLiteral("color: %1").arg(theme::channelToken(c)));
     name->setFixedHeight(theme::kScopeButtonHeight);
     header->addWidget(name, 1);
 
@@ -974,7 +975,9 @@ HorizBar::HorizBar(ScopeDial *timeDial, QPushButton *center, QWidget *parent)
     auto *column = new QVBoxLayout(this);
     column->setContentsMargins(kDialCardMargins);
     column->setSpacing(theme::kScopeCardSpacing);
-    auto *heading = new QLabel(tr("HORIZONTAAL"), this);
+    auto *heading = new QLabel(this);
+    theme::setRichText(heading, QStringLiteral("<span style=\"color:#eef8ff\">&#9632;</span> %1")
+                                  .arg(tr("HORIZONTAAL")));
     heading->setProperty("cls", QStringLiteral("cardTitle"));
     heading->setFixedHeight(theme::kScopeButtonHeight);
     column->addWidget(heading);
