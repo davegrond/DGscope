@@ -90,7 +90,7 @@ check-release-links:
 	sh tools/release-links.sh --check
 
 # One command prepares a beta: version, README links, screenshots, changelog,
-# commit, tag and push. The tag workflow builds and publishes both releases.
+# commit, tag and push. The tag workflow publishes the Windows 10/11 release.
 release:
 	@if [ -z "$(BETA)" ]; then echo "usage: make release BETA=1.17 [RELEASE_ARGS=--yes]"; exit 2; fi
 	bash tools/release.sh "$(BETA)" --notes "release/$(BETA).md" $(RELEASE_ARGS)

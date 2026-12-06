@@ -170,8 +170,8 @@ git commit -m "$(cat <<EOF
 Prepare Beta $BETA downloads
 
 Version $NEW_VERSION, README links, refreshed screenshots and changelog for
-the Beta $BETA release. The release-$BETA tag lets CI build and publish both
-Windows packages.
+the Beta $BETA release. The release-$BETA tag lets CI build and publish the
+Windows 10/11 package.
 EOF
 )"
 git tag -a "release-$BETA" -m "DGscope Beta $BETA"
