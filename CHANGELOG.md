@@ -1,5 +1,21 @@
 # Changelog
 
+## Beta 1.27 – 2026-12-06
+
+- An empty scope now says what to do. When no frames arrive and no virtual
+  meter is running, the plot explains that there is no signal and offers a
+  **Start virtual meter** button, so the app demonstrates itself even when the
+  meter is switched off.
+- **Copy waveform (PNG)** copies the plot, including the grid, markers and
+  readouts, to the clipboard. It is available in the plot's context menu, on
+  the Capture page and on **Ctrl+Shift+C**.
+- The virtual meter gained **triangle** and **sawtooth** waves and a **phase**
+  control per channel, next to sine and square. The screenshots and the
+  simulated measurements follow the selected shape.
+- The daily beta check now records a successful check only after GitHub has
+  answered. Starting the app offline no longer postpones the next attempt by
+  a day.
+
 ## Beta 1.26 – 2026-12-06
 
 - The **Virtual** button now shows a CPU chip instead of a square wave. The
