@@ -908,5 +908,7 @@
   "SIMULATIE": "SIMULATION",
   "KANAAL %1": "CHANNEL %1",
   "VIRTUEEL": "VIRTUAL",
+  "Verhogen": "Increase",
+  "Verlagen": "Decrease",
   ". Virtuele meter gestart (gesimuleerde ZT703S)": ". Virtual meter started (simulated ZT703S)"
 }

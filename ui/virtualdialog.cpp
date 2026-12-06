@@ -3,6 +3,7 @@
 #include "theme.h"
 
 #include <QCheckBox>
+#include <QCoreApplication>
 #include <QDoubleSpinBox>
 #include <QFrame>
 #include <QGridLayout>
@@ -11,6 +12,41 @@
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
+
+namespace {
+
+// The numeric face draws no step buttons of its own, so every field gets the
+// same arrow pair the generator uses.
+QWidget *stepRow(QWidget *parent, QDoubleSpinBox *spin)
+{
+    spin->setButtonSymbols(QAbstractSpinBox::NoButtons);
+    auto *row = new QWidget(parent);
+    auto *layout = new QHBoxLayout(row);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(3);
+    layout->addWidget(spin, 1);
+
+    auto *down = new QPushButton(QStringLiteral("\u25BC"), row);
+    auto *up = new QPushButton(QStringLiteral("\u25B2"), row);
+    down->setObjectName(spin->objectName() + QStringLiteral("Down"));
+    up->setObjectName(spin->objectName() + QStringLiteral("Up"));
+    down->setAccessibleName(QCoreApplication::translate("VirtualDialog", "Verlagen"));
+    up->setAccessibleName(QCoreApplication::translate("VirtualDialog", "Verhogen"));
+    for (auto *button : {down, up}) {
+        button->setProperty("instrumentStep", true);
+        button->setFixedSize(24, 26);
+        button->setAutoRepeat(true);
+        button->setAutoRepeatInterval(80);
+        button->setFocusPolicy(Qt::NoFocus);
+    }
+    QObject::connect(down, &QPushButton::clicked, spin, &QDoubleSpinBox::stepDown);
+    QObject::connect(up, &QPushButton::clicked, spin, &QDoubleSpinBox::stepUp);
+    layout->addWidget(down);
+    layout->addWidget(up);
+    return row;
+}
+
+} // namespace
 
 VirtualDialog::VirtualDialog(QWidget *parent)
     : InstrumentDialog(tr("Virtuele meter"), QStringLiteral("virtualMeterDialog"), parent)
@@ -39,10 +75,9 @@ VirtualDialog::VirtualDialog(QWidget *parent)
     body->addWidget(m_note);
     body->addStretch();
 
+    // The header carries the dialog's close button; only the link action is
+    // left here.
     auto *actions = new QHBoxLayout;
-    auto *close = new QPushButton(tr("Sluiten"), this);
-    close->setObjectName(QStringLiteral("virtualClose"));
-    connect(close, &QPushButton::clicked, this, &QDialog::reject);
     m_action = new QPushButton(tr("Start virtuele meter"), this);
     m_action->setObjectName(QStringLiteral("virtualStart"));
     m_action->setProperty("mainAction", true);
@@ -52,7 +87,6 @@ VirtualDialog::VirtualDialog(QWidget *parent)
         else
             emit startRequested();
     });
-    actions->addWidget(close);
     actions->addStretch();
     actions->addWidget(m_action);
     body->addLayout(actions);
@@ -111,7 +145,7 @@ QWidget *VirtualDialog::buildCard(int channel)
     c.amplitude->setSuffix(QStringLiteral(" V"));
     c.amplitude->setKeyboardTracking(false);
     grid->addWidget(new QLabel(tr("Amplitude (0-piek)"), card), 1, 0);
-    grid->addWidget(c.amplitude, 1, 1);
+    grid->addWidget(stepRow(card, c.amplitude), 1, 1);
 
     c.frequency = new QDoubleSpinBox(card);
     c.frequency->setObjectName(QStringLiteral("virtualCh%1Frequency").arg(channel + 1));
@@ -121,7 +155,7 @@ QWidget *VirtualDialog::buildCard(int channel)
     c.frequency->setSuffix(QStringLiteral(" Hz"));
     c.frequency->setKeyboardTracking(false);
     grid->addWidget(new QLabel(tr("Frequentie"), card), 2, 0);
-    grid->addWidget(c.frequency, 2, 1);
+    grid->addWidget(stepRow(card, c.frequency), 2, 1);
 
     c.dc = new QDoubleSpinBox(card);
     c.dc->setObjectName(QStringLiteral("virtualCh%1Dc").arg(channel + 1));
@@ -131,7 +165,7 @@ QWidget *VirtualDialog::buildCard(int channel)
     c.dc->setSuffix(QStringLiteral(" V"));
     c.dc->setKeyboardTracking(false);
     grid->addWidget(new QLabel(tr("DC-niveau"), card), 3, 0);
-    grid->addWidget(c.dc, 3, 1);
+    grid->addWidget(stepRow(card, c.dc), 3, 1);
 
     auto *coupling = new QWidget(card);
     auto *couplingRow = new QHBoxLayout(coupling);
