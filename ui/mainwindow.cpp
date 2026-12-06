@@ -409,8 +409,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     : QMainWindow(parent)
     , m_verbose(verbose)
 {
-    setWindowTitle(QStringLiteral("%1 %2 - ZOYI ZT703S / ZT706S")
-                       .arg(QLatin1String(DGSCOPE_APP_NAME), QLatin1String(ZOYI_GUI_VERSION)));
+    setWindowTitle(QStringLiteral("%1 Beta %2 - ZOYI ZT703S / ZT706S")
+                       .arg(QLatin1String(DGSCOPE_APP_NAME), QLatin1String(DGSCOPE_BETA)));
     setWindowFlag(Qt::FramelessWindowHint);
     setAttribute(Qt::WA_TranslucentBackground);
     const QSettings preferences;
@@ -1544,7 +1544,12 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     auto *infoLayout = qobject_cast<QVBoxLayout *>(m_info->layout());
     infoLayout->addWidget(deviceField, 0, Qt::AlignLeft);
     infoLayout->addWidget(deviceValues);
-    auto *version = new QLabel(QLatin1String(ZOYI_GUI_VERSION), m_info);
+    auto *version = new QLabel(QStringLiteral("Beta %1 (build %2)\n%3")
+                                   .arg(QLatin1String(DGSCOPE_BETA))
+                                   .arg(DGSCOPE_BUILD)
+                                   .arg(QLatin1String(ZOYI_GUI_VERSION)),
+                               m_info);
+    version->setObjectName(QStringLiteral("appVersionInfo"));
     version->setToolTip(tr("Appversie %1").arg(version->text()));
     version->setProperty("cls", QStringLiteral("dim"));
     infoLayout->addLayout(actions);
@@ -1645,8 +1650,16 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_statCore->setToolTip(tr("Klokfrequentie van de meter. Opnemen via USB vereist het snelle klokprofiel."));
     for (QLabel *l : {m_statLed, m_statTrig, m_statAcq, m_statCore})
         sb->addWidget(l);
-    auto *appVersion = new QLabel(QStringLiteral("%1 %2").arg(QLatin1String(DGSCOPE_APP_NAME), QLatin1String(ZOYI_GUI_VERSION)), sb);
-    appVersion->setToolTip(tr("Versie van deze app"));
+    auto *appVersion = new QLabel(QStringLiteral("%1 Beta %2 (%3)")
+                                      .arg(QLatin1String(DGSCOPE_APP_NAME), QLatin1String(DGSCOPE_BETA))
+                                      .arg(DGSCOPE_BUILD),
+                                  sb);
+    appVersion->setObjectName(QStringLiteral("appVersionLabel"));
+    appVersion->setToolTip(tr("Versie van deze app") + QLatin1Char('\n')
+                           + QStringLiteral("Beta %1 (build %2) · %3")
+                                 .arg(QLatin1String(DGSCOPE_BETA))
+                                 .arg(DGSCOPE_BUILD)
+                                 .arg(QLatin1String(ZOYI_GUI_VERSION)));
     theme::setInlineStyle(appVersion, QStringLiteral("color:#64748b"));
     sb->addPermanentWidget(appVersion);
     sb->addPermanentWidget(m_link);

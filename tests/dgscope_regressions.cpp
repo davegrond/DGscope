@@ -1,3 +1,4 @@
+#include "core/version.h"
 #include "core/firmwaredrive.h"
 #include "core/openoscimage.h"
 #include "ui/language.h"
@@ -39,6 +40,27 @@ void require(bool condition, const char *description)
         std::fprintf(stderr, "FAIL: %s\n", description);
         std::exit(EXIT_FAILURE);
     }
+}
+
+void checkVersionIdentity()
+{
+    const QString beta = QStringLiteral(DGSCOPE_BETA);
+    const QString build = QString::number(DGSCOPE_BUILD);
+    require(beta.contains(QLatin1Char('.')) && DGSCOPE_BUILD > 0, "version macros are set");
+    require(QString::fromLatin1(ZOYI_GUI_VERSION).endsWith(QStringLiteral(".") + build),
+            "the build string ends with the build number");
+
+    MainWindow window(QString(), false, nullptr, false);
+    require(window.windowTitle().contains(QStringLiteral("Beta %1").arg(beta)),
+            "the window title shows the beta");
+    auto *status = window.findChild<QLabel *>(QStringLiteral("appVersionLabel"));
+    require(status && status->text() == QStringLiteral("DGscope Beta %1 (%2)").arg(beta, build),
+            "the status bar shows beta and build");
+    auto *info = window.findChild<QLabel *>(QStringLiteral("appVersionInfo"));
+    require(info && info->text().contains(QStringLiteral("Beta %1").arg(beta))
+            && info->text().contains(QString::fromLatin1(ZOYI_GUI_VERSION)),
+            "the information page shows the beta and the build string");
+    std::puts("PASS: one beta and build identity across the UI");
 }
 
 WaveFrame sineCapture(bool running, int sequence)
@@ -524,6 +546,7 @@ int main(int argc, char **argv)
     app.setFont(theme::sansFont());
     app.setStyleSheet(theme::stylesheet());
 
+    checkVersionIdentity();
     checkAutoscale();
     checkTriggerDropout();
     checkTraceGlow();

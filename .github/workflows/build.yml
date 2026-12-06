@@ -52,6 +52,23 @@ jobs:
         run: make -j4 BUILD=build/win
       - name: Run DGscope regression tests
         run: make -j4 BUILD=build/win test
+      - name: Check the Windows version resource
+        shell: pwsh
+        run: |
+          $header = Get-Content core/version.h -Raw
+          $beta = [regex]::Match($header, '#define DGSCOPE_BETA "([0-9]+\.[0-9]+)"').Groups[1].Value
+          $build = [regex]::Match($header, '#define DGSCOPE_BUILD ([0-9]+)').Groups[1].Value
+          $info = (Get-Item build/win/DGscope.exe).VersionInfo
+          if ($beta -eq '' -or $build -eq '') { throw 'version macros not found' }
+          if ($info.FileVersionRaw -ne [version]"$beta.0.$build") {
+            throw "FileVersion $($info.FileVersionRaw) != $beta.0.$build"
+          }
+          if ($info.ProductVersion -notlike "Beta $beta*") {
+            throw "ProductVersion $($info.ProductVersion) does not start with Beta $beta"
+          }
+          if ($info.ProductName -ne 'DGscope') { throw "ProductName $($info.ProductName)" }
+          if ($info.OriginalFilename -ne 'DGscope.exe') { throw "OriginalFilename $($info.OriginalFilename)" }
+          Write-Host "VERSIONINFO ok: $($info.FileVersionRaw), $($info.ProductVersion)"
       - name: Package
         run: |
           mkdir -p dist

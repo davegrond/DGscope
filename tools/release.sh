@@ -112,11 +112,12 @@ if git ls-remote --exit-code --tags fork "refs/tags/beta-$BETA-windows" >/dev/nu
     die "release beta-$BETA-windows already exists"
 fi
 
-VERSION=$(sed -n 's/^#define ZOYI_GUI_VERSION "\(.*\)"/\1/p' core/version.h)
+VERSION=$(sed -n 's/^#define ZOYI_GUI_VERSION "\(.*\)"/\1/p' core/version.h | tr -d '\r')
 [ -n "$VERSION" ] || die "cannot read the version from core/version.h"
 BUILD=${VERSION##*.}
 PREFIX=${VERSION%.*}
-NEW_VERSION="$PREFIX.$((BUILD + 1))"
+NEW_BUILD=$((BUILD + 1))
+NEW_VERSION="$PREFIX.$NEW_BUILD"
 
 echo "DGscope Beta $BETA"
 echo "  version:   $VERSION -> $NEW_VERSION"
@@ -130,6 +131,9 @@ if [ "$DRY_RUN" = 1 ]; then
 fi
 
 sed -i "s/^#define ZOYI_GUI_VERSION \".*\"/#define ZOYI_GUI_VERSION \"$NEW_VERSION\"/" core/version.h
+sed -i "s/^#define DGSCOPE_BETA \".*\"/#define DGSCOPE_BETA \"$BETA\"/" core/version.h
+sed -i "s/^#define DGSCOPE_BUILD [0-9][0-9]*/#define DGSCOPE_BUILD $NEW_BUILD/" core/version.h
+sh tools/check-version.sh --beta "$BETA"
 sh tools/release-links.sh "$BETA"
 
 # Build after the bump so the screenshots show the version being released.

@@ -26,6 +26,7 @@ BUILD  ?= build/win
 TARGET := $(BUILD)/DGscope.exe
 
 CXX      := g++
+WINDRES  := windres
 # -g and no -s strip: Windows crash offsets can then be symbolized with addr2line.
 # The kit's CMake targets (lib/cmake/Qt6Core/*.cmake) say release consumers
 # compile with QT_NO_DEBUG + the module QT_*_LIB defines; missing them
@@ -38,6 +39,8 @@ LDFLAGS  := -static -mwindows
 
 SRCS := $(wildcard *.cpp) $(wildcard core/*.cpp) $(wildcard ui/*.cpp)
 OBJS := $(patsubst %.cpp,$(BUILD)/%.o,$(SRCS)) $(BUILD)/qrc_displays.o
+VERSION_RC := $(BUILD)/dgscope_version.rc
+RES_OBJ    := $(BUILD)/dgscope_version.o
 
 # Headers containing Q_OBJECT.
 # core/x.h -> $(BUILD)/moc_core/x.cpp (mirrored under BUILD, keeps names unique).
@@ -64,9 +67,9 @@ QT_LIBS := $(QT_PLUGINS)/platforms/libqwindows.a $(QT_PLUGINS)/tls/libqschannelb
 
 all: $(TARGET)
 
-$(TARGET): $(OBJS) $(MOC_OBJS)
+$(TARGET): $(OBJS) $(MOC_OBJS) $(RES_OBJ)
 	@mkdir -p $(dir $@)
-	$(CXX) $(LDFLAGS) -o $@ $(OBJS) $(MOC_OBJS) $(QT_LIBS)
+	$(CXX) $(LDFLAGS) -o $@ $(OBJS) $(MOC_OBJS) $(RES_OBJ) $(QT_LIBS)
 
 TEST_TARGET := $(BUILD)/dgscope-regressions.exe
 TEST_OBJ := $(BUILD)/tests/dgscope_regressions.o
@@ -76,6 +79,9 @@ $(TEST_TARGET): $(TEST_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) $(MOC_OBJS)
 
 test: $(TEST_TARGET)
 	QT_ENABLE_HIGHDPI_SCALING=0 QT_SCALE_FACTOR=1 ./$(TEST_TARGET)
+
+check-version:
+	sh tools/check-version.sh
 
 # Release preparation: point the README download links at the new beta
 # tags, labels and URLs in one edit. CI runs --check so a hand-edited line
@@ -131,6 +137,13 @@ $(BUILD)/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	MSYS2_ARG_CONV_EXCL=-MT $(CXX) $(CXXFLAGS) $(CXX_INCS) -MMD -MP -MT$@ -c $< -o $@
 
+$(VERSION_RC): core/version.h tools/version-rc.sh
+	@mkdir -p $(dir $@)
+	sh tools/version-rc.sh > $@
+
+$(RES_OBJ): $(VERSION_RC)
+	$(WINDRES) -I. -O coff -o $@ $<
+
 $(BUILD)/qrc_displays.cpp: ui/displays.qrc ui/dial-cap.png ui/zoyi-segments.ttf ui/english.json
 	@mkdir -p $(dir $@)
 	$(RCC) -name zoyi_displays $< -o $@
@@ -158,4 +171,4 @@ clean:
 # header it only includes can change its layout. Flag changes need make -B.
 -include $(OBJS:.o=.d) $(MOC_OBJS:.o=.d) $(TEST_OBJ:.o=.d) $(PANELSHOT_OBJ:.o=.d) $(APPSHOT_OBJ:.o=.d)
 
-.PHONY: all clean test panel-shot app-shot screenshots release-links check-release-links release
+.PHONY: all clean test check-version panel-shot app-shot screenshots release-links check-release-links release
