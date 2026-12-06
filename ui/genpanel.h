@@ -33,6 +33,7 @@ public:
     void addScopePreview(QVBoxLayout *layout);
     void setScopeCapture(const WaveFrame &capture);
     void setMeterModel(const QString &model);
+    void selectDraftWave(const QByteArray &codes, const QString &name);
     bool applying() const { return !m_steps.isEmpty(); }
 
 signals:
@@ -64,7 +65,6 @@ private:
     bool loadCsvWave(const QString &path);
     bool saveCsvWave(const QString &path);
     void replayCapture(int channel);
-    void selectDraftWave(const QByteArray &codes, const QString &name);
     struct ReplayCapture {
         QVector<float> volts;
         double interval = 0.0;

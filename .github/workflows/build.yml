@@ -52,6 +52,8 @@ jobs:
         run: make -j4 BUILD=build/win
       - name: Run DGscope regression tests
         run: make -j4 BUILD=build/win test
+      - name: Render the documentation screenshots
+        run: make -j4 BUILD=build/win screenshots
       - name: Check the Windows version resource
         shell: pwsh
         run: |

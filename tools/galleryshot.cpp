@@ -1,30 +1,26 @@
-// Renders every screenshot the GitHub front page embeds, in one language:
-// the scope, its collapsed controls, the light/navy/dark themes, the spectrum
-// view, the instrument theme editor, the generator (plain and waveform
-// editor) and the multimeter. It runs the real MainWindow offscreen with a
-// simulated meter, so the images match the app without touching the sources:
+// Renders the documentation pages that appshot does not: the collapsed
+// controls, the spectrum view, the instrument theme editor, the generator
+// (plain and waveform editor) and the multimeter, in one language:
 //
 //   make screenshots
 //   build/win/galleryshot.exe --out docs/beta --lang en
 //
-// The tool needs the window's private members to drive the modes and panels
-// the way the pump does; this is a build-time helper, never shipped.
+// It runs the real MainWindow offscreen with a simulated meter and drives it
+// through the same slots and buttons a user does, so the sources stay
+// untouched.
 
-#include <QAction>
 #include <QApplication>
 #include <QComboBox>
 #include <QCommandLineOption>
 #include <QCommandLineParser>
 #include <QDateTime>
 #include <QDir>
-#include <QFileInfo>
+#include <QLabel>
 #include <QLocale>
-#include <QMenu>
 #include <QPushButton>
 #include <QSettings>
 #include <QStatusBar>
 #include <QTemporaryDir>
-#include <QTimer>
 #include <QtEndian>
 #include <QtPlugin>
 
@@ -35,17 +31,12 @@
 
 #include "core/desktopanalysis.h"
 #include "core/devicestate.h"
-#include "core/framepump.h"
 #include "core/measure.h"
 #include "ui/analysispanel.h"
 #include "ui/controldock.h"
-#define private public
 #include "ui/genpanel.h"
-#undef private
 #include "ui/language.h"
-#define private public
 #include "ui/mainwindow.h"
-#undef private
 #include "ui/measbar.h"
 #include "ui/theme.h"
 #include "ui/waveview.h"
@@ -100,6 +91,20 @@ WaveFrame makeWave(bool peak, bool triangle, int count, bool running)
     return frame;
 }
 
+// The meter's SYST:MODE? reply (tag 3), the same path a real link takes.
+void replyMode(MainWindow &window, const char *mode)
+{
+    QMetaObject::invokeMethod(&window, "onPumpReply", Q_ARG(int, 3),
+                              Q_ARG(QString, QString::fromLatin1(mode)),
+                              Q_ARG(QByteArray, QByteArray()));
+}
+
+void replyPump(MainWindow &window, int tag, const QString &text)
+{
+    QMetaObject::invokeMethod(&window, "onPumpReply", Q_ARG(int, tag), Q_ARG(QString, text),
+                              Q_ARG(QByteArray, QByteArray()));
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -112,7 +117,7 @@ int main(int argc, char **argv)
     QApplication app(argc, argv);
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("Render every DGscope documentation screenshot."));
+    parser.setApplicationDescription(QStringLiteral("Render the remaining DGscope documentation screenshots."));
     parser.addHelpOption();
     const QCommandLineOption outOption({QStringLiteral("o"), QStringLiteral("out")},
                                        QStringLiteral("Directory for the PNGs (created when missing)."),
@@ -144,17 +149,36 @@ int main(int argc, char **argv)
     if (english)
         app.installTranslator(&translator);
 
+    app.setStyle(QStringLiteral("Fusion"));
+    theme::apply(theme::Mode::Standard);
+    app.setFont(theme::sansFont());
+    app.setStyleSheet(theme::stylesheet());
+
     MainWindow gallery;
     gallery.setAttribute(Qt::WA_DontShowOnScreen);
     gallery.resize(1440, 960);
     gallery.show();
-    gallery.onOpened(QStringLiteral("COM6"));
-    gallery.setMeterMode(QStringLiteral("SCOP"));
+    QMetaObject::invokeMethod(&gallery, "onOpened", Q_ARG(QString, QStringLiteral("COM6")));
+    replyMode(gallery, "SCOP");
+
+    auto *ports = gallery.findChild<QComboBox *>(QStringLiteral("portCombo"));
+    auto *view = gallery.findChild<WaveView *>();
+    auto *bar = gallery.findChild<MeasBar *>();
+    auto *dock = gallery.findChild<ControlDock *>();
+    auto *horiz = gallery.findChild<HorizBar *>();
+    auto *gen = gallery.findChild<GenPanel *>();
+    auto *analysis = gallery.findChild<AnalysisPanel *>();
+    auto *spectrum = gallery.findChild<QPushButton *>(QStringLiteral("spectrumButton"));
+    auto *link = gallery.findChild<QLabel *>(QStringLiteral("linkChip"));
+    require(ports && view && bar && dock && horiz && gen && analysis && spectrum && link,
+            "the main window has the expected widgets");
+
     const QString port = QStringLiteral("COM6");
-    if (gallery.m_ports->findData(port) < 0)
-        gallery.m_ports->addItem(port, port);
-    gallery.m_ports->setCurrentIndex(gallery.m_ports->findData(port));
-    gallery.setLinkChip(QStringLiteral("#4ade80"), QStringLiteral("COM6 - OpenOSC 0.23.3"));
+    if (ports->findData(port) < 0)
+        ports->addItem(port, port);
+    ports->setCurrentIndex(ports->findData(port));
+    theme::setRichText(link, QStringLiteral(
+        "<span style=\"color:#4ade80\">&#9679;</span>  COM6 - OpenOSC 0.23.3"));
 
     const auto capture = [&](const char *name) {
         gallery.statusBar()->clearMessage();
@@ -163,11 +187,6 @@ int main(int argc, char **argv)
         require(gallery.grab().save(file), name);
         std::printf("galleryshot: wrote %s\n", qPrintable(file));
     };
-
-    auto *cycle = gallery.findChild<QPushButton *>(QStringLiteral("nextThemeButton"));
-    require(cycle, "theme cycle button exists");
-    const auto palettes = cycle->findChild<QMenu *>()->actions();
-    palettes.at(int(theme::Mode::Standard))->trigger();
 
     auto demo = makeWave(false, false, 4096, true);
     auto &channel = demo.ch[0];
@@ -184,12 +203,37 @@ int main(int argc, char **argv)
     meter.ch[1] = {false, 0.1, 0.0, false, 1.0, (1 << DeviceState::FieldCount) - 1};
     meter.trig.known = (1 << DeviceState::TrigFieldCount) - 1;
     meter.tele = {25e6, 65536, 200e6, true, 1000, 0, (1 << DeviceState::TeleFieldCount) - 1};
-    gallery.m_pump->stateChanged(meter);
-    gallery.onAcqStatus(QStringLiteral("TD"));
-    gallery.m_pump->frame(demo);
-    gallery.m_pump->record(demo);
-    gallery.m_view->autoPlaceCursors();
-    capture("oscilloscope");
+    view->setRecord(demo);
+    view->setFrame(demo);
+    view->setTrigger(1, 0.0, true);
+    bar->setOnline(true);
+    bar->setFrame(demo);
+    bar->setCounter(true, 1000.0, 0, 1);
+    dock->setOnline(true);
+    dock->setState(meter);
+    horiz->setOnline(true);
+    horiz->setHoriz(0.0005, 0.0);
+    horiz->setRecordDepth(65536, 2);
+    horiz->setRoll(true, false);
+    QMetaObject::invokeMethod(&gallery, "onAcqStatus", Q_ARG(QString, QStringLiteral("TD")));
+    view->autoPlaceCursors();
+
+    // The status-bar readouts and the bottom summary normally come from the pump.
+    const auto statusLabels = gallery.statusBar()->findChildren<QLabel *>(QString(),
+                                                                           Qt::FindDirectChildrenOnly);
+    if (statusLabels.size() >= 4) {
+        statusLabels[2]->setText(QStringLiteral("25.0 MS/s, 64K points"));
+        statusLabels[3]->setText(QStringLiteral("clock 200 MHz"));
+    }
+    for (auto *label : gallery.findChildren<QLabel *>()) {
+        if (!label->property("scopeSummary").toBool())
+            continue;
+        if (label->text().startsWith(QStringLiteral("Opname"))
+            || label->text().startsWith(QStringLiteral("Capture")))
+            label->setText(QStringLiteral("25 MS/s · 64K"));
+        else if (label->text().startsWith(QStringLiteral("Trigger")))
+            label->setText(QStringLiteral("Trigger CH1 ↗"));
+    }
 
     auto *controlsGrip = gallery.findChild<QPushButton *>(QStringLiteral("scopeControlsGrip"));
     require(controlsGrip && controlsGrip->isVisible(), "scope controls grip is visible");
@@ -198,21 +242,8 @@ int main(int argc, char **argv)
     controlsGrip->click();
     controlsGrip->clearFocus();
 
-    const std::pair<theme::Mode, const char *> examples[] = {
-        {theme::Mode::White, "theme-light"},
-        {theme::Mode::Navy, "theme-navy"},
-        {theme::Mode::DarkMode, "theme-dark-mode"},
-    };
-    for (const auto &example : examples) {
-        palettes.at(int(example.first))->trigger();
-        capture(example.second);
-    }
-    palettes.at(int(theme::Mode::Standard))->trigger();
-
-    gallery.m_spectrumAct->setEnabled(true);
-    gallery.m_spectrumAct->setChecked(true);
-    gallery.updateLowerPanels();
-    gallery.m_analysis->setFrame(demo);
+    spectrum->setChecked(true);
+    analysis->setFrame(demo);
     auto longCapture = demo;
     auto &longChannel = longCapture.ch[0];
     longChannel.count = 16384;
@@ -220,21 +251,14 @@ int main(int argc, char **argv)
     longChannel.v.resize(longChannel.count);
     for (int i = 0; i < longChannel.count; ++i)
         longChannel.v[i] = float(0.125 * std::sin(i * 2 * desktopAnalysis::pi * 1000 * longChannel.xinc));
-    gallery.m_analysis->setSpectrumRecord(longCapture);
+    analysis->setSpectrumRecord(longCapture);
     QApplication::processEvents();
-    gallery.m_view->setScopeReadout(0, meas::Vpp, QStringLiteral("250 mV"));
-    gallery.m_view->setScopeReadout(0, meas::Rms, QStringLiteral("88.4 mV"));
-    gallery.m_view->refreshTheme();
+    view->setScopeReadout(0, meas::Vpp, QStringLiteral("250 mV"));
+    view->setScopeReadout(0, meas::Rms, QStringLiteral("88.4 mV"));
+    view->refreshTheme();
     capture("spectrum-analyzer");
 
-    auto *glow = gallery.findChild<QPushButton *>(QStringLiteral("traceGlowButton"));
-    require(glow, "glow button shown in the gallery");
-    glow->setChecked(false);
-    QApplication::processEvents();
-    glow->setChecked(true);
-
-    gallery.m_spectrumAct->setChecked(false);
-    gallery.updateLowerPanels();
+    spectrum->setChecked(false);
     auto *edit = gallery.findChild<QPushButton *>(QStringLiteral("editMeterThemeButton"));
     require(edit, "instrument theme button exists");
     edit->click();
@@ -245,8 +269,7 @@ int main(int argc, char **argv)
     capture("instrument-theme-editor");
     edit->click();
 
-    gallery.setMeterMode(QStringLiteral("GEN"));
-    auto *gen = gallery.m_gen;
+    replyMode(gallery, "GEN");
     gen->setMeterModel(QStringLiteral("ZT703S"));
     gen->onReply(40, QStringLiteral("SIN"));
     gen->onReply(41, QStringLiteral("1000"));
@@ -274,12 +297,11 @@ int main(int argc, char **argv)
     require(canvas && canvas->isVisible(), "waveform editor is visible");
     capture("wave-sketch");
 
-    gallery.setMeterMode(QStringLiteral("DMM"));
+    replyMode(gallery, "DMM");
     for (int i = 1; i <= 25; ++i) {
         const double reading = 6.05 + 0.145 * std::sin(i * desktopAnalysis::pi / 10);
-        gallery.onPumpReply(20, QStringLiteral("0,%1,0,NAN,0,2,1,0,0,%2,%3")
-                                    .arg(reading, 0, 'f', 4).arg(i).arg(i * 250),
-                            {});
+        replyPump(gallery, 20, QStringLiteral("0,%1,0,NAN,0,2,1,0,0,%2,%3")
+                                   .arg(reading, 0, 'f', 4).arg(i).arg(i * 250));
     }
     capture("multimeter");
     gallery.hide();

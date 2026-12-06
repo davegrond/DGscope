@@ -119,8 +119,7 @@ APPSHOT_OBJ := $(BUILD)/tools/appshot.o
 $(APPSHOT_TARGET): $(APPSHOT_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) $(MOC_OBJS)
 	$(CXX) -static -mconsole -o $@ $^ $(QT_LIBS)
 
-# A single complete window, handy for one-off shots; make screenshots uses
-# gallery-shot for every front-page image.
+# The complete scope window: the hero shot and the three theme images.
 app-shot: $(APPSHOT_TARGET)
 	./$(APPSHOT_TARGET) --out docs/beta/oscilloscope.png --lang en
 	./$(APPSHOT_TARGET) --out docs/beta/nl/oscilloscope.png --lang nl
@@ -137,14 +136,14 @@ GALLERYSHOT_OBJ := $(BUILD)/tools/galleryshot.o
 $(GALLERYSHOT_TARGET): $(GALLERYSHOT_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) $(MOC_OBJS)
 	$(CXX) -static -mconsole -o $@ $^ $(QT_LIBS)
 
-# Every page screenshot the front page embeds, in both languages, rendered
-# from a simulated meter state (see tools/galleryshot.cpp).
+# The remaining front-page pages (collapsed controls, spectrum, theme editor,
+# generator and multimeter), in both languages (see tools/galleryshot.cpp).
 gallery-shot: $(GALLERYSHOT_TARGET)
 	./$(GALLERYSHOT_TARGET) --out docs/beta --lang en
 	./$(GALLERYSHOT_TARGET) --out docs/beta/nl --lang nl
 
 # Everything the release preparation regenerates from a simulated meter.
-screenshots: panel-shot gallery-shot
+screenshots: panel-shot app-shot gallery-shot
 
 $(BUILD)/%.o: %.cpp
 	@mkdir -p $(dir $@)
