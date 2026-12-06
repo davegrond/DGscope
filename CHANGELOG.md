@@ -1,5 +1,13 @@
 # Changelog
 
+## Beta 1.25 – 2026-12-06
+
+- The **Virtual** button moved from the connection controls to the device
+  settings group in the toolbar, directly before **Device menus**. Both act on
+  the instrument rather than on the link, so they now sit together.
+- The button keeps its square-wave icon, status LED, tooltip and dialog; only
+  its place in the toolbar changed.
+
 ## Beta 1.24 – 2026-12-06
 
 - The Virtual meter dialog has one close button again. The extra button in the
