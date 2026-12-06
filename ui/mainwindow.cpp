@@ -645,7 +645,12 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     // The virtual meter sits with the device settings: both act on the
     // instrument rather than on the link.
     m_virtualButton = iconButton(linkRow, "virtualButton", tr("Virtueel"),
-        scopeIcon({{{1,5},{3,3},{5,7},{7,5},{8,5}}, {{1,12},{1,9},{5,9},{5,12},{9,12}}}));
+        scopeIcon({{{4,4},{12,4},{12,12},{4,12},{4,4}},
+                   {{7.75,7.75},{8.25,7.75},{8.25,8.25},{7.75,8.25},{7.75,7.75}},
+                   {{6.4,1.8},{6.4,4}}, {{9.6,1.8},{9.6,4}},
+                   {{6.4,12},{6.4,14.2}}, {{9.6,12},{9.6,14.2}},
+                   {{1.8,6.4},{4,6.4}}, {{1.8,9.6},{4,9.6}},
+                   {{12,6.4},{14.2,6.4}}, {{12,9.6},{14.2,9.6}}}));
     m_virtualButton->setToolTip(tr("Virtuele meter") + QLatin1Char('\n')
                                 + tr("Simuleer signalen op kanaal 1 en 2 en stel ze in."));
     m_virtualLed = InstrumentLed::onButton(m_virtualButton, InstrumentLed::Accent::Active, false);
