@@ -1,5 +1,13 @@
 # Changelog
 
+## Beta 1.26 – 2026-12-06
+
+- The **Virtual** button now shows a CPU chip instead of a square wave. The
+  chip reads as a simulated instrument rather than a signal, which was unclear
+  in the toolbar.
+- The button keeps its place next to **Device menus**, its tooltip and its
+  status LED; only the icon changed.
+
 ## Beta 1.25 – 2026-12-06
 
 - The **Virtual** button moved from the connection controls to the device
