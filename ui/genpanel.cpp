@@ -764,7 +764,7 @@ GenPanel::GenPanel(QWidget *parent, bool compact, bool embeddedPreview)
     m_shape->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     m_shape->setMinimumContentsLength(8);
     for (const auto &shape : kShapes)
-        m_shape->addItem(tr(shape.label));
+        m_shape->addItem(tr(shape.label), QString::fromLatin1(shape.command));
     if (!compact)
         form->addRow(tr("Golfvorm"), m_shape);
 

@@ -277,8 +277,10 @@ int main(int argc, char **argv)
     gen->onReply(50, QStringLiteral("0"));
     auto *shapes = gen->findChild<QComboBox *>(QStringLiteral("generatorShape"));
     require(shapes, "generator shape picker exists");
-    shapes->setCurrentIndex(shapes->findText(english ? QStringLiteral("Square wave")
-                                                     : QStringLiteral("Blokgolf")));
+    // Pick the square wave by shape id: its label is translated, so a text
+    // lookup silently fails when the English name changes.
+    shapes->setCurrentIndex(shapes->findData(QStringLiteral("SQU")));
+    require(shapes->currentIndex() >= 0, "generator square wave selected");
     capture("signal-generator");
 
     QByteArray table;
