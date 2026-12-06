@@ -143,8 +143,19 @@ gallery-shot: $(GALLERYSHOT_TARGET)
 	./$(GALLERYSHOT_TARGET) --out docs/beta --lang en
 	./$(GALLERYSHOT_TARGET) --out docs/beta/nl --lang nl
 
+DIALOGSHOT_TARGET := $(BUILD)/dialogshot.exe
+DIALOGSHOT_OBJ := $(BUILD)/tools/dialogshot.o
+
+$(DIALOGSHOT_TARGET): $(DIALOGSHOT_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) $(MOC_OBJS)
+	$(CXX) -static -mconsole -o $@ $^ $(QT_LIBS)
+
+# The Virtual meter dialog, in both languages (see tools/dialogshot.cpp).
+dialog-shot: $(DIALOGSHOT_TARGET)
+	./$(DIALOGSHOT_TARGET) --out docs/beta/virtual-meter.png --lang en
+	./$(DIALOGSHOT_TARGET) --out docs/beta/nl/virtual-meter.png --lang nl
+
 # Everything the release preparation regenerates from a simulated meter.
-screenshots: panel-shot app-shot gallery-shot
+screenshots: panel-shot app-shot gallery-shot dialog-shot
 
 $(BUILD)/%.o: %.cpp
 	@mkdir -p $(dir $@)
@@ -182,6 +193,7 @@ clean:
 # itself would write C:/..., which never matches. Moc objects need a .d too:
 # a class with no explicit destructor gets its vtable in moc_<class>.o, so a
 # header it only includes can change its layout. Flag changes need make -B.
--include $(OBJS:.o=.d) $(MOC_OBJS:.o=.d) $(TEST_OBJ:.o=.d) $(PANELSHOT_OBJ:.o=.d) $(APPSHOT_OBJ:.o=.d) $(GALLERYSHOT_OBJ:.o=.d)
+-include $(OBJS:.o=.d) $(MOC_OBJS:.o=.d) $(TEST_OBJ:.o=.d) $(PANELSHOT_OBJ:.o=.d) $(APPSHOT_OBJ:.o=.d) $(GALLERYSHOT_OBJ:.o=.d) \
+         $(DIALOGSHOT_OBJ:.o=.d)
 
-.PHONY: all clean test check-version panel-shot app-shot gallery-shot screenshots release-links check-release-links release
+.PHONY: all clean test check-version panel-shot app-shot gallery-shot dialog-shot screenshots release-links check-release-links release

@@ -7,6 +7,7 @@
 #include "core/linkdiagnostics.h"
 #include "core/version.h"
 #include "core/scpiclient.h"
+#include "core/updatecheck.h"
 #include "controldock.h"
 #include "dmmpanel.h"
 #include "genpanel.h"
@@ -55,6 +56,14 @@
 #include <QActionGroup>
 #include <QMenu>
 #include <QAction>
+#include <QDesktopServices>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QUrl>
 #include <QRegularExpression>
 #include <QShowEvent>
 #include <QScreen>
@@ -1698,6 +1707,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     setStatusBar(sb);
     theme::setRichText(m_statLed, QStringLiteral("<span style=\"color:#64748b\">&#9679;</span>"));
     m_statTrig->setText(tr("offline"));
+    checkForUpdates();
 
     // --- SCPI console dock") ----------------
     auto *dock = new QDockWidget(tr("SCPI-verkeer (diagnostiek)"), this);
@@ -2629,6 +2639,87 @@ void MainWindow::applyVirtualSource(int channel, const VirtualSource &source)
     settings.setValue(base + QStringLiteral("frequency"), source.frequency);
     settings.setValue(base + QStringLiteral("dc"), source.dc);
     emit wantVirtualSource(channel, source);
+}
+
+void MainWindow::checkForUpdates()
+{
+    // Only the real app checks; the screenshot and test tools construct this
+    // window too and must stay offline and deterministic.
+    if (QCoreApplication::applicationName() != QLatin1String("zt703s"))
+        return;
+    QSettings settings;
+    if (!settings.value(QStringLiteral("update/check"), true).toBool())
+        return;
+    const auto last = QDateTime::fromString(settings.value(QStringLiteral("update/lastCheck")).toString(),
+                                            Qt::ISODate);
+    if (last.isValid() && last.secsTo(QDateTime::currentDateTimeUtc()) < 24 * 3600)
+        return;
+    settings.setValue(QStringLiteral("update/lastCheck"),
+                      QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
+
+    if (!m_updateNetwork) {
+        m_updateNetwork = new QNetworkAccessManager(this);
+        connect(m_updateNetwork, &QNetworkAccessManager::finished, this, [this](QNetworkReply *reply) {
+            reply->deleteLater();
+            if (reply->error() != QNetworkReply::NoError)
+                return;
+            const auto releases = QJsonDocument::fromJson(reply->readAll()).array();
+            for (const auto &entry : releases) {
+                const auto release = entry.toObject();
+                const QString version = updatecheck::versionFromTag(
+                    release.value(QStringLiteral("tag_name")).toString());
+                if (version.isEmpty())
+                    continue;
+                if (!updatecheck::isNewer(version, QLatin1String(DGSCOPE_BETA)))
+                    break;
+                if (QSettings().value(QStringLiteral("update/skip")).toString() == version)
+                    break;
+                showUpdateChip(version, release.value(QStringLiteral("html_url")).toString());
+                break;
+            }
+        });
+    }
+    QNetworkRequest request(QUrl(QStringLiteral(
+        "https://api.github.com/repos/davegrond/DGscope/releases?per_page=10")));
+    request.setRawHeader("User-Agent", QByteArray("DGscope/") + QByteArray(DGSCOPE_BETA));
+    request.setRawHeader("Accept", "application/vnd.github+json");
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::UserVerifiedRedirectPolicy);
+    request.setTransferTimeout(15000);
+    m_updateNetwork->get(request);
+}
+
+void MainWindow::showUpdateChip(const QString &version, const QString &url)
+{
+    if (url.isEmpty() || m_updateChip)
+        return;
+    m_updateChip = new QPushButton(tr("Beta %1 beschikbaar").arg(version), this);
+    m_updateChip->setObjectName(QStringLiteral("updateChip"));
+    m_updateChip->setFlat(true);
+    m_updateChip->setCursor(Qt::PointingHandCursor);
+    m_updateChip->setToolTip(tr("Klik om de releasepagina te openen.") + QLatin1Char('\n')
+                             + tr("Rechtsklik om deze melding uit te zetten."));
+    theme::setInlineStyle(m_updateChip, QStringLiteral(
+        "color:#7dd3fc; background:transparent; border:none; padding:0 6px;"));
+    connect(m_updateChip, &QPushButton::clicked, this, [this, version, url] {
+        QDesktopServices::openUrl(QUrl(url));
+        QSettings().setValue(QStringLiteral("update/skip"), version);
+        m_updateChip->hide();
+    });
+    m_updateChip->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_updateChip, &QWidget::customContextMenuRequested, this, [this, version](const QPoint &pos) {
+        QMenu menu(this);
+        auto *hide = menu.addAction(tr("Deze melding verbergen"));
+        auto *stop = menu.addAction(tr("Niet meer controleren"));
+        auto *chosen = menu.exec(m_updateChip->mapToGlobal(pos));
+        if (chosen == stop)
+            QSettings().setValue(QStringLiteral("update/check"), false);
+        else if (chosen == hide)
+            QSettings().setValue(QStringLiteral("update/skip"), version);
+        else
+            return;
+        m_updateChip->hide();
+    });
+    statusBar()->addPermanentWidget(m_updateChip);
 }
 
 void MainWindow::showVirtualDialog()

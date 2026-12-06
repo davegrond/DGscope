@@ -11,6 +11,7 @@
 #include "core/virtualmeter.h"
 
 class QComboBox;
+class QNetworkAccessManager;
 class RecordDepthBox;
 class QBoxLayout;
 class QPushButton;
@@ -101,6 +102,10 @@ private slots:
     void showVirtualDialog();
 
 private:
+    void checkForUpdates();
+    void showUpdateChip(const QString &version, const QString &url);
+    QNetworkAccessManager *m_updateNetwork = nullptr;
+    QPushButton *m_updateChip = nullptr;
     bool hasRoundedCase() const;
     void updateCaseMargins();
     void lockMinimumWindowSize();

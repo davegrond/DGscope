@@ -32,6 +32,10 @@ These screenshots show the English interface with example measurements. The app 
 
 [![Scope waveform and spectrum centered on a 1 kHz peak](docs/beta/spectrum-analyzer.png)](docs/beta/spectrum-analyzer.png)
 
+**Virtual meter** · Simulated signals on both channels, without an instrument.
+
+[![Virtual meter dialog with a sine and a square wave channel](docs/beta/virtual-meter.png)](docs/beta/virtual-meter.png)
+
 ## Themes
 
 DGscope includes **nine desktop app themes** (Standard, Black, White, Dark blue, Dark gray, Dark green, Dark purple, Warm light and Dark mode). Cycle through them from the toolbar and customize the two channel colours for each theme. The screenshot examples below show White, Dark blue and Dark mode. The separate Instrument Theme Editor edits themes for the meter's own display.
@@ -68,6 +72,8 @@ The converter supports JPEG, PNG and BMP. See the [original OpenOSC Image Conver
 3. Choose English or Dutch with the flag button. Use **AUTO** to let the scope set its initial scale and trigger.
 
 - **Windows 10 and 11:** Run the standalone 64-bit executable directly.
+
+DGscope checks once a day for a newer beta and shows a notice in the status bar. Click it to open the release page; right-click it to stop checking.
 
 The meter needs [OpenOSC firmware](https://github.com/bve/OpenOSC/releases) with desktop SCPI support. Check the meter's high-speed clock setting if the app connects but no waveform data arrives.
 

@@ -909,5 +909,10 @@
   "VIRTUEEL": "VIRTUAL",
   "Verhogen": "Increase",
   "Verlagen": "Decrease",
-  ". Virtuele meter gestart (gesimuleerde ZT703S)": ". Virtual meter started (simulated ZT703S)"
+  ". Virtuele meter gestart (gesimuleerde ZT703S)": ". Virtual meter started (simulated ZT703S)",
+  "Beta %1 beschikbaar": "Beta %1 available",
+  "Klik om de releasepagina te openen.": "Open the release page in your browser.",
+  "Rechtsklik om deze melding uit te zetten.": "Right-click to turn this notice off.",
+  "Deze melding verbergen": "Hide this notice",
+  "Niet meer controleren": "Don't check again"
 }

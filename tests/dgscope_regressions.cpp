@@ -2,6 +2,7 @@
 #include "core/diagnosticreport.h"
 #include "core/linkdiagnostics.h"
 #include "core/measure.h"
+#include "core/updatecheck.h"
 #include "ui/connectioncheckdialog.h"
 #include "core/firmwaredrive.h"
 #include "core/openoscimage.h"
@@ -74,6 +75,27 @@ void checkVersionIdentity()
     require(feedback && feedback->text() == QStringLiteral("Probleem melden"),
             "the information page offers a feedback button");
     std::puts("PASS: one beta and build identity across the UI");
+}
+
+void checkUpdateVersions()
+{
+    using updatecheck::isNewer;
+    using updatecheck::versionFromTag;
+    require(versionFromTag(QStringLiteral("beta-1.27-windows")) == QStringLiteral("1.27"),
+            "a release tag parses to its version");
+    require(versionFromTag(QStringLiteral("beta-12.3-windows")) == QStringLiteral("12.3"),
+            "a two-digit major parses");
+    require(versionFromTag(QStringLiteral("v1.27")).isEmpty(), "an unrelated tag does not parse");
+    require(versionFromTag(QStringLiteral("beta-1.27")).isEmpty(),
+            "a tag without the platform suffix does not parse");
+    require(isNewer(QStringLiteral("1.27"), QStringLiteral("1.26")), "a later minor is newer");
+    require(!isNewer(QStringLiteral("1.26"), QStringLiteral("1.26")), "the same version is not newer");
+    require(isNewer(QStringLiteral("2.0"), QStringLiteral("1.99")), "a later major is newer");
+    require(!isNewer(QStringLiteral("1.9"), QStringLiteral("1.10")),
+            "minor numbers compare as integers, not strings");
+    require(!isNewer(QStringLiteral("1.x"), QStringLiteral("1.26")), "a malformed version is not newer");
+    require(!isNewer(QString(), QStringLiteral("1.26")), "an empty version is not newer");
+    std::puts("PASS: release tags and version ordering for the update notice");
 }
 
 void checkDiagnosticReport()
@@ -1085,6 +1107,7 @@ int main(int argc, char **argv)
     app.setStyleSheet(theme::stylesheet());
 
     checkVersionIdentity();
+    checkUpdateVersions();
     checkDiagnosticReport();
     checkLinkDiagnostics();
     checkConnectionCheckDialog();
