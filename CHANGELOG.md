@@ -1,5 +1,17 @@
 # Changelog
 
+## Beta 1.24 – 2026-12-06
+
+- The Virtual meter dialog has one close button again. The extra button in the
+  footer is gone, leaving a single **Close** in the title bar and the
+  start/stop action at the bottom right.
+- Every numeric field in the dialog (amplitude, frequency and DC level) now
+  has visible up and down step buttons in all themes, including the dark
+  ones. The buttons repeat while held, and the native, barely visible arrows
+  are disabled.
+- The step buttons are announced as **Increase** and **Decrease** in English
+  and **Verhogen** and **Verlagen** in Dutch.
+
 ## Beta 1.23 – 2026-12-06
 
 - The toolbar has a new **Virtual** button. With no instrument connected it
