@@ -1,5 +1,16 @@
 # Changelog
 
+## Beta 1.20 – 2026-12-06
+
+- The capture memory depth can now be picked from the toolbar, in a dropdown
+  left of the port selector. It offers 64K, 128K, 256K and 512K points with
+  one channel enabled and 32K, 64K, 128K and 256K with two, matching the
+  meter's memory budget.
+- The dropdown uses the port selector's style, follows the ACQ:MDEP read-back
+  and is disabled while no scope is connected or another meter function is
+  active. The HORIZONTAL card keeps its own picker; both show the same depth.
+- All front-page screenshots were regenerated from the new build.
+
 ## Beta 1.19 – 2026-12-05
 
 - The half accent rings around the CH1, CH2 and trigger knobs have been
