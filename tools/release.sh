@@ -11,9 +11,8 @@
 #   4. prepend the highlights from release/1.17.md to CHANGELOG.md
 #   5. commit, tag release-1.17, push branch and tag
 #
-# The tag workflow (.github/workflows/build.yml) builds the Windows and
-# Windows 7 packages and creates beta-1.17-windows and beta-1.17-windows7 with
-# their assets, bodies and checksums.
+# The tag workflow (.github/workflows/build.yml) builds the Windows package and
+# creates beta-1.17-windows with its asset, body and checksum.
 #
 # Run from the UCRT64 shell so make/g++ and the static Qt kit are on PATH.
 set -euo pipefail
@@ -194,5 +193,4 @@ git push fork "release-$BETA"
 echo
 echo "Pushed. The tag workflow will publish:"
 echo "  https://github.com/davegrond/DGscope/releases/tag/beta-$BETA-windows"
-echo "  https://github.com/davegrond/DGscope/releases/tag/beta-$BETA-windows7"
 echo "  https://github.com/davegrond/DGscope/actions"

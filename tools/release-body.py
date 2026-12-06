@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Compose the GitHub release body for one DGscope beta platform.
+"""Compose the GitHub release body for a DGscope beta.
 
 Used by the tag workflow in .github/workflows/build.yml. The highlights live
 in release/<beta>.md; this script adds the standard intro, screenshot, build
-link, platform download text and asset checksum.
+link, download text and asset checksum. DGscope ships one Windows package:
+the standalone 64-bit executable for Windows 10 and 11.
 """
 
 import argparse
@@ -19,27 +20,15 @@ INTRO = (
     "switch between **English and Dutch**."
 )
 
-PLATFORMS = {
-    "windows": {
-        "download": "Download the standalone 64-bit executable and run it directly. "
-                    "Qt is built into the executable.",
-        "other": "Windows 7",
-        "other_tag": "windows7",
-    },
-    "windows7": {
-        "download": "Extract the entire ZIP and run DGscope.exe from the extracted "
-                    "folder. Keep the Qt 5 and MinGW DLLs and the plugin directories "
-                    "beside the executable.",
-        "other": "Windows 10 and 11",
-        "other_tag": "windows",
-    },
-}
+DOWNLOAD = (
+    "Download the standalone 64-bit executable for Windows 10 and 11 and run "
+    "it directly. Qt is built into the executable."
+)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--beta", required=True, help="beta number, such as 1.17")
-    parser.add_argument("--platform", required=True, choices=sorted(PLATFORMS))
     parser.add_argument("--sha", required=True, help="commit the screenshots come from")
     parser.add_argument("--run", required=True, help="URL of the build and package run")
     parser.add_argument("--version", required=True, help="app version, such as 0.1.8+smooth.nl.139")
@@ -56,7 +45,6 @@ def main() -> int:
         print(f"release-body: {notes_path} is empty", file=sys.stderr)
         return 2
 
-    platform = PLATFORMS[args.platform]
     body = (
         f"{INTRO}\n\n"
         f"### New in Beta {args.beta}\n\n"
@@ -65,10 +53,7 @@ def main() -> int:
         f"{args.sha}/docs/beta/oscilloscope.png)\n\n"
         f"[Build and package checks]({args.run})\n\n"
         f"### Download\n\n"
-        f"{platform['download']}\n\n"
-        f"[Get DGscope Beta {args.beta} for {platform['other']}]"
-        f"(https://github.com/davegrond/DGscope/releases/tag/"
-        f"beta-{args.beta}-{platform['other_tag']})\n\n"
+        f"{DOWNLOAD}\n\n"
         f"Build: `{args.version}`  \n"
         f"SHA-256: `{args.asset_sha}`\n"
     )

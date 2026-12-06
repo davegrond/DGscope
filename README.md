@@ -4,7 +4,7 @@
 
 Connect your OpenOSC-equipped scopemeter over USB and work on a larger screen. DGscope puts the controls where you would expect them on a bench oscilloscope, with dedicated channel, timebase and trigger controls next to the waveform. The app supports **English and Dutch**. Use the flag button in the toolbar to switch languages.
 
-**[Beta 1.20 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/beta-1.20-windows/DGscope-beta-1.20-windows-x64.exe)** · **[Beta 1.20 for Windows 7 (64-bit .zip)](https://github.com/davegrond/DGscope/releases/download/beta-1.20-windows7/DGscope-beta-1.20-windows7-x64.zip)** · [Release notes](https://github.com/davegrond/DGscope/releases)
+**[Beta 1.20 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/beta-1.20-windows/DGscope-beta-1.20-windows-x64.exe)** · [Release notes](https://github.com/davegrond/DGscope/releases)
 
 ![Oscilloscope with automatic time and voltage markers, a waveform overview and physical-style controls](docs/beta/oscilloscope.png)
 
@@ -66,7 +66,6 @@ The converter supports JPEG, PNG and BMP. See the [original OpenOSC Image Conver
 3. Choose English or Dutch with the flag button. Use **AUTO** to let the scope set its initial scale and trigger.
 
 - **Windows 10 and 11:** Run the standalone 64-bit executable directly.
-- **Windows 7:** Extract the entire 64-bit ZIP and start `DGscope.exe` in the extracted folder. Keep the Qt and MinGW DLLs and the plugin directories with the executable.
 
 The meter needs [OpenOSC firmware](https://github.com/bve/OpenOSC/releases) with desktop SCPI support. Check the meter's high-speed clock setting if the app connects but no waveform data arrives.
 
@@ -87,9 +86,9 @@ Write the release highlights in `release/1.17.md`, then run this from the UCRT64
 The command bumps `core/version.h`, points the download links above at the new
 tags, regenerates the screenshots in `docs/beta`, prepends `CHANGELOG.md`,
 commits, and pushes the `release-1.17` tag. That tag makes the CI workflow build
-the Windows and Windows 7 packages and publish `beta-1.17-windows` and
-`beta-1.17-windows7` with their assets and checksums. Use `make screenshots` or
-`make release-links` for those steps on their own.
+the Windows package and publish `beta-1.17-windows` with its executable and
+checksum. Use `make screenshots` or `make release-links` for those steps on
+their own.
 
 ## Credits and license
 
