@@ -1,5 +1,6 @@
 #include "core/version.h"
 #include "core/diagnosticreport.h"
+#include "core/linkdiagnostics.h"
 #include "core/firmwaredrive.h"
 #include "core/openoscimage.h"
 #include "ui/feedbackdialog.h"
@@ -22,6 +23,7 @@
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QSettings>
+#include <QSet>
 #include <QSplitter>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -117,6 +119,158 @@ void checkDiagnosticReport()
     require(dialog.findChild<QPushButton *>(QStringLiteral("openDiagnosticIssue")),
             "the feedback dialog offers opening GitHub");
     std::puts("PASS: diagnostic report in Dutch and English");
+}
+
+void checkLinkDiagnostics()
+{
+    using namespace linkdiagnostics;
+
+    const auto statusOf = [](const QVector<Result> &results, Check check) {
+        for (const Result &result : results) {
+            if (result.check == check)
+                return result.status;
+        }
+        return Status::Skip;
+    };
+
+    Snapshot healthy;
+    healthy.port = QStringLiteral("COM6");
+    healthy.portPresent = true;
+    healthy.opened = true;
+    healthy.complete = true;
+    healthy.idn = QStringLiteral("OpenOSC,ZT703S,00000000,0.23.3");
+    healthy.caps = QStringLiteral("MODEL=ZT703S,FW=0.23.3,DATA=WAVE;SPEC");
+    healthy.mode = QStringLiteral("SCOP");
+    healthy.perf = QStringLiteral("1000,200000000,1,0,0,0,0");
+    healthy.clockMode = QStringLiteral("200");
+    healthy.frameSeen = true;
+
+    const auto changed = [&healthy](auto change) {
+        Snapshot snapshot = healthy;
+        change(snapshot);
+        return snapshot;
+    };
+    struct Case {
+        const char *name;
+        Snapshot snapshot;
+        Check check;
+        Status expected;
+    };
+    const Case cases[] = {
+        {"no port", changed([](Snapshot &s) { s.port.clear(); s.portPresent = false; }),
+         Check::Port, Status::Fail},
+        {"missing port", changed([](Snapshot &s) { s.portPresent = false; }),
+         Check::Port, Status::Fail},
+        {"bad idn", changed([](Snapshot &s) { s.idn = QStringLiteral("garbage"); }),
+         Check::Identity, Status::Fail},
+        {"old firmware", changed([](Snapshot &s) { s.caps = QStringLiteral("MODEL=ZT703S,FW=0.22.0"); }),
+         Check::Firmware, Status::Warn},
+        {"no caps", changed([](Snapshot &s) { s.caps = QStringLiteral("NAN"); }),
+         Check::Firmware, Status::Warn},
+        {"dmm frames skip", changed([](Snapshot &s) {
+             s.mode = QStringLiteral("DMM");
+             s.frameSeen = false;
+         }), Check::Frames, Status::Skip},
+        {"slow clock", changed([](Snapshot &s) { s.perf = QStringLiteral("1,100000000"); }),
+         Check::Clock, Status::Warn},
+        {"clock edge", changed([](Snapshot &s) { s.perf = QStringLiteral("1,200000000.5"); }),
+         Check::Clock, Status::Pass},
+        {"clock beyond edge", changed([](Snapshot &s) { s.perf = QStringLiteral("1,200000000.51"); }),
+         Check::Clock, Status::Warn},
+        {"frames missing", changed([](Snapshot &s) { s.frameSeen = false; }),
+         Check::Frames, Status::Warn},
+        {"open fail", changed([](Snapshot &s) {
+             s.opened = false;
+             s.openError = QStringLiteral("busy");
+         }), Check::Open, Status::Fail},
+        {"link lost", changed([](Snapshot &s) {
+             s.idn.clear();
+             s.linkError = QStringLiteral("kabel weg");
+         }), Check::Identity, Status::Fail},
+        {"not openosc", changed([](Snapshot &s) {
+             s.idn = QStringLiteral("ZOYI,ZT703S,00000000,1.0");
+         }), Check::Firmware, Status::Fail},
+        {"no mode", changed([](Snapshot &s) { s.mode.clear(); }),
+         Check::Mode, Status::Warn},
+        {"frames disabled", changed([](Snapshot &s) {
+             s.checkFrames = false;
+             s.frameSeen = false;
+         }), Check::Frames, Status::Skip},
+    };
+    for (const Case &item : cases) {
+        const QVector<Result> results = evaluate(item.snapshot, false);
+        require(statusOf(results, item.check) == item.expected, item.name);
+    }
+
+    const QVector<Result> healthyResults = evaluate(healthy, false);
+    require(healthyResults.size() == int(Check::Count), "one result per diagnostic check");
+    for (Check check : {Check::Port, Check::Open, Check::Identity, Check::Firmware,
+                        Check::Mode, Check::Clock, Check::Frames})
+        require(statusOf(healthyResults, check) == Status::Pass,
+                "a healthy link passes every check");
+
+    require(checkName(Check::Port, true) == QStringLiteral("Port"), "the English port label");
+    require(statusName(Status::Warn, true) == QStringLiteral("Warning"),
+            "the English warning label");
+    require(statusOf(evaluate(healthy, true), Check::Clock) == Status::Pass,
+            "the healthy clock passes in English");
+
+    require(ownsCookie(kCookieBase), "the first diagnostic cookie is in the namespace");
+    require(ownsCookie(kCookieBase + kQueryCount - 1),
+            "the last diagnostic cookie is in the namespace");
+    require(!ownsCookie(0) && !ownsCookie(kCookieBase - 1)
+                && !ownsCookie(kCookieBase + kQueryCount),
+            "diagnostic cookies stay out of other namespaces");
+
+    Session session(QStringLiteral("COM6"), true);
+    require(session.start(true, false) == Session::Start::Open,
+            "an offline session asks for an open");
+    session.onOpened();
+    QVector<Session::Query> queries;
+    while (std::optional<Session::Query> query = session.nextQuery())
+        queries.append(*query);
+    require(queries.size() == kQueryCount, "the session sends one query per check");
+    QSet<qint64> cookies;
+    for (const Session::Query &query : queries) {
+        require(ownsCookie(query.cookie), "the session uses the diagnostic cookie namespace");
+        require(!cookies.contains(query.cookie), "each diagnostic query has its own cookie");
+        cookies.insert(query.cookie);
+    }
+    for (const Session::Query &query : queries) {
+        QString answer;
+        if (query.command == QStringLiteral("*IDN?"))
+            answer = QStringLiteral("OpenOSC,ZT703S,00000000,0.23.3");
+        else if (query.command == QStringLiteral("SYST:CAP?"))
+            answer = QStringLiteral("MODEL=ZT703S,FW=0.23.3,DATA=WAVE;SPEC");
+        else if (query.command == QStringLiteral("SYST:MODE?"))
+            answer = QStringLiteral("SCOP");
+        else if (query.command == QStringLiteral("SYST:PERF?"))
+            answer = QStringLiteral("1,200000000,1,0,0,0,0");
+        else
+            answer = QStringLiteral("200");
+        session.onResponse(query.cookie, query.command, answer);
+    }
+    require(session.waitingForFrames(), "a scope session waits for a frame");
+    require(statusOf(session.results(false), Check::Frames) == Status::Pending,
+            "frames stay pending while waiting");
+    session.onFrameSeen();
+    require(session.done(), "a received frame finishes the session");
+    const QVector<Result> completed = session.results(false);
+    for (Check check : {Check::Port, Check::Open, Check::Identity, Check::Firmware,
+                        Check::Mode, Check::Clock, Check::Frames})
+        require(statusOf(completed, check) == Status::Pass,
+                "a completed healthy session passes");
+
+    Session reused(QStringLiteral("COM7"), true);
+    require(reused.start(true, true) == Session::Start::Queries,
+            "an online session reuses the link");
+    Session noPort(QString(), true);
+    require(noPort.start(false, false) == Session::Start::Done,
+            "an empty port stops the session");
+    require(statusOf(noPort.results(false), Check::Port) == Status::Fail,
+            "the empty port fails");
+
+    std::puts("PASS: link diagnostics checks and cookie session");
 }
 
 WaveFrame sineCapture(bool running, int sequence)
@@ -604,6 +758,7 @@ int main(int argc, char **argv)
 
     checkVersionIdentity();
     checkDiagnosticReport();
+    checkLinkDiagnostics();
     checkAutoscale();
     checkTriggerDropout();
     checkTraceGlow();
