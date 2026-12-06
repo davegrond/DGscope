@@ -598,12 +598,6 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_bufferDepth->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     m_bufferDepth->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     m_bufferDepth->setMinimumContentsLength(11);
-    m_virtualButton = iconButton(linkRow, "virtualButton", tr("Virtueel"),
-        scopeIcon({{{1,5},{3,3},{5,7},{7,5},{8,5}}, {{1,12},{1,9},{5,9},{5,12},{9,12}}}));
-    m_virtualButton->setToolTip(tr("Virtuele meter") + QLatin1Char('\n')
-                                + tr("Simuleer signalen op kanaal 1 en 2 en stel ze in."));
-    m_virtualLed = InstrumentLed::onButton(m_virtualButton, InstrumentLed::Accent::Active, false);
-    connect(m_virtualButton, &QPushButton::clicked, this, &MainWindow::showVirtualDialog);
     linkRow->addWidget(m_bufferDepth);
     linkRow->addWidget(m_ports);
     connect(m_ports, &QComboBox::currentTextChanged, this, [this](const QString &text) {
@@ -648,6 +642,14 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     // the toolbar has no room left for it on the Scope page.
 
     addToolbarSeparator(linkRow);
+    // The virtual meter sits with the device settings: both act on the
+    // instrument rather than on the link.
+    m_virtualButton = iconButton(linkRow, "virtualButton", tr("Virtueel"),
+        scopeIcon({{{1,5},{3,3},{5,7},{7,5},{8,5}}, {{1,12},{1,9},{5,9},{5,12},{9,12}}}));
+    m_virtualButton->setToolTip(tr("Virtuele meter") + QLatin1Char('\n')
+                                + tr("Simuleer signalen op kanaal 1 en 2 en stel ze in."));
+    m_virtualLed = InstrumentLed::onButton(m_virtualButton, InstrumentLed::Accent::Active, false);
+    connect(m_virtualButton, &QPushButton::clicked, this, &MainWindow::showVirtualDialog);
     m_meterSettingsButton = iconButton(linkRow, "meterSettingsButton", tr("Apparaatmenu’s"),
         scopeIcon({{{2,4},{14,4}}, {{2,8},{14,8}}, {{2,12},{14,12}}, {{5,2},{5,6}}, {{11,6},{11,10}}, {{7,10},{7,14}}}));
     m_meterSettingsButton->setCheckable(true);
