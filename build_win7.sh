@@ -1,6 +1,7 @@
 #!/bin/bash
-# Windows 7 build: the official shared Qt 5.15.2 (MinGW 8.1, 64-bit), which
-# still supports Windows 7; Qt 6 needs Windows 10. CI runs it from Git Bash:
+# Legacy Windows 7 build: the official shared Qt 5.15.2 (MinGW 8.1, 64-bit),
+# which still supports Windows 7; Qt 6 needs Windows 10. DGscope no longer
+# builds or ships this package; the script is kept for local use only:
 #   QT_DIR=<Qt>/5.15.2/mingw81_64 PATH=<Qt>/Tools/mingw810_64/bin:$PATH ./build_win7.sh
 # The result is build/win7/DGscope-win7/ (DGscope.exe plus the Qt and
 # MinGW DLLs); the whole folder is needed to run it.
