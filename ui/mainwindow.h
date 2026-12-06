@@ -7,6 +7,9 @@
 #include <memory>
 #include <optional>
 
+#include "core/devicestate.h"
+#include "core/virtualmeter.h"
+
 class QComboBox;
 class RecordDepthBox;
 class QBoxLayout;
@@ -25,6 +28,8 @@ class ControlDock;
 class HorizBar;
 struct DeviceCaps;
 class ConnectionCheckDialog;
+class VirtualDialog;
+class InstrumentLed;
 namespace linkdiagnostics { class Session; }
 
 // Main window: link toolbar (port picker, connect, status chip, IDN),
@@ -38,6 +43,10 @@ public:
                         QWidget *parent = nullptr,
                         bool connectOnStartup = true);
     ~MainWindow() override;
+
+public slots:
+    // No hardware: the internal meter answers the real client and pump.
+    void startVirtualMeter();
 
 signals:
     void closeAccepted();
@@ -58,6 +67,9 @@ signals:
     void wantSet(const QString &cmd);                       // FramePump::sendCommand
     void wantPumpStart(); // 5: the scope pump runs only in SCOP mode
     void wantPumpStop();  // the meter left SCOP mode on the same link
+    void wantOpenVirtual(); // ScpiClient::openVirtual
+    void wantVirtualSource(int channel, const VirtualSource &source);
+    void wantChannelSet(int ch, int field, double value); // FramePump::setChannelValue
 
 protected:
     void closeEvent(QCloseEvent *event) override; // QSettings
@@ -86,6 +98,7 @@ private slots:
     void onScpiError(const QString &err);
     void sendManual();
     void onCaps(const DeviceCaps &caps); // SYST:CAP?: Analysis dock
+    void showVirtualDialog();
 
 private:
     bool hasRoundedCase() const;
@@ -218,6 +231,15 @@ private:
     ScpiClient *m_client = nullptr;
     FramePump *m_pump = nullptr;
     QThread *m_thread = nullptr;
+    void loadVirtualSources();
+    void applyVirtualSource(int channel, const VirtualSource &source);
+    VirtualDialog *m_virtualDialog = nullptr;
+    QPushButton *m_virtualButton = nullptr;
+    InstrumentLed *m_virtualLed = nullptr;
+    VirtualSource m_virtualSource[2];
+    DeviceState m_lastState;
+    bool m_virtual = false;        // the link is the internal meter
+    bool m_virtualPending = false; // open requested, reply not in yet
     bool m_verbose = false;
     bool m_online = false;
     QString m_port;

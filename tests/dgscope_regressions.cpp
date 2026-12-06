@@ -1,6 +1,7 @@
 #include "core/version.h"
 #include "core/diagnosticreport.h"
 #include "core/linkdiagnostics.h"
+#include "core/measure.h"
 #include "ui/connectioncheckdialog.h"
 #include "core/firmwaredrive.h"
 #include "core/openoscimage.h"
@@ -18,6 +19,7 @@
 #include <QComboBox>
 #include <QPointer>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
@@ -915,6 +917,157 @@ void checkResizableAnalysis()
     std::puts("PASS: resizable analysis panels keep independent heights");
 }
 
+void checkVirtualMeter()
+{
+    VirtualMeter meter;
+    QByteArray reply;
+    QObject::connect(&meter, &VirtualMeter::reply,
+                     [&reply](const QByteArray &bytes) { reply += bytes; });
+    const auto ask = [&meter, &reply](const QByteArray &command) {
+        reply.clear();
+        meter.receive(command + '\n');
+        QElapsedTimer clock;
+        clock.start();
+        while (reply.isEmpty() && clock.elapsed() < 2000)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        return reply;
+    };
+
+    require(QString::fromLatin1(ask("*IDN?")).contains(QStringLiteral("ZT703S")),
+            "the virtual meter identifies itself");
+    require(QString::fromLatin1(ask("TIM:SCAL?")).trimmed() == QStringLiteral("0.0005"),
+            "the virtual timebase matches the default");
+    require(QString::fromLatin1(ask("CHAN1:COUP?")).trimmed() == QStringLiteral("DC"),
+            "the virtual channel starts DC coupled");
+
+    ask("WAV:SOUR CHAN1");
+    ask("WAV:POIN 0");
+    ask("WAV:STAR 1");
+    ask("WAV:STOP 4000");
+    const QStringList pre = QString::fromLatin1(ask("WAV:PRE?")).trimmed().split(QLatin1Char(','));
+    require(pre.size() >= 10, "PRE carries the fields the pump reads");
+    require(pre.at(2).toInt() == 65536, "PRE describes the whole record");
+    require(pre.at(4).toDouble() > 0.0 && pre.at(7).toDouble() > 0.0,
+            "PRE carries time and voltage steps");
+    const double yinc = pre.at(7).toDouble();
+    const int yorg = pre.at(8).toInt();
+    const int yref = pre.at(9).toInt();
+    const auto readBlock = [](const QByteArray &block, int &count) {
+        require(block.size() > 3 && block.at(0) == '#', "DATA is an IEEE block");
+        const int digits = block.at(1) - '0';
+        require(digits >= 1 && digits <= 9, "the block header has a length");
+        const int bytes = block.mid(2, digits).toInt();
+        const QByteArray payload = block.mid(2 + digits, bytes);
+        count = payload.size();
+        return payload;
+    };
+    int count = 0;
+    const QByteArray payload = readBlock(ask("WAV:DATA?"), count);
+    require(count == 4000, "the window returns the requested samples");
+    double lo = 1e9, hi = -1e9;
+    for (char byte : payload) {
+        const double volts = (double(quint8(byte)) - yorg - yref) * yinc;
+        lo = qMin(lo, volts);
+        hi = qMax(hi, volts);
+    }
+    require(std::abs(hi - 1.0) < 0.03 && std::abs(lo + 1.0) < 0.03,
+            "the sine reaches its configured 1 V peak on both sides");
+
+    const QStringList measured = QString::fromLatin1(ask("WAV:MEAS?")).trimmed().split(QLatin1Char(','));
+    require(measured.size() == meas::Count + 2, "MEAS returns every firmware field");
+    require(std::abs(measured.at(meas::Vpp).toDouble() - 2.0) < 0.01,
+            "MEAS reports the sine's peak to peak value");
+    require(std::abs(measured.at(meas::Rms).toDouble() - std::sqrt(0.5)) < 0.01,
+            "MEAS reports the sine's RMS value");
+    require(std::abs(measured.at(meas::Freq).toDouble() - 1000.0) < 1.0,
+            "MEAS reports the sine's frequency");
+    require(std::abs(QString::fromLatin1(ask("MEAS:FCNT?")).toDouble() - 1000.0) < 1.0,
+            "the frequency counter follows the trigger channel");
+
+    ask("WAV:POIN 400");
+    const QStringList decimated =
+        QString::fromLatin1(ask("WAV:PRE?")).trimmed().split(QLatin1Char(','));
+    require(decimated.size() >= 10 && decimated.at(2).toInt() == 400,
+            "a decimated window reports its point count");
+    readBlock(ask("WAV:DATA?"), count);
+    require(count == 400, "the decimated block matches its PRE");
+
+    VirtualSource square;
+    square.square = true;
+    square.amplitude = 0.5;
+    square.frequency = 500.0;
+    square.dc = 1.0;
+    meter.setSource(2, square);
+    ask("CHAN2:COUP DC");
+    ask("WAV:SOUR CHAN2");
+    ask("WAV:POIN 0");
+    ask("WAV:STAR 1");
+    ask("WAV:STOP 4000");
+    const QStringList squarePre =
+        QString::fromLatin1(ask("WAV:PRE?")).trimmed().split(QLatin1Char(','));
+    require(squarePre.size() >= 10, "the square window has a PRE");
+    const double squareYinc = squarePre.at(7).toDouble();
+    const int squareYorg = squarePre.at(8).toInt();
+    const int squareYref = squarePre.at(9).toInt();
+    const auto extremes = [&](const QByteArray &block, double &low, double &high) {
+        int bytes = 0;
+        const QByteArray data = readBlock(block, bytes);
+        low = 1e9;
+        high = -1e9;
+        for (char byte : data) {
+            const double volts = (double(quint8(byte)) - squareYorg - squareYref) * squareYinc;
+            low = qMin(low, volts);
+            high = qMax(high, volts);
+        }
+        return bytes;
+    };
+    double low = 0.0, high = 0.0;
+    extremes(ask("WAV:DATA?"), low, high);
+    require(std::abs(low - 0.5) < 0.03 && std::abs(high - 1.5) < 0.03,
+            "DC coupling keeps the 1 V level of the square");
+
+    ask("CHAN2:COUP AC");
+    require(QString::fromLatin1(ask("CHAN2:COUP?")).trimmed() == QStringLiteral("AC"),
+            "the coupling follows the set");
+    extremes(ask("WAV:DATA?"), low, high);
+    require(std::abs(low + 0.5) < 0.03 && std::abs(high - 0.5) < 0.03,
+            "AC coupling removes the DC level");
+    std::puts("PASS: the virtual meter serves PRE/DATA and its signal controls");
+}
+
+void checkVirtualMeterLink()
+{
+    MainWindow window(QString(), false, nullptr, false);
+    auto *view = window.findChild<WaveView *>();
+    require(view, "the window has a wave view");
+    require(window.findChild<QPushButton *>(QStringLiteral("virtualButton")),
+            "the toolbar offers the virtual button");
+    window.startVirtualMeter();
+    QElapsedTimer clock;
+    clock.start();
+    while (!view->hasFrame() && clock.elapsed() < 8000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    require(view->hasFrame(), "the virtual meter feeds the real pump");
+    require(view->simulated(), "the plot carries the simulation mark");
+    const WaveFrame frame = view->frame();
+    require(frame.running && frame.ch[0].valid && frame.ch[1].valid,
+            "both simulated channels arrive through the pump");
+    require(frame.settled, "the virtual frame is settled");
+    require(frame.ch[0].v.size() > 1000 && frame.ch[1].v.size() > 1000,
+            "the frame holds a full screen of samples");
+    double peak = 0.0;
+    for (float volts : frame.ch[0].v)
+        peak = qMax(peak, std::abs(double(volts)));
+    require(std::abs(peak - 1.0) < 0.08, "CH1 keeps its configured amplitude");
+
+    QMetaObject::invokeMethod(&window, "toggleConnect");
+    clock.restart();
+    while (view->simulated() && clock.elapsed() < 4000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    require(!view->simulated(), "disconnecting ends the virtual link");
+    std::puts("PASS: the virtual meter runs through the pump and stops on disconnect");
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -944,6 +1097,8 @@ int main(int argc, char **argv)
     checkOverviewDrag();
     checkMeterSave();
     checkResizableAnalysis();
+    checkVirtualMeter();
+    checkVirtualMeterLink();
     checkScopeControlsGrip();
     checkMeasurementHelp(QStringLiteral("> Ondergrens."), QStringLiteral("? Onzekere waarde."));
     checkFunctionHeading(QStringLiteral("Weergave"));

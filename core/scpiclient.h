@@ -7,7 +7,11 @@
 #include <QTimer>
 #include <deque>
 
+#include "virtualmeter.h"
+
 // UI-free SCPI-over-CDC-serial client for the ZT703S/ZT706S.
+// The same task queue and reply parser also serve an internal VirtualMeter
+// (openVirtual), so the pump and every panel run unchanged without hardware.
 //
 // Lives in a worker thread (moveToThread): slots run there, signals are
 // queued to listeners. Serial framing: 115200 8N1, DTR asserted, LF line endings, input flushed
@@ -56,6 +60,10 @@ signals:
 
 public slots:
     void openPort(const QString &name);
+    // Internal meter on the same task queue and reply parser: no serial port,
+    // the virtual endpoint answers the pump's SCPI. opened() reports "virtual".
+    void openVirtual();
+    void setVirtualSource(int channel, const VirtualSource &source);
     void closePort();
     // SYST:PAR OFF on Disconnect or quit: queues dropped, sent after the in-flight replies,
     // then closed (at most 3 s: a held FRAM? can lose it).
@@ -119,6 +127,10 @@ private:
     bool scanResync(); // true: the marker came in, the link is clean
     void linkLost(const QString &why); // close and report: auto-reconnect takes over
     bool portListed() const; // the open port is still in the system's port list
+    bool linkOpen() const { return m_virtual || m_port.isOpen(); }
+    void feed(const QByteArray &bytes); // parser for serial and virtual input
+    void onVirtualReply(const QByteArray &bytes);
+    bool writeRaw(const QByteArray &bytes); // resync probes over either link
     void writeFailed();      // a write failed: close once failures last 5 s or the port is gone
     bool writesFailing() const; // 3 failures over 5 s, no bytes moved
     void alive();               // bytes written or read: clears the failures
@@ -130,6 +142,8 @@ private:
     bool tryReadBlock(); // consume one '#<d><len><data><LF>' for the head task
 
     QSerialPort m_port;
+    VirtualMeter *m_meter = nullptr; // internal endpoint while m_virtual
+    bool m_virtual = false;
     QTimer m_timer;    // per-task timeout
     QTimer m_dtrTimer; // 200 ms post-open settle
     QTimer m_resyncTimer; // re-sends the resync probe while no marker comes

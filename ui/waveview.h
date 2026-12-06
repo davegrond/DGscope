@@ -51,6 +51,9 @@ public:
     void setSmooth(bool on);
     void setTraceGlow(bool on);
     bool traceGlow() const { return m_traceGlow; }
+    // The link is the internal meter: mark the plot bottom right.
+    void setSimulated(bool on);
+    bool simulated() const { return m_simulated; }
     void setStabilized(bool on);
     void setStableTrigger(bool on);
     void setMathMode(int mode);
@@ -205,6 +208,7 @@ private:
     QElapsedTimer m_stableClock;
     void stabilizeFrame(const WaveFrame &frame);
     bool m_traceGlow = true;
+    bool m_simulated = false; // internal meter: label the plot
     bool m_persist = true;    // intensity fade (phosphor decay)
     // Extras, all persisted (trace/*).
     bool m_infinite = false;  // infinite persistence: ghosts never decay
@@ -289,6 +293,7 @@ private:
     void moveCursor(int marker, const QPoint &pos);
     int cursorAt(const QPoint &pos) const;
     void drawCursors(QPainter &p, const Grid &g);
+    void drawSimulationTag(QPainter &p, const Grid &g); // SIMULATIE, bottom right
     void drawReadout(QPainter &p, const Grid &g); // crosshair t / V box
     void drawScopeReadouts(QPainter &p, const Grid &g);
     void drawComparison(QPainter &p, const Grid &g) const;

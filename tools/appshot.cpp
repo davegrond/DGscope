@@ -164,6 +164,8 @@ int main(int argc, char **argv)
     const QCommandLineOption out({QStringLiteral("o"), QStringLiteral("out")},
                                  QStringLiteral("PNG to write (missing directories are created)."),
                                  QStringLiteral("file"), QStringLiteral("docs/beta/oscilloscope.png"));
+    const QCommandLineOption virtualOption({QStringLiteral("virtual")},
+        QStringLiteral("Run the internal virtual meter instead of injected frames."));
     const QCommandLineOption off({QStringLiteral("f"), QStringLiteral("off")},
                                  QStringLiteral("Channels to switch off: 1, 2, 1,2 or none."),
                                  QStringLiteral("channels"), QStringLiteral("none"));
@@ -179,7 +181,7 @@ int main(int argc, char **argv)
     const QCommandLineOption heightOption({QStringLiteral("h"), QStringLiteral("height")},
                                           QStringLiteral("Window height in pixels."),
                                           QStringLiteral("px"), QStringLiteral("960"));
-    parser.addOptions({out, off, themeOption, languageOption, widthOption, heightOption});
+    parser.addOptions({out, off, themeOption, languageOption, widthOption, heightOption, virtualOption});
     parser.process(app);
 
     language::EnglishTranslator english;
@@ -192,10 +194,13 @@ int main(int argc, char **argv)
     app.setFont(theme::sansFont());
     app.setStyleSheet(theme::stylesheet());
 
+    const bool virtualMode = parser.isSet(virtualOption);
     MainWindow window(QString(), false, nullptr, false);
     // No meter is attached: keep the UI's outgoing requests out of the client
-    // thread so the simulated online state cannot flip back to offline.
-    QObject::disconnect(&window, nullptr, nullptr, nullptr);
+    // thread so the simulated online state cannot flip back to offline. The
+    // virtual meter needs that wiring, so it is left intact.
+    if (!virtualMode)
+        QObject::disconnect(&window, nullptr, nullptr, nullptr);
     window.setAttribute(Qt::WA_DontShowOnScreen, true);
     window.resize(parser.value(widthOption).toInt(), parser.value(heightOption).toInt());
     window.show();
@@ -203,11 +208,19 @@ int main(int argc, char **argv)
     window.resize(parser.value(widthOption).toInt(), parser.value(heightOption).toInt());
     QCoreApplication::processEvents();
 
-    QMetaObject::invokeMethod(&window, "onOpened", Q_ARG(QString, QStringLiteral("COM6")));
-    QMetaObject::invokeMethod(&window, "onPumpReply", Q_ARG(int, 3),
-                              Q_ARG(QString, QStringLiteral("SCOP")), Q_ARG(QByteArray, QByteArray()));
-    QCoreApplication::processEvents();
+    if (virtualMode) {
+        QMetaObject::invokeMethod(&window, "startVirtualMeter");
+        waitMs(1200);
+    } else {
+        QMetaObject::invokeMethod(&window, "onOpened", Q_ARG(QString, QStringLiteral("COM6")));
+        QMetaObject::invokeMethod(&window, "onPumpReply", Q_ARG(int, 3),
+                                  Q_ARG(QString, QStringLiteral("SCOP")), Q_ARG(QByteArray, QByteArray()));
+        QCoreApplication::processEvents();
+    }
 
+    // The live virtual meter fills the widgets itself; only the injected
+    // frames below need the manual simulated state.
+    if (!virtualMode) {
     const QStringList offChannels = channelsToSwitchOff(parser.value(off));
     auto *view = window.findChild<WaveView *>();
     auto *bar = window.findChild<MeasBar *>();
@@ -275,6 +288,7 @@ int main(int argc, char **argv)
     }
     if (auto *link = window.findChild<QLabel *>(QStringLiteral("linkChip"))) {
         theme::setRichText(link, QStringLiteral("<span style=\"color:#4ade80\">&#9679;</span>  COM6 — OpenOSC 0.23.3"));
+    }
     }
 
     waitMs(400);

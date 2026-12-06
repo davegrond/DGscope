@@ -23,6 +23,9 @@ ScpiClient::ScpiClient(QObject *parent)
     m_aliveTimer.setInterval(2000);
     connect(&m_aliveTimer, &QTimer::timeout, this, &ScpiClient::checkAlive);
     m_aliveTimer.start();
+    qRegisterMetaType<VirtualSource>("VirtualSource");
+    m_meter = new VirtualMeter(this);
+    connect(m_meter, &VirtualMeter::reply, this, &ScpiClient::onVirtualReply);
     m_resyncTimer.setSingleShot(true);
     connect(&m_resyncTimer, &QTimer::timeout, this, [this] {
         if (!m_resync || !m_port.isOpen())
@@ -58,6 +61,10 @@ ScpiClient::~ScpiClient()
 
 void ScpiClient::openPort(const QString &name)
 {
+    if (m_virtual) { // a real meter takes over
+        m_virtual = false;
+        m_meter->reset();
+    }
     if (m_port.isOpen()) {
         if (m_port.portName() == name)
             return;
@@ -94,12 +101,55 @@ void ScpiClient::openPort(const QString &name)
 
 void ScpiClient::afterDtr()
 {
-    if (!m_port.isOpen())
+    if (!linkOpen())
         return;
-    m_port.clear(QSerialPort::Input);
-    emit traffic(tr(". Verbonden met %1 op 115200 8N1 DTR").arg(m_port.portName()));
-    emit opened(m_port.portName());
+    if (m_virtual) {
+        emit traffic(tr(". Virtuele meter gestart (gesimuleerde ZT703S)"));
+        emit opened(QStringLiteral("virtual"));
+    } else {
+        m_port.clear(QSerialPort::Input);
+        emit traffic(tr(". Verbonden met %1 op 115200 8N1 DTR").arg(m_port.portName()));
+        emit opened(m_port.portName());
+    }
     pump();
+}
+
+void ScpiClient::openVirtual()
+{
+    if (linkOpen())
+        closePort();
+    m_virtual = true;
+    m_meter->reset();
+    ++m_openGen;
+    m_errorClock.invalidate();
+    m_errorBurst = 0;
+    m_writeFails = 0;
+    m_lastRx.start();
+    m_queue.clear();
+    m_pumpQ.clear();
+    m_inflight.clear();
+    m_wireQueued = 0;
+    m_wireDone = 0;
+    // Same settle as a CDC port, so the pump's startup burst behaves alike.
+    m_dtrTimer.start(200);
+}
+
+void ScpiClient::setVirtualSource(int channel, const VirtualSource &source)
+{
+    m_meter->setSource(channel, source);
+}
+
+bool ScpiClient::writeRaw(const QByteArray &bytes)
+{
+    if (m_virtual) {
+        m_wireQueued += bytes.size();
+        m_meter->receive(bytes);
+        return true;
+    }
+    if (m_port.write(bytes) < 0)
+        return false;
+    m_wireQueued += bytes.size();
+    return true;
 }
 
 void ScpiClient::closePort()
@@ -107,7 +157,7 @@ void ScpiClient::closePort()
     if (m_losing)
         return;
     m_losing = true; // close() on a dead port can raise errors: onError must not re-enter
-    const bool wasOpen = m_port.isOpen();
+    const bool wasOpen = linkOpen();
     m_timer.stop();
     m_dtrTimer.stop();
     m_resyncTimer.stop();
@@ -116,10 +166,14 @@ void ScpiClient::closePort()
     m_pumpQ.clear();
     m_inflight.clear();
     m_rx.clear();
-    if (wasOpen) {
+    if (m_virtual) {
+        m_virtual = false;
+        m_meter->reset();
+    } else if (m_port.isOpen()) {
         m_port.close(); // no clear(): it errors on a dead port
-        emit traffic(tr(". Verbinding verbroken"));
     }
+    if (wasOpen)
+        emit traffic(tr(". Verbinding verbroken"));
     m_losing = m_closing = false;
     emit closed();
 }
@@ -162,7 +216,7 @@ void ScpiClient::writeFailed()
     if (!gone && !writesFailing())
         return;
     QTimer::singleShot(0, this, [this, gen = m_openGen, gone] {
-        if (gen == m_openGen && m_port.isOpen() && (gone || writesFailing())) // not revived meanwhile
+        if (gen == m_openGen && linkOpen() && (gone || writesFailing())) // not revived meanwhile
             linkLost(tr("verzenden blijft mislukken"));
     });
 }
@@ -179,6 +233,8 @@ void ScpiClient::alive()
 
 bool ScpiClient::portListed() const
 {
+    if (m_virtual)
+        return true;
     for (const auto &p : QSerialPortInfo::availablePorts())
         if (p.portName() == m_port.portName())
             return true;
@@ -207,12 +263,16 @@ void ScpiClient::checkAlive()
     int limit = kSilentMs;
     if (!m_inflight.empty())
         limit = qMax(limit, replyTimeout(m_inflight.front()));
-    if (m_port.isOpen() && !m_dtrTimer.isActive() && m_lastRx.isValid() && m_lastRx.elapsed() > limit)
+    if (linkOpen() && !m_dtrTimer.isActive() && m_lastRx.isValid() && m_lastRx.elapsed() > limit)
         linkLost(tr("geen antwoord van de meter"));
 }
 
 void ScpiClient::leaveThenClose(const QString &cmd)
 {
+    if (m_virtual) {
+        closePort();
+        return;
+    }
     if (!m_port.isOpen())
         return;
     m_queue.clear(); // nothing queued (a SYST:PAR ON, pump work) goes out after it
@@ -237,6 +297,10 @@ void ScpiClient::leaveThenClose(const QString &cmd)
 
 void ScpiClient::commandThenClose(const QString &cmd)
 {
+    if (m_virtual) {
+        closePort();
+        return;
+    }
     if (!m_port.isOpen())
         return;
     Task t;
@@ -249,7 +313,7 @@ void ScpiClient::commandThenClose(const QString &cmd)
 void ScpiClient::linkLost(const QString &why)
 {
     // No m_port.clear(): on a dead port it errors again inside this error handler (crash).
-    if (m_losing || !m_port.isOpen())
+    if (m_losing || !linkOpen())
         return;
     m_losing = true;
     m_timer.stop();
@@ -260,7 +324,12 @@ void ScpiClient::linkLost(const QString &why)
     m_pumpQ.clear();
     m_inflight.clear();
     m_rx.clear();
-    m_port.close();
+    if (m_virtual) {
+        m_virtual = false;
+        m_meter->reset();
+    } else {
+        m_port.close();
+    }
     m_losing = m_closing = false;
     emit traffic(tr("! Verbinding weggevallen: %1").arg(why));
     emit failed(why);
@@ -327,6 +396,14 @@ bool ScpiClient::writeTask(Task &t)
         bytes += QByteArray::number(length.size()) + length + t.block;
     }
     bytes += '\n';
+    if (m_virtual) {
+        // The endpoint answers asynchronously through the same reply parser.
+        m_wireQueued += bytes.size();
+        t.writeEnd = m_wireQueued;
+        m_wireDone += bytes.size();
+        m_meter->receive(bytes);
+        return true;
+    }
     if (m_port.write(bytes) < 0) {
         emit traffic(QStringLiteral("! Verzenden mislukt: %1").arg(m_port.errorString()));
         if (t.closeAfter) // a mode switch on a dead port: reconnect anyway
@@ -345,7 +422,7 @@ bool ScpiClient::writeTask(Task &t)
 
 void ScpiClient::pump()
 {
-    if (!m_port.isOpen() || m_dtrTimer.isActive() || m_resync)
+    if (!linkOpen() || m_dtrTimer.isActive() || m_resync)
         return; // closed, still settling after open, or resyncing
     if (m_closing) { // leaveThenClose: nothing but its OFF (error checks pushed ahead go)
         while (!m_queue.empty() && !m_queue.front().closeAfter)
@@ -364,8 +441,14 @@ void ScpiClient::pump()
         if (!writeTask(t)) {
             if (!t.closeAfter)
                 m_queue.push_front(std::move(t)); // retried, not lost
-            if (m_port.isOpen() && (!m_queue.empty() || !m_pumpQ.empty()))
+            if (linkOpen() && (!m_queue.empty() || !m_pumpQ.empty()))
                 QTimer::singleShot(50, this, &ScpiClient::pump);
+            return;
+        }
+        if (m_virtual && !t.wantsReply) {
+            finishSet(t); // written at once: the UI set is done, its error check follows
+            if (linkOpen() && (!m_queue.empty() || !m_pumpQ.empty()))
+                QTimer::singleShot(0, this, &ScpiClient::pump);
             return;
         }
         m_inflight.push_back(std::move(t));
@@ -385,7 +468,7 @@ void ScpiClient::pump()
             m_rx.clear();
         if (!writeTask(t)) {
             m_pumpQ.push_front(std::move(t));
-            if (m_port.isOpen() && (!m_queue.empty() || !m_pumpQ.empty()))
+            if (linkOpen() && (!m_queue.empty() || !m_pumpQ.empty()))
                 QTimer::singleShot(50, this, &ScpiClient::pump);
             return;
         }
@@ -416,7 +499,16 @@ void ScpiClient::onBytesWritten(qint64 bytes)
 
 void ScpiClient::onReadyRead()
 {
-    const QByteArray in = m_port.readAll();
+    feed(m_port.readAll());
+}
+
+void ScpiClient::onVirtualReply(const QByteArray &bytes)
+{
+    feed(bytes);
+}
+
+void ScpiClient::feed(const QByteArray &in)
+{
     if (!in.isEmpty()) {
         m_lastRx.start();
         alive();
@@ -427,8 +519,7 @@ void ScpiClient::onReadyRead()
             m_resync = false;
             m_resyncTimer.stop();
             m_rx.clear();
-            if (m_port.write("*ESE 0\n") >= 0)
-                m_wireQueued += 7;
+            writeRaw(QByteArrayLiteral("*ESE 0\n"));
             emit traffic(tr(". Verbinding opnieuw gesynchroniseerd"));
             pump();
         }
@@ -565,11 +656,9 @@ void ScpiClient::sendResyncProbe()
     const QByteArray probe = QStringLiteral("*ESE %1\n*ESE?\n*ESE?\n")
                                  .arg(m_resyncTok)
                                  .toLatin1();
-    if (m_port.write(probe) < 0) {
+    if (!writeRaw(probe)) {
         emit traffic(QStringLiteral("! Verzenden mislukt: %1").arg(m_port.errorString()));
         writeFailed(); // also probes again next tick
-    } else {
-        m_wireQueued += probe.size();
     }
     m_resyncTimer.start(3000);
 }
@@ -675,7 +764,7 @@ void ScpiClient::finishSet(const Task &done)
         // Reconnect finds the new one even where the OS keeps the old port open.
         const unsigned gen = m_openGen;
         QTimer::singleShot(300, this, [this, gen] {
-            if (gen == m_openGen && m_port.isOpen())
+            if (gen == m_openGen && linkOpen())
                 closePort();
         });
         return;

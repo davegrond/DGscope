@@ -18,6 +18,7 @@
 #include "firmwaredialog.h"
 #include "feedbackdialog.h"
 #include "connectioncheckdialog.h"
+#include "virtualdialog.h"
 #include "meterthemeeditor.h"
 #include <QTabBar>
 #include "measbar.h"
@@ -419,6 +420,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     setWindowFlag(Qt::FramelessWindowHint);
     setAttribute(Qt::WA_TranslucentBackground);
     const QSettings preferences;
+    loadVirtualSources();
     resize(1440, 900 + kFrontPanelHeightIncrease);
     updateCaseMargins();
 
@@ -596,6 +598,12 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_bufferDepth->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     m_bufferDepth->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     m_bufferDepth->setMinimumContentsLength(11);
+    m_virtualButton = iconButton(linkRow, "virtualButton", tr("Virtueel"),
+        scopeIcon({{{1,5},{3,3},{5,7},{7,5},{8,5}}, {{1,12},{1,9},{5,9},{5,12},{9,12}}}));
+    m_virtualButton->setToolTip(tr("Virtuele meter") + QLatin1Char('\n')
+                                + tr("Simuleer signalen op kanaal 1 en 2 en stel ze in."));
+    m_virtualLed = InstrumentLed::onButton(m_virtualButton, InstrumentLed::Accent::Active, false);
+    connect(m_virtualButton, &QPushButton::clicked, this, &MainWindow::showVirtualDialog);
     linkRow->addWidget(m_bufferDepth);
     linkRow->addWidget(m_ports);
     connect(m_ports, &QComboBox::currentTextChanged, this, [this](const QString &text) {
@@ -1751,6 +1759,9 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     // 5: the pump starts once SYST:MODE? says SCOP (setMeterMode).
     connect(this, &MainWindow::wantPumpStart, m_pump, &FramePump::start);
     connect(this, &MainWindow::wantPumpStop, m_pump, &FramePump::stop);
+    connect(this, &MainWindow::wantOpenVirtual, m_client, &ScpiClient::openVirtual);
+    connect(this, &MainWindow::wantVirtualSource, m_client, &ScpiClient::setVirtualSource);
+    connect(this, &MainWindow::wantChannelSet, m_pump, &FramePump::setChannelValue);
     connect(m_client, &ScpiClient::closed, m_pump, &FramePump::stop);
     connect(m_client, &ScpiClient::failed, m_pump, &FramePump::stop);
 
@@ -2075,6 +2086,11 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
             : tr("Trigger    —"));
     });
     connect(m_pump, &FramePump::stateChanged, m_controls, &ControlDock::setState);
+    connect(m_pump, &FramePump::stateChanged, this, [this](const DeviceState &state) {
+        m_lastState = state;
+        for (int c = 0; c < 2; ++c)
+            m_virtualSource[c].ac = state.ch[c].ac;
+    });
     connect(m_controls, &ControlDock::channelValue, m_pump, &FramePump::setChannelValue);
     // Trigger: dock + level tag drag -> pump; model -> view + status bar.
     connect(m_controls, &ControlDock::triggerValue, m_pump, &FramePump::setTriggerValue);
@@ -2206,11 +2222,18 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         }
         m_ports->setCurrentIndex(idx);
     }
-    if (m_ports->count() > 0 && !m_ports->currentData().toString().isEmpty())
+    if (m_ports->count() > 0 && !m_ports->currentData().toString().isEmpty()) {
         QTimer::singleShot(250, this, [this] {
             if (!m_online && !m_userClose)
                 toggleConnect();
         });
+    } else if (m_ports->count() == 0) {
+        // No hardware at all: the internal meter keeps the scope alive.
+        QTimer::singleShot(250, this, [this] {
+            if (!m_online && !m_userClose)
+                startVirtualMeter();
+        });
+    }
 }
 
 bool MainWindow::hasRoundedCase() const
@@ -2441,8 +2464,8 @@ bool MainWindow::leaveParallel()
 void MainWindow::updateInstrumentButtons()
 {
     for (auto *button : {m_generatorButton, m_multimeterButton}) {
-        button->setEnabled(m_online && !m_meterMode.isEmpty() && m_modeWant.isEmpty() && !m_leaving
-                           && (!m_analysis || !m_analysis->sweepBusy()));
+        button->setEnabled(m_online && !m_virtual && !m_meterMode.isEmpty() && m_modeWant.isEmpty()
+                           && !m_leaving && (!m_analysis || !m_analysis->sweepBusy()));
         const bool selected = (button == m_generatorButton && m_meterMode == QLatin1String("GEN"))
             || (button == m_multimeterButton && m_meterMode == QLatin1String("DMM"));
         button->setCheckable(true);
@@ -2456,6 +2479,8 @@ void MainWindow::updateInstrumentButtons()
 
 void MainWindow::requestMeterMode(const QString &mode)
 {
+    if (m_virtual)
+        return; // the internal meter serves SCOP only
     if (!m_online || m_userClose || m_leaving || !m_modeWant.isEmpty()
         || m_analysis->sweepBusy() || m_gen->applying())
         return;
@@ -2556,6 +2581,75 @@ MainWindow::~MainWindow()
     m_thread->wait(2000);
 }
 
+void MainWindow::loadVirtualSources()
+{
+    QSettings settings;
+    for (int c = 0; c < 2; ++c) {
+        VirtualSource &source = m_virtualSource[c];
+        const QString base = QStringLiteral("virtual/ch%1/").arg(c + 1);
+        source.enabled = settings.value(base + QStringLiteral("enabled"), true).toBool();
+        source.square = settings.value(base + QStringLiteral("square"), c == 1).toBool();
+        source.amplitude =
+            settings.value(base + QStringLiteral("amplitude"), c == 0 ? 1.0 : 0.5).toDouble();
+        source.frequency =
+            settings.value(base + QStringLiteral("frequency"), c == 0 ? 1000.0 : 500.0).toDouble();
+        source.dc = settings.value(base + QStringLiteral("dc"), c == 0 ? 0.0 : 1.0).toDouble();
+        source.ac = false;
+    }
+}
+
+void MainWindow::startVirtualMeter()
+{
+    if (m_online || m_virtualPending)
+        return;
+    m_userClose = false;
+    m_reTimer->stop();
+    m_lastPort.clear();
+    m_virtualPending = true;
+    emit wantOpenVirtual();
+}
+
+void MainWindow::applyVirtualSource(int channel, const VirtualSource &source)
+{
+    if (channel < 1 || channel > 2)
+        return;
+    m_virtualSource[channel - 1] = source;
+    QSettings settings;
+    const QString base = QStringLiteral("virtual/ch%1/").arg(channel);
+    settings.setValue(base + QStringLiteral("enabled"), source.enabled);
+    settings.setValue(base + QStringLiteral("square"), source.square);
+    settings.setValue(base + QStringLiteral("amplitude"), source.amplitude);
+    settings.setValue(base + QStringLiteral("frequency"), source.frequency);
+    settings.setValue(base + QStringLiteral("dc"), source.dc);
+    emit wantVirtualSource(channel, source);
+}
+
+void MainWindow::showVirtualDialog()
+{
+    if (!m_virtualDialog) {
+        m_virtualDialog = new VirtualDialog(this);
+        connect(m_virtualDialog, &VirtualDialog::sourceChanged, this,
+                &MainWindow::applyVirtualSource);
+        connect(m_virtualDialog, &VirtualDialog::couplingRequested, this,
+                [this](int channel, bool ac) {
+                    emit wantChannelSet(channel, DeviceState::Coup, ac ? 1.0 : 0.0);
+                });
+        connect(m_virtualDialog, &VirtualDialog::startRequested, this,
+                &MainWindow::startVirtualMeter);
+        connect(m_virtualDialog, &VirtualDialog::stopRequested, this, [this] {
+            if (m_online)
+                toggleConnect();
+        });
+        connect(m_pump, &FramePump::stateChanged, m_virtualDialog, &VirtualDialog::setState);
+    }
+    m_virtualDialog->setSources(m_virtualSource[0], m_virtualSource[1]);
+    m_virtualDialog->setState(m_lastState);
+    m_virtualDialog->setLinkState(m_virtual, m_online && !m_virtual);
+    m_virtualDialog->show();
+    m_virtualDialog->raise();
+    m_virtualDialog->activateWindow();
+}
+
 void MainWindow::refreshPorts()
 {
     m_ports->clear();
@@ -2597,8 +2691,14 @@ void MainWindow::toggleConnect()
 
 void MainWindow::onOpened(const QString &port)
 {
+    const bool virtualLink = port == QLatin1String("virtual");
     m_online = true;
-    if (port != m_lastPort) {
+    m_virtual = virtualLink;
+    m_virtualPending = false;
+    m_view->setSimulated(virtualLink);
+    if (m_virtualLed)
+        m_virtualLed->setLit(virtualLink);
+    if (!virtualLink && port != m_lastPort) {
         m_parOurs = false; // another meter: a parallel mode found there is not ours
         m_gen->setScopeCapture(WaveFrame{});
     }
@@ -2608,14 +2708,17 @@ void MainWindow::onOpened(const QString &port)
     m_connect->setToolTip(tr("Verbreken") + QLatin1Char('\n') + tr("Verbreek de verbinding met de meter"));
     m_ports->setEnabled(false);
     m_refresh->setEnabled(false);
-    setChipState(QStringLiteral("ok"), tr("ONLINE"));
-    setLinkChip(QStringLiteral("#4ade80"), port);
-    m_shotAct->setEnabled(true);
-    m_remoteAct->setEnabled(true);
-    m_lastPort = port;
+    setChipState(QStringLiteral("ok"), virtualLink ? tr("VIRTUEEL") : tr("ONLINE"));
+    setLinkChip(virtualLink ? QStringLiteral("#fbbf24") : QStringLiteral("#4ade80"),
+                virtualLink ? tr("Virtuele meter") : port);
+    m_shotAct->setEnabled(!virtualLink);
+    m_remoteAct->setEnabled(!virtualLink);
+    if (!virtualLink)
+        m_lastPort = port;
     m_userClose = false;
     m_reTimer->stop();
-    QSettings().setValue(QStringLiteral("link/port"), port);
+    if (!virtualLink)
+        QSettings().setValue(QStringLiteral("link/port"), port);
     emit wantQuery(QStringLiteral("*IDN?"), ++m_cookie);
     emit wantRequest(2, QStringLiteral("SYST:REM?"), false);
     // 5: the mode picks the page and whether the scope pump runs. Firmware
@@ -2647,6 +2750,12 @@ void MainWindow::onOpened(const QString &port)
             sendConnectionQueries();
         }
     }
+    if (virtualLink) {
+        emit wantVirtualSource(1, m_virtualSource[0]);
+        emit wantVirtualSource(2, m_virtualSource[1]);
+    }
+    if (m_virtualDialog)
+        m_virtualDialog->setLinkState(virtualLink, m_online && !virtualLink);
 }
 
 void MainWindow::onClosed()
@@ -2662,6 +2771,13 @@ void MainWindow::onClosed()
         updateConnectionCheck();
     }
     m_online = false;
+    m_virtual = false;
+    m_virtualPending = false;
+    m_view->setSimulated(false);
+    if (m_virtualLed)
+        m_virtualLed->setLit(false);
+    if (m_virtualDialog)
+        m_virtualDialog->setLinkState(false, false);
     m_firmwareModel.clear();
     m_gen->setMeterModel(QString());
     m_firmwareVersion.clear();
@@ -3332,7 +3448,9 @@ void MainWindow::onResponse(qint64 cookie, const QString &cmd, const QString &an
     if (vendor.size() > 32 || version.size() > 48
         || !name.match(vendor).hasMatch() || !name.match(version).hasMatch())
         return;
-    setLinkChip(QStringLiteral("#4ade80"), QStringLiteral("%1 - %2 %3").arg(m_port, vendor, version));
+    setLinkChip(m_virtual ? QStringLiteral("#fbbf24") : QStringLiteral("#4ade80"),
+                QStringLiteral("%1 - %2 %3")
+                    .arg(m_virtual ? tr("Virtuele meter") : m_port, vendor, version));
     if (vendor.compare(QStringLiteral("OpenOSC"), Qt::CaseInsensitive) == 0)
         m_firmwareDialog->onMeterIdentity(parts.at(2).trimmed(), version);
     if (vendor.compare(QStringLiteral("OpenOSC"), Qt::CaseInsensitive) == 0

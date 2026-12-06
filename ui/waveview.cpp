@@ -1373,6 +1373,37 @@ bool WaveView::event(QEvent *event)
     return true;
 }
 
+void WaveView::setSimulated(bool on)
+{
+    if (m_simulated == on)
+        return;
+    m_simulated = on;
+    update();
+}
+
+void WaveView::drawSimulationTag(QPainter &p, const Grid &g)
+{
+    if (!m_simulated || g.w < 150 || g.h < 60)
+        return;
+    QFont font(theme::monoFamily());
+    font.setPixelSize(11);
+    font.setBold(true);
+    p.save();
+    p.setFont(font);
+    const QFontMetrics metrics(font);
+    const QString text = tr("SIMULATIE");
+    const int textWidth = metrics.horizontalAdvance(text);
+    const int x = g.x + g.w - textWidth - 10;
+    const int baseline = g.y + g.h - 9;
+    const QColor accent = theme::color("#f59e0b");
+    p.setPen(Qt::NoPen);
+    p.setBrush(accent);
+    p.drawRect(QRect(x - 13, baseline - metrics.ascent() + 3, 6, 6));
+    p.setPen(accent);
+    p.drawText(x, baseline, text);
+    p.restore();
+}
+
 void WaveView::paintEvent(QPaintEvent *event)
 {
     Q_UNUSED(event);
@@ -1447,6 +1478,7 @@ void WaveView::paintEvent(QPaintEvent *event)
         p.setFont(f);
         p.drawText(QRect(g.x, qRound(zeroY) + 10, g.w, 24), Qt::AlignCenter,
                    tr("Wachten op opnamen..."));
+        drawSimulationTag(p, g);
         m_lastPaintMs = double(paintClock.elapsed());
         return;
     }
@@ -1605,6 +1637,8 @@ void WaveView::paintEvent(QPaintEvent *event)
         p.drawLine(QPointF(g.x, m_mouse.y()), QPointF(g.x + g.w, m_mouse.y()));
         drawReadout(p, g);
     }
+
+    drawSimulationTag(p, g);
 
     // Paint-time + f/s readout, emitted every 2 s.
     m_lastPaintMs = double(paintClock.elapsed());
