@@ -582,6 +582,16 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_ports->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     m_ports->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     m_ports->setMinimumContentsLength(6);
+    // Record depth next to the link, so it is reachable without the front
+    // panel; the presets follow the active channel count (ACQ:MDEP).
+    m_bufferDepth = new RecordDepthBox(topbar);
+    m_bufferDepth->setObjectName(QStringLiteral("bufferCombo"));
+    m_bufferDepth->setFixedSize(128, 27);
+    m_bufferDepth->view()->setMinimumWidth(150);
+    m_bufferDepth->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    m_bufferDepth->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_bufferDepth->setMinimumContentsLength(11);
+    linkRow->addWidget(m_bufferDepth);
     linkRow->addWidget(m_ports);
     connect(m_ports, &QComboBox::currentTextChanged, this, [this](const QString &text) {
         m_ports->setToolTip(text.isEmpty() ? tr("Seriële poort van de meter") : text);
@@ -1750,6 +1760,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
             button->setEnabled(ready);
         m_controls->setOnline(ready);
         m_horiz->setOnline(ready);
+        m_bufferDepth->setOnline(ready);
         statusBar()->showMessage(message, busy ? 0 : 8000);
         if (!busy && m_closeAfterSweep) {
             m_closeAfterSweep = false;
@@ -2073,12 +2084,14 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         const bool displayKnown = (s.ch[0].known & s.ch[1].known & (1 << DeviceState::Disp)) != 0;
         const int channels = displayKnown ? int(s.ch[0].disp) + int(s.ch[1].disp) : 0;
         m_horiz->setRecordDepth(s.tele.known & (1 << DeviceState::YMdep) ? s.tele.mdep : 0, channels);
+        m_bufferDepth->setDepth(s.tele.known & (1 << DeviceState::YMdep) ? s.tele.mdep : 0, channels);
         m_meas->setCounter(s.tele.known & (1 << DeviceState::YFcnt), s.tele.fcnt,
                            (s.tele.known & (1 << DeviceState::YFqual)) ? s.tele.fqual : -1,
                            s.trig.source);
     });
     connect(m_horiz, &HorizBar::rollChanged, m_pump, &FramePump::setRoll);
     connect(m_horiz, &HorizBar::recordDepthChanged, m_pump, &FramePump::setRecordDepth);
+    connect(m_bufferDepth, &RecordDepthBox::depthChosen, m_pump, &FramePump::setRecordDepth);
     connect(m_view, &WaveView::channelOffsetRequested, m_pump,
             [this](int ch, double v) {
                 m_pump->setChannelValue(ch, DeviceState::Offs, v);
@@ -2415,6 +2428,7 @@ void MainWindow::requestMeterMode(const QString &mode)
     m_saveRecordAct->setEnabled(false);
     m_controls->setOnline(false);
     m_horiz->setOnline(false);
+    m_bufferDepth->setOnline(false);
     m_dmm->setActive(false);
     m_gen->setActive(false);
     m_decoder->setActive(false);
@@ -2626,6 +2640,7 @@ void MainWindow::onClosed()
         QTimer::singleShot(0, this, &QWidget::close);
     m_controls->setOnline(false);
     m_horiz->setOnline(false);
+    m_bufferDepth->setOnline(false);
     m_meas->setOnline(false);
     m_view->setTrigger(1, 0.0, false);
     theme::setRichText(m_statLed, QStringLiteral("<span style=\"color:#64748b\">&#9679;</span>"));
@@ -2875,6 +2890,7 @@ void MainWindow::setMeterMode(const QString &mode, bool refresh)
     m_saveRecordAct->setEnabled(scope);
     m_controls->setOnline(scope);
     m_horiz->setOnline(scope);
+    m_bufferDepth->setOnline(scope);
     m_meas->setOnline(scope);
     m_decoder->setActive(scope);
     m_dmm->setActive(mode == QLatin1String("DMM"));

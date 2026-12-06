@@ -259,6 +259,10 @@ int main(int argc, char **argv)
         port->setCurrentText(QStringLiteral("COM6"));
         port->setEnabled(false);
     }
+    if (auto *depth = window.findChild<RecordDepthBox *>(QStringLiteral("bufferCombo"))) {
+        depth->setOnline(true);
+        depth->setDepth(65536, 2);
+    }
     // The bottom summary is normally filled by the pump's device state.
     for (auto *label : window.findChildren<QLabel *>()) {
         if (!label->property("scopeSummary").toBool())

@@ -694,7 +694,8 @@ QPushButton[cls]:disabled {
 
 /* port picker (.val / .dropdown look) ----------------------------------- */
 
-QComboBox#portCombo {
+QComboBox#portCombo,
+QComboBox#bufferCombo {
     background: #0b1120;
     border: 1px solid #1d2c44;
     border-radius: 4px;
@@ -703,17 +704,21 @@ QComboBox#portCombo {
     font-family: "%MONO%";
     font-size: 12px;
 }
-QComboBox#portCombo:hover {
+QComboBox#portCombo:hover,
+QComboBox#bufferCombo:hover {
     border-color: #334c73;
 }
-QComboBox#portCombo:focus {
+QComboBox#portCombo:focus,
+QComboBox#bufferCombo:focus {
     border-color: #2a6a9e;
 }
-QComboBox#portCombo::drop-down {
+QComboBox#portCombo::drop-down,
+QComboBox#bufferCombo::drop-down {
     border: none;
     width: 20px;
 }
-QComboBox#portCombo::down-arrow {
+QComboBox#portCombo::down-arrow,
+QComboBox#bufferCombo::down-arrow {
     width: 0;
     height: 0;
     border-left: 4px solid transparent;

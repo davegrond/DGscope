@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QElapsedTimer>
+#include <QComboBox>
 #include <QFrame>
 #include <QTimer>
 #include <QWidget>
@@ -8,7 +9,6 @@
 #include "core/devicestate.h"
 
 class QCheckBox;
-class QComboBox;
 class QStackedWidget;
 class QVBoxLayout;
 class QHBoxLayout;
@@ -133,6 +133,27 @@ private:
     bool m_havePending = false;
 };
 
+// Record-depth picker: the presets the firmware offers for the active
+// channel count (64K-512K for one channel, 32K-256K for two) plus the
+// value the meter reports. Used by the toolbar and the HORIZONTAL card.
+class RecordDepthBox : public QComboBox {
+    Q_OBJECT
+public:
+    explicit RecordDepthBox(QWidget *parent = nullptr);
+
+public slots:
+    void setOnline(bool online);
+    void setDepth(int points, int channels = 0);
+
+signals:
+    void depthChosen(int points); // user picked a preset: ACQ:MDEP
+
+private:
+    int m_depthChannels = -1;
+    int m_depthPresets = 0;
+    bool m_online = false;
+};
+
 // Horizontal card: timebase, position, roll and record depth.
 class HorizBar : public QFrame {
     Q_OBJECT
@@ -154,9 +175,7 @@ private:
     QLabel *m_tb = nullptr;
     QLabel *m_pos = nullptr;
     QPushButton *m_roll = nullptr;
-    QComboBox *m_recordDepth = nullptr;
-    int m_depthChannels = -1;
-    int m_depthPresets = 0;
+    RecordDepthBox *m_recordDepth = nullptr;
     bool m_online = false;
 };
 

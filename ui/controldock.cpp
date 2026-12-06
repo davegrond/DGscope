@@ -915,6 +915,55 @@ void ControlDock::stepPos(int c, double divs)
     emit channelValue(c + 1, DeviceState::Offs, cs.offs);
 }
 
+// ---------------------------------------------------------- RecordDepthBox
+
+RecordDepthBox::RecordDepthBox(QWidget *parent)
+    : QComboBox(parent)
+{
+    setAccessibleName(tr("Opnamediepte per kanaal"));
+    setToolTip(tr("Geheugendiepte per kanaal. De meter kiest een passend opnamegeheugen."));
+    setPlaceholderText(tr("Geheugen"));
+    setEnabled(false); // enabled by setOnline() once the meter reports a depth
+    connect(this, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
+        if (index >= 0 && index < m_depthPresets)
+            emit depthChosen(itemData(index).toInt());
+    });
+}
+
+void RecordDepthBox::setOnline(bool online)
+{
+    m_online = online;
+    if (!online)
+        setDepth(0);
+    else
+        setEnabled(currentIndex() >= 0);
+}
+
+void RecordDepthBox::setDepth(int points, int channels)
+{
+    if (channels != m_depthChannels) {
+        m_depthChannels = channels;
+        clear();
+        // The firmware budgets 64K–512K total, divided among active channels.
+        for (int kib : {32, 64, 128, 256, 512})
+            if ((kib != 32 || channels != 1) && (kib != 512 || channels != 2))
+                addItem(tr("%1K punten").arg(kib), kib * 1024);
+        m_depthPresets = count();
+    }
+    const int reportedIndex = findData(points);
+    if (count() > m_depthPresets && reportedIndex != m_depthPresets)
+        removeItem(m_depthPresets);
+    int index = reportedIndex;
+    if (points > 0 && index < 0) {
+        const QString label = points % 1024 == 0 ? tr("%1K punten").arg(points / 1024)
+                                                 : tr("%1 punten").arg(points);
+        addItem(label, points);
+        index = m_depthPresets;
+    }
+    setCurrentIndex(index);
+    setEnabled(m_online && index >= 0);
+}
+
 // ------------------------------------------------------------------ HorizBar
 
 HorizBar::HorizBar(ScopeDial *timeDial, QPushButton *center, QWidget *parent)
@@ -963,16 +1012,10 @@ HorizBar::HorizBar(ScopeDial *timeDial, QPushButton *center, QWidget *parent)
     setScopeIconButton(m_roll, tr("Rolmodus"),
         scopeIcon({{{2,8},{4,8},{6,4},{8,12},{10,8},{14,8}}, {{11,5},{14,8},{11,11}}}),
         tr("Bij 200 ms/div of langzamer rolt de trace van rechts het scherm in."));
-    m_recordDepth = new QComboBox(this);
+    m_recordDepth = new RecordDepthBox(this);
     m_recordDepth->setObjectName(QStringLiteral("recordDepth"));
-    m_recordDepth->setAccessibleName(tr("Opnamediepte per kanaal"));
-    m_recordDepth->setToolTip(tr("Geheugendiepte per kanaal. De meter kiest een passend opnamegeheugen."));
     m_recordDepth->setFixedSize(theme::kScopeDisplayWidth, theme::kScopeButtonHeight);
-    m_recordDepth->setPlaceholderText(tr("Geheugen"));
-    connect(m_recordDepth, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
-        if (index >= 0 && index < m_depthPresets)
-            emit recordDepthChanged(m_recordDepth->itemData(index).toInt());
-    });
+    connect(m_recordDepth, &RecordDepthBox::depthChosen, this, &HorizBar::recordDepthChanged);
     roll->addWidget(m_recordDepth);
     roll->addWidget(m_roll);
     roll->addStretch();
@@ -986,7 +1029,7 @@ HorizBar::HorizBar(ScopeDial *timeDial, QPushButton *center, QWidget *parent)
 void HorizBar::setOnline(bool online)
 {
     m_online = online;
-    m_recordDepth->setEnabled(online && m_recordDepth->currentIndex() >= 0);
+    m_recordDepth->setOnline(online);
     m_roll->setEnabled(online);
     if (!online) {
         m_tb->setText(QStringLiteral("--"));
@@ -999,27 +1042,7 @@ void HorizBar::setOnline(bool online)
 
 void HorizBar::setRecordDepth(int points, int channels)
 {
-    if (channels != m_depthChannels) {
-        m_depthChannels = channels;
-        m_recordDepth->clear();
-        // The firmware budgets 64K–512K total, divided among active channels.
-        for (int kib : {32, 64, 128, 256, 512})
-            if ((kib != 32 || channels != 1) && (kib != 512 || channels != 2))
-                m_recordDepth->addItem(tr("%1K punten").arg(kib), kib * 1024);
-        m_depthPresets = m_recordDepth->count();
-    }
-    const int reportedIndex = m_recordDepth->findData(points);
-    if (m_recordDepth->count() > m_depthPresets && reportedIndex != m_depthPresets)
-        m_recordDepth->removeItem(m_depthPresets);
-    int index = reportedIndex;
-    if (points > 0 && index < 0) {
-        const QString label = points % 1024 == 0 ? tr("%1K punten").arg(points / 1024)
-                                                 : tr("%1 punten").arg(points);
-        m_recordDepth->addItem(label, points);
-        index = m_depthPresets;
-    }
-    m_recordDepth->setCurrentIndex(index);
-    m_recordDepth->setEnabled(m_online && index >= 0);
+    m_recordDepth->setDepth(points, channels);
 }
 
 void HorizBar::setRoll(bool known, bool on)
