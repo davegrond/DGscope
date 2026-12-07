@@ -1,5 +1,22 @@
 # Changelog
 
+## Beta 1.33 – 2026-12-07
+
+The scope view now has a **1/0** button after the marker controls. It reads
+the visible signal as a logic line and overlays the result on the plot:
+
+- **1** at the top and **0** at the bottom for a clean TTL square wave.
+- **?** when the signal looks digital but the levels are not TTL, or when no
+  stable logic levels are found.
+- Works per channel: with both channels visible the badges are labelled CH1
+  and CH2 and drawn in the channel colour.
+- TTL is checked against VIL 0.8 V, VIH 2.0 V and a 1.2 V separation, with a
+  3σ noise margin. A 1.8 V signal, RS-232, an AC-coupled line or a noisy
+  signal therefore shows **?**.
+- The check runs on the current capture, appears at once when you enable it,
+  and keeps its verdict while the scope is stopped. Turning the button off
+  removes the badges. The setting is remembered.
+
 ## Beta 1.32 – 2026-12-07
 
 ### New in Beta 1.32
