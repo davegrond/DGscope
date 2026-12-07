@@ -1185,6 +1185,72 @@ void checkMathAndReference()
     std::puts("PASS: the math trace and reference use the simulated channels");
 }
 
+void checkMathAutoScale()
+{
+    MainWindow window(QString(), false, nullptr, false);
+    auto *view = window.findChild<WaveView *>();
+    auto *math = window.findChild<QComboBox *>(QStringLiteral("scopeMathMode"));
+    require(view && math, "the math scale test window has a wave view and a math selector");
+    view->setStabilized(false);
+    view->setStableTrigger(false);
+
+    // CH1: 6 V DC with a 0.4 V sine at 0.2 V/div. CH2: -1 V DC with a 0.4 V
+    // square at 1 V/div. The sum is 5 V DC: on the larger channel scale that
+    // is five divisions up, outside the eight-division grid. MATH needs its
+    // own scale and center to keep the sum and the difference in view.
+    WaveFrame frame;
+    frame.running = true;
+    frame.settled = true;
+    frame.scal = 0.0005;
+    frame.pos = 50.0;
+    constexpr int kCount = 600;
+    constexpr double kSpan = 0.005;
+    constexpr double kPi = 3.14159265358979323846;
+    for (int c = 0; c < 2; ++c) {
+        ChannelFrame &channel = frame.ch[c];
+        channel.valid = true;
+        channel.count = kCount;
+        channel.xorig = -kSpan / 2.0;
+        channel.xinc = kSpan / (kCount - 1);
+        channel.vdiv = c == 0 ? 0.2 : 1.0;
+        channel.offs = 0.0;
+        channel.yinc = channel.vdiv / kCodesPerDiv;
+        channel.v.resize(kCount);
+        for (int i = 0; i < kCount; ++i) {
+            const double time = channel.xorig + i * channel.xinc;
+            const double phase = 2.0 * kPi * 1000.0 * time;
+            const double signal = c == 0 ? std::sin(phase)
+                                         : (std::sin(phase) >= 0.0 ? 1.0 : -1.0);
+            channel.v[i] = float((c == 0 ? 6.0 : -1.0) + 0.4 * signal);
+        }
+    }
+
+    const auto requireInside = [&](const char *description) {
+        double vdiv = 0.0, offs = 0.0;
+        require(view->mathMap(vdiv, offs), description);
+        require(vdiv > 0.0, "the math trace has a positive volts-per-division");
+        for (int i = 0; i <= 400; ++i) {
+            const double time = frame.ch[0].xorig + kSpan * i / 400.0;
+            const auto value = view->mathValue(time);
+            require(value.has_value(), "the math trace covers the visible window");
+            require(std::abs((*value + offs) / vdiv) <= 4.0 + 1e-9,
+                    "the math trace stays inside the eight divisions");
+        }
+    };
+
+    double vdiv = 0.0, offs = 0.0;
+    math->setCurrentIndex(0);
+    require(!view->mathMap(vdiv, offs), "math off has no vertical mapping");
+
+    view->setFrame(frame);
+    math->setCurrentIndex(1);
+    requireInside("the sum gets an automatic vertical mapping");
+
+    math->setCurrentIndex(2);
+    requireInside("the difference gets an automatic vertical mapping");
+    std::puts("PASS: the math trace gets its own scale and center");
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -1218,6 +1284,7 @@ int main(int argc, char **argv)
     checkVirtualMeter();
     checkVirtualMeterLink();
     checkMathAndReference();
+    checkMathAutoScale();
     checkScopeControlsGrip();
     checkMeasurementHelp(QStringLiteral("> Ondergrens."), QStringLiteral("? Onzekere waarde."));
     checkFunctionHeading(QStringLiteral("Weergave"));

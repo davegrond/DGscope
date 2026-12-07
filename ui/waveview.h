@@ -62,6 +62,11 @@ public:
     // Combined CH1/CH2 and captured-reference values at a displayed time. The
     // comparison traces draw through these, so tests cover the same path.
     std::optional<double> mathValue(double time) const;
+    // Vertical mapping of the MATH trace: an automatic 1-2-5 V/div and a
+    // center offset that keep the whole sum/difference on screen, also with
+    // DC levels and different channel scales. False when MATH is off or a
+    // channel has no data.
+    bool mathMap(double &vdiv, double &offs) const;
     bool captureReference(int channel);
     void clearReference();
     std::optional<double> referenceValue(double time) const;

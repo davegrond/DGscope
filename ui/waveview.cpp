@@ -410,6 +410,54 @@ std::optional<double> WaveView::mathValue(double time) const
     return first + (m_mathMode == 1 ? 1.0 : -1.0) * second;
 }
 
+bool WaveView::mathMap(double &vdiv, double &offs) const
+{
+    if (m_mathMode == 0 || m_span <= 0.0)
+        return false;
+    const ChannelFrame *channels = m_stableClock.isValid() ? m_stable : m_frame.ch;
+    if (!channels[0].valid || !channels[1].valid)
+        return false;
+
+    // Fit over the visible window through the same mathValue() the path
+    // draws with, so roll and stable-trigger shifts are included.
+    constexpr int kFitSamples = 1024;
+    double lo = std::numeric_limits<double>::infinity();
+    double hi = -lo;
+    for (int i = 0; i < kFitSamples; ++i) {
+        const double time = m_center + (double(i) / (kFitSamples - 1) - 0.5) * m_span;
+        const std::optional<double> value = mathValue(time);
+        if (!value)
+            continue;
+        lo = qMin(lo, *value);
+        hi = qMax(hi, *value);
+    }
+    if (!std::isfinite(lo) || !std::isfinite(hi))
+        return false;
+
+    double scale = 0.0;
+    const double extent = hi - lo;
+    if (extent > 0.0) {
+        // Smallest 1-2-5 step that fits the extent in eight divisions with
+        // 15% headroom, so a peak between two fit points still stays inside.
+        const double target = extent * 1.15 / 8.0;
+        const double decade = std::pow(10.0, std::floor(std::log10(target)));
+        const double norm = target / decade;
+        scale = decade * (norm <= 1.0 ? 1.0 : norm <= 2.0 ? 2.0 : norm <= 5.0 ? 5.0 : 10.0);
+    } else {
+        // Flat trace: keep a visible scale close to the channels' own.
+        scale = qMax(chanVdiv(0), chanVdiv(1));
+        if (!(scale > 0.0))
+            scale = 1.0;
+    }
+    // Center the trace on the grid, snapped to half a division so small
+    // signal changes do not make it bob every frame.
+    const double center = (lo + hi) / 2.0;
+    const double snapped = std::round(center / (scale / 2.0)) * (scale / 2.0);
+    vdiv = scale;
+    offs = -snapped;
+    return true;
+}
+
 std::optional<double> WaveView::referenceValue(double time) const
 {
     if (m_referenceChannel < 0)
@@ -1763,12 +1811,16 @@ void WaveView::drawComparison(QPainter &p, const Grid &g) const
         p.drawText(g.x + 10, labelY, label);
         labelY -= 15;
     };
-    if (m_mathMode && m_frame.ch[0].valid && m_frame.ch[1].valid) {
-        const double scale = qMax(chanVdiv(0), chanVdiv(1));
+    double mathScale = 0.0, mathOffset = 0.0;
+    if (mathMap(mathScale, mathOffset)) {
+        QString label = (m_mathMode == 1 ? tr("MATH 1+2") : tr("MATH 1−2"))
+                      + QStringLiteral("  ") + fmt::volts(mathScale) + tr("/div");
+        // The auto-fit centers the trace, so name the voltage at the middle
+        // of the grid; without it the overlay would read as 0 V.
+        if (std::abs(mathOffset) >= mathScale * 0.02)
+            label += QStringLiteral("  @ ") + fmt::volts(-mathOffset);
         draw([this](double time) { return mathValue(time).value_or(qQNaN()); },
-             scale, 0.0, theme::color("#a78bfa"),
-             (m_mathMode == 1 ? tr("MATH 1+2") : tr("MATH 1−2")) + QStringLiteral("  ")
-                 + fmt::volts(scale) + tr("/div"));
+             mathScale, mathOffset, theme::color("#a78bfa"), label);
     }
     if (m_referenceChannel >= 0) {
         const bool active = m_frame.ch[m_referenceChannel].valid;
