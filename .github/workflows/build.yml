@@ -218,6 +218,25 @@ jobs:
             --draft --title "DGscope Beta ${BETA} – Windows 10 and 11 (64-bit)" \
             --notes-file out/windows.md --prerelease --target "$GITHUB_SHA"
 
+      - name: Create the beta tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          BETA="${GITHUB_REF_NAME#release-}"
+          TAG="beta-${BETA}-windows"
+          # A draft release does not create its tag, so a lookup by tag returns
+          # HTTP 404. Create the tag before verifying the draft by its tag.
+          if EXISTING_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${TAG}" --jq '.sha' 2>/dev/null); then
+            [ "$EXISTING_SHA" = "$GITHUB_SHA" ] || {
+              echo "publish: $TAG points at $EXISTING_SHA, expected $GITHUB_SHA" >&2
+              exit 1
+            }
+          else
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+              -f ref="refs/tags/${TAG}" -f sha="$GITHUB_SHA" >/dev/null
+          fi
+
       - name: Verify the draft asset
         env:
           GH_TOKEN: ${{ github.token }}
