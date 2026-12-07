@@ -5,11 +5,13 @@
 #   bash tools/release.sh 1.17 --yes
 #
 # The steps are deliberately the same every round:
-#   1. bump the build number in core/version.h
-#   2. point the README download links at beta-1.17
-#   3. regenerate the front-page screenshots from a simulated meter state
-#   4. prepend the highlights from release/1.17.md to CHANGELOG.md
-#   5. commit, tag release-1.17, push branch and tag
+#   1. preflight the current build, tests, version and README links
+#   2. bump the build number in core/version.h
+#   3. point the README download links at beta-1.17
+#   4. regenerate the front-page screenshots from a simulated meter state
+#   5. prepend the highlights from release/1.17.md to CHANGELOG.md
+#   6. commit, tag release-1.17, push branch and tag
+#   7. restore the prepared files if a step before the commit fails
 #
 # The tag workflow (.github/workflows/build.yml) builds the Windows package and
 # creates beta-1.17-windows with its asset, body and checksum.
@@ -27,6 +29,8 @@ DO_SCREENSHOTS=1
 DO_PUSH=1
 DRY_RUN=0
 ASSUME_YES=0
+MUTATED=0
+COMMITTED=0
 
 usage() {
     cat <<'EOF'
@@ -35,7 +39,7 @@ usage: make release BETA=1.17
 
 Options:
   --notes FILE        release highlights (default: release/<beta>.md)
-  --no-build          skip make and make test
+  --no-build          skip preflight build/tests, build and screenshots
   --no-screenshots    keep the screenshots already in docs/beta
   --no-push           prepare and commit locally, but do not push
   --dry-run           print the plan and exit before changing anything
@@ -48,6 +52,17 @@ die() {
     echo "release: $*" >&2
     exit 1
 }
+
+restore() {
+    status=$?
+    if [ "$MUTATED" = 1 ] && [ "$COMMITTED" = 0 ]; then
+        git reset --quiet 2>/dev/null || true
+        git checkout -- core/version.h README.md CHANGELOG.md docs/beta 2>/dev/null || true
+        echo "release: restored the version, README, changelog and screenshots after the failed attempt" >&2
+    fi
+    exit "$status"
+}
+trap restore EXIT
 
 while [ $# -gt 0 ]; do
     case $1 in
@@ -130,6 +145,14 @@ if [ "$DRY_RUN" = 1 ]; then
     exit 0
 fi
 
+if [ "$DO_BUILD" = 1 ]; then
+    echo "release: preflight build and tests"
+    make -j4 test
+fi
+sh tools/check-version.sh
+sh tools/release-links.sh --check
+
+MUTATED=1
 sed -i "s/^#define ZOYI_GUI_VERSION \".*\"/#define ZOYI_GUI_VERSION \"$NEW_VERSION\"/" core/version.h
 sed -i "s/^#define DGSCOPE_BETA \".*\"/#define DGSCOPE_BETA \"$BETA\"/" core/version.h
 sed -i "s/^#define DGSCOPE_BUILD [0-9][0-9]*/#define DGSCOPE_BUILD $NEW_BUILD/" core/version.h
@@ -178,7 +201,10 @@ the Beta $BETA release. The release-$BETA tag lets CI build and publish the
 Windows 10/11 package.
 EOF
 )"
-git tag -a "release-$BETA" -m "DGscope Beta $BETA"
+COMMITTED=1
+if ! git tag -a "release-$BETA" -m "DGscope Beta $BETA"; then
+    die "commit is kept; remove the stale tag release-$BETA or choose a new beta"
+fi
 
 if [ "$DO_PUSH" = 0 ]; then
     echo "prepared locally; push smooth-nl and release-$BETA to publish"
@@ -192,9 +218,15 @@ if [ "$ASSUME_YES" = 0 ] && [ -t 0 ]; then
     esac
 fi
 
-git push fork smooth-nl
-git push fork "release-$BETA"
+if ! git push fork smooth-nl; then
+    die "commit and tag are kept; retry git push fork smooth-nl and git push fork release-$BETA"
+fi
+if ! git push fork "release-$BETA"; then
+    die "commit and tag are kept; retry git push fork release-$BETA"
+fi
 echo
 echo "Pushed. The tag workflow will publish:"
 echo "  https://github.com/davegrond/DGscope/releases/tag/beta-$BETA-windows"
 echo "  https://github.com/davegrond/DGscope/actions"
+echo
+echo "Verify with: make verify-release BETA=$BETA"

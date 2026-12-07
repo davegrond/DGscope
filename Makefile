@@ -102,6 +102,18 @@ release:
 	@if [ -z "$(BETA)" ]; then echo "usage: make release BETA=1.17 [RELEASE_ARGS=--yes]"; exit 2; fi
 	bash tools/release.sh "$(BETA)" --notes "release/$(BETA).md" $(RELEASE_ARGS)
 
+# Full publication: release, then wait for the tag workflow and verify the
+# online executable, build number and SHA-256. Use this for "publish".
+publish:
+	@if [ -z "$(BETA)" ]; then echo "usage: make publish BETA=1.17"; exit 2; fi
+	bash tools/release.sh "$(BETA)" --notes "release/$(BETA).md" --yes
+	bash tools/verify-release.sh "$(BETA)"
+
+# Check an already published release without preparing a new one.
+verify-release:
+	@if [ -z "$(BETA)" ]; then echo "usage: make verify-release BETA=1.17"; exit 2; fi
+	bash tools/verify-release.sh "$(BETA)"
+
 PANELSHOT_TARGET := $(BUILD)/panelshot.exe
 PANELSHOT_OBJ := $(BUILD)/tools/panelshot.o
 
@@ -200,4 +212,4 @@ clean:
 -include $(OBJS:.o=.d) $(MOC_OBJS:.o=.d) $(TEST_OBJ:.o=.d) $(PANELSHOT_OBJ:.o=.d) $(APPSHOT_OBJ:.o=.d) $(GALLERYSHOT_OBJ:.o=.d) \
          $(DIALOGSHOT_OBJ:.o=.d)
 
-.PHONY: all clean test check-version panel-shot app-shot gallery-shot dialog-shot screenshots release-links check-release-links release
+.PHONY: all clean test check-version panel-shot app-shot gallery-shot dialog-shot screenshots release-links check-release-links release publish verify-release

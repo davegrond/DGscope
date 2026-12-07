@@ -16,15 +16,17 @@ is `E:\NAS\Retrocomp\zoyi_gui`, on branch `smooth-nl`, with `fork` pointing at
    to run with a dirty tree.
 3. From the UCRT64 shell, run:
 
-       make release BETA=<beta> RELEASE_ARGS=--yes
+       make publish BETA=<beta>
 
-   This bumps `core/version.h`, points the README download links at the new
-   beta, regenerates the screenshots, prepends `CHANGELOG.md`, builds, runs the
-   regression tests, commits, tags `release-<beta>`, and pushes the branch and
-   tag.
-4. Do not stop after the push. Follow the tag workflow in
-   `.github/workflows/build.yml` until its `publish` job has created
-   `beta-<beta>-windows`.
+   This preflights the current tree, bumps `core/version.h`, points the README
+   download links at the new beta, regenerates the screenshots, prepends
+   `CHANGELOG.md`, builds, runs the regression tests, commits, tags
+   `release-<beta>`, pushes the branch and tag, and then waits for and verifies
+   the published GitHub release. `make release` only prepares and pushes; use
+   `make publish` for a publish request.
+4. Do not stop after the push. If `make publish` fails, diagnose it; a failed
+   release is not complete. The workflow creates a private draft, verifies the
+   attached EXE, and only then makes the release public.
 5. Verify the published release, not only the local build:
    - the release targets the release commit;
    - `DGscope-beta-<beta>-windows-x64.exe` is attached;

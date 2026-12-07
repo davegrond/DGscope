@@ -93,14 +93,16 @@ The app is written in C++17 and uses Qt Widgets, Serial Port, Network and zlib. 
 
 Write the release highlights in `release/1.17.md`, then run this from the UCRT64 shell:
 
-    make release BETA=1.17
+    make publish BETA=1.17
 
-The command bumps `core/version.h`, points the download links above at the new
-tags, regenerates the screenshots in `docs/beta`, prepends `CHANGELOG.md`,
-commits, and pushes the `release-1.17` tag. That tag makes the CI workflow build
-the Windows package and publish `beta-1.17-windows` with its executable and
-checksum. Use `make screenshots` or `make release-links` for those steps on
-their own.
+This preflights the current tree, bumps `core/version.h`, points the download
+links above at the new tags, regenerates the screenshots in `docs/beta`,
+prepends `CHANGELOG.md`, commits, tags and pushes the release, then waits for
+the tag workflow and verifies the attached Windows executable, its build number
+and SHA-256. The workflow creates a private draft and publishes it only after
+the asset has been checked. Use `make release` to prepare and push without
+waiting, or `make verify-release BETA=1.17` to check an existing release. Use
+`make screenshots` or `make release-links` for those steps on their own.
 
 ## Credits and license
 
