@@ -46,9 +46,13 @@ ASSET="DGscope-beta-$BETA-windows-x64.exe"
 RELEASE_URL="https://github.com/$REPO/releases/tag/$RELEASE_TAG"
 ACTIONS_URL="https://github.com/$REPO/actions"
 API="https://api.github.com/repos/$REPO/releases/tags/$RELEASE_TAG"
+TOKEN=${GH_TOKEN:-${GITHUB_TOKEN:-}}
+if [ -z "$TOKEN" ] && command -v gh >/dev/null 2>&1; then
+    TOKEN=$(gh auth token 2>/dev/null || true)
+fi
 AUTH=()
-if [ -n "${GH_TOKEN:-${GITHUB_TOKEN:-}}" ]; then
-    AUTH=(-H "Authorization: Bearer ${GH_TOKEN:-${GITHUB_TOKEN:-}}")
+if [ -n "$TOKEN" ]; then
+    AUTH=(-H "Authorization: Bearer $TOKEN")
 fi
 
 TAG_SHA=$(git rev-parse "$TAG^{commit}" 2>/dev/null) || die "local tag $TAG not found; fetch tags first"
