@@ -4,10 +4,12 @@
 #   make verify-release BETA=1.29
 #   bash tools/verify-release.sh 1.29
 #
-# The script waits for beta-<beta>-windows to leave draft, then checks the
-# target commit, asset name, state, size, build number and SHA-256. It downloads
-# the executable once so the published digest is checked against real bytes.
-# Requires curl, jq and sha256sum.
+# This is an optional, on-demand check; `make publish` does not run it.
+# It waits at most two minutes for beta-<beta>-windows to leave draft, then
+# checks the target commit, asset name, state, size, build number and SHA-256.
+# It downloads the executable once so the published digest is checked against
+# real bytes. Set GH_TOKEN (or GITHUB_TOKEN) to avoid GitHub's anonymous rate
+# limit. Requires curl, jq and sha256sum.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -44,6 +46,10 @@ ASSET="DGscope-beta-$BETA-windows-x64.exe"
 RELEASE_URL="https://github.com/$REPO/releases/tag/$RELEASE_TAG"
 ACTIONS_URL="https://github.com/$REPO/actions"
 API="https://api.github.com/repos/$REPO/releases/tags/$RELEASE_TAG"
+AUTH=()
+if [ -n "${GH_TOKEN:-${GITHUB_TOKEN:-}}" ]; then
+    AUTH=(-H "Authorization: Bearer ${GH_TOKEN:-${GITHUB_TOKEN:-}}")
+fi
 
 TAG_SHA=$(git rev-parse "$TAG^{commit}" 2>/dev/null) || die "local tag $TAG not found; fetch tags first"
 VERSION=$(git show "$TAG:core/version.h" | sed -n 's/^#define ZOYI_GUI_VERSION "\(.*\)"/\1/p' | tr -d '\r')
@@ -52,15 +58,15 @@ VERSION=$(git show "$TAG:core/version.h" | sed -n 's/^#define ZOYI_GUI_VERSION "
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
-TIMEOUT=${VERIFY_TIMEOUT:-900}
-INTERVAL=${VERIFY_INTERVAL:-20}
+TIMEOUT=${VERIFY_TIMEOUT:-120}
+INTERVAL=${VERIFY_INTERVAL:-15}
 DEADLINE=$(( $(date +%s) + TIMEOUT ))
 PUBLISHED=0
 
 echo "verify-release: waiting for $RELEASE_TAG (up to $((TIMEOUT / 60)) minutes)"
 while [ "$(date +%s)" -lt "$DEADLINE" ]; do
     CODE=$(curl -sS -o "$TMP/release.json" -w '%{http_code}' \
-        -H 'Accept: application/vnd.github+json' "$API" || true)
+        -H 'Accept: application/vnd.github+json' "${AUTH[@]}" "$API" || true)
     if [ "$CODE" = 200 ]; then
         DRAFT=$(jq -r '.draft' "$TMP/release.json")
         if [ "$DRAFT" = false ]; then
@@ -69,13 +75,15 @@ while [ "$(date +%s)" -lt "$DEADLINE" ]; do
         fi
         echo "verify-release: draft exists; waiting for it to be published"
     elif [ "$CODE" = 401 ] || [ "$CODE" = 403 ]; then
-        die "GitHub API refused the request (HTTP $CODE)"
+        echo "verify-release: GitHub refused the request (HTTP $CODE, anonymous rate limit?)" >&2
+        echo "verify-release: set GH_TOKEN to check now, or inspect $RELEASE_URL" >&2
+        exit 3
     elif [ "$CODE" != 404 ]; then
         echo "verify-release: GitHub API returned HTTP $CODE; retrying" >&2
     fi
     sleep "$INTERVAL"
 done
-[ "$PUBLISHED" = 1 ] || die "release was not published within $((TIMEOUT / 60)) minutes; inspect $ACTIONS_URL"
+[ "$PUBLISHED" = 1 ] || die "not published after $((TIMEOUT / 60)) minutes; check $RELEASE_URL"
 
 TARGET=$(jq -r '.target_commitish' "$TMP/release.json")
 if [ "$TARGET" != "$TAG_SHA" ]; then

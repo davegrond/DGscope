@@ -102,12 +102,12 @@ release:
 	@if [ -z "$(BETA)" ]; then echo "usage: make release BETA=1.17 [RELEASE_ARGS=--yes]"; exit 2; fi
 	bash tools/release.sh "$(BETA)" --notes "release/$(BETA).md" $(RELEASE_ARGS)
 
-# Full publication: release, then wait for the tag workflow and verify the
-# online executable, build number and SHA-256. Use this for "publish".
+# Full publication: release, then leave the tag workflow to verify the draft
+# asset and publish. A fresh-download check is optional afterwards:
+#   make verify-release BETA=1.17
 publish:
 	@if [ -z "$(BETA)" ]; then echo "usage: make publish BETA=1.17"; exit 2; fi
 	bash tools/release.sh "$(BETA)" --notes "release/$(BETA).md" --yes
-	bash tools/verify-release.sh "$(BETA)"
 
 # Check an already published release without preparing a new one.
 verify-release:

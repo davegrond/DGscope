@@ -225,8 +225,9 @@ if ! git push fork "release-$BETA"; then
     die "commit and tag are kept; retry git push fork release-$BETA"
 fi
 echo
-echo "Pushed. The tag workflow will publish:"
+echo "Pushed. The tag workflow verifies the draft and publishes:"
 echo "  https://github.com/davegrond/DGscope/releases/tag/beta-$BETA-windows"
 echo "  https://github.com/davegrond/DGscope/actions"
+echo "A fresh-download check is optional: make verify-release BETA=$BETA"
 echo
 echo "Verify with: make verify-release BETA=$BETA"

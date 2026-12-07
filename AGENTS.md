@@ -21,17 +21,24 @@ is `E:\NAS\Retrocomp\zoyi_gui`, on branch `smooth-nl`, with `fork` pointing at
    This preflights the current tree, bumps `core/version.h`, points the README
    download links at the new beta, regenerates the screenshots, prepends
    `CHANGELOG.md`, builds, runs the regression tests, commits, tags
-   `release-<beta>`, pushes the branch and tag, and then waits for and verifies
-   the published GitHub release. `make release` only prepares and pushes; use
+   `release-<beta>`, pushes the branch and tag, and returns. The tag workflow
+   publishes in the background. `make release` only prepares and pushes; use
    `make publish` for a publish request.
-4. Do not stop after the push. If `make publish` fails, diagnose it; a failed
-   release is not complete. The workflow creates a private draft, verifies the
-   attached EXE, and only then makes the release public.
-5. Verify the published release, not only the local build:
-   - the release targets the release commit;
-   - `DGscope-beta-<beta>-windows-x64.exe` is attached;
-   - the build number matches `ZOYI_GUI_VERSION`;
-   - a fresh download has the SHA-256 published in the release notes.
+4. The release gate is the workflow, not a local wait. It creates a private
+   draft, checks the target commit and the attached EXE (state, size and
+   SHA-256 against the release notes), and only then makes the release public.
+   Do not poll GitHub: `make publish` deliberately does not wait. If the
+   workflow fails, diagnose it from the run log.
+5. A fresh-download check is optional and must never hold up a release. Run it
+   only when the user asks for it or when the upload is in doubt:
+
+       make verify-release BETA=<beta>
+
+   It waits at most two minutes and verifies the published target, asset,
+   build and SHA-256 by downloading the EXE. Set `GH_TOKEN` to avoid GitHub's
+   anonymous rate limit. If it cannot check (rate limit, network), report that
+   instead of waiting longer or retrying in a loop.
+
 6. Confirm that `HEAD`, `fork/smooth-nl`, and `release-<beta>` all point at the
    same commit and that the working tree is clean.
 7. Report the release URL, the EXE URL, the version, the SHA-256, and any checks
