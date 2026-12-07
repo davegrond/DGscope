@@ -62,11 +62,47 @@ VirtualDialog::VirtualDialog(QWidget *parent)
     intro->setTextFormat(Qt::PlainText);
     body->addWidget(intro);
 
+    auto *generatorCard = new QFrame(this);
+    generatorCard->setProperty("instrumentCard", true);
+    generatorCard->setObjectName(QStringLiteral("virtualGeneratorCoupling"));
+    auto *generatorLayout = new QVBoxLayout(generatorCard);
+    generatorLayout->setContentsMargins(12, 10, 12, 10);
+    generatorLayout->setSpacing(6);
+    auto *generatorTitle = new QLabel(tr("GENERATOR-KOPPELING"), generatorCard);
+    generatorTitle->setProperty("cls", QStringLiteral("cardTitle"));
+    generatorLayout->addWidget(generatorTitle);
+    auto *generatorRow = new QHBoxLayout;
+    generatorRow->setSpacing(18);
+    m_generatorCh[0] = new QCheckBox(tr("Koppel kanaal 1"), generatorCard);
+    m_generatorCh[1] = new QCheckBox(tr("Koppel kanaal 2"), generatorCard);
+    m_generatorCh[0]->setObjectName(QStringLiteral("virtualGeneratorCh1"));
+    m_generatorCh[1]->setObjectName(QStringLiteral("virtualGeneratorCh2"));
+    generatorRow->addWidget(m_generatorCh[0]);
+    generatorRow->addWidget(m_generatorCh[1]);
+    generatorRow->addStretch(1);
+    generatorLayout->addLayout(generatorRow);
+    m_generatorNote = new QLabel(
+        tr("De gekozen probe volgt de generatoruitgang. Golfvorm, frequentie, niveau en "
+           "uit/aan stel je in op de generatorpagina."),
+        generatorCard);
+    m_generatorNote->setProperty("cls", QStringLiteral("dim"));
+    m_generatorNote->setWordWrap(true);
+    m_generatorNote->setTextFormat(Qt::PlainText);
+    generatorLayout->addWidget(m_generatorNote);
+    body->addWidget(generatorCard);
+
     auto *row = new QHBoxLayout;
     row->setSpacing(12);
     for (int c = 0; c < 2; ++c)
         row->addWidget(buildCard(c), 1);
     body->addLayout(row);
+
+    for (int c = 0; c < 2; ++c) {
+        connect(m_generatorCh[c], &QCheckBox::toggled, this, [this, c] {
+            updateCardEnabled(c);
+            emitCard(c);
+        });
+    }
 
     m_note = new QLabel(this);
     m_note->setProperty("cls", QStringLiteral("dim"));
@@ -200,6 +236,14 @@ QWidget *VirtualDialog::buildCard(int channel)
     grid->addWidget(new QLabel(tr("Koppeling"), card), 5, 0);
     grid->addWidget(coupling, 5, 1);
     layout->addLayout(grid);
+
+    c.generatorStatus = new QLabel(tr("Volgt de generatoruitgang."), card);
+    c.generatorStatus->setObjectName(QStringLiteral("virtualCh%1GeneratorStatus").arg(channel + 1));
+    c.generatorStatus->setProperty("cls", QStringLiteral("dim"));
+    c.generatorStatus->setWordWrap(true);
+    c.generatorStatus->setTextFormat(Qt::PlainText);
+    c.generatorStatus->hide();
+    layout->addWidget(c.generatorStatus);
     layout->addStretch();
 
     connect(c.enabled, &QCheckBox::toggled, this, [this, channel] { emitCard(channel); });
@@ -231,6 +275,8 @@ void VirtualDialog::setSources(const VirtualSource &ch1, const VirtualSource &ch
     for (int c = 0; c < 2; ++c) {
         const VirtualSource &src = sources[c];
         Card &card = m_card[c];
+        const QSignalBlocker generatorBlock(m_generatorCh[c]);
+        m_generatorCh[c]->setChecked(src.generatorCoupled);
         card.enabled->setChecked(src.enabled);
         QPushButton *shapes[4] = {card.sine, card.square, card.triangle, card.sawtooth};
         for (QPushButton *button : shapes)
@@ -249,8 +295,38 @@ void VirtualDialog::setSources(const VirtualSource &ch1, const VirtualSource &ch
         card.frequency->setValue(src.frequency);
         card.dc->setValue(src.dc);
         card.phase->setValue(src.phase);
+        updateCardEnabled(c);
     }
     m_updating = false;
+}
+
+void VirtualDialog::updateCardEnabled(int channel)
+{
+    Card &card = m_card[channel];
+    const bool coupled = m_generatorCh[channel] && m_generatorCh[channel]->isChecked();
+    for (QWidget *widget : {static_cast<QWidget *>(card.enabled),
+                            static_cast<QWidget *>(card.sine),
+                            static_cast<QWidget *>(card.square),
+                            static_cast<QWidget *>(card.triangle),
+                            static_cast<QWidget *>(card.sawtooth),
+                            static_cast<QWidget *>(card.amplitude),
+                            static_cast<QWidget *>(card.frequency),
+                            static_cast<QWidget *>(card.dc),
+                            static_cast<QWidget *>(card.phase)}) {
+        if (widget)
+            widget->setEnabled(!coupled);
+    }
+    for (QDoubleSpinBox *spin : {card.amplitude, card.frequency, card.dc, card.phase}) {
+        if (!spin)
+            continue;
+        if (auto *down = card.enabled->parentWidget()->findChild<QPushButton *>(
+                spin->objectName() + QStringLiteral("Down")))
+            down->setEnabled(!coupled);
+        if (auto *up = card.enabled->parentWidget()->findChild<QPushButton *>(
+                spin->objectName() + QStringLiteral("Up")))
+            up->setEnabled(!coupled);
+    }
+    card.generatorStatus->setVisible(coupled);
 }
 
 void VirtualDialog::setState(const DeviceState &state)
@@ -273,6 +349,16 @@ void VirtualDialog::setLinkState(bool active, bool realMeter)
     m_realMeter = realMeter;
     m_action->setText(active ? tr("Stop virtuele meter") : tr("Start virtuele meter"));
     m_action->setEnabled(active || !realMeter);
+    for (QCheckBox *box : m_generatorCh)
+        box->setEnabled(!realMeter);
+    if (realMeter) {
+        m_generatorNote->setText(
+            tr("Alleen beschikbaar in de virtuele meter. Een aangesloten meter heeft voorrang."));
+    } else {
+        m_generatorNote->setText(
+            tr("De gekozen probe volgt de generatoruitgang. Golfvorm, frequentie, niveau en "
+               "uit/aan stel je in op de generatorpagina."));
+    }
     if (active)
         m_note->setText(tr("De virtuele meter is actief. Wijzigingen gelden direct."));
     else if (realMeter)
@@ -300,6 +386,8 @@ void VirtualDialog::emitCard(int channel)
     source.frequency = card.frequency->value();
     source.dc = card.dc->value();
     source.phase = card.phase->value();
+    source.duty = 50.0;
     source.ac = card.ac;
+    source.generatorCoupled = m_generatorCh[channel] && m_generatorCh[channel]->isChecked();
     emit sourceChanged(channel + 1, source);
 }

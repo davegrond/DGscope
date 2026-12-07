@@ -10,7 +10,7 @@
 // frequency is independent of the timebase, like a real source. ac mirrors
 // CHANx:COUP: an AC-coupled channel loses its DC level.
 struct VirtualSource {
-    enum Waveform { Sine = 0, Square, Triangle, Sawtooth };
+    enum Waveform { Sine = 0, Square, Triangle, Sawtooth, HalfSine, PositiveSine, Ramp, Arbitrary };
     bool enabled = true;
     Waveform waveform = Sine;
     double amplitude = 1.0; // V, 0-peak
@@ -18,6 +18,11 @@ struct VirtualSource {
     double dc = 0.0;            // V
     double phase = 0.0;         // degrees, 0..360
     bool ac = false;            // CHANx:COUP AC
+    double duty = 50.0;         // square-wave duty cycle, percent
+    // The probe is wired to the virtual generator output. The generator then
+    // supplies waveform, frequency, level and output state; the manual fields
+    // above stay untouched so uncoupling restores them.
+    bool generatorCoupled = false;
 };
 Q_DECLARE_METATYPE(VirtualSource)
 
@@ -66,6 +71,26 @@ private:
         int stride = 1;
         int count = 0;
     };
+    struct SourceMetrics {
+        bool live = false;
+        double frequency = 0.0;
+        double mean = 0.0;
+        double acRms = 0.0;
+        double rms = 0.0;
+        double min = 0.0;
+        double max = 0.0;
+        double duty = 50.0;
+    };
+    struct GeneratorSignal {
+        double low = 0.0;
+        double high = 1.0;
+        double mean = 0.5;
+        double acRms = 0.3535533905932738;
+        double rms = 0.7071067811865476;
+        double min = 0.0;
+        double max = 1.0;
+        double duty = 50.0;
+    };
 
     void handleLine(const QString &line);
     void handleBlock(const QString &header, const QByteArray &payload);
@@ -86,6 +111,10 @@ private:
     int screenPoints() const;
     double sampleTime(int rawIndex) const;
     double sample(int channel, double time) const;
+    double generatorNormalized(double phase) const;
+    double generatorSample(bool ac, double time) const;
+    SourceMetrics sourceMetrics(int channel) const;
+    void updateGeneratorSignal();
     double channelLevel(int channel) const;
     void lockTrigger();
     Window window(int channel) const;
@@ -149,4 +178,5 @@ private:
     bool m_genOut = false;
     int m_genArbPoints = 0;
     QByteArray m_genWave;
+    GeneratorSignal m_genSignal;
 };

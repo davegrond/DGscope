@@ -25,21 +25,36 @@ double wrap01(double v)
     return v < 0.0 ? v + 1.0 : v;
 }
 
-double waveformAt(VirtualSource::Waveform waveform, double cycles)
+double waveformAt(VirtualSource::Waveform waveform, double cycles, double duty)
 {
     const double p = wrap01(cycles);
     switch (waveform) {
     case VirtualSource::Square:
-        return p < 0.5 ? 1.0 : -1.0;
+        return p < qBound(0.0, duty, 100.0) / 100.0 ? 1.0 : -1.0;
     case VirtualSource::Triangle:
         // Peaks at a quarter and three quarters; crosses zero at 0 and 0.5.
         return 1.0 - 4.0 * std::abs(wrap01(p + 0.25) - 0.5);
     case VirtualSource::Sawtooth:
         return 2.0 * p - 1.0;
+    case VirtualSource::HalfSine:
+        return std::max(0.0, std::sin(2.0 * kPi * p));
+    case VirtualSource::PositiveSine:
+        return std::sin(kPi * p);
+    case VirtualSource::Ramp:
+        return 2.0 * p - 1.0;
+    case VirtualSource::Arbitrary:
+        break;
     case VirtualSource::Sine:
         break;
     }
     return std::sin(2.0 * kPi * p);
+}
+
+int codeAt(const QByteArray &wave, int index)
+{
+    if (index < 0 || 2 * index + 1 >= wave.size())
+        return 2048;
+    return uchar(wave.at(2 * index)) | (int(uchar(wave.at(2 * index + 1))) << 8);
 }
 
 } // namespace
@@ -116,6 +131,7 @@ void VirtualMeter::reset()
     m_genOut = false;
     m_genArbPoints = 0;
     m_genWave.clear();
+    updateGeneratorSignal();
     lockTrigger();
 }
 
@@ -131,6 +147,91 @@ void VirtualMeter::setSource(int channel, const VirtualSource &source)
 VirtualSource VirtualMeter::source(int channel) const
 {
     return channel >= 1 && channel <= 2 ? m_ch[channel - 1].src : VirtualSource{};
+}
+
+double VirtualMeter::generatorNormalized(double phase) const
+{
+    const double p = wrap01(phase);
+    const double duty = qBound(0.0, m_genDuty, 100.0) / 100.0;
+    if (m_genFunc == QLatin1String("SQU"))
+        return p < duty ? 1.0 : 0.0;
+    if (m_genFunc == QLatin1String("TRI"))
+        return 1.0 - std::abs(2.0 * p - 1.0);
+    if (m_genFunc == QLatin1String("HALF"))
+        return std::max(0.0, std::sin(2.0 * kPi * p));
+    if (m_genFunc == QLatin1String("POS"))
+        return std::sin(kPi * p);
+    if (m_genFunc == QLatin1String("RAMP"))
+        return p;
+    if (m_genFunc == QLatin1String("ARB")) {
+        if (m_genArbPoints <= 0 || m_genWave.size() < m_genArbPoints * 2)
+            return 0.5;
+        const double position = p * m_genArbPoints;
+        const int left = int(position) % m_genArbPoints;
+        const int right = (left + 1) % m_genArbPoints;
+        const double t = position - std::floor(position);
+        const double a = codeAt(m_genWave, left) / 4095.0;
+        const double b = codeAt(m_genWave, right) / 4095.0;
+        return a + (b - a) * t;
+    }
+    return 0.5 + 0.5 * std::sin(2.0 * kPi * p);
+}
+
+void VirtualMeter::updateGeneratorSignal()
+{
+    // Nominal output levels. LOW/HIGH are the two generator presets; CUST uses
+    // the DAC codes on the 0..3.3 V output scale. DED is waveform-specific on
+    // the instrument, so the simulator uses its 1 Vpp nominal level.
+    double low = 0.0;
+    double high = 1.0;
+    if (m_genProfile == QLatin1String("HIGH")) {
+        high = 2.5;
+    } else if (m_genProfile == QLatin1String("CUST")) {
+        const double a = qBound(0, m_genLow, 4095) * 3.3 / 4095.0;
+        const double b = qBound(0, m_genHigh, 4095) * 3.3 / 4095.0;
+        low = qMin(a, b);
+        high = qMax(a, b);
+    }
+
+    constexpr int kSamples = 2048;
+    double sum = 0.0;
+    double sumSquares = 0.0;
+    double min = std::numeric_limits<double>::infinity();
+    double max = -std::numeric_limits<double>::infinity();
+    for (int i = 0; i < kSamples; ++i) {
+        const double value = low + generatorNormalized(double(i) / kSamples) * (high - low);
+        sum += value;
+        sumSquares += value * value;
+        min = qMin(min, value);
+        max = qMax(max, value);
+    }
+    const double mean = sum / kSamples;
+    const double variance = qMax(0.0, sumSquares / kSamples - mean * mean);
+    int above = 0;
+    for (int i = 0; i < kSamples; ++i) {
+        const double value = low + generatorNormalized(double(i) / kSamples) * (high - low);
+        if (value >= mean)
+            ++above;
+    }
+    m_genSignal.low = low;
+    m_genSignal.high = high;
+    m_genSignal.mean = mean;
+    m_genSignal.acRms = std::sqrt(variance);
+    m_genSignal.rms = std::sqrt(sumSquares / kSamples);
+    m_genSignal.min = min;
+    m_genSignal.max = max;
+    m_genSignal.duty = 100.0 * double(above) / kSamples;
+}
+
+double VirtualMeter::generatorSample(bool ac, double time) const
+{
+    if (!m_genOut || m_genFreq <= 0.0)
+        return 0.0;
+    const double normalized = generatorNormalized(m_genFreq * (time + m_phase));
+    double volts = m_genSignal.low + normalized * (m_genSignal.high - m_genSignal.low);
+    if (ac)
+        volts -= m_genSignal.mean;
+    return volts;
 }
 
 void VirtualMeter::receive(const QByteArray &bytes)
@@ -269,37 +370,78 @@ int dmmRangeFor(int fn, double value)
     return ranges.size();
 }
 
-double dmmAcRms(const VirtualSource &src)
-{
-    const double amp = src.enabled && src.frequency > 0.0 ? std::abs(src.amplitude) : 0.0;
-    if (src.waveform == VirtualSource::Square)
-        return amp;
-    if (src.waveform == VirtualSource::Triangle || src.waveform == VirtualSource::Sawtooth)
-        return amp / std::sqrt(3.0);
-    return amp / std::sqrt(2.0);
-}
-
 } // namespace
+
+VirtualMeter::SourceMetrics VirtualMeter::sourceMetrics(int channel) const
+{
+    const Channel &ch = m_ch[qBound(1, channel, 2) - 1];
+    const VirtualSource &src = ch.src;
+    SourceMetrics metrics;
+    if (src.generatorCoupled) {
+        if (!m_genOut || m_genFreq <= 0.0)
+            return metrics;
+        metrics.live = true;
+        metrics.frequency = m_genFreq;
+        metrics.mean = m_genSignal.mean;
+        metrics.acRms = m_genSignal.acRms;
+        metrics.rms = m_genSignal.rms;
+        metrics.min = m_genSignal.min;
+        metrics.max = m_genSignal.max;
+        metrics.duty = m_genSignal.duty;
+        return metrics;
+    }
+
+    const double amp = src.enabled && src.frequency > 0.0 ? std::abs(src.amplitude) : 0.0;
+    metrics.live = src.enabled && amp > 0.0 && src.frequency > 0.0;
+    metrics.frequency = metrics.live ? std::abs(src.frequency) : 0.0;
+    metrics.mean = src.dc;
+    metrics.min = src.dc - amp;
+    metrics.max = src.dc + amp;
+    metrics.duty = src.waveform == VirtualSource::Square ? src.duty : 50.0;
+    switch (src.waveform) {
+    case VirtualSource::Square:
+        metrics.acRms = amp;
+        break;
+    case VirtualSource::Triangle:
+    case VirtualSource::Sawtooth:
+    case VirtualSource::Ramp:
+        metrics.acRms = amp / std::sqrt(3.0);
+        break;
+    case VirtualSource::HalfSine:
+        metrics.acRms = amp * std::sqrt(0.25 - 1.0 / (kPi * kPi));
+        break;
+    case VirtualSource::PositiveSine:
+        metrics.acRms = amp * std::sqrt(0.5 - 4.0 / (kPi * kPi));
+        break;
+    case VirtualSource::Arbitrary:
+    case VirtualSource::Sine:
+        metrics.acRms = amp / std::sqrt(2.0);
+        break;
+    }
+    metrics.rms = std::sqrt(metrics.mean * metrics.mean + metrics.acRms * metrics.acRms);
+    return metrics;
+}
 
 double VirtualMeter::dmmFrequency() const
 {
-    const VirtualSource &src = m_ch[0].src;
-    return src.enabled && src.frequency > 0.0 ? src.frequency : std::numeric_limits<double>::quiet_NaN();
+    const SourceMetrics metrics = sourceMetrics(1);
+    return metrics.live && metrics.frequency > 0.0 ? metrics.frequency
+                                                   : std::numeric_limits<double>::quiet_NaN();
 }
 
 double VirtualMeter::dmmRawValue(bool *live) const
 {
     const Channel &ch = m_ch[0];
-    const VirtualSource &src = ch.src;
-    const double level = ch.ac ? 0.0 : src.dc;
-    const double ac = dmmAcRms(src);
+    const SourceMetrics metrics = sourceMetrics(1);
+    const double level = ch.ac ? 0.0 : metrics.mean;
+    const double ac = metrics.acRms;
     *live = true;
     switch (m_dmmFn) {
     case 0: // V DC follows CH1
-        *live = src.enabled;
+        *live = metrics.live;
         return level;
     case 1: // V AC follows CH1
-        *live = src.enabled;
+        *live = metrics.live;
         return ac;
     default:
         break;
@@ -384,13 +526,14 @@ bool VirtualMeter::rolling() const
 bool VirtualMeter::triggerEnabled() const
 {
     const Channel &ch = m_ch[qBound(1, m_trigSrc, 2) - 1];
-    return ch.disp && ch.src.enabled && ch.src.amplitude > 0.0 && ch.src.frequency > 0.0;
+    const SourceMetrics metrics = sourceMetrics(m_trigSrc);
+    return ch.disp && metrics.live && metrics.max > metrics.min;
 }
 
 double VirtualMeter::channelLevel(int channel) const
 {
     // Volts the trigger comparator sees: the DC level is removed by AC coupling.
-    return m_ch[channel - 1].ac ? 0.0 : m_ch[channel - 1].src.dc;
+    return m_ch[channel - 1].ac ? 0.0 : sourceMetrics(channel).mean;
 }
 
 void VirtualMeter::lockTrigger()
@@ -400,18 +543,45 @@ void VirtualMeter::lockTrigger()
         return;
     const Channel &ch = m_ch[qBound(1, m_trigSrc, 2) - 1];
     const VirtualSource &src = ch.src;
-    const double level = channelLevel(m_trigSrc);
-    const double u = qBound(-1.0, (m_trigLevel - level) / src.amplitude, 1.0);
+    const SourceMetrics metrics = sourceMetrics(m_trigSrc);
+    const double level = ch.ac ? 0.0 : metrics.mean;
+    if (src.generatorCoupled) {
+        const double span = metrics.max - metrics.min;
+        if (span <= 0.0)
+            return;
+        const double target = ch.ac ? m_trigLevel + metrics.mean : m_trigLevel;
+        const double u = qBound(0.0, (target - metrics.min) / span, 1.0);
+        constexpr int kSteps = 4096;
+        double previous = generatorNormalized(0.0) - u;
+        for (int i = 1; i <= kSteps; ++i) {
+            const double current = generatorNormalized(double(i) / kSteps) - u;
+            const bool crossed = m_rising ? (previous <= 0.0 && current > 0.0)
+                                          : (previous >= 0.0 && current < 0.0);
+            if (crossed) {
+                m_phase = (double(i) - 0.5) / kSteps / m_genFreq;
+                return;
+            }
+            previous = current;
+        }
+        return;
+    }
+    const double u = qBound(-1.0, (m_trigLevel - level) / std::abs(src.amplitude), 1.0);
     double cycles = 0.0; // fraction of a period at the trigger crossing
     switch (src.waveform) {
     case VirtualSource::Square:
-        cycles = m_rising ? 0.0 : 0.5;
+        cycles = m_rising ? 0.0 : qBound(0.0, src.duty, 100.0) / 100.0;
         break;
     case VirtualSource::Triangle:
         cycles = m_rising ? u / 4.0 : 0.5 - u / 4.0;
         break;
     case VirtualSource::Sawtooth:
+    case VirtualSource::Ramp:
         cycles = m_rising ? (u + 1.0) / 2.0 : 0.0;
+        break;
+    case VirtualSource::HalfSine:
+    case VirtualSource::PositiveSine:
+    case VirtualSource::Arbitrary:
+        cycles = 0.0;
         break;
     case VirtualSource::Sine:
         cycles = std::asin(u) / (2.0 * kPi);
@@ -434,10 +604,12 @@ double VirtualMeter::sample(int channel, double time) const
 {
     const Channel &ch = m_ch[channel - 1];
     const VirtualSource &src = ch.src;
+    if (src.generatorCoupled)
+        return generatorSample(ch.ac, time);
     double volts = src.dc;
     if (src.enabled && src.amplitude > 0.0 && src.frequency > 0.0) {
         const double cycles = src.frequency * (time + m_phase) + src.phase / 360.0;
-        volts += src.amplitude * waveformAt(src.waveform, cycles);
+        volts += src.amplitude * waveformAt(src.waveform, cycles, src.duty);
     }
     if (ch.ac)
         volts -= src.dc;
@@ -491,36 +663,35 @@ QString VirtualMeter::preLine(int channel, const Window &win) const
 QString VirtualMeter::measureReply() const
 {
     const Channel &ch = m_ch[m_sour - 1];
-    const VirtualSource &src = ch.src;
-    const bool live = src.enabled && src.amplitude > 0.0 && src.frequency > 0.0;
-    const double amp = live ? std::abs(src.amplitude) : 0.0;
-    const double hz = live ? std::abs(src.frequency) : 0.0;
-    const double level = ch.ac ? 0.0 : src.dc;
-    double acRms = amp / std::sqrt(2.0);
-    if (src.waveform == VirtualSource::Square)
-        acRms = amp;
-    else if (src.waveform == VirtualSource::Triangle || src.waveform == VirtualSource::Sawtooth)
-        acRms = amp / std::sqrt(3.0);
-    const double rms = std::sqrt(level * level + acRms * acRms);
+    const SourceMetrics metrics = sourceMetrics(m_sour);
+    const bool live = metrics.live;
+    const double hz = live ? metrics.frequency : 0.0;
+    const double level = ch.ac ? 0.0 : metrics.mean;
+    const double acRms = live ? metrics.acRms : 0.0;
+    const double rms = live ? metrics.rms : std::abs(level);
+    const double minimum = ch.ac ? metrics.min - metrics.mean : metrics.min;
+    const double maximum = ch.ac ? metrics.max - metrics.mean : metrics.max;
+    const double vpp = live ? metrics.max - metrics.min : 0.0;
+    const double amp = vpp / 2.0;
     QStringList fields;
     fields.reserve(meas::Count + 2);
     for (int i = 0; i < meas::Count; ++i) {
         switch (meas::Kind(i)) {
         case meas::Freq: fields << (hz > 0.0 ? number(hz) : QStringLiteral("NAN")); break;
-        case meas::Vpp: fields << number(2.0 * amp); break;
+        case meas::Vpp: fields << number(vpp); break;
         case meas::Rms: fields << number(rms); break;
         case meas::Period: fields << (hz > 0.0 ? number(1.0 / hz) : QStringLiteral("NAN")); break;
         case meas::Mean: fields << number(level); break;
-        case meas::Min: fields << number(level - amp); break;
-        case meas::Max: fields << number(level + amp); break;
+        case meas::Min: fields << number(minimum); break;
+        case meas::Max: fields << number(maximum); break;
         case meas::AcRms: fields << number(acRms); break;
-        case meas::Duty: fields << number(50.0); break;
+        case meas::Duty: fields << number(metrics.duty); break;
         case meas::Pulses: fields << QStringLiteral("NAN"); break;
         case meas::Off: fields << number(level); break;
         case meas::Fc: fields << (hz > 0.0 ? number(hz) : QStringLiteral("NAN")); break;
         case meas::Amp: fields << number(amp); break;
-        case meas::Top: fields << number(level + amp); break;
-        case meas::Bot: fields << number(level - amp); break;
+        case meas::Top: fields << number(maximum); break;
+        case meas::Bot: fields << number(minimum); break;
         case meas::Count: break;
         }
     }
@@ -555,6 +726,8 @@ void VirtualMeter::handleBlock(const QString &header, const QByteArray &payload)
         }
         m_genWave = payload;
         m_genArbPoints = payload.size() / 2;
+        updateGeneratorSignal();
+        lockTrigger();
         return;
     }
     error(-113, QStringLiteral("Undefined header"));
@@ -795,6 +968,8 @@ void VirtualMeter::handleLine(const QString &line)
             text(m_genFunc);
         } else if (shapes.contains(arg.toUpper())) {
             m_genFunc = arg.toUpper();
+            updateGeneratorSignal();
+            lockTrigger();
         } else {
             error(-222, QStringLiteral("Data out of range"));
         }
@@ -810,6 +985,8 @@ void VirtualMeter::handleLine(const QString &line)
                 m_genFreq = value;
             else
                 error(-222, QStringLiteral("Data out of range"));
+            updateGeneratorSignal();
+            lockTrigger();
         }
         return;
     }
@@ -823,6 +1000,8 @@ void VirtualMeter::handleLine(const QString &line)
                 m_genDuty = value;
             else
                 error(-222, QStringLiteral("Data out of range"));
+            updateGeneratorSignal();
+            lockTrigger();
         }
         return;
     }
@@ -832,6 +1011,8 @@ void VirtualMeter::handleLine(const QString &line)
             text(m_genProfile);
         } else if (profiles.contains(arg.toUpper())) {
             m_genProfile = arg.toUpper();
+            updateGeneratorSignal();
+            lockTrigger();
         } else {
             error(-222, QStringLiteral("Data out of range"));
         }
@@ -848,6 +1029,8 @@ void VirtualMeter::handleLine(const QString &line)
             if (ok && value >= 0 && value <= 4095) {
                 target = value;
                 m_genProfile = QStringLiteral("CUST");
+                updateGeneratorSignal();
+                lockTrigger();
             } else {
                 error(-222, QStringLiteral("Data out of range"));
             }
@@ -875,6 +1058,7 @@ void VirtualMeter::handleLine(const QString &line)
             text(m_genOut ? QStringLiteral("1") : QStringLiteral("0"));
         } else if (arg == QLatin1String("0") || arg == QLatin1String("1")) {
             m_genOut = arg == QLatin1String("1");
+            lockTrigger();
         } else {
             error(-222, QStringLiteral("Data out of range"));
         }
@@ -901,6 +1085,8 @@ void VirtualMeter::handleLine(const QString &line)
                 m_genArbPoints = points;
                 if (m_genWave.size() != points * 2)
                     m_genWave = QByteArray(points * 2, '\0');
+                updateGeneratorSignal();
+                lockTrigger();
             } else {
                 error(-222, QStringLiteral("Data out of range"));
             }
@@ -1082,13 +1268,13 @@ void VirtualMeter::handleLine(const QString &line)
         return;
     }
     if (cmd == QLatin1String("MEAS:FCNT") || cmd == QLatin1String("MEAS:FCNT:QUAL")) {
-        const VirtualSource &src = m_ch[m_trigSrc - 1].src;
-        if (!src.enabled || src.frequency <= 0.0)
+        const SourceMetrics metrics = sourceMetrics(m_trigSrc);
+        if (!metrics.live || metrics.frequency <= 0.0)
             text(QStringLiteral("NAN"));
         else if (cmd.endsWith(QLatin1String("QUAL")))
             text(QStringLiteral("CLEAN,0"));
         else
-            text(number(src.frequency));
+            text(number(metrics.frequency));
         return;
     }
 

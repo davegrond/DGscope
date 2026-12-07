@@ -2633,6 +2633,8 @@ void MainWindow::loadVirtualSources()
         source.dc = settings.value(base + QStringLiteral("dc"), c == 0 ? 0.0 : 1.0).toDouble();
         source.phase = settings.value(base + QStringLiteral("phase"), 0.0).toDouble();
         source.ac = false;
+        source.generatorCoupled =
+            settings.value(base + QStringLiteral("generatorCoupled"), false).toBool();
     }
 }
 
@@ -2662,6 +2664,7 @@ void MainWindow::applyVirtualSource(int channel, const VirtualSource &source)
     settings.setValue(base + QStringLiteral("frequency"), source.frequency);
     settings.setValue(base + QStringLiteral("dc"), source.dc);
     settings.setValue(base + QStringLiteral("phase"), source.phase);
+    settings.setValue(base + QStringLiteral("generatorCoupled"), source.generatorCoupled);
     emit wantVirtualSource(channel, source);
 }
 

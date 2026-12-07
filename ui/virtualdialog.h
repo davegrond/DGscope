@@ -31,6 +31,7 @@ signals:
 private:
     QWidget *buildCard(int channel);
     void emitCard(int channel);
+    void updateCardEnabled(int channel);
 
     struct Card {
         QCheckBox *enabled = nullptr;
@@ -44,9 +45,12 @@ private:
         QDoubleSpinBox *phase = nullptr;
         QPushButton *dcCoupling = nullptr;
         QPushButton *acCoupling = nullptr;
+        QLabel *generatorStatus = nullptr;
         bool ac = false;
     };
     Card m_card[2];
+    QCheckBox *m_generatorCh[2] = {nullptr, nullptr};
+    QLabel *m_generatorNote = nullptr;
     QLabel *m_note = nullptr;
     QPushButton *m_action = nullptr;
     bool m_active = false;

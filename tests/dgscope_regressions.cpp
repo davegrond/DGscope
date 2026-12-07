@@ -16,12 +16,15 @@
 #include "ui/measbar.h"
 #include "ui/overview.h"
 #include "ui/theme.h"
+#include "ui/virtualdialog.h"
 #include "ui/waveview.h"
 
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QPointer>
 #include <QDir>
 #include <QElapsedTimer>
@@ -1351,6 +1354,227 @@ void checkVirtualMeterLink()
     std::puts("PASS: the virtual meter runs through the pump and stops on disconnect");
 }
 
+void checkVirtualGeneratorCoupling()
+{
+    VirtualMeter meter;
+    QByteArray reply;
+    QObject::connect(&meter, &VirtualMeter::reply,
+                     [&reply](const QByteArray &bytes) { reply += bytes; });
+    const auto ask = [&meter, &reply](const QByteArray &command) {
+        reply.clear();
+        meter.receive(command + '\n');
+        QElapsedTimer clock;
+        clock.start();
+        while (reply.isEmpty() && clock.elapsed() < 2000)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        return reply;
+    };
+    const auto set = [&meter, &reply](const QByteArray &command) {
+        reply.clear();
+        meter.receive(command + '\n');
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    };
+    const auto fields = [](const QByteArray &answer) {
+        return QString::fromLatin1(answer).trimmed().split(QLatin1Char(','));
+    };
+    const auto readBlock = [](const QByteArray &block, int &count) {
+        require(block.size() > 3 && block.at(0) == '#', "coupling DATA is an IEEE block");
+        const int digits = block.at(1) - '0';
+        require(digits >= 1 && digits <= 9, "coupling DATA has a block length");
+        const int bytes = block.mid(2, digits).toInt();
+        const QByteArray payload = block.mid(2 + digits, bytes);
+        count = payload.size();
+        return payload;
+    };
+    const auto measure = [&](const char *source) {
+        set(QByteArray("WAV:SOUR ") + source);
+        return fields(ask("WAV:MEAS?"));
+    };
+
+    set("SOUR:FUNC SQU");
+    set("SOUR:FREQ 2000");
+    set("SOUR:PULS:DCYC 25");
+    set("SOUR:LEV:PROF LOW");
+    set("OUTP 1");
+    set("SYST:MODE SCOP");
+
+    VirtualSource coupled = meter.source(1);
+    coupled.generatorCoupled = true;
+    meter.setSource(1, coupled);
+    set("WAV:SOUR CHAN1");
+    set("WAV:POIN 0");
+    set("WAV:STAR 1");
+    set("WAV:STOP 4000");
+    const QStringList pre = fields(ask("WAV:PRE?"));
+    require(pre.size() >= 10, "the coupled channel has a PRE");
+    const double yinc = pre.at(7).toDouble();
+    const int yorg = pre.at(8).toInt();
+    const int yref = pre.at(9).toInt();
+    int count = 0;
+    const QByteArray payload = readBlock(ask("WAV:DATA?"), count);
+    require(count == 4000, "the coupled channel returns a full window");
+    double low = 1e9;
+    double high = -1e9;
+    for (char byte : payload) {
+        const double volts = (double(quint8(byte)) - yorg - yref) * yinc;
+        low = qMin(low, volts);
+        high = qMax(high, volts);
+    }
+    require(std::abs(low) < 0.05 && std::abs(high - 1.0) < 0.05,
+            "the probe sees the 1 Vpp generator square between 0 and 1 V");
+
+    QStringList measured = measure("CHAN1");
+    require(measured.size() == meas::Count + 2, "coupled MEAS returns every field");
+    require(std::abs(measured.at(meas::Vpp).toDouble() - 1.0) < 0.02,
+            "the coupled channel reports the generator's Vpp");
+    require(std::abs(measured.at(meas::Freq).toDouble() - 2000.0) < 1.0,
+            "the coupled channel reports the generator's frequency");
+    require(std::abs(measured.at(meas::Duty).toDouble() - 25.0) < 1.0,
+            "the coupled channel reports the generator's duty cycle");
+    set("SOUR:FREQ 1000");
+    measured = measure("CHAN1");
+    require(std::abs(measured.at(meas::Freq).toDouble() - 1000.0) < 1.0,
+            "a coupled channel follows generator changes immediately");
+    set("SOUR:FREQ 2000");
+
+    set("SYST:MODE DMM");
+    set("CONF:VOLT:DC");
+    QStringList dmm = fields(ask("SYST:DMM:RES?"));
+    require(std::abs(dmm.at(1).toDouble() - 0.25) < 0.01 && dmm.at(2) == QStringLiteral("0"),
+            "CH1 V DC follows the coupled generator's mean level");
+    set("CONF:VOLT:AC");
+    dmm = fields(ask("SYST:DMM:RES?"));
+    require(std::abs(dmm.at(1).toDouble() - std::sqrt(0.25 * 0.75)) < 0.01,
+            "CH1 V AC follows the coupled generator's RMS value");
+    set("FUNC2 FREQ");
+    dmm = fields(ask("SYST:DMM:RES?"));
+    require(std::abs(dmm.at(3).toDouble() - 2000.0) < 1.0,
+            "the DMM frequency follows the coupled generator");
+
+    set("OUTP 0");
+    set("CONF:VOLT:DC");
+    dmm = fields(ask("SYST:DMM:RES?"));
+    require(dmm.at(2) == QStringLiteral("1"),
+            "an off generator is not live on a coupled probe");
+    measured = measure("CHAN1");
+    require(std::abs(measured.at(meas::Vpp).toDouble()) < 1e-9,
+            "an off generator produces a flat coupled channel");
+    set("OUTP 1");
+
+    VirtualSource manual = meter.source(1);
+    manual.generatorCoupled = false;
+    manual.waveform = VirtualSource::Sine;
+    manual.amplitude = 1.0;
+    manual.frequency = 1000.0;
+    manual.dc = 0.0;
+    meter.setSource(1, manual);
+    VirtualSource ch2 = meter.source(2);
+    ch2.generatorCoupled = true;
+    meter.setSource(2, ch2);
+    measured = measure("CHAN1");
+    require(std::abs(measured.at(meas::Vpp).toDouble() - 2.0) < 0.02
+                && std::abs(measured.at(meas::Freq).toDouble() - 1000.0) < 1.0,
+            "CH1 keeps its manual signal when only CH2 is coupled");
+    measured = measure("CHAN2");
+    require(std::abs(measured.at(meas::Vpp).toDouble() - 1.0) < 0.02
+                && std::abs(measured.at(meas::Freq).toDouble() - 2000.0) < 1.0,
+            "CH2 follows the generator while CH1 stays manual");
+
+    manual.generatorCoupled = true;
+    meter.setSource(1, manual);
+    measured = measure("CHAN1");
+    require(std::abs(measured.at(meas::Freq).toDouble() - 2000.0) < 1.0,
+            "both channels can follow the same generator");
+    manual.generatorCoupled = false;
+    meter.setSource(1, manual);
+    measured = measure("CHAN1");
+    require(std::abs(measured.at(meas::Vpp).toDouble() - 2.0) < 0.02
+                && std::abs(measured.at(meas::Freq).toDouble() - 1000.0) < 1.0,
+            "uncoupling restores the existing manual waveform settings");
+    std::puts("PASS: generator coupling follows CH1, CH2 and both, and restores manual settings");
+}
+
+void checkVirtualGeneratorDialog()
+{
+    VirtualDialog dialog;
+    VirtualSource ch1;
+    ch1.waveform = VirtualSource::Triangle;
+    ch1.amplitude = 3.25;
+    ch1.frequency = 1234.0;
+    ch1.dc = 0.5;
+    ch1.generatorCoupled = true;
+    VirtualSource ch2;
+    ch2.waveform = VirtualSource::Square;
+    ch2.amplitude = 0.75;
+    ch2.frequency = 4321.0;
+    dialog.setSources(ch1, ch2);
+
+    auto *generator1 = dialog.findChild<QCheckBox *>(QStringLiteral("virtualGeneratorCh1"));
+    auto *generator2 = dialog.findChild<QCheckBox *>(QStringLiteral("virtualGeneratorCh2"));
+    auto *amplitude1 =
+        dialog.findChild<QDoubleSpinBox *>(QStringLiteral("virtualCh1Amplitude"));
+    auto *amplitude2 =
+        dialog.findChild<QDoubleSpinBox *>(QStringLiteral("virtualCh2Amplitude"));
+    auto *status1 =
+        dialog.findChild<QLabel *>(QStringLiteral("virtualCh1GeneratorStatus"));
+    require(generator1 && generator2 && amplitude1 && amplitude2 && status1,
+            "the virtual dialog exposes both coupling choices and status labels");
+    require(generator1->isChecked() && !generator2->isChecked(),
+            "the saved channel coupling is shown per channel");
+    require(!amplitude1->isEnabled() && amplitude2->isEnabled(),
+            "a coupled channel disables its manual signal settings");
+    require(!status1->isHidden(), "a coupled channel shows the generator status");
+
+    VirtualSource changed;
+    int changedChannel = 0;
+    QObject::connect(&dialog, &VirtualDialog::sourceChanged, &dialog,
+                     [&changed, &changedChannel](int channel, const VirtualSource &source) {
+                         changed = source;
+                         changedChannel = channel;
+                     });
+    generator1->setChecked(false);
+    require(changedChannel == 1 && !changed.generatorCoupled
+                && changed.waveform == VirtualSource::Triangle
+                && std::abs(changed.amplitude - 3.25) < 1e-9,
+            "uncoupling keeps the existing waveform and amplitude");
+    require(amplitude1->isEnabled(), "uncoupling enables the manual signal settings again");
+    generator1->setChecked(true);
+    generator2->setChecked(true);
+    require(generator1->isChecked() && generator2->isChecked(),
+            "channel 1 and channel 2 can both be coupled");
+
+    dialog.setLinkState(false, true);
+    require(!generator1->isEnabled() && !generator2->isEnabled(),
+            "hardware disables the virtual generator coupling controls");
+    dialog.setLinkState(false, false);
+    require(generator1->isEnabled() && generator2->isEnabled(),
+            "the coupling controls return when no hardware is connected");
+    std::puts("PASS: the virtual settings page owns the generator coupling per channel");
+}
+
+void checkHardwarePriority()
+{
+    MainWindow window(QString(), false, nullptr, false);
+    bool virtualRequested = false;
+    QObject::connect(&window, &MainWindow::wantOpenVirtual, &window,
+                     [&virtualRequested] { virtualRequested = true; });
+    QMetaObject::invokeMethod(&window, "onOpened", Qt::DirectConnection,
+                              Q_ARG(QString, QStringLiteral("COM_HARDWARE_TEST")));
+    window.startVirtualMeter();
+    require(!virtualRequested, "hardware blocks the virtual meter before it starts");
+    QMetaObject::invokeMethod(&window, "onClosed", Qt::DirectConnection);
+
+    VirtualDialog dialog;
+    VirtualSource ch1;
+    ch1.generatorCoupled = true;
+    dialog.setSources(ch1, VirtualSource{});
+    dialog.setLinkState(false, true);
+    auto *generator1 = dialog.findChild<QCheckBox *>(QStringLiteral("virtualGeneratorCh1"));
+    require(generator1 && !generator1->isEnabled(),
+            "a connected hardware meter owns the generator; virtual coupling is unavailable");
+    std::puts("PASS: hardware always has priority over the virtual generator coupling");
+}
+
 void checkMathAndReference()
 {
     MainWindow window(QString(), false, nullptr, false);
@@ -1763,6 +1987,9 @@ int main(int argc, char **argv)
     checkVirtualMeter();
     checkVirtualMeterModes();
     checkVirtualMeterLink();
+    checkVirtualGeneratorCoupling();
+    checkVirtualGeneratorDialog();
+    checkHardwarePriority();
     checkMathAndReference();
     checkMathAutoScale();
     checkScopeControlsGrip();
