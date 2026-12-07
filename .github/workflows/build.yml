@@ -200,24 +200,6 @@ jobs:
           python3 tools/release-body.py --beta "$BETA" --sha "$GITHUB_SHA" \
             --run "$RUN_URL" --version "$VERSION" --asset-sha "$EXE_SHA" \
             --notes "release/${BETA}.md" > out/windows.md
-      - name: Create the draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          BETA="${GITHUB_REF_NAME#release-}"
-          TAG="beta-${BETA}-windows"
-          if gh release view "$TAG" --json isDraft --jq '.isDraft' 2>/dev/null | grep -qx true; then
-            # A previous attempt left a private draft. Remove it and its beta tag.
-            gh release delete "$TAG" --yes --cleanup-tag
-          elif gh release view "$TAG" >/dev/null 2>&1; then
-            echo "publish: $TAG already exists and is not a draft" >&2
-            exit 1
-          fi
-          gh release create "$TAG" "out/DGscope-beta-${BETA}-windows-x64.exe" \
-            --draft --title "DGscope Beta ${BETA} – Windows 10 and 11 (64-bit)" \
-            --notes-file out/windows.md --prerelease --target "$GITHUB_SHA"
-
       - name: Create the beta tag
         env:
           GH_TOKEN: ${{ github.token }}
@@ -225,17 +207,39 @@ jobs:
           set -euo pipefail
           BETA="${GITHUB_REF_NAME#release-}"
           TAG="beta-${BETA}-windows"
-          # A draft release does not create its tag, so a lookup by tag returns
-          # HTTP 404. Create the tag before verifying the draft by its tag.
+          # The draft is looked up by tag, so the tag must exist first. A draft
+          # created before its tag stays untagged and cannot be found through
+          # /releases/tags/<tag>, even after the tag appears.
           if EXISTING_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${TAG}" --jq '.sha' 2>/dev/null); then
             [ "$EXISTING_SHA" = "$GITHUB_SHA" ] || {
               echo "publish: $TAG points at $EXISTING_SHA, expected $GITHUB_SHA" >&2
               exit 1
             }
           else
-            gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs"\
               -f ref="refs/tags/${TAG}" -f sha="$GITHUB_SHA" >/dev/null
           fi
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          BETA="${GITHUB_REF_NAME#release-}"
+          TAG="beta-${BETA}-windows"
+          # A failed attempt can leave a draft behind, tagged or untagged.
+          # Remove those before attaching a fresh draft to the tag.
+          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100"\
+            | jq -r --arg tag "$TAG" --arg prefix "DGscope Beta ${BETA} "\
+                '.[] | select(.draft and ((.tag_name == $tag) or (.name | startswith($prefix)))) | .id'\
+            | while read -r id; do
+                if [ -n "$id" ]; then
+                  gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/$id" >/dev/null
+                fi
+              done
+          gh release create "$TAG" "out/DGscope-beta-${BETA}-windows-x64.exe"\
+            --draft --verify-tag --title "DGscope Beta ${BETA} – Windows 10 and 11 (64-bit)"\
+            --notes-file out/windows.md --prerelease --target "$GITHUB_SHA"
 
       - name: Verify the draft asset
         env:
