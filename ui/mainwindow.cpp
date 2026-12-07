@@ -2899,6 +2899,7 @@ void MainWindow::showVirtualDialog()
 
 void MainWindow::refreshPorts()
 {
+    const QString selected = m_ports->currentData().toString();
     m_ports->clear();
     // ZOYI CDC ports first, everything else after, in system order.
     const auto ports = QSerialPortInfo::availablePorts();
@@ -2912,6 +2913,9 @@ void MainWindow::refreshPorts()
             continue;
         m_ports->addItem(p.portName(), p.portName());
     }
+    const int index = selected.isEmpty() ? -1 : m_ports->findData(selected);
+    if (index >= 0)
+        m_ports->setCurrentIndex(index);
 }
 
 void MainWindow::toggleConnect()
@@ -2954,7 +2958,6 @@ void MainWindow::onOpened(const QString &port)
     m_connect->setIcon(connectionIcon(true));
     m_connect->setToolTip(tr("Verbreken") + QLatin1Char('\n') + tr("Verbreek de verbinding met de meter"));
     m_ports->setEnabled(false);
-    m_refresh->setEnabled(false);
     setChipState(QStringLiteral("ok"), virtualLink ? tr("VIRTUEEL") : tr("ONLINE"));
     setLinkChip(virtualLink ? QStringLiteral("#fbbf24") : QStringLiteral("#4ade80"),
                 virtualLink ? tr("Virtuele meter") : port);
