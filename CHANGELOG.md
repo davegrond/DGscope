@@ -1,5 +1,15 @@
 # Changelog
 
+## Beta 1.32 – 2026-12-07
+
+### New in Beta 1.32
+
+- **The port rescan button keeps its place in the toolbar.** While a meter is
+  connected the port picker is locked, but the rescan button beside it no
+  longer dims to the flat disabled face: it keeps the same gradient, border
+  and hover as the other toolbar buttons. A rescan leaves the selected port
+  in place, so the next connection still starts from the port you chose.
+
 ## Beta 1.31 – 2026-12-07
 
 - **Compact port and buffer pickers.** The toolbar's serial-port and
