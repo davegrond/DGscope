@@ -923,7 +923,7 @@ RecordDepthBox::RecordDepthBox(QWidget *parent)
 {
     setAccessibleName(tr("Opnamediepte per kanaal"));
     setToolTip(tr("Geheugendiepte per kanaal. De meter kiest een passend opnamegeheugen."));
-    setPlaceholderText(tr("Geheugen"));
+    setPlaceholderText(QStringLiteral("--"));
     setEnabled(false); // enabled by setOnline() once the meter reports a depth
     connect(this, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
         if (index >= 0 && index < m_depthPresets)
@@ -948,7 +948,7 @@ void RecordDepthBox::setDepth(int points, int channels)
         // The firmware budgets 64K–512K total, divided among active channels.
         for (int kib : {32, 64, 128, 256, 512})
             if ((kib != 32 || channels != 1) && (kib != 512 || channels != 2))
-                addItem(tr("%1K punten").arg(kib), kib * 1024);
+                addItem(tr("%1K").arg(kib), kib * 1024);
         m_depthPresets = count();
     }
     const int reportedIndex = findData(points);
@@ -956,8 +956,8 @@ void RecordDepthBox::setDepth(int points, int channels)
         removeItem(m_depthPresets);
     int index = reportedIndex;
     if (points > 0 && index < 0) {
-        const QString label = points % 1024 == 0 ? tr("%1K punten").arg(points / 1024)
-                                                 : tr("%1 punten").arg(points);
+        const QString label = points % 1024 == 0 ? tr("%1K").arg(points / 1024)
+                                                 : tr("%1").arg(points);
         addItem(label, points);
         index = m_depthPresets;
     }

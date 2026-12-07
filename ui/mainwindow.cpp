@@ -597,20 +597,29 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_ports = new QComboBox(topbar);
     m_ports->setObjectName(QStringLiteral("portCombo"));
     m_ports->setToolTip(tr("Seriële poort van de meter"));
-    m_ports->setFixedSize(78, 27);
+    // Five characters is the widest label the picker shows (WIFI, COM10).
+    // Size to that text plus the stylesheet padding and the arrow, no more.
+    QFont comboFont = theme::monoFont();
+    comboFont.setPixelSize(12);
+    const QFontMetrics comboMetrics(comboFont);
+    constexpr int kComboChrome = 30; // 7 px left + 21 px right padding + borders
+    m_ports->setFixedSize(comboMetrics.horizontalAdvance(QStringLiteral("00000")) + kComboChrome,
+                          theme::kScopeButtonHeight);
     m_ports->view()->setMinimumWidth(310);
     m_ports->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     m_ports->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    m_ports->setMinimumContentsLength(6);
+    m_ports->setMinimumContentsLength(5);
     // Record depth next to the link, so it is reachable without the front
     // panel; the presets follow the active channel count (ACQ:MDEP).
     m_bufferDepth = new RecordDepthBox(topbar);
     m_bufferDepth->setObjectName(QStringLiteral("bufferCombo"));
-    m_bufferDepth->setFixedSize(128, 27);
+    // The depth label is at most four characters (512K).
+    m_bufferDepth->setFixedSize(comboMetrics.horizontalAdvance(QStringLiteral("0000")) + kComboChrome,
+                                theme::kScopeButtonHeight);
     m_bufferDepth->view()->setMinimumWidth(150);
     m_bufferDepth->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     m_bufferDepth->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    m_bufferDepth->setMinimumContentsLength(11);
+    m_bufferDepth->setMinimumContentsLength(4);
     linkRow->addWidget(m_bufferDepth);
     linkRow->addWidget(m_ports);
     connect(m_ports, &QComboBox::currentTextChanged, this, [this](const QString &text) {

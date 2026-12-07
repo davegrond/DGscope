@@ -694,36 +694,41 @@ QPushButton[cls]:disabled {
 
 /* port picker (.val / .dropdown look) ----------------------------------- */
 
+/* Same face as the toolbar buttons, so the pickers sit in the bar instead
+   of reading as two dark form fields. */
 QComboBox#portCombo,
 QComboBox#bufferCombo {
-    background: #0b1120;
-    border: 1px solid #1d2c44;
-    border-radius: 4px;
-    padding: 3px 21px 3px 7px;
-    color: #e2e8f0;
+    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #495a65,stop:0.26 #374852,stop:0.68 #303f49,stop:1 #17222b);
+    border: 1px solid #495a65;
+    border-top-color: #637681;
+    border-bottom: 2px solid #111a22;
+    border-radius: 5px;
+    padding: 2px 2px 2px 7px;
+    color: #eef5fa;
     font-family: "%MONO%";
     font-size: 12px;
 }
 QComboBox#portCombo:hover,
 QComboBox#bufferCombo:hover {
-    border-color: #334c73;
+    background: #4a6374;
+    border-color: #7a929f;
 }
 QComboBox#portCombo:focus,
 QComboBox#bufferCombo:focus {
-    border-color: #2a6a9e;
+    border-color: #8fc4e8;
 }
 QComboBox#portCombo::drop-down,
 QComboBox#bufferCombo::drop-down {
     border: none;
-    width: 20px;
+    width: 18px;
 }
 QComboBox#portCombo::down-arrow,
 QComboBox#bufferCombo::down-arrow {
-    width: 0;
-    height: 0;
-    border-left: 4px solid transparent;
-    border-right: 4px solid transparent;
-    border-top: 5px solid #94a3b8;
+    width: 7px;
+    height: 4px;
+    background: #cfdce8;
+    border: none;
+    border-radius: 1px;
 }
 QComboBox QAbstractItemView {
     background: #101c30;
