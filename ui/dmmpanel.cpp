@@ -242,16 +242,16 @@ class DmmBarGraph : public QWidget {
 public:
     explicit DmmBarGraph(QWidget *parent) : QWidget(parent)
     {
-        setFixedHeight(74);
+        setMinimumHeight(56);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
         setObjectName(QStringLiteral("dmmBarGraph"));
         setAccessibleName(tr("Balkgrafiek actuele meting"));
     }
 
-    void setReading(double value, double range, bool bipolar, const QString &unit)
+    void setReading(double value, double range, const QString &unit)
     {
         m_value = value;
         m_range = range;
-        m_bipolar = bipolar;
         m_unit = unit;
         update();
     }
@@ -264,13 +264,12 @@ protected:
         painter.fillRect(rect(), background);
         const double left = 8.0;
         const double right = width() - 8.0;
-        const double zero = m_bipolar ? (left + right) / 2.0 : left;
+        // The readout already shows the sign, so this is a plain level from
+        // zero at the left to full scale at the right.
         const double ratio = std::isfinite(m_value) && m_range > 0.0
-            ? qBound(-1.0, m_value / m_range, 1.0) : 0.0;
-        const double end = zero + ratio * (right - zero);
+            ? qBound(0.0, std::abs(m_value) / m_range, 1.0) : 0.0;
         constexpr int segments = 40;
-        const double fillStart = qMin(zero, end);
-        const double fillEnd = qMax(zero, end);
+        const double fillEnd = left + (right - left) * ratio;
         const double segment = (right - left) / segments;
         // Four steps of the theme's accent, from a dim tint at the zero line
         // to the full accent at full scale. Mixing into the bar's own
@@ -287,21 +286,19 @@ protected:
         }
         for (int i = 0; i < segments; ++i) {
             const double x = left + segment * i;
-            const double center = x + segment / 2.0;
-            // The colour follows magnitude, so zero is the dim step in both
-            // directions on a signed scale.
-            const double level = std::abs(center - zero) / (right - zero);
+            // The colour follows the position on the scale: dim at zero, the
+            // full accent at full scale.
+            const double level = (i + 0.5) / segments;
             const QColor &color = step[qMin(bands - 1, int(level * bands))];
             const QRectF cell(x, 8, qMax(1.0, segment - 2.0), height() - 34);
             QColor dimmed = color;
             dimmed.setAlpha(38);
             painter.fillRect(cell, dimmed);
 
-            const double litStart = qMax(cell.left(), fillStart);
             const double litEnd = qMin(cell.right(), fillEnd);
-            if (litStart >= litEnd)
+            if (cell.left() >= litEnd)
                 continue;
-            painter.fillRect(QRectF(litStart, cell.top(), litEnd - litStart, cell.height()), color);
+            painter.fillRect(QRectF(cell.left(), cell.top(), litEnd - cell.left(), cell.height()), color);
         }
 
         constexpr int subdivisionsPerLabel = 10;
@@ -323,7 +320,7 @@ protected:
             painter.drawLine(x, tickTop, x, tickTop + (major ? 7 : 4));
             if (!major || m_range <= 0.0)
                 continue;
-            const double value = (m_bipolar ? 2.0 * fraction - 1.0 : fraction) * m_range / factor;
+            const double value = fraction * m_range / factor;
             QString label = QLocale().toString(value, 'g', 4);
             if (!unit.isEmpty())
                 label += QLatin1Char(' ') + unit;
@@ -338,7 +335,6 @@ protected:
 private:
     double m_value = 0.0;
     double m_range = 0.0;
-    bool m_bipolar = false;
     QString m_unit;
 };
 
@@ -380,7 +376,7 @@ DmmPanel::DmmPanel(QWidget *parent, bool compact, bool largeDisplay)
         });
         big->addWidget(m_functions, 1);
         big->addSpacing(7);
-    } else if (!compact) {
+    } else if (!compact && !largeDisplay) {
         big->addStretch(1);
     }
     m_readout = new DmmReadout(largeDisplay ? 80 : (compact ? 26 : 96),
@@ -389,13 +385,17 @@ DmmPanel::DmmPanel(QWidget *parent, bool compact, bool largeDisplay)
     if (largeDisplay)
         m_readout->setMinimumHeight(94);
     big->addWidget(m_readout);
-    if (!compact || largeDisplay)
-        big->addStretch(1);
-    root->addLayout(big);
     if (largeDisplay) {
+        // The bar shares the readout row: without a negative half it only
+        // shows the level, so it fits next to the display at the same height.
         m_barGraph = new DmmBarGraph(this);
-        root->addWidget(m_barGraph);
+        m_barGraph->setMinimumHeight(m_readout->minimumHeight());
+        big->addSpacing(14);
+        big->addWidget(m_barGraph, 1);
+    } else if (!compact) {
+        big->addStretch(1);
     }
+    root->addLayout(big);
 
     m_second = new QLabel(this);
     m_second->setProperty("valueSurface", true);
@@ -629,7 +629,7 @@ void DmmPanel::setActive(bool on)
         m_timer->stop();
         setReadout(QStringLiteral("-----"));
         if (m_barGraph)
-            m_barGraph->setReading(0.0, 0.0, false, {});
+            m_barGraph->setReading(0.0, 0.0, {});
         m_second->clear();
         m_flags->clear();
         if (m_log->isChecked())
@@ -789,8 +789,7 @@ void DmmPanel::applyResult(const QString &text)
         double range = std::isfinite(reported) && reported > 0.0 ? reported : 0.0;
         if (range == 0.0 && std::isfinite(value) && value != 0.0)
             range = std::pow(10.0, std::ceil(std::log10(std::abs(value))));
-        const bool bipolar = fn == 0 || fn == 6 || fn == 8 || fn == 10 || fn == 12 || value < 0.0;
-        m_barGraph->setReading(value, range, bipolar, unit);
+        m_barGraph->setReading(value, range, unit);
     }
     const int autoR = p.at(6).toInt();
     const bool hold = p.at(7).toInt() != 0;
