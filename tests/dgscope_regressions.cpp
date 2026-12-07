@@ -1,6 +1,8 @@
 #include "core/version.h"
 #include "core/diagnosticreport.h"
 #include "core/linkdiagnostics.h"
+#include "core/measlog.h"
+#include "core/measstats.h"
 #include "core/measure.h"
 #include "core/updatecheck.h"
 #include "ui/connectioncheckdialog.h"
@@ -1251,6 +1253,120 @@ void checkMathAutoScale()
     std::puts("PASS: the math trace gets its own scale and center");
 }
 
+void checkMeasurementStats()
+{
+    using namespace measstats;
+    Series series;
+    require(series.empty() && std::isnan(series.value(Average)),
+            "an empty window has no statistics");
+    series.add(0.0, 1.0);
+    series.add(1.0, 3.0);
+    series.add(2.0, 5.0);
+    require(series.count() == 3, "every update lands in the window");
+    require(std::abs(series.value(Average) - 3.0) < 1e-9, "the average is the mean of the window");
+    require(std::abs(series.value(Minimum) - 1.0) < 1e-9, "the minimum is the lowest sample");
+    require(std::abs(series.value(Maximum) - 5.0) < 1e-9, "the maximum is the highest sample");
+    require(std::abs(series.value(Deviation) - std::sqrt(8.0 / 3.0)) < 1e-9,
+            "the deviation is the distance to the average");
+    require(text(1.0, meas::Vpp) == QStringLiteral("1.00 V"),
+            "a statistic uses the readout's digits and unit");
+    require(text(qQNaN(), meas::Vpp) == QStringLiteral("--"),
+            "an empty statistic shows a dash");
+
+    // The window holds ten seconds: 0..12 s leaves 2..12.
+    series.clear();
+    for (int i = 0; i <= 12; ++i)
+        series.add(i, i);
+    require(series.count() == 11 && std::abs(series.value(Minimum) - 2.0) < 1e-9,
+            "samples older than the window are dropped");
+    require(series.values().size() == series.count(), "the trend sees the whole window");
+
+    // ...and at most kWindowSamples of them.
+    series.clear();
+    for (int i = 0; i < 400; ++i)
+        series.add(0.0, i);
+    require(series.count() == kWindowSamples && std::abs(series.value(Maximum) - 399.0) < 1e-9,
+            "a full window keeps the newest samples");
+    std::puts("PASS: measurement statistics window");
+}
+
+void checkMeasurementLog()
+{
+    QTemporaryDir dir;
+    require(dir.isValid(), "create a temporary directory for the measurement log");
+    const QString path = dir.filePath(QStringLiteral("metingen.csv"));
+
+    const QVector<measlog::Column> columns = {{0, meas::Vpp}, {0, meas::Freq}, {1, meas::Duty}};
+    require(columns.at(0).header() == QStringLiteral("ch1_vpp_V"),
+            "a column names its channel, readout and unit");
+    require(columns.at(2).header() == QStringLiteral("ch2_duty_pct"),
+            "a percentage gets a readable suffix");
+
+    measlog::Csv log;
+    QString error;
+    require(log.open(path, columns, &error), "the measurement log opens a csv file");
+    require(log.isOpen() && log.rows() == 0, "an open log starts empty");
+    log.write(QStringLiteral("2026-12-07T10:00:00.000"), {1.5, 1000.0, 45.25});
+    log.write(QStringLiteral("2026-12-07T10:00:00.250"), {qQNaN(), 1001.0, qQNaN()});
+    require(log.rows() == 2, "every update adds a row");
+    log.close();
+    require(!log.isOpen(), "closing the log releases the file");
+
+    QFile file(path);
+    require(file.open(QIODevice::ReadOnly | QIODevice::Text), "the log is on disk");
+    const QStringList lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'));
+    require(lines.value(0) == QStringLiteral("time,ch1_vpp_V,ch1_f_Hz,ch2_duty_pct"),
+            "the header names the time and every column");
+    require(lines.value(1) == QStringLiteral("2026-12-07T10:00:00.000,1.5,1000,45.25"),
+            "a row holds the timestamp and the values");
+    require(lines.value(2) == QStringLiteral("2026-12-07T10:00:00.250,,1001,"),
+            "a missing value leaves its cell empty");
+    std::puts("PASS: measurement csv log");
+}
+
+void checkMeasurementOptions()
+{
+    QTemporaryDir dir;
+    require(dir.isValid(), "create a temporary directory for the bar log");
+    const QString path = dir.filePath(QStringLiteral("balk.csv"));
+
+    MeasBar bar;
+    auto frame = sineCapture(true, 1);
+    frame.settled = true;
+    frame.ch[0].yorg = 128.0; // centre the sine: zero volts is code 0
+    bar.setFrame(frame);
+
+    require((bar.options(0, meas::Vpp) & MeasBar::Log) != 0, "a measurement logs by default");
+    auto *stats = bar.findChild<QWidget *>(QStringLiteral("measStats"));
+    require(stats && stats->isHidden(), "statistics stay out of sight until they are asked for");
+
+    bar.setOptions(0, meas::Vpp, MeasBar::Stats | MeasBar::Trend | MeasBar::Log);
+    require(stats && !stats->isHidden(), "the statistics table appears when enabled");
+    auto *mean = bar.findChild<QLabel *>(QStringLiteral("measMean0_1"));
+    auto *trend = bar.findChild<QWidget *>(QStringLiteral("measTrend0_1"));
+    require(mean && mean->text().endsWith(QStringLiteral("V")),
+            "the average carries the readout's unit");
+    require(trend && !trend->isHidden(), "the trend line sits next to the statistics");
+
+    QString error;
+    require(bar.startLog(path, &error), "the measurement log opens");
+    require(bar.logging() && bar.logPath() == path, "the bar reports its log");
+    bar.stopLog();
+    require(!bar.logging(), "the log stops on request");
+
+    QFile file(path);
+    require(file.open(QIODevice::ReadOnly | QIODevice::Text), "the bar log is on disk");
+    const QStringList lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'));
+    require(lines.value(0) == QStringLiteral("time,ch1_f_Hz,ch1_vpp_V,ch1_rms_V,ch2_f_Hz,ch2_vpp_V,ch2_duty_pct"),
+            "the log names every logged measurement");
+    const QStringList cells = lines.value(1).split(QLatin1Char(','));
+    require(cells.size() == 7, "a row has a cell per logged measurement plus the time");
+    require(cells.value(2).toDouble() > 0.2, "the row holds the measured value");
+    require(cells.value(4).isEmpty() && cells.value(5).isEmpty(),
+            "a channel without data leaves its cells empty");
+    std::puts("PASS: measurement statistics, trend and csv log on the bar");
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -1286,6 +1402,9 @@ int main(int argc, char **argv)
     checkMathAndReference();
     checkMathAutoScale();
     checkScopeControlsGrip();
+    checkMeasurementStats();
+    checkMeasurementLog();
+    checkMeasurementOptions();
     checkMeasurementHelp(QStringLiteral("> Ondergrens."), QStringLiteral("? Onzekere waarde."));
     checkFunctionHeading(QStringLiteral("Weergave"));
     language::EnglishTranslator english;

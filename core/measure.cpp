@@ -613,6 +613,7 @@ Result screenBasis(const int8_t *codes, int n, double rate, double zero, double 
 
 const char *tag(Kind k) { return k >= 0 && k < Count ? kTags[k] : ""; }
 const char *name(Kind k) { return k >= 0 && k < Count ? kNames[k] : ""; }
+const char *unit(Kind k) { return k >= 0 && k < Count ? kUnits[k] : ""; }
 
 QString text(const Result &r, Kind k, QString *mark)
 {

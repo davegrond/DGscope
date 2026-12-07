@@ -42,6 +42,7 @@ Cycle findCycle(const float *samples, const float *peaks, int count,
 
 const char *tag(Kind k);   // readout name, such as "Vpp"
 const char *name(Kind k);  // menu name, such as "Peak to peak"
+const char *unit(Kind k);  // "V", "Hz", "s", "%" or empty
 // Value text with the meter's digit rule and SI prefix, such as "1.25 kHz",
 // or "--" when not valid. mark gets "~", ">", "<", "?" or "".
 QString text(const Result &r, Kind k, QString *mark = nullptr);

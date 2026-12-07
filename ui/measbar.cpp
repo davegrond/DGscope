@@ -5,17 +5,80 @@
 
 #include "core/framepump.h"
 
+#include <QDateTime>
+#include <QDir>
+#include <QFileDialog>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
 #include <QMouseEvent>
+#include <QPainter>
+#include <QPolygonF>
 #include <QPushButton>
 #include <QSettings>
+#include <QSignalBlocker>
+#include <QStandardPaths>
+#include <QToolTip>
+#include <QVBoxLayout>
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
+
+// Rolling trend of one readout: the window oldest-first, scaled to its own
+// range. A flat window sits on the middle line, an empty one stays empty.
+// At file scope: MeasBar's header forward declares it.
+class Sparkline : public QWidget {
+public:
+    explicit Sparkline(QWidget *parent = nullptr)
+        : QWidget(parent)
+        , m_color(0x4a, 0xde, 0x80)
+    {
+        setAttribute(Qt::WA_TransparentForMouseEvents, true);
+    }
+    void setValues(const QVector<double> &values)
+    {
+        m_values = values;
+        update();
+    }
+    void setColor(const QColor &color)
+    {
+        m_color = color;
+        update();
+    }
+    QSize sizeHint() const override { return QSize(76, 14); }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.setPen(QPen(QColor(0x1d, 0x2c, 0x44), 1));
+        painter.drawLine(0, height() / 2, width() - 1, height() / 2);
+        if (m_values.size() < 2)
+            return;
+        const auto range = std::minmax_element(m_values.cbegin(), m_values.cend());
+        const double span = *range.second - *range.first;
+        QPolygonF line;
+        line.reserve(m_values.size());
+        for (int i = 0; i < m_values.size(); ++i) {
+            const double x = double(width() - 1) * i / (m_values.size() - 1);
+            const double y = span > 0
+                                 ? 1.0 + (height() - 2) * (1.0 - (m_values.at(i) - *range.first) / span)
+                                 : height() / 2.0;
+            line << QPointF(x, y);
+        }
+        painter.setPen(QPen(m_color, 1.4f));
+        painter.drawPolyline(line);
+    }
+
+private:
+    QVector<double> m_values;
+    QColor m_color;
+};
 
 namespace {
-
 
 QString measurementKey(int channel)
 {
@@ -69,28 +132,96 @@ MeasBar::MeasBar(QWidget *parent)
 {
     setObjectName(QStringLiteral("measCard"));
     setAttribute(Qt::WA_StyledBackground, true);
-    m_sel[0] = {meas::Freq, meas::Vpp, meas::Rms};
-    m_sel[1] = {meas::Freq, meas::Vpp, meas::Duty};
+    m_clock.start();
+    m_slots[0] = {{meas::Freq, Log}, {meas::Vpp, Log}, {meas::Rms, Log}};
+    m_slots[1] = {{meas::Freq, Log}, {meas::Vpp, Log}, {meas::Duty, Log}};
     const QSettings preferences;
     for (int channel = 0; channel < 2; ++channel) {
         const QString key = measurementKey(channel);
         if (!preferences.contains(key))
             continue;
-        m_sel[channel].clear();
+        QList<Slot> stored;
         for (const QVariant &entry : preferences.value(key).toList()) {
             bool valid = false;
             const int index = entry.toInt(&valid);
-            if (!valid || index < 0 || index >= meas::Count || index == meas::Off || index == meas::Fc)
+            if (!valid || index < 0)
                 continue;
-            const auto kind = meas::Kind(index);
-            if (!m_sel[channel].contains(kind))
-                m_sel[channel].append(kind);
+            const auto kind = meas::Kind(index & 0xff);
+            if (kind >= meas::Count || kind == meas::Off || kind == meas::Fc)
+                continue;
+            bool seen = false;
+            for (const Slot &slot : stored)
+                seen = seen || slot.kind == kind;
+            if (seen)
+                continue;
+            Slot slot;
+            slot.kind = kind;
+            // Older entries hold only the kind: no options yet, so log.
+            const unsigned flags = unsigned(index >> 8);
+            slot.options = flags ? flags - 1 : unsigned(Log);
+            stored.append(slot);
         }
+        m_slots[channel] = stored;
     }
-    m_line = new QHBoxLayout(this);
+    auto *root = new QVBoxLayout(this);
+    root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(0);
+    m_line = new QHBoxLayout;
     m_line->setContentsMargins(8, 3, 8, 3);
     m_line->setSpacing(10);
+    root->addLayout(m_line);
+    m_stats = new QWidget(this);
+    m_stats->setObjectName(QStringLiteral("measStats"));
+    auto *statsLayout = new QVBoxLayout(m_stats);
+    statsLayout->setContentsMargins(8, 0, 8, 4);
+    statsLayout->setSpacing(2);
+    m_statsGrid = new QGridLayout;
+    m_statsGrid->setHorizontalSpacing(14);
+    m_statsGrid->setVerticalSpacing(1);
+    m_statsGrid->setColumnStretch(1, 1);
+    statsLayout->addLayout(m_statsGrid);
+    root->addWidget(m_stats);
     rebuild();
+}
+
+unsigned MeasBar::options(int channel, meas::Kind kind) const
+{
+    if (channel < 0 || channel > 1)
+        return 0;
+    for (const Slot &slot : m_slots[channel])
+        if (slot.kind == kind)
+            return slot.options;
+    return 0;
+}
+
+bool MeasBar::has(int channel, meas::Kind kind) const
+{
+    for (const Slot &slot : m_slots[channel])
+        if (slot.kind == kind)
+            return true;
+    return false;
+}
+
+void MeasBar::setOptions(int channel, meas::Kind kind, unsigned flags)
+{
+    if (channel < 0 || channel > 1)
+        return;
+    for (Slot &slot : m_slots[channel]) {
+        if (slot.kind != kind || slot.options == flags)
+            continue;
+        const bool relog = (slot.options ^ flags) & Log;
+        slot.options = flags;
+        saveSelection(channel);
+        // A running log has one column per logged measurement: changing
+        // which ones are logged would move the columns under its header.
+        if (relog && m_log.isOpen())
+            stopLog();
+        if (m_menu)
+            m_rebuild = true;
+        else
+            rebuild();
+        return;
+    }
 }
 
 void MeasBar::setOnline(bool on)
@@ -103,22 +234,35 @@ void MeasBar::setOnline(bool on)
         m_fwHas[c] = false;
         m_decimated[c] = false;
         m_on[c] = false;
+        for (Slot &slot : m_slots[c])
+            slot.series.clear();
     }
+    stopLog();
     rebuild();
     setCounter(false, 0.0, -1, 1);
 }
 
 void MeasBar::rebuild()
 {
+    m_logButton = nullptr;
     while (QLayoutItem *it = m_line->takeAt(0)) {
         delete it->widget();
         delete it;
     }
+    while (QLayoutItem *it = m_statsGrid->takeAt(0)) {
+        delete it->widget();
+        delete it;
+    }
+    for (int c = 0; c < 2; ++c)
+        for (Slot &slot : m_slots[c]) {
+            slot.item = slot.mean = slot.min = slot.max = slot.dev = nullptr;
+            slot.trend = nullptr;
+        }
+
     auto *title = new QLabel(tr("METINGEN"), this);
     title->setProperty("cls", QStringLiteral("cardTitle"));
     m_line->addWidget(title);
     for (int c = 0; c < 2; ++c) {
-        m_items[c].clear();
         if (c == 1) {
             auto *sep = new QFrame(this);
             sep->setObjectName(QStringLiteral("measSep"));
@@ -129,15 +273,16 @@ void MeasBar::rebuild()
         ch->setProperty("cls", QStringLiteral("measCh"));
         theme::setInlineStyle(ch, QStringLiteral("color:%1").arg(theme::channelToken(c)));
         m_line->addWidget(ch);
-        for (meas::Kind k : m_sel[c]) {
+        for (Slot &slot : m_slots[c]) {
             auto *item = new QLabel(this);
             item->setProperty("cls", QStringLiteral("measItem"));
             item->setCursor(Qt::PointingHandCursor);
-            item->setToolTip(tr("%1. Klik om te verwijderen").arg(tr(meas::name(k))));
+            item->setToolTip(tr("%1. Klik om te verwijderen, rechtsklik voor statistieken, trend en CSV.")
+                                 .arg(tr(meas::name(slot.kind))));
             item->installEventFilter(this);
             item->setProperty("measCh", c);
-            item->setProperty("measKind", int(k));
-            m_items[c].append(item);
+            item->setProperty("measKind", int(slot.kind));
+            slot.item = item;
             m_line->addWidget(item);
         }
         auto *add = new QPushButton(QStringLiteral("+"), this);
@@ -158,11 +303,85 @@ void MeasBar::rebuild()
     m_counter->setToolTip(tr("Frequentieteller van de meter op het triggerkanaal (MEAS:FCNT?, "
                              "MEAS:FCNT:QUAL?)"));
     m_line->addWidget(m_counter);
+    m_logButton = new QPushButton(tr("CSV"), this);
+    m_logButton->setObjectName(QStringLiteral("measLogButton"));
+    m_logButton->setProperty("cls", QStringLiteral("measAdd"));
+    m_logButton->setCheckable(true);
+    m_logButton->setChecked(m_log.isOpen());
+    m_logButton->setToolTip(tr("Log de meetwaarden naar een CSV-bestand, een regel per verversing"));
+    m_logButton->setAccessibleName(m_logButton->toolTip());
+    connect(m_logButton, &QPushButton::toggled, this, &MeasBar::askLog);
+    m_line->addWidget(m_logButton);
+
+    buildStats();
+
     if (m_counterText.isEmpty())
         setCounter(false, 0.0, -1, 1);
     else
         theme::setRichText(m_counter, m_counterText);
     paintValues();
+}
+
+// The table under the line: one row per measurement that shows statistics,
+// a trend line, or both.
+void MeasBar::buildStats()
+{
+    bool any = false;
+    for (int c = 0; c < 2 && !any; ++c)
+        for (const Slot &slot : m_slots[c])
+            any = any || (slot.options & (Stats | Trend));
+    m_stats->setVisible(any);
+    if (!any)
+        return;
+
+    int row = 0;
+    const auto head = [this, &row](int column, const QString &text) {
+        auto *label = new QLabel(text, m_stats);
+        label->setProperty("cls", QStringLiteral("measStatHead"));
+        m_statsGrid->addWidget(label, row, column);
+    };
+    head(2, tr("gem."));
+    head(3, tr("min"));
+    head(4, tr("max"));
+    head(5, tr("σ"));
+    ++row;
+    for (int c = 0; c < 2; ++c) {
+        for (Slot &slot : m_slots[c]) {
+            const bool stats = slot.options & Stats;
+            if (!stats && !(slot.options & Trend))
+                continue;
+            auto *ch = new QLabel(QStringLiteral("CH%1").arg(c + 1), m_stats);
+            ch->setProperty("cls", QStringLiteral("measCh"));
+            theme::setInlineStyle(ch, QStringLiteral("color:%1").arg(theme::channelToken(c)));
+            m_statsGrid->addWidget(ch, row, 0);
+            auto *tag = new QLabel(tr(meas::tag(slot.kind)), m_stats);
+            tag->setProperty("cls", QStringLiteral("measStatTag"));
+            m_statsGrid->addWidget(tag, row, 1);
+            const auto value = [this, c, &slot, row](int column, const QString &field,
+                                                     QLabel **out) {
+                auto *label = new QLabel(QStringLiteral("--"), m_stats);
+                label->setProperty("cls", QStringLiteral("measStat"));
+                label->setObjectName(QStringLiteral("meas%1%2_%3").arg(field).arg(c).arg(int(slot.kind)));
+                m_statsGrid->addWidget(label, row, column, Qt::AlignRight);
+                *out = label;
+            };
+            if (stats) {
+                value(2, QStringLiteral("Mean"), &slot.mean);
+                value(3, QStringLiteral("Min"), &slot.min);
+                value(4, QStringLiteral("Max"), &slot.max);
+                value(5, QStringLiteral("Dev"), &slot.dev);
+            }
+            if (slot.options & Trend) {
+                auto *spark = new Sparkline(m_stats);
+                spark->setObjectName(QStringLiteral("measTrend%1_%2").arg(c).arg(int(slot.kind)));
+                spark->setColor(QColor(theme::channelToken(c)));
+                spark->setFixedSize(spark->sizeHint());
+                m_statsGrid->addWidget(spark, row, 6);
+                slot.trend = spark;
+            }
+            ++row;
+        }
+    }
 }
 
 void MeasBar::setCounter(bool known, double hz, int quality, int channel)
@@ -199,20 +418,31 @@ void MeasBar::setCounter(bool known, double hz, int quality, int channel)
 void MeasBar::saveSelection(int channel) const
 {
     QVariantList selection;
-    for (meas::Kind kind : m_sel[channel])
-        selection.append(int(kind));
+    for (const Slot &slot : m_slots[channel])
+        selection.append(int(slot.kind) | int((slot.options + 1) << 8));
     QSettings().setValue(measurementKey(channel), selection);
 }
 
 bool MeasBar::eventFilter(QObject *o, QEvent *e)
 {
-    if (e->type() == QEvent::MouseButtonRelease) {
-        const QVariant ch = o->property("measCh"), k = o->property("measKind");
-        if (ch.isValid() && k.isValid()) {
-            const int channel = ch.toInt();
-            m_sel[channel].removeAll(meas::Kind(k.toInt()));
+    const QVariant ch = o->property("measCh"), k = o->property("measKind");
+    if (ch.isValid() && k.isValid()) {
+        const int channel = ch.toInt();
+        const auto kind = meas::Kind(k.toInt());
+        if (e->type() == QEvent::MouseButtonRelease
+            && static_cast<QMouseEvent *>(e)->button() == Qt::LeftButton) {
+            for (int i = 0; i < m_slots[channel].size(); ++i)
+                if (m_slots[channel].at(i).kind == kind) {
+                    m_slots[channel].removeAt(i);
+                    break;
+                }
             saveSelection(channel);
             QMetaObject::invokeMethod(this, &MeasBar::rebuild, Qt::QueuedConnection);
+            return true;
+        }
+        if (e->type() == QEvent::ContextMenu) {
+            if (auto *widget = qobject_cast<QWidget *>(o))
+                itemMenu(channel, kind, widget);
             return true;
         }
     }
@@ -224,16 +454,53 @@ void MeasBar::addMenu(int ch, QPushButton *anchor)
     QMenu menu(this);
     for (int i = 0; i < meas::Count; ++i) {
         const auto k = meas::Kind(i);
-        if (k == meas::Off || k == meas::Fc || m_sel[ch].contains(k))
+        if (k == meas::Off || k == meas::Fc || has(ch, k))
             continue;
         menu.addAction(tr(meas::name(k)), this, [this, ch, k] {
-            m_sel[ch].append(k);
+            Slot slot;
+            slot.kind = k;
+            slot.options = Log;
+            m_slots[ch].append(slot);
             saveSelection(ch);
             QMetaObject::invokeMethod(this, &MeasBar::rebuild, Qt::QueuedConnection);
         });
     }
     if (!menu.isEmpty())
         menu.exec(anchor->mapToGlobal(QPoint(0, anchor->height())));
+}
+
+void MeasBar::itemMenu(int ch, meas::Kind kind, QWidget *anchor)
+{
+    QMenu menu(this);
+    const auto toggle = [this, &menu, ch, kind](unsigned bit, const QString &text) {
+        QAction *action = menu.addAction(text);
+        action->setCheckable(true);
+        action->setChecked(options(ch, kind) & bit);
+        connect(action, &QAction::toggled, this, [this, ch, kind, bit](bool on) {
+            const unsigned current = options(ch, kind);
+            setOptions(ch, kind, on ? current | bit : current & ~bit);
+        });
+    };
+    toggle(Stats, tr("Statistieken"));
+    toggle(Trend, tr("Trend"));
+    toggle(Log, tr("CSV-log"));
+    menu.addSeparator();
+    menu.addAction(tr("Verwijderen"), this, [this, ch, kind] {
+        for (int i = 0; i < m_slots[ch].size(); ++i)
+            if (m_slots[ch].at(i).kind == kind) {
+                m_slots[ch].removeAt(i);
+                break;
+            }
+        saveSelection(ch);
+        QMetaObject::invokeMethod(this, &MeasBar::rebuild, Qt::QueuedConnection);
+    });
+    m_menu = true;
+    menu.exec(anchor->mapToGlobal(QPoint(0, anchor->height())));
+    m_menu = false;
+    if (m_rebuild) {
+        m_rebuild = false;
+        rebuild();
+    }
 }
 
 void MeasBar::paintValues()
@@ -244,23 +511,115 @@ void MeasBar::paintValues()
             const QString val = m_on[c] ? meas::text(m_res[c], k, &mark) : QStringLiteral("--");
             emit scopeReadoutChanged(c, k, mark + val);
         }
-        for (QLabel *item : m_items[c]) {
-            const auto k = meas::Kind(item->property("measKind").toInt());
+        for (const Slot &slot : m_slots[c]) {
+            if (!slot.item)
+                continue;
+            const auto k = slot.kind;
             QString mark;
             const QString val = m_on[c] ? meas::text(m_res[c], k, &mark) : QStringLiteral("--");
-            theme::setRichText(item, QStringLiteral("<span style=\"color:#94a3b8;font-size:11px\">%1%2"
-                                         "</span>&nbsp;%3")
-                              .arg(tr(meas::tag(k)), mark.toHtmlEscaped(),
-                                   val.toHtmlEscaped()));
-            QString tip = tr("%1. Klik om te verwijderen").arg(tr(meas::name(k)));
+            theme::setRichText(slot.item, QStringLiteral("<span style=\"color:#94a3b8;font-size:11px\">%1%2"
+                                                         "</span>&nbsp;%3")
+                                              .arg(tr(meas::tag(k)), mark.toHtmlEscaped(),
+                                                   val.toHtmlEscaped()));
+            QString tip = tr("%1. Klik om te verwijderen, rechtsklik voor statistieken, trend en CSV.")
+                              .arg(tr(meas::name(k)));
             if (!m_on[c] && !m_why[c].isEmpty())
                 tip = m_why[c] + QStringLiteral("\n") + tip;
             const QString explanation = language::measurementMarkHelp(mark.isEmpty() ? QChar() : mark.at(0));
             if (!explanation.isEmpty())
                 tip.prepend(explanation + QLatin1Char('\n'));
-            item->setToolTip(tip);
+            slot.item->setToolTip(tip);
         }
     }
+    refreshStats();
+}
+
+void MeasBar::refreshStats()
+{
+    for (const QList<Slot> &channel : m_slots) {
+        for (const Slot &slot : channel) {
+            const auto show = [&slot](QLabel *label, measstats::Stat stat) {
+                if (label)
+                    label->setText(measstats::text(slot.series.value(stat), slot.kind));
+            };
+            show(slot.mean, measstats::Average);
+            show(slot.min, measstats::Minimum);
+            show(slot.max, measstats::Maximum);
+            show(slot.dev, measstats::Deviation);
+            if (slot.trend)
+                slot.trend->setValues(slot.series.values());
+        }
+    }
+}
+
+bool MeasBar::startLog(const QString &path, QString *error)
+{
+    QVector<measlog::Column> columns;
+    for (int c = 0; c < 2; ++c)
+        for (const Slot &slot : m_slots[c])
+            if (slot.options & Log)
+                columns.append({c, slot.kind});
+    if (columns.isEmpty()) {
+        if (error)
+            *error = tr("Zet bij een meting de optie CSV-log aan.");
+        return false;
+    }
+    QString detail;
+    if (!m_log.open(path, columns, &detail)) {
+        if (error)
+            *error = tr("Kan %1 niet schrijven: %2").arg(path, detail);
+        return false;
+    }
+    logRow(); // the first row is the state at this moment
+    return true;
+}
+
+void MeasBar::stopLog()
+{
+    m_log.close();
+    if (m_logButton && m_logButton->isChecked()) {
+        const QSignalBlocker blocker(m_logButton);
+        m_logButton->setChecked(false);
+    }
+}
+
+void MeasBar::askLog(bool on)
+{
+    if (!on) {
+        stopLog();
+        return;
+    }
+    if (m_log.isOpen())
+        return;
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    const QString def = QDir(dir).filePath(
+        QStringLiteral("zoyi_metingen_%1.csv")
+            .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"))));
+    const QString path = QFileDialog::getSaveFileName(this, tr("Meetwaarden loggen"), def,
+                                                      tr("CSV (*.csv)"));
+    QString error;
+    if (!path.isEmpty() && startLog(path, &error))
+        return;
+    if (m_logButton) {
+        const QSignalBlocker blocker(m_logButton);
+        m_logButton->setChecked(false);
+    }
+    if (!path.isEmpty())
+        QToolTip::showText(m_logButton->mapToGlobal(QPoint(0, m_logButton->height())), error,
+                           m_logButton);
+}
+
+void MeasBar::logRow()
+{
+    if (!m_log.isOpen())
+        return;
+    const double none = std::numeric_limits<double>::quiet_NaN();
+    QVector<double> values;
+    for (int c = 0; c < 2; ++c)
+        for (const Slot &slot : m_slots[c])
+            if (slot.options & Log)
+                values.append(m_on[c] && m_res[c].has(slot.kind) ? m_res[c].v[slot.kind] : none);
+    m_log.write(QDateTime::currentDateTime().toString(Qt::ISODateWithMs), values);
 }
 
 void MeasBar::setFirmwareMeas(int ch, const meas::Result &res)
@@ -306,5 +665,15 @@ void MeasBar::setFrame(const WaveFrame &f)
         m_on[c] = m_res[c].valid;
         m_why[c].clear();
     }
+    // The statistics and the trend follow the same updates as the readouts.
+    const double seconds = m_clock.elapsed() / 1000.0;
+    for (int c = 0; c < 2; ++c) {
+        if (!m_on[c])
+            continue;
+        for (Slot &slot : m_slots[c])
+            if (m_res[c].has(slot.kind))
+                slot.series.add(seconds, m_res[c].v[slot.kind]);
+    }
     paintValues();
+    logRow();
 }

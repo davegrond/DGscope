@@ -921,5 +921,13 @@
   "Kopieer de golfvorm als PNG naar het klembord (Ctrl+Shift+C)": "Copy the waveform to the clipboard as a PNG (Ctrl+Shift+C)",
   "Golfvorm naar het klembord gekopieerd (PNG)": "Waveform copied to the clipboard (PNG)",
   "Geen signaal? Start de virtuele meter.": "No signal? Start the virtual meter.",
-  "Virtuele meter starten": "Start virtual meter"
+  "Virtuele meter starten": "Start virtual meter",
+  "CSV-log": "CSV log",
+  "Log de meetwaarden naar een CSV-bestand, een regel per verversing": "Log the measurements to a CSV file, one row per update",
+  "Meetwaarden loggen": "Log measurements",
+  "Statistieken": "Statistics",
+  "Trend": "Trend",
+  "%1. Klik om te verwijderen, rechtsklik voor statistieken, trend en CSV.": "%1. Click to remove, right-click for statistics, trend and CSV.",
+  "Zet bij een meting de optie CSV-log aan.": "Turn on the CSV log option of a measurement.",
+  "Kan %1 niet schrijven: %2": "Cannot write %1: %2"
 }

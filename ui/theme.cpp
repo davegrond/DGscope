@@ -1108,6 +1108,21 @@ QLabel[cls="measItem"] {
 QLabel[cls="measItem"]:hover {
     color: #f87171;
 }
+QLabel[cls="measStat"] {
+    color: #cbd5e1;
+    font-family: "%MONO%";
+    font-size: 11px;
+}
+QLabel[cls="measStatTag"] {
+    color: #94a3b8;
+    font-family: "%MONO%";
+    font-size: 11px;
+}
+QLabel[cls="measStatHead"] {
+    color: #64748b;
+    font-size: 10px;
+    letter-spacing: 1px;
+}
 QPushButton[cls="measAdd"] {
     background: transparent;
     border: 1px solid #1d2c44;
@@ -1120,6 +1135,10 @@ QPushButton[cls="measAdd"] {
 QPushButton[cls="measAdd"]:hover {
     color: #e2e8f0;
     border-color: #3b557f;
+}
+QPushButton[cls="measAdd"]:checked {
+    color: #4ade80;
+    border-color: #2f6f4f;
 }
 
 /* menus + tooltips (.dropdown) ------------------------------------------- */
