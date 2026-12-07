@@ -184,8 +184,10 @@ int main(int argc, char **argv)
                                           QStringLiteral("px"), QStringLiteral("960"));
     const QCommandLineOption logicOption({QStringLiteral("logic")},
         QStringLiteral("Show the logic-level badges: a TTL square on CH1 and a non-TTL square on CH2."));
+    const QCommandLineOption rippleOption({QStringLiteral("ripple")},
+        QStringLiteral("Show the ripple overlay: a 100 mV ripple on a 5 V rail with its Vpp badge."));
     parser.addOptions({out, off, themeOption, languageOption, widthOption, heightOption, virtualOption,
-                       logicOption});
+                       logicOption, rippleOption});
     parser.process(app);
 
     language::EnglishTranslator english;
@@ -270,6 +272,29 @@ int main(int argc, char **argv)
         badges.top[1] = true;
         badges.topText[1] = QStringLiteral("?");
         view->setLogicBadges(badges);
+    }
+
+    if (parser.isSet(rippleOption)) {
+        shown = makeFrame(0.005, 4000, 1000, 42);
+        for (int i = 0; i < shown.ch[0].v.size(); ++i) {
+            const double t = shown.ch[0].xorig + i * shown.ch[0].xinc;
+            const double phase = 2.0 * kPi * 1000.0 * t;
+            shown.ch[0].v[i] = float(5.0 + 0.05 * std::sin(phase));
+        }
+        shown.ch[1].valid = false;
+        for (int c = 0; c < 2; ++c) {
+            shown.ch[c].vdiv = 0.1;
+            shown.ch[c].offs = -5.0;
+            shown.ch[c].yinc = 0.1 / (80.0 / 3.0);
+        }
+        view->setFrame(shown);
+        view->setTrigger(1, 5.0, true);
+        if (auto *rippleButton = window.findChild<QPushButton *>(QStringLiteral("rippleButton"))) {
+            rippleButton->setChecked(true);
+            rippleButton->style()->unpolish(rippleButton);
+            rippleButton->style()->polish(rippleButton);
+            rippleButton->update();
+        }
     }
 
     bar->setOnline(true);

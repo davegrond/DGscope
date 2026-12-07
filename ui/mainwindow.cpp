@@ -563,6 +563,26 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
             updateLogicLevels(m_view->frame());
     });
 
+    m_ripple = iconButton(tlay, "rippleButton", tr("Rimpel"),
+        scopeIcon({{{2,8},{4,8},{5,6},{7,10},{9,6},{11,10},{13,8},{15,8}},
+                   {{3,4},{13,4}}, {{3,12},{13,12}}}));
+    m_ripple->setCheckable(true);
+    m_ripple->setChecked(preferences.value(QStringLiteral("analysis/ripple"), false).toBool());
+    InstrumentLed::onButton(m_ripple);
+    m_ripple->setToolTip(tr("Rimpel") + QLatin1Char('\n')
+        + tr("Zoek een periodieke rimpel en toon de boven- en onderkant met de Vpp. ? bij ruis, clipping of te weinig resolutie."));
+    connect(m_ripple, &QPushButton::toggled, this, [this](bool on) {
+        QSettings().setValue(QStringLiteral("analysis/ripple"), on);
+        m_ripple->style()->unpolish(m_ripple);
+        m_ripple->style()->polish(m_ripple);
+        m_ripple->update();
+        m_rippleClock.invalidate();
+        if (!on)
+            clearRipple();
+        else if (m_view && m_view->hasFrame())
+            updateRipple(m_view->frame());
+    });
+
     auto *stableTrigger = new QPushButton(tr("S-Trigger"), this);
     stableTrigger->setObjectName(QStringLiteral("stableTriggerButton"));
     stableTrigger->setCheckable(true);
@@ -1829,6 +1849,9 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty()
             && m_logicLevels && m_logicLevels->isChecked())
             updateLogicLevels(frame);
+        if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty()
+            && m_ripple && m_ripple->isChecked())
+            updateRipple(frame);
     });
     connect(m_pump, &FramePump::record, m_view, [this](const WaveFrame &record) {
         if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty())
@@ -3114,6 +3137,100 @@ void MainWindow::clearLogicLevels()
         m_view->clearLogicBadges();
 }
 
+void MainWindow::updateRipple(const WaveFrame &frame)
+{
+    if (m_rippleClock.isValid() && m_rippleClock.elapsed() < 180)
+        return;
+    m_rippleClock.restart();
+
+    WaveView::RippleOverlay overlay;
+    overlay.active = true;
+    bool any = false;
+    for (int c = 0; c < 2; ++c) {
+        const ChannelFrame &ch = frame.ch[c];
+        ripple::Result result;
+        if (!ch.valid || ch.v.size() < 32 || !(ch.xinc > 0.0)) {
+            result.status = ripple::Status::Unknown;
+        } else {
+            ripple::Limits limits;
+            limits.known = ch.vdiv > 0.0;
+            limits.minVolts = -4.0 * ch.vdiv - ch.offs;
+            limits.maxVolts = 4.0 * ch.vdiv - ch.offs;
+            limits.lsb = ch.yinc;
+            result = ripple::analyze(ch.v, ch.vHi, ch.xinc, limits);
+        }
+
+        // The first verdict is immediate; later status changes need two
+        // matching frames so a noisy edge cannot flicker the overlay.
+        if (result.status == m_rippleShown[c].status) {
+            m_rippleShown[c] = result;
+            m_rippleCandidate[c] = ripple::Status::Unknown;
+            m_rippleFrames[c] = 0;
+        } else if (m_rippleShown[c].status == ripple::Status::Unknown) {
+            m_rippleShown[c] = result;
+            m_rippleCandidate[c] = ripple::Status::Unknown;
+            m_rippleFrames[c] = 0;
+        } else if (result.status == m_rippleCandidate[c]) {
+            if (++m_rippleFrames[c] >= 2) {
+                m_rippleShown[c] = result;
+                m_rippleCandidate[c] = ripple::Status::Unknown;
+                m_rippleFrames[c] = 0;
+            }
+        } else {
+            m_rippleCandidate[c] = result.status;
+            m_rippleFrames[c] = 1;
+        }
+
+        const ripple::Result &shown = m_rippleShown[c];
+        overlay.ch[c].shown = shown.status != ripple::Status::Unknown;
+        overlay.ch[c].valid = shown.valid();
+        overlay.ch[c].top = shown.top;
+        overlay.ch[c].bottom = shown.bottom;
+        any = any || overlay.ch[c].shown;
+    }
+
+    const bool two = overlay.ch[0].shown && overlay.ch[1].shown;
+    const auto hertzText = [](double hz) {
+        if (!(hz > 0.0) || !std::isfinite(hz))
+            return QStringLiteral("--");
+        if (hz >= 1.0e6)
+            return QStringLiteral("%1 MHz").arg(hz / 1.0e6, 0, 'f', hz >= 1.0e7 ? 0 : 1);
+        if (hz >= 1.0e3)
+            return QStringLiteral("%1 kHz").arg(hz / 1.0e3, 0, 'f', hz >= 1.0e4 ? 0 : 1);
+        return QStringLiteral("%1 Hz").arg(hz, 0, 'f', hz >= 100.0 ? 0 : 1);
+    };
+    for (int c = 0; c < 2; ++c) {
+        if (!overlay.ch[c].shown)
+            continue;
+        const QString prefix = two ? (c == 0 ? QStringLiteral("CH1 ") : QStringLiteral("CH2 "))
+                                   : QString();
+        if (overlay.ch[c].valid) {
+            overlay.ch[c].text = prefix + tr("Rimpel %1 · %2")
+                .arg(fmt::volts(m_rippleShown[c].vpp) + QStringLiteral("pp"),
+                     hertzText(m_rippleShown[c].frequency));
+        } else {
+            overlay.ch[c].text = prefix + QStringLiteral("?");
+        }
+    }
+
+    if (any)
+        m_view->setRippleOverlay(overlay);
+    else
+        m_view->clearRippleOverlay();
+}
+
+void MainWindow::clearRipple()
+{
+    for (int c = 0; c < 2; ++c) {
+        m_rippleShown[c] = ripple::Result{};
+        m_rippleCandidate[c] = ripple::Status::Unknown;
+        m_rippleFrames[c] = 0;
+    }
+    m_rippleClock.invalidate();
+    if (m_view)
+        m_view->clearRippleOverlay();
+}
+
 void MainWindow::onClosed()
 {
     if (m_connectionOpening) {
@@ -3130,6 +3247,7 @@ void MainWindow::onClosed()
     m_virtual = false;
     m_virtualPending = false;
     clearLogicLevels();
+    clearRipple();
     m_view->setSimulated(false);
     if (m_virtualLed)
         m_virtualLed->setLit(false);
@@ -3275,6 +3393,7 @@ void MainWindow::onFailed(const QString &what)
     }
     m_connectionOpening = false;
     clearLogicLevels();
+    clearRipple();
     setChipState(QStringLiteral("wait"), tr("FOUT"));
     setLinkChip(QStringLiteral("#f87171"), tr("verbindingsfout"));
     const QString w = what.toLower();

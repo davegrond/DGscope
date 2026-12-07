@@ -591,7 +591,8 @@ QWidget#controlDock[frontPanel="true"] QFrame[channelCard="true"] QPushButton[cl
 QWidget#topbar QPushButton#smoothButton:checked,
 QWidget#topbar QPushButton#stabilizeButton:checked,
 QWidget#topbar QPushButton#traceGlowButton:checked,
-QWidget#topbar QPushButton#logicLevelsButton:checked {
+QWidget#topbar QPushButton#logicLevelsButton:checked,
+QWidget#topbar QPushButton#rippleButton:checked {
     background: #16634b;
     color: #e7fff0;
 }

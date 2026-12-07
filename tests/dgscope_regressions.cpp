@@ -6,6 +6,7 @@
 #include "core/measstats.h"
 #include "core/measure.h"
 #include "core/metertheme.h"
+#include "core/ripple.h"
 #include "core/firmwarerelease.h"
 #include "core/updatecheck.h"
 #include "ui/connectioncheckdialog.h"
@@ -772,6 +773,138 @@ void checkLogicLevels()
         require(led && !led->property("lit").toBool(), "the logic-level LED goes dark again");
     }
     std::puts("PASS: logic-level badge for TTL, non-TTL and floating signals");
+}
+
+void checkRipple()
+{
+    constexpr double pi = 3.14159265358979323846;
+    constexpr double sampleRate = 10.0e6;
+    const auto make = [&](int count, auto value) {
+        QVector<float> samples(count);
+        for (int i = 0; i < count; ++i)
+            samples[i] = float(value(double(i) / sampleRate));
+        return samples;
+    };
+
+    const ripple::Limits limits{true, 0.0, 6.0, 0.005};
+    const auto sine = make(5000, [&](double t) {
+        return 5.0 + 0.05 * std::sin(2.0 * pi * 100.0e3 * t);
+    });
+    const auto measured = ripple::analyze(sine, {}, 1.0 / sampleRate, limits);
+    require(measured.valid(), "a periodic 100 kHz ripple is measured");
+    require(std::abs(measured.vpp - 0.1) < 0.006, "the ripple Vpp is peak to peak");
+    require(measured.top > 5.04 && measured.top < 5.06, "the top marker is robust");
+    require(measured.bottom > 4.94 && measured.bottom < 4.96, "the bottom marker is robust");
+    require(std::abs(measured.frequency - 100.0e3) < 1000.0, "the ripple frequency is measured");
+    require(measured.cycles >= 10, "several cycles feed the top and bottom medians");
+
+    const auto triangle = make(6000, [&](double t) {
+        double phase = 100.0e3 * t;
+        phase -= std::floor(phase);
+        return 5.0 + 0.04 * (1.0 - 4.0 * std::abs(phase - 0.5));
+    });
+    const auto tri = ripple::analyze(triangle, {}, 1.0 / sampleRate, limits);
+    require(tri.valid() && std::abs(tri.vpp - 0.08) < 0.006, "a triangular ripple is measured");
+
+    const auto square = make(6000, [&](double t) {
+        double phase = 100.0e3 * t;
+        phase -= std::floor(phase);
+        return 5.0 + (phase < 0.5 ? 0.06 : -0.06);
+    });
+    const auto sq = ripple::analyze(square, {}, 1.0 / sampleRate, limits);
+    require(sq.valid() && std::abs(sq.vpp - 0.12) < 0.006, "a square ripple is measured");
+
+    QVector<float> noise(6000);
+    quint32 seed = 0x12345678u;
+    for (int i = 0; i < noise.size(); ++i) {
+        seed = seed * 1664525u + 1013904223u;
+        noise[i] = float(5.0 + 0.1 * (double(seed >> 8) / 16777216.0 - 0.5));
+    }
+    require(!ripple::analyze(noise, {}, 1.0 / sampleRate, limits).valid(),
+            "noise is not reported as a ripple");
+
+    auto spiked = sine;
+    spiked[1234] += 0.3f;
+    const auto robust = ripple::analyze(spiked, {}, 1.0 / sampleRate, limits);
+    require(robust.valid() && robust.vpp < 0.15, "one spike does not become the ripple Vpp");
+
+    const auto tiny = make(6000, [&](double t) {
+        return 5.0 + 0.0015 * std::sin(2.0 * pi * 100.0e3 * t);
+    });
+    const auto low = ripple::analyze(tiny, {}, 1.0 / sampleRate, {true, 0.0, 6.0, 0.001});
+    require(low.status == ripple::Status::LowResolution, "a ripple below the ADC resolution is marked");
+
+    const auto clipped = make(5000, [&](double t) {
+        return 5.0 + 2.0 * std::sin(2.0 * pi * 100.0e3 * t);
+    });
+    require(ripple::analyze(clipped, {}, 1.0 / sampleRate, limits).status == ripple::Status::Clipped,
+            "a clipped signal is marked");
+
+    const auto few = make(300, [&](double t) {
+        return 5.0 + 0.05 * std::sin(2.0 * pi * 100.0e3 * t);
+    });
+    require(ripple::analyze(few, {}, 1.0 / sampleRate, limits).status == ripple::Status::TooFewCycles,
+            "too few cycles are marked");
+
+    require(ripple::analyze(QVector<float>(4000, 5.0f), {}, 1.0 / sampleRate, limits).status
+                == ripple::Status::NoRipple,
+            "a flat rail has no ripple");
+    require(ripple::analyze(QVector<float>(), {}, 1.0 / sampleRate, limits).status
+                == ripple::Status::Unknown,
+            "an empty capture is unknown");
+
+    WaveView scope;
+    scope.resize(800, 420);
+    scope.setAttribute(Qt::WA_DontShowOnScreen);
+    scope.show();
+    scope.setRecord(sineCapture(false, 1));
+    const QImage plain = scope.grab().toImage();
+    WaveView::RippleOverlay overlay;
+    overlay.active = true;
+    overlay.ch[0].shown = true;
+    overlay.ch[0].valid = true;
+    overlay.ch[0].top = 0.12;
+    overlay.ch[0].bottom = -0.12;
+    overlay.ch[0].text = QStringLiteral("Rimpel 240 mVpp · 1 kHz");
+    scope.setRippleOverlay(overlay);
+    const QImage marked = scope.grab().toImage();
+    const QColor channel = theme::channel(0);
+    int accent = 0;
+    for (int x = 0; x < marked.width(); ++x) {
+        for (int y = 0; y < marked.height(); ++y) {
+            const QColor c = marked.pixelColor(x, y);
+            if (c == plain.pixelColor(x, y))
+                continue;
+            if (qAbs(c.red() - channel.red()) + qAbs(c.green() - channel.green())
+                    + qAbs(c.blue() - channel.blue()) < 40)
+                ++accent;
+        }
+    }
+    require(accent > 100, "the ripple markers and badge paint across the plot");
+    WaveView::RippleOverlay unknown = overlay;
+    unknown.ch[0].valid = false;
+    unknown.ch[0].text = QStringLiteral("?");
+    scope.setRippleOverlay(unknown);
+    require(scope.grab().toImage() != plain, "the ? badge paints when the ripple is unreliable");
+    scope.clearRippleOverlay();
+    require(scope.grab().toImage() == plain, "clearing the ripple overlay restores the plot");
+
+    const auto key = QStringLiteral("analysis/ripple");
+    QSettings().remove(key);
+    {
+        MainWindow window(QString(), false, nullptr, false);
+        auto *button = window.findChild<QPushButton *>(QStringLiteral("rippleButton"));
+        require(button && button->isCheckable() && !button->isChecked(),
+                "the ripple button starts off");
+        button->click();
+        require(QSettings().value(key).toBool(), "the ripple button is remembered");
+        auto *led = button->findChild<QWidget *>(QStringLiteral("functionLed"));
+        require(led && led->property("lit").toBool(), "the ripple LED lights while on");
+        button->click();
+        require(!QSettings().value(key).toBool(), "the ripple button clears again");
+        require(led && !led->property("lit").toBool(), "the ripple LED goes dark again");
+    }
+    std::puts("PASS: robust ripple Vpp, markers and button state");
 }
 
 void checkOverviewDrag()
@@ -2078,6 +2211,7 @@ int main(int argc, char **argv)
     checkAutoscale();
     checkTriggerDropout();
     checkTraceGlow();
+    checkRipple();
     checkLogicLevels();
     checkOverviewDrag();
     checkMeterSave();

@@ -1748,6 +1748,7 @@ void WaveView::paintEvent(QPaintEvent *event)
     }
 
     drawLogicBadges(p, g);
+    drawRippleMarkers(p, g);
     drawCursors(p, g);
     drawScopeReadouts(p, g);
 
@@ -2619,6 +2620,100 @@ void WaveView::clearLogicBadges()
         return;
     m_logic = LogicBadges{};
     update();
+}
+
+void WaveView::setRippleOverlay(const RippleOverlay &overlay)
+{
+    bool changed = m_ripple.active != overlay.active;
+    for (int c = 0; c < 2; ++c)
+        changed = changed || m_ripple.ch[c].shown != overlay.ch[c].shown
+                  || m_ripple.ch[c].valid != overlay.ch[c].valid
+                  || m_ripple.ch[c].top != overlay.ch[c].top
+                  || m_ripple.ch[c].bottom != overlay.ch[c].bottom
+                  || m_ripple.ch[c].text != overlay.ch[c].text;
+    if (!changed)
+        return;
+    m_ripple = overlay;
+    update();
+}
+
+void WaveView::clearRippleOverlay()
+{
+    if (!m_ripple.active)
+        return;
+    m_ripple = RippleOverlay{};
+    update();
+}
+
+void WaveView::drawRippleMarkers(QPainter &p, const Grid &g)
+{
+    if (!m_ripple.active || g.w <= 0 || g.h <= 0)
+        return;
+
+    QFont f = p.font();
+    f.setPixelSize(10);
+    f.setBold(true);
+    p.save();
+    p.setFont(f);
+    const QFontMetrics fm(f);
+    p.setClipRect(QRectF(g.x, g.y, g.w, g.h));
+
+    for (int c = 0; c < 2; ++c) {
+        const RippleMarker &marker = m_ripple.ch[c];
+        if (!marker.shown)
+            continue;
+
+        const QColor color = theme::channel(c);
+        if (marker.valid) {
+            const double vdiv = chanVdiv(c);
+            if (!(vdiv > 0.0))
+                continue;
+            const double centre = g.y + g.h / 2.0;
+            double topY = centre - (marker.top + chanOffs(c)) / vdiv * (g.h / 8.0);
+            double bottomY = centre - (marker.bottom + chanOffs(c)) / vdiv * (g.h / 8.0);
+            if (topY > bottomY)
+                std::swap(topY, bottomY);
+
+            QColor band = color;
+            band.setAlpha(24);
+            p.fillRect(QRectF(g.x, topY, g.w, bottomY - topY), band);
+
+            QPen pen(color, 1.25);
+            pen.setDashPattern({5.0, 3.0});
+            p.setPen(pen);
+            p.drawLine(QPointF(g.x, topY), QPointF(g.x + g.w, topY));
+            p.drawLine(QPointF(g.x, bottomY), QPointF(g.x + g.w, bottomY));
+
+            const auto lineLabel = [&](const QString &text, double y, bool above) {
+                const int width = fm.horizontalAdvance(text) + 10;
+                const double boxY = qBound(g.y + 1.0, above ? y - 19.0 : y + 1.0,
+                                           g.y + g.h - 19.0);
+                const QRectF box(g.x + g.w - width - 4.0, boxY, width, 18.0);
+                QColor fill = theme::color(theme::kScopePlotBackground);
+                fill.setAlpha(220);
+                p.fillRect(box, fill);
+                p.setPen(color);
+                p.drawText(box, Qt::AlignCenter, text);
+            };
+            lineLabel(fmt::volts(marker.top), topY, true);
+            lineLabel(fmt::volts(marker.bottom), bottomY, false);
+        }
+
+        QString text = marker.text;
+        if (text.isEmpty())
+            text = QStringLiteral("?");
+        const int width = qMin(g.w - 16, fm.horizontalAdvance(text) + 18);
+        const QString shown = fm.elidedText(text, Qt::ElideRight, qMax(10, width - 18));
+        const QRectF box(g.x + g.w - width - 8.0, g.y + g.h - 28.0 - c * 24.0, width, 20.0);
+        QColor fill = theme::color(theme::kScopePlotBackground);
+        fill.setAlpha(240);
+        p.setPen(QPen(color, 1.4));
+        p.setBrush(fill);
+        p.drawRoundedRect(box, 5, 5);
+        p.setPen(color);
+        p.drawText(box, Qt::AlignCenter, shown);
+    }
+    p.restore();
 }
 
 void WaveView::drawLogicBadges(QPainter &p, const Grid &g)

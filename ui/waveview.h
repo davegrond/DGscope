@@ -145,6 +145,22 @@ public:
     void setLogicBadges(const LogicBadges &badges);
     void clearLogicBadges();
 
+    // Periodic-ripple overlay (toolbar "Rimpel"): two dashed voltage
+    // markers with a shaded band and a Vpp badge. Invalid channels show ?.
+    struct RippleMarker {
+        bool shown = false;
+        bool valid = false;
+        double top = 0.0;
+        double bottom = 0.0;
+        QString text;
+    };
+    struct RippleOverlay {
+        bool active = false;
+        RippleMarker ch[2];
+    };
+    void setRippleOverlay(const RippleOverlay &overlay);
+    void clearRippleOverlay();
+
 signals:
     void cleanViewToggled(); // : context menu "Clean view" (F11)
     void copyImageRequested(); // context menu: copy the plot as a PNG image
@@ -323,6 +339,7 @@ private:
     int cursorAt(const QPoint &pos) const;
     void drawCursors(QPainter &p, const Grid &g);
     void drawLogicBadges(QPainter &p, const Grid &g);
+    void drawRippleMarkers(QPainter &p, const Grid &g);
     void drawSimulationTag(QPainter &p, const Grid &g); // SIMULATIE, bottom right
     void drawReadout(QPainter &p, const Grid &g); // crosshair t / V box
     void drawScopeReadouts(QPainter &p, const Grid &g);
@@ -331,6 +348,7 @@ private:
     QString m_scopeReadouts[2][meas::Count];
     QList<QPair<QRect, QChar>> m_scopeReadoutTips;
     LogicBadges m_logic;
+    RippleOverlay m_ripple;
     void emitCursors();
     void initializeCursors();
     void saveCursorPositions() const;

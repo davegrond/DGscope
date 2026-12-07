@@ -9,6 +9,7 @@
 
 #include "core/devicestate.h"
 #include "core/logiclevel.h"
+#include "core/ripple.h"
 #include "core/virtualmeter.h"
 
 class QComboBox;
@@ -247,6 +248,13 @@ private:
     int m_logicFrames[2] = {0, 0};
     void updateLogicLevels(const WaveFrame &frame);
     void clearLogicLevels();
+    QPushButton *m_ripple = nullptr;
+    ripple::Result m_rippleShown[2];
+    ripple::Status m_rippleCandidate[2] = {ripple::Status::Unknown, ripple::Status::Unknown};
+    int m_rippleFrames[2] = {0, 0};
+    QElapsedTimer m_rippleClock;
+    void updateRipple(const WaveFrame &frame);
+    void clearRipple();
     QLabel *m_screenRun = nullptr;
     ControlDock *m_controls = nullptr;
     HorizBar *m_horiz = nullptr;
