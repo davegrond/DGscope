@@ -260,7 +260,8 @@ protected:
     void paintEvent(QPaintEvent *) override
     {
         QPainter painter(this);
-        painter.fillRect(rect(), theme::color("#0d1726"));
+        const QColor background = theme::color("#0d1726");
+        painter.fillRect(rect(), background);
         const double left = 8.0;
         const double right = width() - 8.0;
         const double zero = m_bipolar ? (left + right) / 2.0 : left;
@@ -271,20 +272,26 @@ protected:
         const double fillStart = qMin(zero, end);
         const double fillEnd = qMax(zero, end);
         const double segment = (right - left) / segments;
-        const QColor green(60, 199, 122);
-        const QColor orange(245, 161, 60);
-        const QColor red(239, 83, 80);
+        // Four steps of the theme's accent, from a dim tint at the zero line
+        // to the full accent at full scale. Mixing into the bar's own
+        // background keeps every step readable on the light themes too, and
+        // no step fades into the next: the bar reads as four bands.
+        constexpr int bands = 4;
+        const QColor accent = theme::color("#38bdf8");
+        QColor step[bands];
+        for (int i = 0; i < bands; ++i) {
+            const double amount = 0.42 + 0.19 * i;
+            step[i] = QColor::fromRgbF(background.redF() + (accent.redF() - background.redF()) * amount,
+                                       background.greenF() + (accent.greenF() - background.greenF()) * amount,
+                                       background.blueF() + (accent.blueF() - background.blueF()) * amount);
+        }
         for (int i = 0; i < segments; ++i) {
             const double x = left + segment * i;
             const double center = x + segment / 2.0;
-            // Color follows magnitude, so zero is green in both directions on a signed scale.
+            // The colour follows magnitude, so zero is the dim step in both
+            // directions on a signed scale.
             const double level = std::abs(center - zero) / (right - zero);
-            const QColor &from = level < 0.5 ? green : orange;
-            const QColor &to = level < 0.5 ? orange : red;
-            const double blend = level < 0.5 ? level * 2.0 : (level - 0.5) * 2.0;
-            const QColor color = QColor::fromRgbF(from.redF() + (to.redF() - from.redF()) * blend,
-                                                   from.greenF() + (to.greenF() - from.greenF()) * blend,
-                                                   from.blueF() + (to.blueF() - from.blueF()) * blend);
+            const QColor &color = step[qMin(bands - 1, int(level * bands))];
             const QRectF cell(x, 8, qMax(1.0, segment - 2.0), height() - 34);
             QColor dimmed = color;
             dimmed.setAlpha(38);
@@ -294,14 +301,7 @@ protected:
             const double litEnd = qMin(cell.right(), fillEnd);
             if (litStart >= litEnd)
                 continue;
-            const double midpoint = (litStart + litEnd) / 2.0;
-            const double progress = std::abs(midpoint - zero) / (fillEnd - fillStart);
-            const double highlight = 0.06 + 0.13 * progress;
-            const auto lighten = [highlight](double channel) {
-                return channel + (1.0 - channel) * highlight;
-            };
-            const QColor lit = QColor::fromRgbF(lighten(color.redF()), lighten(color.greenF()), lighten(color.blueF()));
-            painter.fillRect(QRectF(litStart, cell.top(), litEnd - litStart, cell.height()), lit);
+            painter.fillRect(QRectF(litStart, cell.top(), litEnd - litStart, cell.height()), color);
         }
 
         constexpr int subdivisionsPerLabel = 10;
