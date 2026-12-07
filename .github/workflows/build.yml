@@ -200,26 +200,6 @@ jobs:
           python3 tools/release-body.py --beta "$BETA" --sha "$GITHUB_SHA" \
             --run "$RUN_URL" --version "$VERSION" --asset-sha "$EXE_SHA" \
             --notes "release/${BETA}.md" > out/windows.md
-      - name: Create the beta tag
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          BETA="${GITHUB_REF_NAME#release-}"
-          TAG="beta-${BETA}-windows"
-          # The draft is looked up by tag, so the tag must exist first. A draft
-          # created before its tag stays untagged and cannot be found through
-          # /releases/tags/<tag>, even after the tag appears.
-          if EXISTING_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${TAG}" --jq '.sha' 2>/dev/null); then
-            [ "$EXISTING_SHA" = "$GITHUB_SHA" ] || {
-              echo "publish: $TAG points at $EXISTING_SHA, expected $GITHUB_SHA" >&2
-              exit 1
-            }
-          else
-            gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs"\
-              -f ref="refs/tags/${TAG}" -f sha="$GITHUB_SHA" >/dev/null
-          fi
-
       - name: Create the draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -237,8 +217,18 @@ jobs:
                   gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/$id" >/dev/null
                 fi
               done
+          # The tag lookup only sees published releases, so it doubles as a
+          # guard: never recreate the tag of a release that already shipped.
+          if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" >/dev/null 2>&1; then
+            echo "publish: $TAG already has a published release" >&2
+            exit 1
+          fi
+          # An earlier attempt can leave the tag on an older commit, and gh
+          # ignores --target when the tag already exists. Drop it so the tag
+          # is created at this commit.
+          gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}" >/dev/null 2>&1 || true
           gh release create "$TAG" "out/DGscope-beta-${BETA}-windows-x64.exe"\
-            --draft --verify-tag --title "DGscope Beta ${BETA} – Windows 10 and 11 (64-bit)"\
+            --draft --title "DGscope Beta ${BETA} – Windows 10 and 11 (64-bit)"\
             --notes-file out/windows.md --prerelease --target "$GITHUB_SHA"
 
       - name: Verify the draft asset
@@ -251,19 +241,24 @@ jobs:
           ASSET="DGscope-beta-${BETA}-windows-x64.exe"
           EXPECTED_SHA=$(awk '/^SHA-256: / {gsub(/`/, "", $2); print $2}' out/windows.md)
           [ -n "$EXPECTED_SHA" ] || { echo "publish: no SHA-256 in the release body" >&2; exit 1; }
-          RELEASE=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}")
-          [ "$(printf '%s' "$RELEASE" | jq -r '.draft')" = true ] \
-            || { echo "publish: $TAG is not a draft" >&2; exit 1; }
-          [ "$(printf '%s' "$RELEASE" | jq -r '.target_commitish')" = "$GITHUB_SHA" ] \
+          # The releases/tags endpoint does not return drafts, so select the
+          # newest draft for this tag from the release list instead.
+          RELEASE=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100"\
+            | jq -c --arg tag "$TAG" '[.[] | select(.draft and .tag_name == $tag)] | sort_by(.created_at) | last')
+          [ -n "$RELEASE" ] && [ "$RELEASE" != null ]\
+            || { echo "publish: no draft for $TAG" >&2; exit 1; }
+          RELEASE_ID=$(printf '%s' "$RELEASE" | jq -r '.id')
+          echo "RELEASE_ID=$RELEASE_ID" >> "$GITHUB_ENV"
+          [ "$(printf '%s' "$RELEASE" | jq -r '.target_commitish')" = "$GITHUB_SHA" ]\
             || { echo "publish: $TAG targets the wrong commit" >&2; exit 1; }
           ASSET_JSON=$(printf '%s' "$RELEASE" | jq -c --arg name "$ASSET" '.assets[] | select(.name == $name)')
           [ -n "$ASSET_JSON" ] || { echo "publish: draft has no $ASSET" >&2; exit 1; }
-          [ "$(printf '%s' "$ASSET_JSON" | jq -r '.state')" = uploaded ] \
+          [ "$(printf '%s' "$ASSET_JSON" | jq -r '.state')" = uploaded ]\
             || { echo "publish: $ASSET is not uploaded" >&2; exit 1; }
-          [ "$(printf '%s' "$ASSET_JSON" | jq -r '.size')" = "$(stat -c%s "out/$ASSET")" ] \
+          [ "$(printf '%s' "$ASSET_JSON" | jq -r '.size')" = "$(stat -c%s "out/$ASSET")" ]\
             || { echo "publish: $ASSET has the wrong size" >&2; exit 1; }
           ACTUAL_SHA=$(printf '%s' "$ASSET_JSON" | jq -r '.digest' | sed 's/^sha256://')
-          [ "$ACTUAL_SHA" = "$EXPECTED_SHA" ] \
+          [ "$ACTUAL_SHA" = "$EXPECTED_SHA" ]\
             || { echo "publish: $ASSET has the wrong SHA-256" >&2; exit 1; }
 
       - name: Publish the verified draft
@@ -273,6 +268,7 @@ jobs:
           set -euo pipefail
           BETA="${GITHUB_REF_NAME#release-}"
           TAG="beta-${BETA}-windows"
-          gh release edit "$TAG" --draft=false
-          [ "$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq '.draft')" = false ] \
+          [ -n "${RELEASE_ID:-}" ] || { echo "publish: no verified draft" >&2; exit 1; }
+          gh api --method PATCH "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" -F draft=false >/dev/null
+          [ "$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" --jq '.draft')" = false ]\
             || { echo "publish: $TAG is still a draft" >&2; exit 1; }
