@@ -104,8 +104,15 @@ private slots:
 private:
     void checkForUpdates();
     void showUpdateChip(const QString &version, const QString &url);
+    void checkFirmwareUpdates();
+    void showFirmwareUpdateChip(const QString &model, const QString &version);
     QNetworkAccessManager *m_updateNetwork = nullptr;
     QPushButton *m_updateChip = nullptr;
+    QNetworkAccessManager *m_firmwareUpdateNetwork = nullptr;
+    QPushButton *m_firmwareUpdateChip = nullptr;
+    QString m_firmwareUpdateModel;
+    QString m_firmwareUpdateVersion;
+    bool m_firmwareUpdateFetching = false;
     bool hasRoundedCase() const;
     void updateCaseMargins();
     void lockMinimumWindowSize();

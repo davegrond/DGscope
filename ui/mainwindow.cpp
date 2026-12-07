@@ -4,6 +4,7 @@
 
 #include "core/framepump.h"
 #include "core/diagnosticreport.h"
+#include "core/firmwarerelease.h"
 #include "core/linkdiagnostics.h"
 #include "core/version.h"
 #include "core/scpiclient.h"
@@ -2748,6 +2749,118 @@ void MainWindow::showUpdateChip(const QString &version, const QString &url)
     statusBar()->addPermanentWidget(m_updateChip);
 }
 
+void MainWindow::checkFirmwareUpdates()
+{
+    // The screenshot and test tools construct this window too and must stay
+    // offline; only the real app asks GitHub.
+    if (QCoreApplication::applicationName() != QLatin1String("zt703s"))
+        return;
+    if (!m_online || m_virtual || m_firmwareVersion.isEmpty()
+        || (m_firmwareModel != QLatin1String("ZT703S")
+            && m_firmwareModel != QLatin1String("ZT706S")))
+        return;
+
+    QSettings settings;
+    if (!settings.value(QStringLiteral("firmwareUpdate/check"), true).toBool())
+        return;
+    const QString model = m_firmwareModel;
+    const QString version = m_firmwareVersion;
+    const bool skipped = settings.value(QStringLiteral("firmwareUpdate/skip")).toString()
+        == model + QLatin1Char(' ') + m_firmwareUpdateVersion;
+    if (!skipped && m_firmwareUpdateModel == model
+        && firmwareRelease::isNewerVersion(m_firmwareUpdateVersion, version)) {
+        showFirmwareUpdateChip(model, m_firmwareUpdateVersion);
+    }
+    const auto last = QDateTime::fromString(
+        settings.value(QStringLiteral("firmwareUpdate/lastCheck/") + model).toString(),
+        Qt::ISODate);
+    if (last.isValid() && last.secsTo(QDateTime::currentDateTimeUtc()) < 24 * 3600)
+        return;
+    if (m_firmwareUpdateFetching)
+        return;
+
+    if (!m_firmwareUpdateNetwork) {
+        m_firmwareUpdateNetwork = new QNetworkAccessManager(this);
+    }
+    m_firmwareUpdateFetching = true;
+    QNetworkRequest request(QUrl(QStringLiteral(
+        "https://api.github.com/repos/bve/OpenOSC/releases?per_page=20")));
+    request.setRawHeader("User-Agent", QByteArray("DGscope/") + QByteArray(DGSCOPE_BETA));
+    request.setRawHeader("Accept", "application/vnd.github+json");
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::UserVerifiedRedirectPolicy);
+    request.setTransferTimeout(15000);
+    auto *reply = m_firmwareUpdateNetwork->get(request);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, model, version] {
+        reply->deleteLater();
+        m_firmwareUpdateFetching = false;
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (reply->error() != QNetworkReply::NoError || status != 200)
+            return;
+
+        QSettings().setValue(QStringLiteral("firmwareUpdate/lastCheck/") + model,
+                             QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
+        const auto release = firmwareRelease::latestFirmware(reply->readAll(), model,
+                                                              !version.contains(QLatin1Char('-')));
+        if (m_firmwareModel != model || m_firmwareVersion != version || !m_online || m_virtual)
+            return;
+        if (release.version.isEmpty()
+            || !firmwareRelease::isNewerVersion(release.version, version)
+            || QSettings().value(QStringLiteral("firmwareUpdate/skip")).toString()
+                   == model + QLatin1Char(' ') + release.version) {
+            if (m_firmwareUpdateChip && m_firmwareUpdateModel == model)
+                m_firmwareUpdateChip->hide();
+            return;
+        }
+        showFirmwareUpdateChip(model, release.version);
+    });
+}
+
+void MainWindow::showFirmwareUpdateChip(const QString &model, const QString &version)
+{
+    m_firmwareUpdateModel = model;
+    m_firmwareUpdateVersion = version;
+    if (!m_firmwareUpdateChip) {
+        m_firmwareUpdateChip = new QPushButton(this);
+        m_firmwareUpdateChip->setObjectName(QStringLiteral("firmwareUpdateChip"));
+        m_firmwareUpdateChip->setFlat(true);
+        m_firmwareUpdateChip->setCursor(Qt::PointingHandCursor);
+        theme::setInlineStyle(m_firmwareUpdateChip, QStringLiteral(
+            "color:#fbbf24; background:transparent; border:none; padding:0 6px;"));
+        connect(m_firmwareUpdateChip, &QPushButton::clicked, this, [this] {
+            if (m_firmwareUpdateModel == QLatin1String("ZT703S") && m_firmwareDialog) {
+                m_firmwareDialog->show();
+                m_firmwareDialog->raise();
+                m_firmwareDialog->activateWindow();
+            } else {
+                QDesktopServices::openUrl(QUrl(QStringLiteral(
+                    "https://github.com/bve/OpenOSC/releases")));
+            }
+        });
+        m_firmwareUpdateChip->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(m_firmwareUpdateChip, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
+            QMenu menu(this);
+            auto *hide = menu.addAction(tr("Deze melding verbergen"));
+            auto *stop = menu.addAction(tr("Niet meer controleren"));
+            auto *chosen = menu.exec(m_firmwareUpdateChip->mapToGlobal(pos));
+            if (chosen == stop)
+                QSettings().setValue(QStringLiteral("firmwareUpdate/check"), false);
+            else if (chosen == hide)
+                QSettings().setValue(QStringLiteral("firmwareUpdate/skip"),
+                                     m_firmwareUpdateModel + QLatin1Char(' ') + m_firmwareUpdateVersion);
+            else
+                return;
+            m_firmwareUpdateChip->hide();
+        });
+        statusBar()->addPermanentWidget(m_firmwareUpdateChip);
+    }
+    m_firmwareUpdateChip->setText(tr("OpenOSC %1 beschikbaar").arg(version));
+    m_firmwareUpdateChip->setToolTip(
+        (model == QLatin1String("ZT703S") ? tr("Klik om firmwareonderhoud te openen.")
+                                           : tr("Klik om de releasepagina te openen."))
+        + QLatin1Char('\n') + tr("Rechtsklik om deze melding uit te zetten."));
+    m_firmwareUpdateChip->show();
+}
+
 void MainWindow::showVirtualDialog()
 {
     if (!m_virtualDialog) {
@@ -2905,6 +3018,8 @@ void MainWindow::onClosed()
     m_firmwareModel.clear();
     m_gen->setMeterModel(QString());
     m_firmwareVersion.clear();
+    if (m_firmwareUpdateChip)
+        m_firmwareUpdateChip->hide();
     m_firmwareDialog->onDisconnect();
     m_meterMenus = false;
     m_meterPaths = false;
@@ -3165,6 +3280,16 @@ void MainWindow::onCaps(const DeviceCaps &caps)
         m_capsShown = caps.model + caps.fw;
         statusBar()->showMessage(tr("%1, OpenOSC %2").arg(caps.model, caps.fw), 6000);
     }
+    const bool firmwareChecks = QSettings().value(QStringLiteral("firmwareUpdate/check"), true).toBool();
+    const bool skipped = QSettings().value(QStringLiteral("firmwareUpdate/skip")).toString()
+        == m_firmwareUpdateModel + QLatin1Char(' ') + m_firmwareUpdateVersion;
+    if (m_firmwareUpdateChip && (!firmwareChecks || skipped || m_firmwareUpdateModel != caps.model
+            || !firmwareRelease::isNewerVersion(m_firmwareUpdateVersion, caps.fw)))
+        m_firmwareUpdateChip->hide();
+    if (firmwareChecks && !skipped && m_firmwareUpdateModel == caps.model
+        && firmwareRelease::isNewerVersion(m_firmwareUpdateVersion, caps.fw))
+        showFirmwareUpdateChip(m_firmwareUpdateModel, m_firmwareUpdateVersion);
+    QTimer::singleShot(0, this, &MainWindow::checkFirmwareUpdates);
     updateLowerPanels();
 }
 

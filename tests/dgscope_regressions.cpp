@@ -5,6 +5,7 @@
 #include "core/measstats.h"
 #include "core/measure.h"
 #include "core/metertheme.h"
+#include "core/firmwarerelease.h"
 #include "core/updatecheck.h"
 #include "ui/connectioncheckdialog.h"
 #include "core/firmwaredrive.h"
@@ -100,6 +101,65 @@ void checkUpdateVersions()
     require(!isNewer(QStringLiteral("1.x"), QStringLiteral("1.26")), "a malformed version is not newer");
     require(!isNewer(QString(), QStringLiteral("1.26")), "an empty version is not newer");
     std::puts("PASS: release tags and version ordering for the update notice");
+}
+
+void checkFirmwareRelease()
+{
+    using namespace firmwareRelease;
+    require(isNewerVersion(QStringLiteral("0.24.0"), QStringLiteral("0.23.3")),
+            "a later OpenOSC version is newer");
+    require(isNewerVersion(QStringLiteral("v0.24.0"), QStringLiteral("OpenOSC 0.23.3")),
+            "version prefixes are ignored");
+    require(!isNewerVersion(QStringLiteral("0.24.0"), QStringLiteral("0.24.0")),
+            "the same OpenOSC version is not newer");
+    require(isNewerVersion(QStringLiteral("0.24.0"), QStringLiteral("0.24.0-rc1")),
+            "a stable release is newer than its pre-release");
+    require(!isNewerVersion(QStringLiteral("0.24.0-rc1"), QStringLiteral("0.24.0")),
+            "a pre-release is older than the stable release");
+    require(isNewerVersion(QStringLiteral("0.24.0-rc2"), QStringLiteral("0.24.0-rc1")),
+            "pre-release numbers compare");
+    require(!isNewerVersion(QStringLiteral("0.24.0+build"), QStringLiteral("0.24.0")),
+            "build metadata does not make a version newer");
+    require(!isNewerVersion(QStringLiteral("nonsense"), QStringLiteral("0.23.3")),
+            "a malformed version is not newer");
+
+    const QByteArray releases = R"([
+        {"tag_name":"v0.23.3","draft":false,"prerelease":false,"published_at":"2026-01-01T00:00:00Z","assets":[
+            {"name":"OpenOSC-Firmware-ZT703S-v0.23.3.OSC","browser_download_url":"https://github.com/bve/OpenOSC/releases/download/v0.23.3/OpenOSC-Firmware-ZT703S-v0.23.3.OSC","size":100}
+        ]},
+        {"tag_name":"v0.24.0","draft":false,"prerelease":false,"published_at":"2026-02-01T00:00:00Z","assets":[
+            {"name":"OpenOSC-Firmware-ZT703S-v0.24.0.OSC","browser_download_url":"https://github.com/bve/OpenOSC/releases/download/v0.24.0/OpenOSC-Firmware-ZT703S-v0.24.0.OSC","size":100}
+        ]},
+        {"tag_name":"v0.24.0-rc1","draft":false,"prerelease":true,"published_at":"2026-03-01T00:00:00Z","assets":[
+            {"name":"OpenOSC-Firmware-ZT703S-v0.24.0-rc1.OSC","browser_download_url":"https://github.com/bve/OpenOSC/releases/download/v0.24.0-rc1/OpenOSC-Firmware-ZT703S-v0.24.0-rc1.OSC","size":100}
+        ]},
+        {"tag_name":"v0.25.0","draft":false,"prerelease":false,"published_at":"2026-04-01T00:00:00Z","assets":[
+            {"name":"OpenOSC-Firmware-ZT703S-v0.25.0.OSC","browser_download_url":"https://evil.example/OpenOSC-Firmware-ZT703S-v0.25.0.OSC","size":100}
+        ]}
+    ])";
+    const auto stable = latestFirmware(releases, QStringLiteral("ZT703S"), true);
+    require(stable.version == QStringLiteral("0.24.0")
+                && stable.firmware.name == QStringLiteral("OpenOSC-Firmware-ZT703S-v0.24.0.OSC"),
+            "the background check finds the newest stable firmware without a digest");
+    const auto any = latestFirmware(releases, QStringLiteral("ZT703S"), false);
+    require(any.version == QStringLiteral("0.24.0-rc1") && any.prerelease,
+            "a pre-release is used when the installed version is a pre-release");
+    require(latestFirmware(releases, QStringLiteral("ZT706S"), true).version.isEmpty(),
+            "a release without a matching model asset is ignored");
+
+    const QByteArray complete = R"([
+        {"tag_name":"v0.24.0","draft":false,"prerelease":false,"published_at":"2026-02-01T00:00:00Z","assets":[
+            {"name":"OpenOSC-Recovery-ZT703S-v0.24.0.ZTK","browser_download_url":"https://github.com/bve/OpenOSC/releases/download/v0.24.0/OpenOSC-Recovery-ZT703S-v0.24.0.ZTK","size":120,"digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+            {"name":"OpenOSC-Firmware-ZT703S-v0.24.0.OSC","browser_download_url":"https://github.com/bve/OpenOSC/releases/download/v0.24.0/OpenOSC-Firmware-ZT703S-v0.24.0.OSC","size":100,"digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+        ]}
+    ])";
+    const auto pair = latestPair(complete, QStringLiteral("ZT703S"));
+    require(pair.version == QStringLiteral("0.24.0") && pair.recovery.size == 120
+                && pair.firmware.size == 100 && pair.recovery.sha256.size() == 64,
+            "the download parser still requires a complete verified pair");
+    require(latestPair(releases, QStringLiteral("ZT703S")).version.isEmpty(),
+            "a notification-only release is not offered for download");
+    std::puts("PASS: OpenOSC versions and release notices");
 }
 
 void checkDiagnosticReport()
@@ -1505,6 +1565,7 @@ int main(int argc, char **argv)
 
     checkVersionIdentity();
     checkUpdateVersions();
+    checkFirmwareRelease();
     checkDiagnosticReport();
     checkLinkDiagnostics();
     checkConnectionCheckDialog();

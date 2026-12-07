@@ -73,7 +73,7 @@ The converter supports JPEG, PNG and BMP. See the [original OpenOSC Image Conver
 
 - **Windows 10 and 11:** Run the standalone 64-bit executable directly.
 
-DGscope checks once a day for a newer beta and shows a notice in the status bar. Click it to open the release page; right-click it to stop checking.
+DGscope checks once a day for a newer beta and shows a notice in the status bar. Click it to open the release page; right-click it to stop checking. When a meter is connected, DGscope also checks once a day whether OpenOSC has a newer release for that model. On the ZT703S the notice opens firmware maintenance; on the ZT706S it opens the OpenOSC release page. Right-click the notice to hide that version or stop firmware checks.
 
 The meter needs [OpenOSC firmware](https://github.com/bve/OpenOSC/releases) with desktop SCPI support. Check the meter's high-speed clock setting if the app connects but no waveform data arrives.
 
