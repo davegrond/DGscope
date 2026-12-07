@@ -1,5 +1,20 @@
 # Changelog
 
+## Beta 1.28 – 2026-12-07
+
+- The multimeter page shows a **level bar** beside the readout instead of a
+  centred bar with a negative half. The readout already carries the sign, so
+  the bar runs from zero to the selected range in four tints of the theme's
+  accent colour, at the same height as the digits.
+- The four tints keep their contrast on the light themes as well: the empty end
+  of the scale is washed in more strongly on **Wit** and **Warm licht**, so no
+  band disappears there. Both light themes now have a multimeter screenshot in
+  the documentation.
+- Every measurement in the bar can show **statistics and a trend** from its
+  context menu: a ten second average, minimum, maximum and deviation with a
+  sparkline, plus **CSV logging** of the reading to a file. The options are
+  remembered per measurement.
+
 ## Beta 1.27 – 2026-12-06
 
 - An empty scope now says what to do. When no frames arrive and no virtual
