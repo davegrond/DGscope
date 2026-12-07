@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include <QElapsedTimer>
 #include <QPixmap>
 #include <QPoint>
@@ -57,8 +59,12 @@ public:
     void setStabilized(bool on);
     void setStableTrigger(bool on);
     void setMathMode(int mode);
+    // Combined CH1/CH2 and captured-reference values at a displayed time. The
+    // comparison traces draw through these, so tests cover the same path.
+    std::optional<double> mathValue(double time) const;
     bool captureReference(int channel);
     void clearReference();
+    std::optional<double> referenceValue(double time) const;
     void setScopeReadoutMask(int ch, unsigned mask);
     void setScopeReadout(int ch, meas::Kind kind, const QString &value);
     // Whole raw record. Always feeds the overview strip. A stopped one

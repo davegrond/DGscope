@@ -1105,6 +1105,86 @@ void checkVirtualMeterLink()
     std::puts("PASS: the virtual meter runs through the pump and stops on disconnect");
 }
 
+void checkMathAndReference()
+{
+    MainWindow window(QString(), false, nullptr, false);
+    auto *view = window.findChild<WaveView *>();
+    require(view, "the math test window has a wave view");
+    auto *math = window.findChild<QComboBox *>(QStringLiteral("scopeMathMode"));
+    require(math && math->count() == 3, "the scope offers off, CH1 + CH2 and CH1 - CH2");
+    auto *ref1 = window.findChild<QPushButton *>(QStringLiteral("referenceCh1Button"));
+    auto *ref2 = window.findChild<QPushButton *>(QStringLiteral("referenceCh2Button"));
+    auto *clearRef = window.findChild<QPushButton *>(QStringLiteral("clearReferenceButton"));
+    require(ref1 && ref2 && clearRef, "the comparison section offers both REF buttons and clear");
+
+    window.startVirtualMeter();
+    QElapsedTimer clock;
+    clock.start();
+    while (!view->hasFrame() && clock.elapsed() < 8000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    require(view->hasFrame(), "the virtual meter feeds the math test");
+
+    // The comparison code follows the stable frame when it is active; turn that
+    // off so the test can compare against the frame the view reports.
+    view->setStabilized(false);
+    view->setStableTrigger(false);
+    math->setCurrentIndex(0);
+    QCoreApplication::processEvents();
+
+    const WaveFrame frame = view->frame();
+    require(frame.ch[0].valid && frame.ch[1].valid, "both channels are available for math");
+    const auto channelAt = [](const ChannelFrame &channel, double time) {
+        const double point = (time - channel.xorig) / channel.xinc;
+        const int low = int(point);
+        const int high = qMin(low + 1, int(channel.v.size()) - 1);
+        const double weight = point - low;
+        const auto voltage = [&channel](int index) {
+            return channel.isPeak() ? 0.5 * (channel.v[index] + channel.vHi[index])
+                                    : double(channel.v[index]);
+        };
+        return (1.0 - weight) * voltage(low) + weight * voltage(high);
+    };
+    const double span = qMin(frame.ch[0].xinc * (frame.ch[0].v.size() - 1),
+                             frame.ch[1].xinc * (frame.ch[1].v.size() - 1));
+    const double time = qMax(frame.ch[0].xorig, frame.ch[1].xorig) + span * 0.33;
+    const double ch1 = channelAt(frame.ch[0], time);
+    const double ch2 = channelAt(frame.ch[1], time);
+    require(!view->mathValue(time), "math starts off");
+
+    math->setCurrentIndex(1);
+    QCoreApplication::processEvents();
+    const auto sum = view->mathValue(time);
+    require(sum && std::abs(*sum - (ch1 + ch2)) < 1e-6, "CH1 + CH2 adds the channels");
+
+    math->setCurrentIndex(2);
+    QCoreApplication::processEvents();
+    const auto difference = view->mathValue(time);
+    require(difference && std::abs(*difference - (ch1 - ch2)) < 1e-6,
+            "CH1 - CH2 subtracts the channels");
+
+    require(!clearRef->isEnabled(), "clear REF starts disabled");
+    require(!view->referenceValue(time), "no reference is held yet");
+
+    ref1->click();
+    QCoreApplication::processEvents();
+    require(clearRef->isEnabled(), "REF CH1 enables clear REF");
+    const auto reference = view->referenceValue(time);
+    require(reference && std::abs(*reference - ch1) < 1e-6,
+            "REF CH1 keeps channel 1's samples");
+
+    ref2->click();
+    QCoreApplication::processEvents();
+    const auto replaced = view->referenceValue(time);
+    require(replaced && std::abs(*replaced - ch2) < 1e-6,
+            "REF CH2 replaces the reference");
+
+    clearRef->click();
+    QCoreApplication::processEvents();
+    require(!clearRef->isEnabled(), "clear REF disables itself");
+    require(!view->referenceValue(time), "no reference value after clearing");
+    std::puts("PASS: the math trace and reference use the simulated channels");
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -1137,6 +1217,7 @@ int main(int argc, char **argv)
     checkResizableAnalysis();
     checkVirtualMeter();
     checkVirtualMeterLink();
+    checkMathAndReference();
     checkScopeControlsGrip();
     checkMeasurementHelp(QStringLiteral("> Ondergrens."), QStringLiteral("? Onzekere waarde."));
     checkFunctionHeading(QStringLiteral("Weergave"));

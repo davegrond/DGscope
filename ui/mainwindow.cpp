@@ -1261,10 +1261,12 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     comparisonLayout->addLayout(mathRow);
     auto *refRow = new QHBoxLayout;
     auto *clearRef = new QPushButton(tr("Wis REF"), comparison);
+    clearRef->setObjectName(QStringLiteral("clearReferenceButton"));
     clearRef->setFixedHeight(theme::kFunctionControlHeight);
     clearRef->setEnabled(false);
     for (int c = 0; c < 2; ++c) {
         auto *keep = new QPushButton(tr("REF CH%1").arg(c + 1), comparison);
+        keep->setObjectName(QStringLiteral("referenceCh%1Button").arg(c + 1));
         keep->setFixedHeight(theme::kFunctionControlHeight);
         keep->setToolTip(tr("Leg de weergegeven golf van CH%1 vast als referentie.").arg(c + 1));
         refRow->addWidget(keep);

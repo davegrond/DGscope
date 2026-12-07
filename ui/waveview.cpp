@@ -146,6 +146,25 @@ QPolygonF thickLineBand(const QPolygonF &poly, double hw, double step)
     return out;
 }
 
+// Linear voltage of a channel at a display time; NaN outside its window.
+double channelValueAt(const ChannelFrame &channel, double time)
+{
+    if (!channel.valid || channel.xinc <= 0.0 || channel.v.size() < 2)
+        return qQNaN();
+    const int count = int(channel.v.size());
+    const double point = (time - channel.xorig) / channel.xinc;
+    if (point < 0.0 || point > count - 1)
+        return qQNaN();
+    const int low = int(point);
+    const int high = qMin(low + 1, count - 1);
+    const double weight = point - low;
+    const auto voltage = [&channel](int index) {
+        return channel.isPeak() ? 0.5 * (channel.v[index] + channel.vHi[index])
+                                : double(channel.v[index]);
+    };
+    return (1.0 - weight) * voltage(low) + weight * voltage(high);
+}
+
 } // namespace
 
 WaveView::WaveView(QWidget *parent)
@@ -372,6 +391,31 @@ void WaveView::setMathMode(int mode)
 {
     m_mathMode = qBound(0, mode, 2);
     update();
+}
+
+std::optional<double> WaveView::mathValue(double time) const
+{
+    if (m_mathMode == 0)
+        return std::nullopt;
+    const ChannelFrame *channels = m_stableClock.isValid() ? m_stable : m_frame.ch;
+    if (!channels[0].valid || !channels[1].valid)
+        return std::nullopt;
+    const double shift = rollActive() ? m_rollShift : 0.0;
+    const double trigger = m_useStableTrigger && !m_stableClock.isValid()
+                               ? m_frame.viewTriggerShift : 0.0;
+    const double first = channelValueAt(channels[0], time + shift - trigger);
+    const double second = channelValueAt(channels[1], time + shift - trigger);
+    if (!std::isfinite(first) || !std::isfinite(second))
+        return std::nullopt;
+    return first + (m_mathMode == 1 ? 1.0 : -1.0) * second;
+}
+
+std::optional<double> WaveView::referenceValue(double time) const
+{
+    if (m_referenceChannel < 0)
+        return std::nullopt;
+    const double value = channelValueAt(m_reference, time);
+    return std::isfinite(value) ? std::optional<double>(value) : std::nullopt;
 }
 
 bool WaveView::captureReference(int channel)
@@ -1686,20 +1730,6 @@ void WaveView::drawComparison(QPainter &p, const Grid &g) const
 {
     if (g.w <= 0 || g.h <= 0 || m_span <= 0.0)
         return;
-    const auto at = [](const ChannelFrame &channel, double time) {
-        if (!channel.valid || channel.xinc <= 0.0 || channel.v.size() < 2)
-            return qQNaN();
-        const double point = (time - channel.xorig) / channel.xinc;
-        if (point < 0.0 || point > channel.v.size() - 1)
-            return qQNaN();
-        const int low = int(point);
-        const int high = qMin(low + 1, int(channel.v.size()) - 1);
-        const double weight = point - low;
-        const auto voltage = [&channel](int index) {
-            return channel.isPeak() ? 0.5 * (channel.v[index] + channel.vHi[index]) : double(channel.v[index]);
-        };
-        return (1.0 - weight) * voltage(low) + weight * voltage(high);
-    };
     p.save();
     p.setClipRect(QRect(g.x, g.y, g.w, g.h));
     QFont font(theme::monoFamily());
@@ -1734,14 +1764,9 @@ void WaveView::drawComparison(QPainter &p, const Grid &g) const
         labelY -= 15;
     };
     if (m_mathMode && m_frame.ch[0].valid && m_frame.ch[1].valid) {
-        const ChannelFrame *channels = m_stableClock.isValid() ? m_stable : m_frame.ch;
-        const double shift = rollActive() ? m_rollShift : 0.0;
-        const double trigger = m_useStableTrigger && !m_stableClock.isValid() ? m_frame.viewTriggerShift : 0.0;
         const double scale = qMax(chanVdiv(0), chanVdiv(1));
-        draw([&](double time) {
-            const double t = time + shift - trigger;
-            return at(channels[0], t) + (m_mathMode == 1 ? 1 : -1) * at(channels[1], t);
-        }, scale, 0.0, theme::color("#a78bfa"),
+        draw([this](double time) { return mathValue(time).value_or(qQNaN()); },
+             scale, 0.0, theme::color("#a78bfa"),
              (m_mathMode == 1 ? tr("MATH 1+2") : tr("MATH 1−2")) + QStringLiteral("  ")
                  + fmt::volts(scale) + tr("/div"));
     }
@@ -1749,8 +1774,8 @@ void WaveView::drawComparison(QPainter &p, const Grid &g) const
         const bool active = m_frame.ch[m_referenceChannel].valid;
         const double scale = active ? chanVdiv(m_referenceChannel) : m_reference.vdiv;
         const double offset = active ? chanOffs(m_referenceChannel) : m_reference.offs;
-        draw([&](double time) { return at(m_reference, time); }, scale, offset,
-             theme::color("#34d399"), tr("REF CH%1").arg(m_referenceChannel + 1));
+        draw([this](double time) { return referenceValue(time).value_or(qQNaN()); },
+             scale, offset, theme::color("#34d399"), tr("REF CH%1").arg(m_referenceChannel + 1));
     }
     p.restore();
 }
