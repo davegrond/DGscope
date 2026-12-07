@@ -1,5 +1,15 @@
 # Changelog
 
+## Beta 1.31 – 2026-12-07
+
+- **Compact port and buffer pickers.** The toolbar's serial-port and
+  record-depth pickers now size themselves to the widest value they show:
+  five characters for the port (`WIFI`, `COM10`) and four for the buffer
+  (`512K`). The depth reads `64K` instead of `64K punten`, and an empty
+  buffer shows `--`. Both pickers use the toolbar buttons' gradient, border
+  and hover, so they sit in the bar instead of reading as two dark form
+  fields. The HORIZONTAL card's depth picker uses the same short labels.
+
 ## Beta 1.30 – 2026-12-07
 
 - **Couple the virtual probes to the generator.** The virtual settings page
