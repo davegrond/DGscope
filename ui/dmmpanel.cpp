@@ -276,6 +276,11 @@ protected:
         // background keeps every step readable on the light themes too, and
         // no step fades into the next: the bar reads as four bands.
         constexpr int bands = 4;
+        // Empty cells keep the band's tint but sink into the bar. On the light
+        // themes the dark themes' wash leaves no visible track at all, so the
+        // upper bands would disappear; the tint is mixed in more strongly
+        // there.
+        const int emptyAlpha = background.lightness() > 128 ? 70 : 38;
         const QColor accent = theme::color("#38bdf8");
         QColor step[bands];
         for (int i = 0; i < bands; ++i) {
@@ -292,7 +297,7 @@ protected:
             const QColor &color = step[qMin(bands - 1, int(level * bands))];
             const QRectF cell(x, 8, qMax(1.0, segment - 2.0), height() - 34);
             QColor dimmed = color;
-            dimmed.setAlpha(38);
+            dimmed.setAlpha(emptyAlpha);
             painter.fillRect(cell, dimmed);
 
             const double litEnd = qMin(cell.right(), fillEnd);

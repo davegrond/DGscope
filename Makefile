@@ -142,6 +142,10 @@ $(GALLERYSHOT_TARGET): $(GALLERYSHOT_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) 
 gallery-shot: $(GALLERYSHOT_TARGET)
 	./$(GALLERYSHOT_TARGET) --out docs/beta --lang en
 	./$(GALLERYSHOT_TARGET) --out docs/beta/nl --lang nl
+	./$(GALLERYSHOT_TARGET) --out docs/beta --lang en --theme white --only multimeter --suffix -light
+	./$(GALLERYSHOT_TARGET) --out docs/beta/nl --lang nl --theme white --only multimeter --suffix -light
+	./$(GALLERYSHOT_TARGET) --out docs/beta --lang en --theme warmlight --only multimeter --suffix -warm
+	./$(GALLERYSHOT_TARGET) --out docs/beta/nl --lang nl --theme warmlight --only multimeter --suffix -warm
 
 DIALOGSHOT_TARGET := $(BUILD)/dialogshot.exe
 DIALOGSHOT_OBJ := $(BUILD)/tools/dialogshot.o

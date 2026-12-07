@@ -15,6 +15,7 @@
 #include <QCommandLineParser>
 #include <QDateTime>
 #include <QDir>
+#include <QHash>
 #include <QLabel>
 #include <QLocale>
 #include <QPushButton>
@@ -125,11 +126,24 @@ int main(int argc, char **argv)
     const QCommandLineOption languageOption({QStringLiteral("l"), QStringLiteral("lang")},
                                             QStringLiteral("Interface language: en or nl."),
                                             QStringLiteral("code"), QStringLiteral("en"));
-    parser.addOptions({outOption, languageOption});
+    const QCommandLineOption themeOption(
+        {QStringLiteral("t"), QStringLiteral("theme")},
+        QStringLiteral("Colour theme: standard, black, white, navy, darkgray, forest, purple, "
+                       "warmlight or darkmode."),
+        QStringLiteral("name"), QStringLiteral("standard"));
+    const QCommandLineOption onlyOption({QStringLiteral("only")},
+                                        QStringLiteral("Render only this page, by file name."),
+                                        QStringLiteral("page"));
+    const QCommandLineOption suffixOption({QStringLiteral("suffix")},
+                                          QStringLiteral("Text between the page name and .png."),
+                                          QStringLiteral("text"));
+    parser.addOptions({outOption, languageOption, themeOption, onlyOption, suffixOption});
     parser.process(app);
 
     const bool english = parser.value(languageOption).toLower() != QLatin1String("nl");
     const QString outDir = parser.value(outOption);
+    const QString only = parser.value(onlyOption);
+    const QString suffix = parser.value(suffixOption);
     require(QDir().mkpath(outDir), "cannot create the output directory");
 
     QTemporaryDir preferences;
@@ -150,7 +164,18 @@ int main(int argc, char **argv)
         app.installTranslator(&translator);
 
     app.setStyle(QStringLiteral("Fusion"));
-    theme::apply(theme::Mode::Standard);
+    static const QHash<QString, theme::Mode> themeNames = {
+        {QStringLiteral("standard"), theme::Mode::Standard},
+        {QStringLiteral("black"), theme::Mode::Black},
+        {QStringLiteral("white"), theme::Mode::White},
+        {QStringLiteral("navy"), theme::Mode::Navy},
+        {QStringLiteral("darkgray"), theme::Mode::DarkGray},
+        {QStringLiteral("forest"), theme::Mode::Forest},
+        {QStringLiteral("purple"), theme::Mode::Purple},
+        {QStringLiteral("warmlight"), theme::Mode::WarmLight},
+        {QStringLiteral("darkmode"), theme::Mode::DarkMode},
+    };
+    theme::apply(themeNames.value(parser.value(themeOption).toLower(), theme::Mode::Standard));
     app.setFont(theme::sansFont());
     app.setStyleSheet(theme::stylesheet());
 
@@ -181,9 +206,12 @@ int main(int argc, char **argv)
         "<span style=\"color:#4ade80\">&#9679;</span>  COM6 - OpenOSC 0.23.3"));
 
     const auto capture = [&](const char *name) {
+        const QString page = QString::fromLatin1(name);
+        if (!only.isEmpty() && page != only)
+            return;
         gallery.statusBar()->clearMessage();
         QApplication::processEvents();
-        const QString file = QDir(outDir).filePath(QString::fromLatin1(name) + QStringLiteral(".png"));
+        const QString file = QDir(outDir).filePath(page + suffix + QStringLiteral(".png"));
         require(gallery.grab().save(file), name);
         std::printf("galleryshot: wrote %s\n", qPrintable(file));
     };
