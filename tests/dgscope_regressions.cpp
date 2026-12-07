@@ -1423,6 +1423,57 @@ void checkMeterThemeWrite()
             "the previous theme.json is kept as a backup");
     themeBackup.close();
 
+    QFile snapshot(settingsPath + QStringLiteral(".dgscope"));
+    require(snapshot.open(QIODevice::ReadOnly), "the original display settings are snapshotted");
+    const auto snapshotRoot = QJsonDocument::fromJson(snapshot.readAll()).object();
+    snapshot.close();
+    const auto snapshotDisplay = snapshotRoot.value(QStringLiteral("display")).toObject();
+    require(snapshotRoot.value(QStringLiteral("schema")).toInt() == 1
+                && snapshotDisplay.value(QStringLiteral("theme")).toString() == QStringLiteral("builtin")
+                && snapshotDisplay.value(QStringLiteral("remember_plot")).toBool(),
+            "the snapshot keeps the pre-custom theme and plot preference");
+
+    require(meterTheme::write(root, oldTheme, &detail) == meterTheme::Result::Saved,
+            "a second theme can be written");
+    require(snapshot.open(QIODevice::ReadOnly)
+                && QJsonDocument::fromJson(snapshot.readAll()).object() == snapshotRoot,
+            "a later write leaves the original snapshot alone");
+    snapshot.close();
+
+    require(meterTheme::restorePrevious(root, &detail) == meterTheme::Result::Saved,
+            "the state before the last write can be restored");
+    require(themeFile.open(QIODevice::ReadOnly) && themeFile.readAll() == newTheme,
+            "restoring the previous state brings back the previous theme.json");
+    themeFile.close();
+    require(settingsFile.open(QIODevice::ReadOnly), "the restored settings.json is readable");
+    const auto restored = QJsonDocument::fromJson(settingsFile.readAll()).object();
+    settingsFile.close();
+    const auto restoredDisplay = restored.value(QStringLiteral("display")).toObject();
+    require(restoredDisplay.value(QStringLiteral("theme")).toString() == QStringLiteral("custom")
+                && !restoredDisplay.contains(QStringLiteral("remember_plot")),
+            "restoring the previous state brings back the previous settings.json");
+
+    require(meterTheme::restoreBuiltin(root, &detail) == meterTheme::Result::Saved,
+            "the built-in theme can be restored");
+    require(settingsFile.open(QIODevice::ReadOnly), "the built-in settings are readable");
+    const auto builtin = QJsonDocument::fromJson(settingsFile.readAll()).object();
+    settingsFile.close();
+    const auto builtinDisplay = builtin.value(QStringLiteral("display")).toObject();
+    require(builtinDisplay.value(QStringLiteral("theme")).toString() == QStringLiteral("builtin")
+                && builtinDisplay.value(QStringLiteral("remember_plot")).toBool(),
+            "the built-in theme brings back the snapshotted plot preference");
+    require(themeFile.open(QIODevice::ReadOnly) && themeFile.readAll() == newTheme,
+            "restoring the built-in theme leaves theme.json in place");
+    themeFile.close();
+
+    require(put(settingsPath + QStringLiteral(".bak"), R"({"schema":2,"display":{}})"),
+            "damage the settings backup");
+    require(meterTheme::restorePrevious(root, &detail) == meterTheme::Result::InvalidBackup,
+            "an invalid settings backup is refused");
+    require(QFile::remove(settingsPath + QStringLiteral(".bak")), "remove the settings backup");
+    require(meterTheme::restorePrevious(root, &detail) == meterTheme::Result::NoBackup,
+            "a missing settings backup is reported");
+
     require(put(settingsPath, R"({"schema":2,"display":{}})"), "damage settings.json");
     require(meterTheme::write(root, oldTheme, &detail) == meterTheme::Result::InvalidSettings,
             "an invalid settings.json is refused");

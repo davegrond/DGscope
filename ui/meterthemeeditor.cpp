@@ -245,6 +245,23 @@ MeterThemeEditor::MeterThemeEditor(QWidget *parent) : QWidget(parent)
         connect(action(presets[i], "meterThemePreset"), &QPushButton::clicked, this, [this, i] { applyPreset(i); });
     outer->addLayout(actions);
 
+    auto *restoreRow = new QHBoxLayout;
+    auto *restoreLabel = new QLabel(label("Herstellen"), this);
+    restoreLabel->setProperty("sectionLabel", true);
+    restoreRow->addWidget(restoreLabel);
+    auto *builtin = new QPushButton(label("Ingebouwd thema"), this);
+    builtin->setObjectName(QStringLiteral("meterThemeBuiltin"));
+    builtin->setToolTip(label("Zet de meter terug op het ingebouwde thema. De meter moet in Recovery staan: zet hem uit, houd F2 ingedrukt en zet hem aan."));
+    connect(builtin, &QPushButton::clicked, this, &MeterThemeEditor::restoreBuiltinTheme);
+    restoreRow->addWidget(builtin);
+    auto *previous = new QPushButton(label("Vorige toestand"), this);
+    previous->setObjectName(QStringLiteral("meterThemeRestore"));
+    previous->setToolTip(label("Zet settings.json en theme.json terug naar de toestand van vóór de laatste schrijfactie. De meter moet in Recovery staan."));
+    connect(previous, &QPushButton::clicked, this, &MeterThemeEditor::restorePreviousTheme);
+    restoreRow->addWidget(previous);
+    restoreRow->addStretch(1);
+    outer->addLayout(restoreRow);
+
     auto *body = new QHBoxLayout;
     body->setSpacing(12);
     auto *example = new QVBoxLayout;
@@ -355,6 +372,12 @@ void MeterThemeEditor::writeToMeter()
     case meterTheme::Result::InvalidTheme:
         m_status->setText(label("Het thema is niet geldig; er is niets gewijzigd."));
         break;
+    case meterTheme::Result::InvalidBackup:
+        m_status->setText(label("De herstelgegevens op de meter zijn niet geldig; er is niets gewijzigd."));
+        break;
+    case meterTheme::Result::NoBackup:
+        m_status->setText(label("Er is geen vorige toestand gevonden; er is niets gewijzigd."));
+        break;
     case meterTheme::Result::MissingFolders:
         m_status->setText(label("De Recovery-schijf heeft geen openosc/SETTINGS- of openosc/UI-map. Start de meter met F2 ingedrukt opnieuw in Recovery; er is niets gewijzigd."));
         break;
@@ -374,6 +397,74 @@ void MeterThemeEditor::writeToMeter()
         m_status->setText(label("Teruglezen of terugzetten mislukt. Herstel theme.json en settings.json uit de .bak-bestanden voordat je de meter opnieuw start."));
         break;
     }
+}
+
+void MeterThemeEditor::restoreBuiltinTheme()
+{
+    const auto root = chooseRecoveryRoot(label("Ingebouwd thema"));
+    if (root.isEmpty())
+        return;
+    if (QMessageBox::question(this, label("Ingebouwd thema"),
+                              label("Terug naar het ingebouwde thema? De meter moet in Recovery staan: zet hem uit, houd F2 ingedrukt en zet hem aan. DGscope zet display.theme op builtin, herstelt de eerder bewaarde plotvoorkeur en laat theme.json staan. Start de meter daarna opnieuw."),
+                              QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) != QMessageBox::Yes)
+        return;
+    restore(root, true, label("Het ingebouwde thema is hersteld. Werp de schijf veilig uit en start de meter opnieuw."));
+}
+
+void MeterThemeEditor::restorePreviousTheme()
+{
+    const auto root = chooseRecoveryRoot(label("Vorige toestand"));
+    if (root.isEmpty())
+        return;
+    if (QMessageBox::question(this, label("Vorige toestand"),
+                              label("De toestand van vóór de laatste schrijfactie terugzetten? De meter moet in Recovery staan: zet hem uit, houd F2 ingedrukt en zet hem aan. DGscope herstelt settings.json en, indien aanwezig, theme.json uit de .bak-bestanden. Start de meter daarna opnieuw."),
+                              QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) != QMessageBox::Yes)
+        return;
+    restore(root, false, label("De vorige toestand is hersteld. Werp de schijf veilig uit en start de meter opnieuw."));
+}
+
+bool MeterThemeEditor::restore(const QString &root, bool builtin, const QString &success)
+{
+    QString detail;
+    const auto result = builtin ? meterTheme::restoreBuiltin(root, &detail)
+                                : meterTheme::restorePrevious(root, &detail);
+    switch (result) {
+    case meterTheme::Result::Saved: {
+        m_dirty = false;
+        QSettings().setValue(QStringLiteral("meterTheme/dirty"), false);
+        if (loadRecoveryTheme(root))
+            m_status->setText(success);
+        return true;
+    }
+    case meterTheme::Result::InvalidTheme:
+        m_status->setText(label("Het thema is niet geldig; er is niets gewijzigd."));
+        break;
+    case meterTheme::Result::InvalidBackup:
+        m_status->setText(label("De herstelgegevens op de meter zijn niet geldig; er is niets gewijzigd."));
+        break;
+    case meterTheme::Result::NoBackup:
+        m_status->setText(label("Er is geen vorige toestand gevonden; er is niets gewijzigd."));
+        break;
+    case meterTheme::Result::MissingFolders:
+        m_status->setText(label("De Recovery-schijf heeft geen openosc/SETTINGS- of openosc/UI-map. Start de meter met F2 ingedrukt opnieuw in Recovery; er is niets gewijzigd."));
+        break;
+    case meterTheme::Result::MissingSettings:
+        m_status->setText(label("Op de Recovery-schijf staat geen openosc/SETTINGS/settings.json. Start de meter één keer normaal op en daarna weer in Recovery; er is niets gewijzigd."));
+        break;
+    case meterTheme::Result::InvalidSettings:
+        m_status->setText(label("De settings.json op de meter is niet geldig; er is niets gewijzigd."));
+        break;
+    case meterTheme::Result::WriteFailed:
+        m_status->setText(label("Schrijven naar de Recovery-schijf mislukt: %1").arg(detail));
+        break;
+    case meterTheme::Result::VerifyFailed:
+        m_status->setText(label("Teruglezen mislukt; de vorige bestanden zijn teruggezet."));
+        break;
+    case meterTheme::Result::RestoreFailed:
+        m_status->setText(label("Teruglezen of terugzetten mislukt. Herstel theme.json en settings.json uit de .bak-bestanden voordat je de meter opnieuw start."));
+        break;
+    }
+    return false;
 }
 
 bool MeterThemeEditor::loadRecoveryTheme(const QString &root)

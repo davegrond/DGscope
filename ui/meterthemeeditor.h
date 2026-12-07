@@ -16,7 +16,10 @@ private:
     void chooseFile();
     void fetchCurrent();
     void writeToMeter();
+    void restoreBuiltinTheme();
+    void restorePreviousTheme();
     void saveFile();
+    bool restore(const QString &root, bool builtin, const QString &success);
     QString chooseRecoveryRoot(const QString &title);
     bool loadTheme(const QString &path);
     bool loadRecoveryTheme(const QString &root);
