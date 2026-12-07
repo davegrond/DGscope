@@ -5,6 +5,7 @@
 #include <QElapsedTimer>
 #include <QPixmap>
 #include <QPoint>
+#include <QString>
 #include <QTimer>
 #include <QWidget>
 
@@ -130,6 +131,19 @@ public:
     void restoreCursors();
     int cursorMode() const { return m_curMode; }
     int cursorChannel() const { return m_curCh; }
+
+    // Logic-level overlay (toolbar "Logische niveaus"): a 1 at the top and a
+    // 0 at the bottom of the plot for a TTL line, or a ? when the levels do
+    // not qualify. Crisp overlay, never stamped into the phosphor.
+    struct LogicBadges {
+        bool active = false;
+        bool top[2] = {false, false};
+        bool bottom[2] = {false, false};
+        QString topText[2];
+        QString bottomText[2];
+    };
+    void setLogicBadges(const LogicBadges &badges);
+    void clearLogicBadges();
 
 signals:
     void cleanViewToggled(); // : context menu "Clean view" (F11)
@@ -308,6 +322,7 @@ private:
     void moveCursor(int marker, const QPoint &pos);
     int cursorAt(const QPoint &pos) const;
     void drawCursors(QPainter &p, const Grid &g);
+    void drawLogicBadges(QPainter &p, const Grid &g);
     void drawSimulationTag(QPainter &p, const Grid &g); // SIMULATIE, bottom right
     void drawReadout(QPainter &p, const Grid &g); // crosshair t / V box
     void drawScopeReadouts(QPainter &p, const Grid &g);
@@ -315,6 +330,7 @@ private:
     unsigned m_scopeReadoutMask[2] = {};
     QString m_scopeReadouts[2][meas::Count];
     QList<QPair<QRect, QChar>> m_scopeReadoutTips;
+    LogicBadges m_logic;
     void emitCursors();
     void initializeCursors();
     void saveCursorPositions() const;

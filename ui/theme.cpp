@@ -590,7 +590,8 @@ QWidget#controlDock[frontPanel="true"] QFrame[channelCard="true"] QPushButton[cl
 QWidget#controlDock[frontPanel="true"] QFrame[channelCard="true"] QPushButton[cls="iconbtn"] { padding: 0; }
 QWidget#topbar QPushButton#smoothButton:checked,
 QWidget#topbar QPushButton#stabilizeButton:checked,
-QWidget#topbar QPushButton#traceGlowButton:checked {
+QWidget#topbar QPushButton#traceGlowButton:checked,
+QWidget#topbar QPushButton#logicLevelsButton:checked {
     background: #16634b;
     color: #e7fff0;
 }

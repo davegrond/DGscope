@@ -8,6 +8,7 @@
 #include <optional>
 
 #include "core/devicestate.h"
+#include "core/logiclevel.h"
 #include "core/virtualmeter.h"
 
 class QComboBox;
@@ -28,6 +29,7 @@ class WaveView;
 class ControlDock;
 class HorizBar;
 struct DeviceCaps;
+struct WaveFrame;
 class ConnectionCheckDialog;
 class VirtualDialog;
 class InstrumentLed;
@@ -239,6 +241,12 @@ private:
     QPlainTextEdit *m_console = nullptr;
     QLineEdit *m_input = nullptr;
     WaveView *m_view = nullptr;
+    QPushButton *m_logicLevels = nullptr;
+    logiclevel::State m_logicShown[2] = {logiclevel::State::Unknown, logiclevel::State::Unknown};
+    logiclevel::State m_logicCandidate[2] = {logiclevel::State::Unknown, logiclevel::State::Unknown};
+    int m_logicFrames[2] = {0, 0};
+    void updateLogicLevels(const WaveFrame &frame);
+    void clearLogicLevels();
     QLabel *m_screenRun = nullptr;
     ControlDock *m_controls = nullptr;
     HorizBar *m_horiz = nullptr;

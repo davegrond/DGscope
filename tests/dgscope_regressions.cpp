@@ -1,6 +1,7 @@
 #include "core/version.h"
 #include "core/diagnosticreport.h"
 #include "core/linkdiagnostics.h"
+#include "core/logiclevel.h"
 #include "core/measlog.h"
 #include "core/measstats.h"
 #include "core/measure.h"
@@ -675,6 +676,102 @@ void sendMouse(QWidget &target, QEvent::Type type, QPoint position, Qt::MouseBut
     QMouseEvent event(type, QPointF(position), QPointF(target.mapToGlobal(position)),
                       button, buttons, Qt::NoModifier);
     QApplication::sendEvent(&target, &event);
+}
+
+void checkLogicLevels()
+{
+    const auto square = [](double lo, double hi, double duty = 0.5) {
+        QVector<float> v;
+        v.reserve(4000);
+        for (int i = 0; i < 4000; ++i)
+            v.append(float((i % 100) < int(100 * duty) ? hi : lo));
+        return v;
+    };
+
+    const auto ttl = logiclevel::classify(square(0.05, 4.95), 1e-6);
+    require(ttl.state == logiclevel::State::Square, "a 5 V square is a TTL logic square");
+    require(logiclevel::badge(ttl.state) == "1", "a square carries the 1 badge");
+    require(ttl.low < 0.2 && ttl.high > 4.8, "the classifier finds both plateaus");
+
+    require(logiclevel::classify(square(0.0, 3.3), 1e-6).state == logiclevel::State::Square,
+            "a 3.3 V square is TTL compatible");
+
+    const auto lv18 = logiclevel::classify(square(0.0, 1.8), 1e-6);
+    require(lv18.state == logiclevel::State::NotTtl, "a 1.8 V square is not TTL");
+    require(logiclevel::badge(lv18.state) == "?", "a non-TTL square shows ?");
+
+    require(logiclevel::classify(square(-5.0, 5.0), 1e-6).state == logiclevel::State::NotTtl,
+            "an RS-232 level is not TTL");
+
+    QVector<float> sine(4000);
+    for (int i = 0; i < sine.size(); ++i)
+        sine[i] = float(2.5 * std::sin(2.0 * 3.141592653589793 * i / 100.0));
+    const auto analog = logiclevel::classify(sine, 1e-6);
+    require(analog.state == logiclevel::State::Floating, "a sine is not a digital line");
+    require(logiclevel::badge(analog.state) == "?", "a sine shows ?");
+
+    require(logiclevel::classify(QVector<float>(4000, 3.3f), 1e-6).state == logiclevel::State::High,
+            "a steady 3.3 V line is a static high");
+    require(logiclevel::classify(QVector<float>(4000, 0.1f), 1e-6).state == logiclevel::State::Low,
+            "a steady 0.1 V line is a static low");
+
+    QVector<float> pickup(4000);
+    for (int i = 0; i < pickup.size(); ++i)
+        pickup[i] = float(1.6 + 0.8 * std::sin(2.0 * 3.141592653589793 * 50.0 * i * 1e-6));
+    require(logiclevel::classify(pickup, 1e-6).state == logiclevel::State::Floating,
+            "50 Hz pickup is not a digital line");
+
+    require(logiclevel::classify(QVector<float>(), 1e-6).state == logiclevel::State::Unknown,
+            "an empty capture is unknown");
+
+    // The overlay must paint in the top centre and disappear on clear.
+    WaveView scope;
+    scope.resize(800, 420);
+    scope.setAttribute(Qt::WA_DontShowOnScreen);
+    scope.show();
+    auto frame = sineCapture(false, 1);
+    for (int i = 0; i < frame.ch[0].v.size(); ++i)
+        frame.ch[0].v[i] = i % 200 < 100 ? 0.125f : -0.125f;
+    scope.setRecord(frame);
+    const QImage plain = scope.grab().toImage();
+    WaveView::LogicBadges badges;
+    badges.active = true;
+    badges.top[0] = true;
+    badges.topText[0] = QStringLiteral("1");
+    badges.bottom[0] = true;
+    badges.bottomText[0] = QStringLiteral("0");
+    scope.setLogicBadges(badges);
+    const QImage marked = scope.grab().toImage();
+    const QColor channel = theme::channel(0);
+    int accent = 0;
+    for (int x = marked.width() / 2 - 60; x <= marked.width() / 2 + 60; ++x) {
+        for (int y = 20; y < 70; ++y) {
+            const QColor c = marked.pixelColor(x, y);
+            if (qAbs(c.red() - channel.red()) + qAbs(c.green() - channel.green())
+                    + qAbs(c.blue() - channel.blue()) < 40)
+                ++accent;
+        }
+    }
+    require(accent > 5, "the logic badge paints in the top centre");
+    scope.clearLogicBadges();
+    require(scope.grab().toImage() == plain, "clearing the logic badge restores the plot");
+
+    const auto key = QStringLiteral("analysis/logicLevels");
+    QSettings().remove(key);
+    {
+        MainWindow window(QString(), false, nullptr, false);
+        auto *button = window.findChild<QPushButton *>(QStringLiteral("logicLevelsButton"));
+        require(button && button->isCheckable() && !button->isChecked(),
+                "the logic-level button starts off");
+        button->click();
+        require(QSettings().value(key).toBool(), "the logic-level button is remembered");
+        auto *led = button->findChild<QWidget *>(QStringLiteral("functionLed"));
+        require(led && led->property("lit").toBool(), "the logic-level LED lights while on");
+        button->click();
+        require(!QSettings().value(key).toBool(), "the logic-level button clears again");
+        require(led && !led->property("lit").toBool(), "the logic-level LED goes dark again");
+    }
+    std::puts("PASS: logic-level badge for TTL, non-TTL and floating signals");
 }
 
 void checkOverviewDrag()
@@ -1981,6 +2078,7 @@ int main(int argc, char **argv)
     checkAutoscale();
     checkTriggerDropout();
     checkTraceGlow();
+    checkLogicLevels();
     checkOverviewDrag();
     checkMeterSave();
     checkResizableAnalysis();

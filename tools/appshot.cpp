@@ -19,6 +19,7 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QLabel>
+#include <QPushButton>
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QStatusBar>
@@ -181,7 +182,10 @@ int main(int argc, char **argv)
     const QCommandLineOption heightOption({QStringLiteral("h"), QStringLiteral("height")},
                                           QStringLiteral("Window height in pixels."),
                                           QStringLiteral("px"), QStringLiteral("960"));
-    parser.addOptions({out, off, themeOption, languageOption, widthOption, heightOption, virtualOption});
+    const QCommandLineOption logicOption({QStringLiteral("logic")},
+        QStringLiteral("Show the logic-level badges: a TTL square on CH1 and a non-TTL square on CH2."));
+    parser.addOptions({out, off, themeOption, languageOption, widthOption, heightOption, virtualOption,
+                       logicOption});
     parser.process(app);
 
     language::EnglishTranslator english;
@@ -231,12 +235,42 @@ int main(int argc, char **argv)
         return 2;
     }
 
-    const WaveFrame shown = makeFrame(0.005, 4000, 1000, 41);
+    WaveFrame shown = makeFrame(0.005, 4000, 1000, 41);
     WaveFrame record = makeFrame(0.020, 20000, 1000, 41);
     record.full = true;
     view->setRecord(record);
     view->setFrame(shown);
     view->setTrigger(1, 0.0, true);
+
+    if (parser.isSet(logicOption)) {
+        for (int i = 0; i < shown.ch[0].v.size(); ++i) {
+            const bool high = (i % 400) < 200;
+            shown.ch[0].v[i] = high ? 3.3f : 0.0f;
+            shown.ch[1].v[i] = high ? 1.8f : 0.0f;
+        }
+        for (int c = 0; c < 2; ++c) {
+            shown.ch[c].vdiv = 0.5;
+            shown.ch[c].offs = -1.65;
+            shown.ch[c].yinc = 0.5 / (80.0 / 3.0);
+        }
+        view->setFrame(shown);
+        view->setTrigger(1, 1.65, true);
+        if (auto *logicButton = window.findChild<QPushButton *>(QStringLiteral("logicLevelsButton"))) {
+            logicButton->setChecked(true);
+            logicButton->style()->unpolish(logicButton);
+            logicButton->style()->polish(logicButton);
+            logicButton->update();
+        }
+        WaveView::LogicBadges badges;
+        badges.active = true;
+        badges.top[0] = true;
+        badges.topText[0] = QStringLiteral("1");
+        badges.bottom[0] = true;
+        badges.bottomText[0] = QStringLiteral("0");
+        badges.top[1] = true;
+        badges.topText[1] = QStringLiteral("?");
+        view->setLogicBadges(badges);
+    }
 
     bar->setOnline(true);
     bar->setFrame(shown);

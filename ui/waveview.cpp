@@ -1747,6 +1747,7 @@ void WaveView::paintEvent(QPaintEvent *event)
         }
     }
 
+    drawLogicBadges(p, g);
     drawCursors(p, g);
     drawScopeReadouts(p, g);
 
@@ -2595,6 +2596,91 @@ int WaveView::cursorAt(const QPoint &pos) const
         }
     }
     return -1;
+}
+
+void WaveView::setLogicBadges(const LogicBadges &badges)
+{
+    bool changed = m_logic.active != badges.active;
+    for (int c = 0; c < 2 && !changed; ++c) {
+        changed = m_logic.top[c] != badges.top[c]
+                  || m_logic.bottom[c] != badges.bottom[c]
+                  || m_logic.topText[c] != badges.topText[c]
+                  || m_logic.bottomText[c] != badges.bottomText[c];
+    }
+    if (!changed)
+        return;
+    m_logic = badges;
+    update();
+}
+
+void WaveView::clearLogicBadges()
+{
+    if (!m_logic.active)
+        return;
+    m_logic = LogicBadges{};
+    update();
+}
+
+void WaveView::drawLogicBadges(QPainter &p, const Grid &g)
+{
+    if (!m_logic.active)
+        return;
+
+    QFont badgeFont(theme::monoFamily());
+    badgeFont.setPixelSize(18);
+    badgeFont.setBold(true);
+    const QFontMetrics fm(badgeFont);
+    constexpr int badgeHeight = 26;
+    constexpr int pad = 9;
+    constexpr int gap = 6;
+
+    p.save();
+    p.setFont(badgeFont);
+    for (int row = 0; row < 2; ++row) {
+        const bool top = row == 0;
+        int chans[2] = {-1, -1};
+        int count = 0;
+        for (int c = 0; c < 2; ++c) {
+            const bool on = top ? m_logic.top[c] : m_logic.bottom[c];
+            const QString &text = top ? m_logic.topText[c] : m_logic.bottomText[c];
+            if (on && !text.isEmpty())
+                chans[count++] = c;
+        }
+        if (count == 0)
+            continue;
+
+        QString texts[2];
+        int widths[2] = {0, 0};
+        int total = gap * (count - 1);
+        for (int i = 0; i < count; ++i) {
+            const int c = chans[i];
+            QString text = top ? m_logic.topText[c] : m_logic.bottomText[c];
+            if (count == 2)
+                text = (c == 0 ? QStringLiteral("CH1 ") : QStringLiteral("CH2 ")) + text;
+            texts[i] = text;
+            widths[i] = fm.horizontalAdvance(text) + 2 * pad;
+            total += widths[i];
+        }
+
+        double x = g.x + (g.w - total) / 2.0;
+        // The bottom badge sits above the time-axis labels so it never hides
+        // the trigger's 0 µs label.
+        const double y = top ? g.y + 8.0 : g.y + g.h - 58.0;
+        for (int i = 0; i < count; ++i) {
+            const int c = chans[i];
+            const QRectF r(x, y, widths[i], badgeHeight);
+            const QColor border = theme::channel(c);
+            QColor fill = theme::color(theme::kScopePlotBackground);
+            fill.setAlpha(240);
+            p.setPen(QPen(border, 1.4));
+            p.setBrush(fill);
+            p.drawRoundedRect(r, 5, 5);
+            p.setPen(border);
+            p.drawText(r, Qt::AlignCenter, texts[i]);
+            x += widths[i] + gap;
+        }
+    }
+    p.restore();
 }
 
 void WaveView::drawCursors(QPainter &p, const Grid &g)

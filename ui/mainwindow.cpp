@@ -541,6 +541,28 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
                            + tr("Plaats alle markers op één periode van het zichtbare signaal."));
     markersOff->setToolTip(tr("Marker-Off") + QLatin1Char('\n') + tr("Markers uit"));
 
+    addToolbarSeparator(tlay);
+    m_logicLevels = iconButton(tlay, "logicLevelsButton", tr("Logische niveaus"),
+        scopeIcon({{{4,4},{4,12}}, {{4,4},{2,6}}, {{7,12},{9,4}},
+                   {{12,4},{15,5},{15,11},{12,12},{10,10},{10,6},{12,4}}}));
+    m_logicLevels->setCheckable(true);
+    m_logicLevels->setChecked(preferences.value(QStringLiteral("analysis/logicLevels"), false).toBool());
+    InstrumentLed::onButton(m_logicLevels);
+    m_logicLevels->setToolTip(tr("Logische niveaus") + QLatin1Char('\n')
+        + tr("Toon 1 en 0 bij een digitaal signaal met TTL-niveaus, of ? als de niveaus niet kloppen."));
+    connect(m_logicLevels, &QPushButton::toggled, this, [this](bool on) {
+        QSettings().setValue(QStringLiteral("analysis/logicLevels"), on);
+        // A custom-painted toolbar button keeps its first style until it is
+        // polished again, so the checked state gets its green background.
+        m_logicLevels->style()->unpolish(m_logicLevels);
+        m_logicLevels->style()->polish(m_logicLevels);
+        m_logicLevels->update();
+        if (!on)
+            clearLogicLevels();
+        else if (m_view && m_view->hasFrame())
+            updateLogicLevels(m_view->frame());
+    });
+
     auto *stableTrigger = new QPushButton(tr("S-Trigger"), this);
     stableTrigger->setObjectName(QStringLiteral("stableTriggerButton"));
     stableTrigger->setCheckable(true);
@@ -1803,6 +1825,11 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty())
             m_view->setFrame(frame);
     });
+    connect(m_pump, &FramePump::frame, this, [this](const WaveFrame &frame) {
+        if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty()
+            && m_logicLevels && m_logicLevels->isChecked())
+            updateLogicLevels(frame);
+    });
     connect(m_pump, &FramePump::record, m_view, [this](const WaveFrame &record) {
         if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty())
             m_view->setRecord(record);
@@ -3008,6 +3035,85 @@ void MainWindow::onOpened(const QString &port)
         m_virtualDialog->setLinkState(virtualLink, m_online && !virtualLink);
 }
 
+void MainWindow::updateLogicLevels(const WaveFrame &frame)
+{
+    WaveView::LogicBadges badges;
+    badges.active = true;
+    bool any = false;
+    for (int c = 0; c < 2; ++c) {
+        const ChannelFrame &ch = frame.ch[c];
+        if (!ch.valid || ch.v.size() < 32) {
+            m_logicShown[c] = logiclevel::State::Unknown;
+            m_logicCandidate[c] = logiclevel::State::Unknown;
+            m_logicFrames[c] = 0;
+            continue;
+        }
+
+        const logiclevel::Result r = logiclevel::classify(ch.v, ch.xinc);
+        // The same verdict twice: a noisy edge must not make the badge flicker.
+        if (r.state == m_logicShown[c]) {
+            m_logicCandidate[c] = logiclevel::State::Unknown;
+            m_logicFrames[c] = 0;
+        } else if (m_logicShown[c] == logiclevel::State::Unknown) {
+            // The first verdict after enabling (or after the channel came
+            // back) is shown at once; later changes need two matching frames.
+            m_logicShown[c] = r.state;
+            m_logicCandidate[c] = logiclevel::State::Unknown;
+            m_logicFrames[c] = 0;
+        } else if (r.state == m_logicCandidate[c]) {
+            if (++m_logicFrames[c] >= 2) {
+                m_logicShown[c] = r.state;
+                m_logicCandidate[c] = logiclevel::State::Unknown;
+                m_logicFrames[c] = 0;
+            }
+        } else {
+            m_logicCandidate[c] = r.state;
+            m_logicFrames[c] = 1;
+        }
+
+        switch (m_logicShown[c]) {
+        case logiclevel::State::Square:
+            badges.top[c] = true;
+            badges.topText[c] = QStringLiteral("1");
+            badges.bottom[c] = true;
+            badges.bottomText[c] = QStringLiteral("0");
+            break;
+        case logiclevel::State::High:
+            badges.top[c] = true;
+            badges.topText[c] = QStringLiteral("1");
+            break;
+        case logiclevel::State::Low:
+            badges.bottom[c] = true;
+            badges.bottomText[c] = QStringLiteral("0");
+            break;
+        case logiclevel::State::NotTtl:
+        case logiclevel::State::Floating:
+            badges.top[c] = true;
+            badges.topText[c] = QStringLiteral("?");
+            break;
+        case logiclevel::State::Unknown:
+            break;
+        }
+        any = any || badges.top[c] || badges.bottom[c];
+    }
+
+    if (any)
+        m_view->setLogicBadges(badges);
+    else
+        m_view->clearLogicBadges();
+}
+
+void MainWindow::clearLogicLevels()
+{
+    for (int c = 0; c < 2; ++c) {
+        m_logicShown[c] = logiclevel::State::Unknown;
+        m_logicCandidate[c] = logiclevel::State::Unknown;
+        m_logicFrames[c] = 0;
+    }
+    if (m_view)
+        m_view->clearLogicBadges();
+}
+
 void MainWindow::onClosed()
 {
     if (m_connectionOpening) {
@@ -3023,6 +3129,7 @@ void MainWindow::onClosed()
     m_online = false;
     m_virtual = false;
     m_virtualPending = false;
+    clearLogicLevels();
     m_view->setSimulated(false);
     if (m_virtualLed)
         m_virtualLed->setLit(false);
@@ -3167,6 +3274,7 @@ void MainWindow::onFailed(const QString &what)
         updateConnectionCheck();
     }
     m_connectionOpening = false;
+    clearLogicLevels();
     setChipState(QStringLiteral("wait"), tr("FOUT"));
     setLinkChip(QStringLiteral("#f87171"), tr("verbindingsfout"));
     const QString w = what.toLower();
