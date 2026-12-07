@@ -1136,6 +1136,188 @@ void checkVirtualMeter()
     std::puts("PASS: the virtual meter serves PRE/DATA and its signal controls");
 }
 
+void checkVirtualMeterModes()
+{
+    VirtualMeter meter;
+    QByteArray reply;
+    QObject::connect(&meter, &VirtualMeter::reply,
+                     [&reply](const QByteArray &bytes) { reply += bytes; });
+    const auto ask = [&meter, &reply](const QByteArray &command) {
+        reply.clear();
+        meter.receive(command + '\n');
+        QElapsedTimer clock;
+        clock.start();
+        while (reply.isEmpty() && clock.elapsed() < 2000)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        return reply;
+    };
+    const auto set = [&meter, &reply](const QByteArray &command) {
+        reply.clear();
+        meter.receive(command + '\n');
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    };
+    const auto fields = [](const QByteArray &answer) {
+        return QString::fromLatin1(answer).trimmed().split(QLatin1Char(','));
+    };
+
+    require(QString::fromLatin1(ask("SYST:MODE?")).trimmed() == QStringLiteral("SCOP"),
+            "the virtual meter starts in scope mode");
+    set("SYST:MODE DMM");
+    require(QString::fromLatin1(ask("SYST:MODE?")).trimmed() == QStringLiteral("DMM"),
+            "the virtual meter switches to the multimeter page");
+    set("CONF:VOLT:DC");
+    QStringList result = fields(ask("SYST:DMM:RES?"));
+    require(result.size() >= 10 && result.at(0) == QStringLiteral("0")
+                && std::abs(result.at(1).toDouble()) < 1e-9
+                && result.at(2) == QStringLiteral("0"),
+            "V DC follows the simulated DC level");
+    set("CONF:VOLT:AC");
+    result = fields(ask("SYST:DMM:RES?"));
+    require(std::abs(result.at(1).toDouble() - std::sqrt(0.5)) < 0.01,
+            "V AC follows the simulated sine");
+    set("FUNC2 FREQ");
+    result = fields(ask("SYST:DMM:RES?"));
+    require(result.at(4) == QStringLiteral("5")
+                && std::abs(result.at(3).toDouble() - 1000.0) < 1.0,
+            "the secondary frequency follows CH1");
+    set("CONF:RES");
+    result = fields(ask("SYST:DMM:RES?"));
+    require(std::abs(result.at(1).toDouble() - 1000.0) < 1e-6,
+            "the resistance function has a stable simulator value");
+    set("CONF:TEMP");
+    set("SYST:DMM:TEMP:UNIT F");
+    result = fields(ask("SYST:DMM:RES?"));
+    require(std::abs(result.at(1).toDouble() - 73.4) < 0.01,
+            "the temperature function follows its unit");
+
+    set("CONF:VOLT:DC");
+    set("SYST:DMM:HOLD 1");
+    VirtualSource held = meter.source(1);
+    held.dc = 1.0;
+    meter.setSource(1, held);
+    result = fields(ask("SYST:DMM:RES?"));
+    require(std::abs(result.at(1).toDouble()) < 1e-9 && result.at(7) == QStringLiteral("1"),
+            "hold keeps the captured reading");
+    set("SYST:DMM:HOLD 0");
+    result = fields(ask("SYST:DMM:RES?"));
+    require(std::abs(result.at(1).toDouble() - 1.0) < 1e-9,
+            "releasing hold follows the source again");
+    set("SYST:DMM:REL 1");
+    held.dc = 2.0;
+    meter.setSource(1, held);
+    result = fields(ask("SYST:DMM:RES?"));
+    require(std::abs(result.at(1).toDouble() - 1.0) < 1e-9 && result.at(8) == QStringLiteral("1"),
+            "relative mode subtracts the captured zero");
+    set("SYST:DMM:REL 0");
+    set("RANG 2");
+    result = fields(ask("SYST:DMM:RES?"));
+    require(result.at(5) == QStringLiteral("2") && result.at(6) == QStringLiteral("0"),
+            "a manual range is reported");
+    set("AUTO 1");
+    result = fields(ask("SYST:DMM:RES?"));
+    require(result.at(6) == QStringLiteral("1"), "auto range is reported");
+    require(fields(ask("SYST:DMM:RANG:LIST?")).size() == 5,
+            "the range list matches the DMM function");
+
+    set("SYST:MODE GEN");
+    require(QString::fromLatin1(ask("SYST:MODE?")).trimmed() == QStringLiteral("GEN"),
+            "the virtual meter switches to the generator page");
+    require(QString::fromLatin1(ask("SOUR:FUNC?")).trimmed() == QStringLiteral("SIN"),
+            "the generator starts with a sine");
+    set("SOUR:FUNC SQU");
+    require(QString::fromLatin1(ask("SOUR:FUNC?")).trimmed() == QStringLiteral("SQU"),
+            "the generator shape follows the set");
+    set("SOUR:FREQ 2500");
+    require(std::abs(QString::fromLatin1(ask("SOUR:FREQ?")).toDouble() - 2500.0) < 1e-6,
+            "the generator frequency follows the set");
+    set("SOUR:PULS:DCYC 25");
+    require(std::abs(QString::fromLatin1(ask("SOUR:PULS:DCYC?")).toDouble() - 25.0) < 1e-6,
+            "the generator duty cycle follows the set");
+    set("SOUR:LEV:PROF LOW");
+    require(QString::fromLatin1(ask("SOUR:LEV:PROF?")).trimmed() == QStringLiteral("LOW"),
+            "the generator profile follows the set");
+    set("SOUR:LEV:LOW 100");
+    set("SOUR:LEV:HIGH 4000");
+    require(QString::fromLatin1(ask("SOUR:LEV:PROF?")).trimmed() == QStringLiteral("CUST")
+                && QString::fromLatin1(ask("SOUR:LEV:LOW?")).trimmed() == QStringLiteral("100")
+                && QString::fromLatin1(ask("SOUR:LEV:HIGH?")).trimmed() == QStringLiteral("4000"),
+            "custom DAC levels select the custom profile");
+    set("SOUR:SQU:DRIV PWM");
+    require(QString::fromLatin1(ask("SOUR:SQU:DRIV?")).trimmed() == QStringLiteral("PWM"),
+            "the square drive follows the set");
+    set("OUTP 1");
+    require(QString::fromLatin1(ask("OUTP?")).trimmed() == QStringLiteral("1"),
+            "the generator output follows the set");
+    set("OUTP:STAR REST");
+    require(QString::fromLatin1(ask("OUTP:STAR?")).trimmed() == QStringLiteral("REST"),
+            "the generator startup mode follows the set");
+
+    QByteArray payload;
+    payload.append('\n');
+    payload.append('\r');
+    payload.append('#');
+    payload.append('\0');
+    payload.append(char(0x0a));
+    payload.append(char(0x23));
+    payload.append(char(0x0d));
+    payload.append('\0');
+    const QByteArray length = QByteArray::number(payload.size());
+    const QByteArray header = "SOUR:ARB:DATA #" + QByteArray::number(length.size()) + length;
+    meter.receive(header + payload.left(2));
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    meter.receive(payload.mid(2) + '\n');
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    require(QString::fromLatin1(ask("SOUR:ARB:POIN?")).trimmed() == QStringLiteral("4"),
+            "the arbitrary waveform keeps its point count");
+    const QByteArray data = ask("SOUR:ARB:DATA?");
+    require(data.size() > 4 && data.at(0) == '#', "the arbitrary waveform returns a block");
+    const int digits = data.at(1) - '0';
+    const int bytes = data.mid(2, digits).toInt();
+    require(data.mid(2 + digits, bytes) == payload,
+            "binary waveform bytes survive LF, CR and a hash");
+    set("SYST:MODE SCOP");
+    require(QString::fromLatin1(ask("SYST:MODE?")).trimmed() == QStringLiteral("SCOP"),
+            "the virtual meter returns to scope mode");
+
+    MainWindow window(QString(), false, nullptr, false);
+    auto *view = window.findChild<WaveView *>();
+    auto *generator = window.findChild<QPushButton *>(QStringLiteral("generatorButton"));
+    auto *multimeter = window.findChild<QPushButton *>(QStringLiteral("multimeterButton"));
+    auto *multimeterPanel = window.findChild<QWidget *>(QStringLiteral("dmmPanel"));
+    auto *generatorPanel = window.findChild<QWidget *>(QStringLiteral("genPanel"));
+    auto *readout = multimeterPanel
+        ? multimeterPanel->findChild<QLabel *>(QStringLiteral("dmmReadout")) : nullptr;
+    require(view && generator && multimeter && multimeterPanel && generatorPanel && readout,
+            "the window has both instrument pages");
+    window.startVirtualMeter();
+    QElapsedTimer clock;
+    clock.start();
+    while (!view->hasFrame() && clock.elapsed() < 8000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    require(view->hasFrame() && generator->isEnabled() && multimeter->isEnabled(),
+            "a virtual link enables the instrument shortcuts");
+    multimeter->click();
+    clock.restart();
+    while ((!multimeterPanel->isEnabled() || readout->text() == QStringLiteral("-----"))
+           && clock.elapsed() < 6000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    require(multimeterPanel->isEnabled() && readout->text() != QStringLiteral("-----"),
+            "the virtual meter opens a live multimeter page");
+    generator->click();
+    clock.restart();
+    while (!generatorPanel->isEnabled() && clock.elapsed() < 6000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    require(generatorPanel->isEnabled(), "the virtual meter opens the generator page");
+    generator->click();
+    clock.restart();
+    while ((generatorPanel->isEnabled() || !view->hasFrame()) && clock.elapsed() < 6000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    require(!generatorPanel->isEnabled() && view->hasFrame(),
+            "the virtual meter returns to the scope page");
+    QMetaObject::invokeMethod(&window, "toggleConnect");
+    std::puts("PASS: virtual meter serves DMM and GEN without hardware");
+}
+
 void checkVirtualMeterLink()
 {
     MainWindow window(QString(), false, nullptr, false);
@@ -1579,6 +1761,7 @@ int main(int argc, char **argv)
     checkMeterSave();
     checkResizableAnalysis();
     checkVirtualMeter();
+    checkVirtualMeterModes();
     checkVirtualMeterLink();
     checkMathAndReference();
     checkMathAutoScale();

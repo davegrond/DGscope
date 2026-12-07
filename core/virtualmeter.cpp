@@ -3,9 +3,11 @@
 #include "measure.h"
 
 #include <QTimer>
+#include <QVector>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace {
 
@@ -90,6 +92,30 @@ void VirtualMeter::reset()
     m_errors.clear();
     m_in.clear();
     m_out.clear();
+    m_mode = QStringLiteral("SCOP");
+    m_dmmFn = 0;
+    m_dmmRange = 1;
+    m_dmmAuto = true;
+    m_dmmHold = false;
+    m_dmmRel = false;
+    m_dmmHeld = 0.0;
+    m_dmmRelBase = 0.0;
+    m_dmmFunc2 = 0;
+    m_dmmTempUnit = QStringLiteral("C");
+    m_dmmTempType = QStringLiteral("K");
+    m_dmmSeq = 0;
+    dmmResetStats();
+    m_genFunc = QStringLiteral("SIN");
+    m_genFreq = 1000.0;
+    m_genDuty = 50.0;
+    m_genProfile = QStringLiteral("DED");
+    m_genLow = 0;
+    m_genHigh = 4095;
+    m_genDrive = QStringLiteral("FACT");
+    m_genStart = QStringLiteral("OFF");
+    m_genOut = false;
+    m_genArbPoints = 0;
+    m_genWave.clear();
     lockTrigger();
 }
 
@@ -110,8 +136,37 @@ VirtualSource VirtualMeter::source(int channel) const
 void VirtualMeter::receive(const QByteArray &bytes)
 {
     m_in += bytes;
-    int nl = m_in.indexOf('\n');
-    while (nl >= 0) {
+    for (;;) {
+        const int nl = m_in.indexOf('\n');
+        const int hash = m_in.indexOf('#');
+        // A block starts after " #": parse its length before looking for a
+        // line end, because the binary payload may itself contain LF or CR.
+        if (hash > 0 && (m_in.at(hash - 1) == ' ' || m_in.at(hash - 1) == ',')
+            && (nl < 0 || hash < nl) && hash + 1 < m_in.size()) {
+            const int digits = m_in.at(hash + 1) - '0';
+            if (digits >= 1 && digits <= 9 && hash + 2 + digits <= m_in.size()) {
+                bool ok = false;
+                const int length = m_in.mid(hash + 2, digits).toInt(&ok);
+                const int start = hash + 2 + digits;
+                if (ok && length >= 0) {
+                    if (m_in.size() < start + length)
+                        return; // payload still arriving
+                    const QString header = QString::fromUtf8(m_in.left(hash)).trimmed();
+                    const QByteArray payload = m_in.mid(start, length);
+                    int consumed = start + length;
+                    if (consumed < m_in.size() && m_in.at(consumed) == '\r')
+                        ++consumed;
+                    if (consumed < m_in.size() && m_in.at(consumed) == '\n')
+                        ++consumed;
+                    m_in.remove(0, consumed);
+                    if (!header.isEmpty())
+                        handleBlock(header, payload);
+                    continue;
+                }
+            }
+        }
+        if (nl < 0)
+            break;
         QByteArray line = m_in.left(nl);
         m_in.remove(0, nl + 1);
         if (line.endsWith('\r'))
@@ -119,7 +174,6 @@ void VirtualMeter::receive(const QByteArray &bytes)
         const QString command = QString::fromUtf8(line).trimmed();
         if (!command.isEmpty())
             handleLine(command);
-        nl = m_in.indexOf('\n');
     }
     if (!m_out.isEmpty() && !m_flushQueued) {
         m_flushQueued = true;
@@ -165,6 +219,144 @@ QString VirtualMeter::number(double value)
     if (!std::isfinite(value))
         return QStringLiteral("NAN");
     return QString::number(value, 'g', 12);
+}
+
+namespace {
+
+struct DmmFnDef {
+    const char *command;
+    double fixed;
+    QVector<double> ranges;
+};
+
+const QVector<DmmFnDef> &dmmDefs()
+{
+    static const QVector<DmmFnDef> defs = {
+        {"CONF:VOLT:DC", 0.0, {0.5, 5.0, 50.0, 500.0}},
+        {"CONF:VOLT:AC", 0.0, {0.5, 5.0, 50.0, 500.0}},
+        {"CONF:RES", 1000.0, {500.0, 5e3, 50e3, 500e3, 5e6}},
+        {"CONF:CONT", 10.0, {500.0}},
+        {"CONF:DIOD", 0.6, {2.0}},
+        {"CONF:CAP", 1e-6, {5e-9, 50e-9, 500e-9, 5e-6, 50e-6, 500e-6}},
+        {"CONF:CURR:DC", 0.001, {0.005, 0.05, 0.5, 5.0}},
+        {"CONF:CURR:AC", 0.0007, {0.005, 0.05, 0.5, 5.0}},
+        {"CONF:MVOL:DC", 0.1, {0.5, 5.0, 50.0, 500.0}},
+        {"CONF:MVOL:AC", 0.07, {0.5, 5.0, 50.0, 500.0}},
+        {"CONF:MCUR:DC", 0.001, {0.005, 0.05, 0.5}},
+        {"CONF:MCUR:AC", 0.0007, {0.005, 0.05, 0.5}},
+        {"CONF:TEMP", 23.0, {1000.0}},
+    };
+    return defs;
+}
+
+int dmmFnForCommand(const QString &command)
+{
+    const auto &defs = dmmDefs();
+    for (int i = 0; i < defs.size(); ++i)
+        if (command == QLatin1String(defs.at(i).command))
+            return i;
+    return -1;
+}
+
+int dmmRangeFor(int fn, double value)
+{
+    const auto ranges = dmmDefs().at(qBound(0, fn, dmmDefs().size() - 1)).ranges;
+    if (ranges.isEmpty())
+        return 1;
+    for (int i = 0; i < ranges.size(); ++i)
+        if (std::abs(value) <= ranges.at(i))
+            return i + 1;
+    return ranges.size();
+}
+
+double dmmAcRms(const VirtualSource &src)
+{
+    const double amp = src.enabled && src.frequency > 0.0 ? std::abs(src.amplitude) : 0.0;
+    if (src.waveform == VirtualSource::Square)
+        return amp;
+    if (src.waveform == VirtualSource::Triangle || src.waveform == VirtualSource::Sawtooth)
+        return amp / std::sqrt(3.0);
+    return amp / std::sqrt(2.0);
+}
+
+} // namespace
+
+double VirtualMeter::dmmFrequency() const
+{
+    const VirtualSource &src = m_ch[0].src;
+    return src.enabled && src.frequency > 0.0 ? src.frequency : std::numeric_limits<double>::quiet_NaN();
+}
+
+double VirtualMeter::dmmRawValue(bool *live) const
+{
+    const Channel &ch = m_ch[0];
+    const VirtualSource &src = ch.src;
+    const double level = ch.ac ? 0.0 : src.dc;
+    const double ac = dmmAcRms(src);
+    *live = true;
+    switch (m_dmmFn) {
+    case 0: // V DC follows CH1
+        *live = src.enabled;
+        return level;
+    case 1: // V AC follows CH1
+        *live = src.enabled;
+        return ac;
+    default:
+        break;
+    }
+    const double fixed = dmmDefs().at(qBound(0, m_dmmFn, dmmDefs().size() - 1)).fixed;
+    if (m_dmmFn == 12)
+        return m_dmmTempUnit == QLatin1String("F") ? fixed * 9.0 / 5.0 + 32.0 : fixed;
+    return fixed;
+}
+
+void VirtualMeter::dmmResetStats()
+{
+    m_dmmCount = 0;
+    m_dmmMin = 0.0;
+    m_dmmMax = 0.0;
+    m_dmmSum = 0.0;
+}
+
+void VirtualMeter::dmmRecord(double value)
+{
+    if (!std::isfinite(value))
+        return;
+    if (m_dmmCount == 0) {
+        m_dmmMin = m_dmmMax = value;
+    } else {
+        m_dmmMin = qMin(m_dmmMin, value);
+        m_dmmMax = qMax(m_dmmMax, value);
+    }
+    m_dmmSum += value;
+    ++m_dmmCount;
+}
+
+QString VirtualMeter::dmmResultLine()
+{
+    bool live = false;
+    double raw = dmmRawValue(&live);
+    if (m_dmmHold)
+        raw = m_dmmHeld;
+    const double value = live ? (m_dmmRel ? raw - m_dmmRelBase : raw)
+                              : std::numeric_limits<double>::quiet_NaN();
+    if (live)
+        dmmRecord(value);
+    const int range = m_dmmAuto ? dmmRangeFor(m_dmmFn, value) : m_dmmRange;
+    const double secondary = m_dmmFunc2 == 5 ? dmmFrequency() : 0.0;
+    QStringList fields;
+    fields << QString::number(m_dmmFn)
+           << number(value)
+           << (live ? QStringLiteral("0") : QStringLiteral("1"))
+           << number(secondary)
+           << QString::number(m_dmmFunc2)
+           << QString::number(qBound(1, range, dmmDefs().at(m_dmmFn).ranges.size()))
+           << (m_dmmAuto ? QStringLiteral("1") : QStringLiteral("0"))
+           << (m_dmmHold ? QStringLiteral("1") : QStringLiteral("0"))
+           << (m_dmmRel ? QStringLiteral("1") : QStringLiteral("0"))
+           << QString::number(++m_dmmSeq)
+           << QStringLiteral("0");
+    return fields.join(QLatin1Char(','));
 }
 
 double VirtualMeter::baseInterval() const
@@ -348,6 +540,26 @@ void VirtualMeter::dataBlock(int channel)
     m_out += block(payload);
 }
 
+void VirtualMeter::handleBlock(const QString &header, const QByteArray &payload)
+{
+    QString command = header;
+    const int split = command.indexOf(QLatin1Char(' '));
+    if (split >= 0)
+        command.truncate(split);
+    command = command.trimmed().toUpper();
+    if (command == QLatin1String("SOUR:ARB:DATA")) {
+        if (payload.size() % 2 != 0 || payload.size() > 2048
+            || payload.size() / 2 > 1024) {
+            error(-222, QStringLiteral("Data out of range"));
+            return;
+        }
+        m_genWave = payload;
+        m_genArbPoints = payload.size() / 2;
+        return;
+    }
+    error(-113, QStringLiteral("Undefined header"));
+}
+
 void VirtualMeter::handleLine(const QString &line)
 {
     int split = line.indexOf(QLatin1Char(' '));
@@ -400,9 +612,14 @@ void VirtualMeter::handleLine(const QString &line)
     }
     if (cmd == QLatin1String("SYST:MODE")) {
         if (query) {
-            text(QStringLiteral("SCOP"));
-        } else if (arg.toUpper() != QLatin1String("SCOP")) {
-            error(-221, QStringLiteral("Settings conflict"));
+            text(m_mode);
+        } else {
+            const QString mode = arg.toUpper();
+            if (mode == QLatin1String("SCOP") || mode == QLatin1String("DMM")
+                || mode == QLatin1String("GEN"))
+                m_mode = mode;
+            else
+                error(-221, QStringLiteral("Settings conflict"));
         }
         return;
     }
@@ -426,6 +643,276 @@ void VirtualMeter::handleLine(const QString &line)
     }
     if (cmd == QLatin1String("SYST:PERF")) {
         text(QStringLiteral("200000000,200000000"));
+        return;
+    }
+
+    // Multimeter page.
+    if (cmd.startsWith(QLatin1String("CONF:"))) {
+        const int fn = dmmFnForCommand(cmd);
+        if (fn < 0) {
+            error(-113, QStringLiteral("Undefined header"));
+            return;
+        }
+        m_dmmFn = fn;
+        m_dmmAuto = true;
+        m_dmmRange = 1;
+        m_dmmHold = false;
+        m_dmmRel = false;
+        m_dmmHeld = 0.0;
+        m_dmmRelBase = 0.0;
+        dmmResetStats();
+        return;
+    }
+    if (cmd == QLatin1String("AUTO")) {
+        if (query) {
+            text(m_dmmAuto ? QStringLiteral("1") : QStringLiteral("0"));
+        } else if (arg == QLatin1String("0") || arg == QLatin1String("1")) {
+            m_dmmAuto = arg == QLatin1String("1");
+            if (!m_dmmAuto) {
+                bool live = false;
+                m_dmmRange = dmmRangeFor(m_dmmFn, dmmRawValue(&live));
+            }
+        } else {
+            error(-222, QStringLiteral("Data out of range"));
+        }
+        return;
+    }
+    if (cmd == QLatin1String("RANG")) {
+        const auto ranges = dmmDefs().at(m_dmmFn).ranges;
+        if (query) {
+            text(QString::number(m_dmmRange));
+        } else {
+            bool ok = false;
+            const int value = arg.toInt(&ok);
+            if (ok && value >= 1 && value <= ranges.size()) {
+                m_dmmRange = value;
+                m_dmmAuto = false;
+            } else {
+                error(-222, QStringLiteral("Data out of range"));
+            }
+        }
+        return;
+    }
+    if (cmd == QLatin1String("FUNC2") || cmd == QLatin1String("SYST:DMM:FUNC2")) {
+        if (query) {
+            text(m_dmmFunc2 == 5 ? QStringLiteral("FREQ") : QStringLiteral("NONE"));
+        } else if (arg.compare(QLatin1String("FREQ"), Qt::CaseInsensitive) == 0) {
+            m_dmmFunc2 = 5;
+        } else if (arg.compare(QLatin1String("NONE"), Qt::CaseInsensitive) == 0) {
+            m_dmmFunc2 = 0;
+        } else {
+            error(-222, QStringLiteral("Data out of range"));
+        }
+        return;
+    }
+    if (cmd == QLatin1String("SYST:DMM:HOLD") || cmd == QLatin1String("HOLD")) {
+        if (query) {
+            text(m_dmmHold ? QStringLiteral("1") : QStringLiteral("0"));
+        } else if (arg == QLatin1String("0") || arg == QLatin1String("1")) {
+            m_dmmHold = arg == QLatin1String("1");
+            if (m_dmmHold) {
+                bool live = false;
+                m_dmmHeld = dmmRawValue(&live);
+            }
+        } else {
+            error(-222, QStringLiteral("Data out of range"));
+        }
+        return;
+    }
+    if (cmd == QLatin1String("SYST:DMM:REL") || cmd == QLatin1String("REL")) {
+        if (query) {
+            text(m_dmmRel ? QStringLiteral("1") : QStringLiteral("0"));
+        } else if (arg == QLatin1String("0") || arg == QLatin1String("1")) {
+            const bool on = arg == QLatin1String("1");
+            if (on && !m_dmmRel) {
+                bool live = false;
+                m_dmmRelBase = m_dmmHold ? m_dmmHeld : dmmRawValue(&live);
+            }
+            m_dmmRel = on;
+        } else {
+            error(-222, QStringLiteral("Data out of range"));
+        }
+        return;
+    }
+    if (cmd == QLatin1String("SYST:DMM:TEMP:UNIT")) {
+        if (query) {
+            text(m_dmmTempUnit);
+        } else if (arg.compare(QLatin1String("C"), Qt::CaseInsensitive) == 0
+                   || arg.compare(QLatin1String("F"), Qt::CaseInsensitive) == 0) {
+            m_dmmTempUnit = arg.toUpper();
+        } else {
+            error(-222, QStringLiteral("Data out of range"));
+        }
+        return;
+    }
+    if (cmd == QLatin1String("SYST:DMM:TEMP:TYPE")) {
+        static const QStringList types = {"B", "E", "J", "K", "N", "R", "S", "T"};
+        if (query) {
+            text(m_dmmTempType);
+        } else if (types.contains(arg.toUpper())) {
+            m_dmmTempType = arg.toUpper();
+        } else {
+            error(-222, QStringLiteral("Data out of range"));
+        }
+        return;
+    }
+    if (cmd == QLatin1String("SYST:DMM:STAT:RES")) {
+        dmmResetStats();
+        return;
+    }
+    if (cmd == QLatin1String("SYST:DMM:RES")) {
+        if (query)
+            text(dmmResultLine());
+        return;
+    }
+    if (cmd == QLatin1String("SYST:DMM:STAT")) {
+        if (query) {
+            if (m_dmmCount == 0)
+                text(QStringLiteral("0,NAN,NAN,NAN,0,0"));
+            else
+                text(QStringList{QString::number(m_dmmCount), number(m_dmmMin),
+                                 number(m_dmmMax), number(m_dmmSum / m_dmmCount),
+                                 QString::number(m_dmmFunc2), QString::number(m_dmmSeq)}
+                         .join(QLatin1Char(',')));
+        }
+        return;
+    }
+    if (cmd == QLatin1String("SYST:DMM:RANG:LIST")) {
+        if (query) {
+            const auto ranges = dmmDefs().at(m_dmmFn).ranges;
+            QStringList fields{QString::number(ranges.size())};
+            for (double range : ranges)
+                fields << number(range);
+            text(fields.join(QLatin1Char(',')));
+        }
+        return;
+    }
+
+    // Generator page.
+    if (cmd == QLatin1String("SOUR:FUNC")) {
+        static const QStringList shapes = {"SIN", "SQU", "TRI", "HALF", "POS", "RAMP", "ARB"};
+        if (query) {
+            text(m_genFunc);
+        } else if (shapes.contains(arg.toUpper())) {
+            m_genFunc = arg.toUpper();
+        } else {
+            error(-222, QStringLiteral("Data out of range"));
+        }
+        return;
+    }
+    if (cmd == QLatin1String("SOUR:FREQ")) {
+        if (query) {
+            text(number(m_genFreq));
+        } else {
+            bool ok = false;
+            const double value = arg.toDouble(&ok);
+            if (ok && std::isfinite(value) && value > 0.0)
+                m_genFreq = value;
+            else
+                error(-222, QStringLiteral("Data out of range"));
+        }
+        return;
+    }
+    if (cmd == QLatin1String("SOUR:PULS:DCYC")) {
+        if (query) {
+            text(number(m_genDuty));
+        } else {
+            bool ok = false;
+            const double value = arg.toDouble(&ok);
+            if (ok && std::isfinite(value) && value >= 0.0 && value <= 100.0)
+                m_genDuty = value;
+            else
+                error(-222, QStringLiteral("Data out of range"));
+        }
+        return;
+    }
+    if (cmd == QLatin1String("SOUR:LEV:PROF")) {
+        static const QStringList profiles = {"DED", "LOW", "HIGH", "CUST"};
+        if (query) {
+            text(m_genProfile);
+        } else if (profiles.contains(arg.toUpper())) {
+            m_genProfile = arg.toUpper();
+        } else {
+            error(-222, QStringLiteral("Data out of range"));
+        }
+        return;
+    }
+    if (cmd == QLatin1String("SOUR:LEV:LOW") || cmd == QLatin1String("SOUR:LEV:HIGH")) {
+        const bool low = cmd.endsWith(QLatin1String("LOW"));
+        int &target = low ? m_genLow : m_genHigh;
+        if (query) {
+            text(QString::number(target));
+        } else {
+            bool ok = false;
+            const int value = arg.toInt(&ok);
+            if (ok && value >= 0 && value <= 4095) {
+                target = value;
+                m_genProfile = QStringLiteral("CUST");
+            } else {
+                error(-222, QStringLiteral("Data out of range"));
+            }
+        }
+        return;
+    }
+    if (cmd == QLatin1String("SOUR:SQU:DRIV")) {
+        if (query) {
+            text(m_genDrive);
+        } else if (arg.compare(QLatin1String("FACT"), Qt::CaseInsensitive) == 0
+                   || arg.compare(QLatin1String("PWM"), Qt::CaseInsensitive) == 0) {
+            m_genDrive = arg.toUpper();
+        } else {
+            error(-222, QStringLiteral("Data out of range"));
+        }
+        return;
+    }
+    if (cmd == QLatin1String("SOUR:LEV:PATH")) {
+        if (query)
+            text(QStringLiteral("DAC"));
+        return;
+    }
+    if (cmd == QLatin1String("OUTP")) {
+        if (query) {
+            text(m_genOut ? QStringLiteral("1") : QStringLiteral("0"));
+        } else if (arg == QLatin1String("0") || arg == QLatin1String("1")) {
+            m_genOut = arg == QLatin1String("1");
+        } else {
+            error(-222, QStringLiteral("Data out of range"));
+        }
+        return;
+    }
+    if (cmd == QLatin1String("OUTP:STAR")) {
+        if (query) {
+            text(m_genStart);
+        } else if (arg.compare(QLatin1String("OFF"), Qt::CaseInsensitive) == 0
+                   || arg.compare(QLatin1String("REST"), Qt::CaseInsensitive) == 0) {
+            m_genStart = arg.toUpper();
+        } else {
+            error(-222, QStringLiteral("Data out of range"));
+        }
+        return;
+    }
+    if (cmd == QLatin1String("SOUR:ARB:POIN")) {
+        if (query) {
+            text(QString::number(m_genArbPoints));
+        } else {
+            bool ok = false;
+            const int points = arg.toInt(&ok);
+            if (ok && points >= 0 && points <= 1024) {
+                m_genArbPoints = points;
+                if (m_genWave.size() != points * 2)
+                    m_genWave = QByteArray(points * 2, '\0');
+            } else {
+                error(-222, QStringLiteral("Data out of range"));
+            }
+        }
+        return;
+    }
+    if (cmd == QLatin1String("SOUR:ARB:DATA")) {
+        if (query) {
+            m_out += block(m_genWave);
+        } else {
+            error(-113, QStringLiteral("Undefined header"));
+        }
         return;
     }
 

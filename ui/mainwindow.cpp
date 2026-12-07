@@ -2495,7 +2495,7 @@ bool MainWindow::leaveParallel()
 void MainWindow::updateInstrumentButtons()
 {
     for (auto *button : {m_generatorButton, m_multimeterButton}) {
-        button->setEnabled(m_online && !m_virtual && !m_meterMode.isEmpty() && m_modeWant.isEmpty()
+        button->setEnabled(m_online && !m_meterMode.isEmpty() && m_modeWant.isEmpty()
                            && !m_leaving && (!m_analysis || !m_analysis->sweepBusy()));
         const bool selected = (button == m_generatorButton && m_meterMode == QLatin1String("GEN"))
             || (button == m_multimeterButton && m_meterMode == QLatin1String("DMM"));
@@ -2510,8 +2510,6 @@ void MainWindow::updateInstrumentButtons()
 
 void MainWindow::requestMeterMode(const QString &mode)
 {
-    if (m_virtual)
-        return; // the internal meter serves SCOP only
     if (!m_online || m_userClose || m_leaving || !m_modeWant.isEmpty()
         || m_analysis->sweepBusy() || m_gen->applying())
         return;
@@ -2545,7 +2543,7 @@ void MainWindow::requestMeterMode(const QString &mode)
     updateLowerPanels();
     emit wantPumpStop();
     const QString command = QStringLiteral("SYST:MODE %1").arg(mode);
-    if (m_parallel) {
+    if (m_parallel || m_virtual) {
         emit wantSet(command);
         emit wantLatestRequest(5, QStringLiteral("SYST:MODE?"), false, QStringLiteral("mode"));
     } else {

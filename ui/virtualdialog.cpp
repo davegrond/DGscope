@@ -55,8 +55,8 @@ VirtualDialog::VirtualDialog(QWidget *parent)
     auto *body = contentLayout();
 
     auto *intro = new QLabel(
-        tr("Simuleer een signaal op kanaal 1 en 2. De scope gebruikt de bestaande "
-           "verbindingslaag; er is geen meter nodig."),
+        tr("Simuleer een signaal op kanaal 1 en 2. Scope, multimeter en generator "
+           "gebruiken de bestaande verbindingslaag; er is geen meter nodig."),
         this);
     intro->setWordWrap(true);
     intro->setTextFormat(Qt::PlainText);

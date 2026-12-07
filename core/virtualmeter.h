@@ -26,11 +26,13 @@ Q_DECLARE_METATYPE(VirtualSource)
 // answers with text lines and IEEE-488.2 blocks, so the client's frame
 // parser, pipelining, timeouts and resync logic all stay in use.
 //
-// Only the scope surface is served (SCOP mode, WAVE data). Commands the
-// simulator does not model answer NAN (queries) or queue a SCPI error (sets),
-// which is what the firmware does for unsupported headers. WAV:DATA? returns
-// one byte per sample, scaled exactly as WAV:PRE? reports it, and the
-// waveform is locked to the trigger edge so a running capture is stationary.
+// The scope (SCOP mode, WAVE data), the multimeter (DMM) and the generator
+// (GEN) surfaces are served. Commands the simulator does not model answer NAN
+// (queries) or queue a SCPI error (sets), which is what the firmware does for
+// unsupported headers. WAV:DATA? returns one byte per sample, scaled exactly
+// as WAV:PRE? reports it, and the waveform is locked to the trigger edge so a
+// running capture is stationary. SOUR:ARB:DATA accepts and returns binary
+// IEEE blocks without splitting them on LF.
 class VirtualMeter : public QObject {
     Q_OBJECT
 public:
@@ -66,9 +68,16 @@ private:
     };
 
     void handleLine(const QString &line);
+    void handleBlock(const QString &header, const QByteArray &payload);
     void text(const QString &answer);
     void dataBlock(int channel);
     void error(int code, const QString &message);
+
+    double dmmRawValue(bool *live) const;
+    double dmmFrequency() const;
+    QString dmmResultLine();
+    void dmmRecord(double value);
+    void dmmResetStats();
 
     bool rolling() const;
     bool triggerEnabled() const;
@@ -110,4 +119,34 @@ private:
     QByteArray m_in;
     QByteArray m_out;
     bool m_flushQueued = false;
+
+    // The other two pages of the same virtual instrument.
+    QString m_mode = QStringLiteral("SCOP");
+    int m_dmmFn = 0; // dmm::Function order used by DmmPanel
+    int m_dmmRange = 1;
+    bool m_dmmAuto = true;
+    bool m_dmmHold = false;
+    bool m_dmmRel = false;
+    double m_dmmHeld = 0.0;
+    double m_dmmRelBase = 0.0;
+    int m_dmmFunc2 = 0; // 0 none, 5 frequency
+    QString m_dmmTempUnit = QStringLiteral("C");
+    QString m_dmmTempType = QStringLiteral("K");
+    unsigned long m_dmmSeq = 0;
+    int m_dmmCount = 0;
+    double m_dmmMin = 0.0;
+    double m_dmmMax = 0.0;
+    double m_dmmSum = 0.0;
+
+    QString m_genFunc = QStringLiteral("SIN");
+    double m_genFreq = 1000.0;
+    double m_genDuty = 50.0;
+    QString m_genProfile = QStringLiteral("DED");
+    int m_genLow = 0;
+    int m_genHigh = 4095;
+    QString m_genDrive = QStringLiteral("FACT");
+    QString m_genStart = QStringLiteral("OFF");
+    bool m_genOut = false;
+    int m_genArbPoints = 0;
+    QByteArray m_genWave;
 };

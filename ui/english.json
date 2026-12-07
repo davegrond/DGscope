@@ -912,7 +912,7 @@
   "Virtueel": "Virtual",
   "Virtuele meter": "Virtual meter",
   "Simuleer signalen op kanaal 1 en 2 en stel ze in.": "Simulate signals on channel 1 and 2 and set them up.",
-  "Simuleer een signaal op kanaal 1 en 2. De scope gebruikt de bestaande verbindingslaag; er is geen meter nodig.": "Simulate a signal on channel 1 and 2. The scope uses the existing link layer; no meter is needed.",
+  "Simuleer een signaal op kanaal 1 en 2. Scope, multimeter en generator gebruiken de bestaande verbindingslaag; er is geen meter nodig.": "Simulate a signal on channel 1 and 2. The scope, multimeter and generator share the existing link layer; no meter is needed.",
   "Signaal aan": "Signal on",
   "Golfvorm": "Waveform",
   "Sinus": "Sine",
