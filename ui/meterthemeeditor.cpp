@@ -1,6 +1,7 @@
 #include "meterthemeeditor.h"
 
 #include "core/firmwaredrive.h"
+#include "core/metertheme.h"
 
 #include <QButtonGroup>
 #include <QColorDialog>
@@ -235,6 +236,9 @@ MeterThemeEditor::MeterThemeEditor(QWidget *parent) : QWidget(parent)
     auto *save = action("Thema opslaan", "meterThemeSave");
     save->setProperty("mainAction", true);
     connect(save, &QPushButton::clicked, this, &MeterThemeEditor::saveFile);
+    auto *write = action("Opslaan op meter", "meterThemeWrite");
+    write->setToolTip(label("Zet de meter uit, start hem met F2 ingedrukt en verbind USB. Schrijf daarna theme.json naar openosc/UI, zet display.theme op custom en lees beide bestanden terug."));
+    connect(write, &QPushButton::clicked, this, &MeterThemeEditor::writeToMeter);
     actions->addStretch(1);
     const char *const presets[] = {"Donker", "Amber", "Licht"};
     for (int i = 0; i < 3; ++i)
@@ -305,6 +309,13 @@ void MeterThemeEditor::chooseFile()
 
 void MeterThemeEditor::fetchCurrent()
 {
+    const auto root = chooseRecoveryRoot(label("Huidig meterthema ophalen"));
+    if (!root.isEmpty())
+        loadRecoveryTheme(root);
+}
+
+QString MeterThemeEditor::chooseRecoveryRoot(const QString &title)
+{
     QStringList paths;
     for (const auto &volume : firmwareDrive::mountedVolumes()) {
         if (volume.mode == firmwareDrive::Mode::Recovery)
@@ -312,17 +323,57 @@ void MeterThemeEditor::fetchCurrent()
     }
     if (paths.isEmpty()) {
         m_status->setText(label("Geen OpenOSC Recovery-schijf gevonden. Sluit de meter normaal af, start met F2 ingedrukt, verbind via USB en klik opnieuw."));
+        return {};
+    }
+    if (paths.size() == 1)
+        return paths.first();
+    bool ok = false;
+    const auto path = QInputDialog::getItem(this, title, label("Kies de OpenOSC Recovery-schijf."),
+                                            paths, 0, false, &ok);
+    return ok ? path : QString();
+}
+
+void MeterThemeEditor::writeToMeter()
+{
+    const auto root = chooseRecoveryRoot(label("Opslaan op meter"));
+    if (root.isEmpty())
         return;
+    if (QMessageBox::question(this, label("Opslaan op meter"),
+                              label("Het bewerkte thema naar de meter schrijven? De meter moet in Recovery staan: zet hem uit, houd F2 ingedrukt en zet hem aan. DGscope bewaart een back-up van settings.json en theme.json, zet display.theme op custom en leest beide bestanden terug. Start de meter daarna opnieuw."),
+                              QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) != QMessageBox::Yes)
+        return;
+    auto bytes = QJsonDocument(m_document).toJson(QJsonDocument::Indented);
+    if (bytes.size() > kMaxThemeBytes)
+        bytes = QJsonDocument(m_document).toJson(QJsonDocument::Compact);
+    QString detail;
+    switch (meterTheme::write(root, bytes, &detail)) {
+    case meterTheme::Result::Saved:
+        m_dirty = false;
+        QSettings().setValue(QStringLiteral("meterTheme/dirty"), false);
+        m_status->setText(label("Thema naar de meter geschreven. Werp de schijf veilig uit en start de meter opnieuw."));
+        break;
+    case meterTheme::Result::InvalidTheme:
+        m_status->setText(label("Het thema is niet geldig; er is niets gewijzigd."));
+        break;
+    case meterTheme::Result::MissingFolders:
+        m_status->setText(label("De Recovery-schijf heeft geen openosc/SETTINGS- of openosc/UI-map. Start de meter met F2 ingedrukt opnieuw in Recovery; er is niets gewijzigd."));
+        break;
+    case meterTheme::Result::MissingSettings:
+        m_status->setText(label("Op de Recovery-schijf staat geen openosc/SETTINGS/settings.json. Start de meter één keer normaal op en daarna weer in Recovery; er is niets gewijzigd."));
+        break;
+    case meterTheme::Result::InvalidSettings:
+        m_status->setText(label("De settings.json op de meter is niet geldig; er is niets gewijzigd."));
+        break;
+    case meterTheme::Result::WriteFailed:
+        m_status->setText(label("Schrijven naar de Recovery-schijf mislukt: %1").arg(detail));
+        break;
+    case meterTheme::Result::VerifyFailed:
+        m_status->setText(label("Teruglezen mislukt; de vorige bestanden zijn teruggezet."));
+        break;
+    case meterTheme::Result::RestoreFailed:
+        m_status->setText(label("Teruglezen of terugzetten mislukt. Herstel theme.json en settings.json uit de .bak-bestanden voordat je de meter opnieuw start."));
+        break;
     }
-    QString path = paths.first();
-    if (paths.size() > 1) {
-        bool ok = false;
-        path = QInputDialog::getItem(this, label("Huidig meterthema ophalen"), label("Kies de OpenOSC Recovery-schijf."),
-                                     paths, 0, false, &ok);
-        if (!ok)
-            return;
-    }
-    loadRecoveryTheme(path);
 }
 
 bool MeterThemeEditor::loadRecoveryTheme(const QString &root)

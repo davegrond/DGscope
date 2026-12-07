@@ -19,7 +19,6 @@
 #endif
 
 namespace firmwareDrive {
-namespace {
 
 QString checkedFolder(const QString &root, const QStringList &components)
 {
@@ -33,6 +32,8 @@ QString checkedFolder(const QString &root, const QStringList &components)
     }
     return current;
 }
+
+namespace {
 
 QString targetFolder(const QString &root, Mode mode)
 {

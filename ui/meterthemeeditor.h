@@ -15,7 +15,9 @@ public:
 private:
     void chooseFile();
     void fetchCurrent();
+    void writeToMeter();
     void saveFile();
+    QString chooseRecoveryRoot(const QString &title);
     bool loadTheme(const QString &path);
     bool loadRecoveryTheme(const QString &root);
     bool replaceTheme(const QJsonObject &next, const QString &message);

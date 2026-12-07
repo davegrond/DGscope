@@ -4,6 +4,7 @@
 #include "core/measlog.h"
 #include "core/measstats.h"
 #include "core/measure.h"
+#include "core/metertheme.h"
 #include "core/updatecheck.h"
 #include "ui/connectioncheckdialog.h"
 #include "core/firmwaredrive.h"
@@ -28,6 +29,7 @@
 #include <QFileInfo>
 #include <QFontMetrics>
 #include <QHelpEvent>
+#include <QJsonDocument>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPushButton>
@@ -1367,6 +1369,73 @@ void checkMeasurementOptions()
     std::puts("PASS: measurement statistics, trend and csv log on the bar");
 }
 
+void checkMeterThemeWrite()
+{
+    QTemporaryDir dir;
+    require(dir.isValid(), "create a temporary directory for the recovery drive");
+    const QString root = QFileInfo(dir.path()).canonicalFilePath();
+    QDir drive(root);
+    require(drive.mkpath(QStringLiteral("openosc/SETTINGS"))
+                && drive.mkpath(QStringLiteral("openosc/UI")),
+            "create the recovery folders");
+
+    const auto settingsPath = drive.filePath(QStringLiteral("openosc/SETTINGS/settings.json"));
+    const auto themePath = drive.filePath(QStringLiteral("openosc/UI/theme.json"));
+    const QByteArray settings = R"({"schema":1,"mode":"SCOPE","display":{"brightness":65,"theme":"builtin","remember_plot":true},"scope":{"timebase_ns":1000000}})";
+    const QByteArray oldTheme = R"({"schema":1,"palette_revision":1,"layout":"cards","colors":{"accent":"#38BDF8"}})";
+    const QByteArray newTheme = R"({"schema":1,"palette_revision":1,"layout":"cards","colors":{"accent":"#F6A842"}})";
+    const auto put = [](const QString &path, const QByteArray &bytes) {
+        QFile file(path);
+        return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+    };
+    require(put(settingsPath, settings) && put(themePath, oldTheme),
+            "write the files of the instrument");
+
+    QString detail;
+    require(meterTheme::write(root, newTheme, &detail) == meterTheme::Result::Saved,
+            "the theme is written to the recovery drive");
+
+    QFile themeFile(themePath);
+    require(themeFile.open(QIODevice::ReadOnly) && themeFile.readAll() == newTheme,
+            "theme.json holds the edited theme");
+    themeFile.close();
+
+    QFile settingsFile(settingsPath);
+    require(settingsFile.open(QIODevice::ReadOnly), "settings.json is readable");
+    const auto patched = QJsonDocument::fromJson(settingsFile.readAll()).object();
+    settingsFile.close();
+    const auto display = patched.value(QStringLiteral("display")).toObject();
+    require(display.value(QStringLiteral("theme")).toString() == QStringLiteral("custom")
+                && !display.contains(QStringLiteral("remember_plot")),
+            "settings.json switches to the custom theme");
+    require(display.value(QStringLiteral("brightness")).toInt() == 65
+                && patched.value(QStringLiteral("mode")).toString() == QStringLiteral("SCOPE")
+                && patched.value(QStringLiteral("scope")).toObject()
+                       .value(QStringLiteral("timebase_ns")).toDouble() == 1000000.0,
+            "the other settings stay as they were");
+
+    QFile settingsBackup(settingsPath + QStringLiteral(".bak"));
+    require(settingsBackup.open(QIODevice::ReadOnly) && settingsBackup.readAll() == settings,
+            "the previous settings.json is kept as a backup");
+    settingsBackup.close();
+    QFile themeBackup(themePath + QStringLiteral(".bak"));
+    require(themeBackup.open(QIODevice::ReadOnly) && themeBackup.readAll() == oldTheme,
+            "the previous theme.json is kept as a backup");
+    themeBackup.close();
+
+    require(put(settingsPath, R"({"schema":2,"display":{}})"), "damage settings.json");
+    require(meterTheme::write(root, oldTheme, &detail) == meterTheme::Result::InvalidSettings,
+            "an invalid settings.json is refused");
+    require(themeFile.open(QIODevice::ReadOnly) && themeFile.readAll() == newTheme,
+            "a refused write leaves theme.json alone");
+    themeFile.close();
+
+    require(QFile::remove(settingsPath), "remove settings.json");
+    require(meterTheme::write(root, oldTheme, &detail) == meterTheme::Result::MissingSettings,
+            "a missing settings.json is refused");
+    std::puts("PASS: writing an instrument theme to the recovery drive");
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -1405,6 +1474,7 @@ int main(int argc, char **argv)
     checkMeasurementStats();
     checkMeasurementLog();
     checkMeasurementOptions();
+    checkMeterThemeWrite();
     checkMeasurementHelp(QStringLiteral("> Ondergrens."), QStringLiteral("? Onzekere waarde."));
     checkFunctionHeading(QStringLiteral("Weergave"));
     language::EnglishTranslator english;
@@ -1416,6 +1486,9 @@ int main(int argc, char **argv)
     checkFunctionHeading(QStringLiteral("Display"));
     checkMeasurementHelp(QStringLiteral("> Lower bound."), QStringLiteral("? Uncertain value."));
     checkConnectionCheckEnglish();
+    require(english.translate("MeterThemeEditor", "Thema naar de meter geschreven. Werp de schijf veilig uit en start de meter opnieuw.")
+                == QStringLiteral("Theme written to the instrument. Safely eject the drive and restart the instrument."),
+            "the theme editor reports a written theme in English");
     std::puts("PASS: clipping tooltips in Dutch and English");
     std::puts("PASS: right-hand function heading in Dutch and English");
 }
