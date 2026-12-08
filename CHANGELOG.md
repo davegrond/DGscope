@@ -1,5 +1,21 @@
 # Changelog
 
+## DGscope 1.8 – 2026-12-08
+
+DGscope 1.8 returns to the single-row toolbar; no firmware update is needed:
+
+- The two-row card layout from 1.7 is withdrawn. The toolbar is one row again,
+  with the measurement controls on the left and the link and window controls on
+  the right.
+- The audio switch is a single speaker button: click it to turn the sound on or
+  off. The menu arrow and the second speaker button are gone.
+- Channel and volume now sit in the system card, directly under the Generator,
+  Multimeter and Spectrum buttons.
+- The window has a minimum width of 1600 px, so the toolbar fits on a Full HD
+  screen and the COM and connect controls no longer overlap.
+
+Everything else is unchanged from 1.6.
+
 ## DGscope 1.7 – 2026-12-08
 
 DGscope 1.7 gives the toolbar room to breathe; no firmware update is needed:
