@@ -2721,9 +2721,35 @@ void WaveView::drawLogicBadges(QPainter &p, const Grid &g)
     constexpr int badgeHeight = 19;
     constexpr int pad = 4;
     constexpr int gap = 3;
+    // Air between two neighbouring per-plateau badges. A square wave that
+    // packs its pulses closer than a badge plus this gap would turn the
+    // overlay into an unreadable strip, so those labels stay off until the
+    // timebase or a wider window makes room for them.
+    constexpr double kPlateauAir = 10.0;
     const double t0 = m_center - m_span / 2.0;
     const double pxPerSec = g.w / m_span;
     const double cy = g.y + g.h / 2.0;
+    const double badgeWidth = fm.horizontalAdvance(QStringLiteral("0")) + 2 * pad;
+    const double minPlateauStep = badgeWidth + kPlateauAir;
+
+    // Measure the closest pair of same-side plateau labels per channel. The
+    // marks arrive in time order, so one running position per side is enough.
+    double minStep[2] = {minPlateauStep, minPlateauStep};
+    double lastT[2][2] = {{0.0, 0.0}, {0.0, 0.0}};
+    bool seen[2][2] = {{false, false}, {false, false}};
+    for (const LogicMark &mark : m_logic.marks) {
+        if (!mark.plateau || mark.text.isEmpty())
+            continue;
+        const int c = qBound(0, mark.channel, 1);
+        const int side = mark.place == LogicMark::Place::Above ? 0
+                       : mark.place == LogicMark::Place::Below ? 1 : -1;
+        if (side < 0)
+            continue;
+        if (seen[c][side])
+            minStep[c] = qMin(minStep[c], (mark.t - lastT[c][side]) * pxPerSec);
+        lastT[c][side] = mark.t;
+        seen[c][side] = true;
+    }
 
     p.save();
     p.setFont(badgeFont);
@@ -2733,6 +2759,8 @@ void WaveView::drawLogicBadges(QPainter &p, const Grid &g)
         if (mark.text.isEmpty())
             continue;
         const int c = qBound(0, mark.channel, 1);
+        if (mark.plateau && minStep[c] < minPlateauStep)
+            continue;
         const double vdiv = chanVdiv(c);
         if (!(vdiv > 0.0))
             continue;

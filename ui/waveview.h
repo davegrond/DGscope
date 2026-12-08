@@ -142,10 +142,15 @@ public:
         int channel = 0;
         QString text;
         Place place = Place::Above;
+        // True for the one-label-per-plateau marks of a square line: those are
+        // dropped when the periods are too tight to read. A static or floating
+        // level keeps its single badge at any timebase.
+        bool plateau = false;
         bool operator==(const LogicMark &other) const
         {
             return t == other.t && volts == other.volts && channel == other.channel
-                   && text == other.text && place == other.place;
+                   && text == other.text && place == other.place
+                   && plateau == other.plateau;
         }
     };
     struct LogicBadges {

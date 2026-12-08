@@ -549,7 +549,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_logicLevels->setChecked(preferences.value(QStringLiteral("analysis/logicLevels"), false).toBool());
     InstrumentLed::onButton(m_logicLevels);
     m_logicLevels->setToolTip(tr("Logische niveaus") + QLatin1Char('\n')
-        + tr("Toon 1 en 0 bij een digitaal signaal met twee stabiele niveaus, of ? bij een zwevend of onduidelijk signaal."));
+        + tr("Toon 1 en 0 bij een digitaal signaal met twee stabiele niveaus, of ? bij een zwevend of onduidelijk signaal.")
+        + QLatin1Char('\n') + tr("Bij te veel perioden in beeld blijven de labels weg."));
     connect(m_logicLevels, &QPushButton::toggled, this, [this](bool on) {
         QSettings().setValue(QStringLiteral("analysis/logicLevels"), on);
         // A custom-painted toolbar button keeps its first style until it is
@@ -3098,13 +3099,15 @@ void MainWindow::updateLogicLevels(const WaveFrame &frame)
 
         using Place = WaveView::LogicMark::Place;
         const double centre = ch.xorig + 0.5 * (ch.v.size() - 1) * ch.xinc;
-        const auto add = [&](double t, double volts, const QString &text, Place place) {
+        const auto add = [&](double t, double volts, const QString &text, Place place,
+                             bool plateau = false) {
             WaveView::LogicMark mark;
             mark.t = t;
             mark.volts = volts;
             mark.channel = c;
             mark.text = text;
             mark.place = place;
+            mark.plateau = plateau;
             badges.marks.append(mark);
         };
 
@@ -3117,7 +3120,7 @@ void MainWindow::updateLogicLevels(const WaveFrame &frame)
             for (const logiclevel::Run &run : r.runs) {
                 add(ch.xorig + run.mid, run.volts,
                     logiclevel::runBadge(m_logicShown[c], run.high),
-                    run.high ? Place::Above : Place::Below);
+                    run.high ? Place::Above : Place::Below, true);
             }
             continue;
         }

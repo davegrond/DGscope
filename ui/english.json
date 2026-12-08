@@ -474,6 +474,7 @@
   "Tijdvoorwaarde": "Time condition",
   "Toepassen": "Apply",
   "Toon 1 en 0 bij een digitaal signaal met twee stabiele niveaus, of ? bij een zwevend of onduidelijk signaal.": "Show 1 and 0 on a digital signal with two stable levels, or ? for a floating or unclear signal.",
+  "Bij te veel perioden in beeld blijven de labels weg.": "Labels stay off when too many periods fit on screen.",
   "Toon 0 en pauzeer grafiek en CSV bij ontbrekende data of bij spanning onder 50 mV in V-stand en 5 mV in mV-stand.": "Show zero and pause the graph and CSV when data is missing or voltage is below 50 mV in V mode or 5 mV in mV mode.",
   "Toon alleen de grafiek (F11)": "Show graph only (F11)",
   "Toon de Bode-grafiek en de sweepbediening onder de meting.": "Show the Bode graph and sweep controls below the scope.",

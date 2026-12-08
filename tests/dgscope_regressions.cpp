@@ -772,11 +772,12 @@ void checkLogicLevels()
     scope.setLogicBadges(badges);
     const QImage marked = scope.grab().toImage();
     const QColor channel = theme::channel(0);
-    const auto accent = [&](int x, int y) {
-        const QColor c = marked.pixelColor(x, y);
+    const auto accentIn = [&](const QImage &shot, int x, int y) {
+        const QColor c = shot.pixelColor(x, y);
         return qAbs(c.red() - channel.red()) + qAbs(c.green() - channel.green())
                + qAbs(c.blue() - channel.blue()) < 40;
     };
+    const auto accent = [&](int x, int y) { return accentIn(marked, x, y); };
     const auto clusters = [&](int y0, int y1) {
         int count = 0;
         bool inside = false;
@@ -794,6 +795,46 @@ void checkLogicLevels()
             "the logic overlay paints a 1 above every high plateau");
     require(clusters(marked.height() * 4 / 5, marked.height()) >= 3,
             "the logic overlay paints a 0 below every low plateau");
+
+    // A fast square must not turn the overlay into a strip of 1s and 0s: the
+    // per-plateau labels need a readable pitch and stay off below it, while a
+    // slower square keeps labelling every pulse.
+    const auto plateauBadges = [&](int periods) {
+        WaveView::LogicBadges wave;
+        wave.active = true;
+        // Spread the pulses over the visible plot, not the whole record: the
+        // gate is about the pixels the labels land on.
+        const QRectF area = scope.timeRect();
+        const double pxPerSec = (scope.timeToX(0.001) - scope.timeToX(0.0)) / 0.001;
+        const double pitch = area.width() / periods / pxPerSec;
+        const double tLeft = (area.left() - scope.timeToX(0.0)) / pxPerSec;
+        for (int k = 0; k < 2 * periods; ++k) {
+            const bool high = (k % 2) == 0;
+            WaveView::LogicMark mark;
+            mark.t = tLeft + (k + 0.5) * pitch / 2.0;
+            mark.volts = high ? 0.3 : -0.3;
+            mark.channel = 0;
+            mark.text = high ? QStringLiteral("1") : QStringLiteral("0");
+            mark.place = high ? WaveView::LogicMark::Place::Above
+                              : WaveView::LogicMark::Place::Below;
+            mark.plateau = true;
+            wave.marks.append(mark);
+        }
+        return wave;
+    };
+    const auto topAccent = [&](const QImage &shot) {
+        int count = 0;
+        for (int y = 0; y < shot.height() / 5; ++y)
+            for (int x = 0; x < shot.width(); ++x)
+                count += accentIn(shot, x, y) ? 1 : 0;
+        return count;
+    };
+    scope.setLogicBadges(plateauBadges(80));
+    require(topAccent(scope.grab().toImage()) == 0,
+            "a packed square drops the per-pulse labels instead of crowding them");
+    scope.setLogicBadges(plateauBadges(20));
+    require(topAccent(scope.grab().toImage()) > 20,
+            "a square with room still labels every pulse");
 
     scope.clearLogicBadges();
     require(scope.grab().toImage() == plain, "clearing the logic badges restores the plot");
