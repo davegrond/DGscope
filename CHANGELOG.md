@@ -1,5 +1,29 @@
 # Changelog
 
+## DGscope 1.3 – 2026-12-08
+
+DGscope 1.3 adds four analysis views that run on the PC; no firmware update is
+needed:
+
+- The **Spectrum** page can show a **waterfall** under the spectrum: the last
+  seconds of traces scroll down in the channel colours. The **Waterval**
+  checkbox turns it on and off, and the history keeps its place while you
+  switch pages.
+- The analysis panel has a third page, **Eye**. It folds the selected channel
+  on its bit period into an eye diagram, with a jitter histogram underneath.
+  The period can be set in µs or derived from the rising edges; a stable signal
+  shows an open eye and the histogram counts the edge jitter.
+- The REF trace can gate a **mask**. Enable **Masker**, set the tolerance in mV,
+  and the trace is compared with the reference band. The plot shows PASS or the
+  percentage of samples outside the band, and a capture from the meter's files
+  can be loaded as the mask with **Als masker gebruiken**.
+- The toolbar now has an **Audio** button with a channel and volume menu. It
+  plays the selected channel through the sound card, so you can listen to a
+  signal while probing. Audio starts off and the choice is remembered.
+
+The four features have regression tests, and the new controls are translated
+in Dutch and English.
+
 ## DGscope 1.2 – 2026-12-08
 
 DGscope 1.2 turns the timebase knob the way the meter does:
