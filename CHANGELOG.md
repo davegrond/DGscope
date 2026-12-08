@@ -1,5 +1,16 @@
 # Changelog
 
+## DGscope 1.5 – 2026-12-08
+
+DGscope 1.5 is a small toolbar polish on top of 1.4; no firmware update is
+needed:
+
+- The **Audio** switch now has a divider between it and **S-Trigger**, so the
+  speaker sits in its own group with the trace controls instead of running
+  into the trigger buttons.
+
+Everything else is unchanged from 1.4.
+
 ## DGscope 1.4 – 2026-12-08
 
 DGscope 1.4 follows 1.3 with two fixes to what you see while probing; no
