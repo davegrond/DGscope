@@ -617,6 +617,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         audioToggle->setChecked(false);
         audioToggle->setIcon(audioIcon(false));
     });
+    addToolbarSeparator(tlay);
 
     auto *stableTrigger = new QPushButton(tr("S-Trigger"), this);
     stableTrigger->setObjectName(QStringLiteral("stableTriggerButton"));
