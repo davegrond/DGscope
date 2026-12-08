@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 
+#include "core/audiotracer.h"
 #include "core/devicestate.h"
 #include "core/logiclevel.h"
 #include "core/ripple.h"
@@ -217,6 +218,7 @@ private:
     bool m_disconnectAfterSweep = false;
     class QAction *m_spectrumAct = nullptr;
     class QAction *m_bodeAct = nullptr;
+    class QAction *m_eyeAct = nullptr;
     class DecoderPanel *m_decoder = nullptr;
     class QAction *m_decoderAct = nullptr;
     QString m_capsShown;          // model + firmware announced this link
@@ -263,6 +265,7 @@ private:
     class MeasBar *m_meas = nullptr;
     ScpiClient *m_client = nullptr;
     FramePump *m_pump = nullptr;
+    audio::Output m_audio;
     QThread *m_thread = nullptr;
     void loadVirtualSources();
     void applyVirtualSource(int channel, const VirtualSource &source);

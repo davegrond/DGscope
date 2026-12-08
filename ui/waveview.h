@@ -10,6 +10,7 @@
 #include <QWidget>
 
 #include "core/framepump.h"
+#include "core/mask.h"
 
 class QPainter;
 
@@ -69,7 +70,12 @@ public:
     // channel has no data.
     bool mathMap(double &vdiv, double &offs) const;
     bool captureReference(int channel);
+    bool setReferenceFrame(const ChannelFrame &frame, int channel);
     void clearReference();
+    void setMaskEnabled(bool on);
+    bool maskEnabled() const { return m_maskOn; }
+    void setMaskTolerance(double volts);
+    double maskTolerance() const { return m_maskTolerance; }
     std::optional<double> referenceValue(double time) const;
     void setScopeReadoutMask(int ch, unsigned mask);
     void setScopeReadout(int ch, meas::Kind kind, const QString &value);
@@ -284,6 +290,16 @@ private:
     int m_mathMode = 0;
     int m_referenceChannel = -1;
     ChannelFrame m_reference;
+    bool m_maskOn = false;
+    double m_maskTolerance = 0.05;
+    double m_maskReferenceScal = 0.0;
+    double m_maskReferenceVdiv = 0.0;
+    double m_maskReferenceOffs = 0.0;
+    mask::Envelope m_maskBand;
+    double m_maskFail = 0.0;
+    bool m_maskMismatch = false;
+    void rebuildMask();
+    void evaluateMask();
     int m_traceBrightness[2] = {100, 100};
     bool m_liveDirty = false; // view/size/mode changed: redraw m_live
     qreal m_phosDpr = 0.0;    // devicePixelRatio the layer was created with

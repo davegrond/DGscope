@@ -477,14 +477,77 @@ bool WaveView::captureReference(int channel)
     if (rollActive())
         m_reference.xorig -= m_rollShift;
     m_referenceChannel = channel;
+    m_maskReferenceScal = m_frame.scal;
+    m_maskReferenceVdiv = chanVdiv(channel);
+    m_maskReferenceOffs = chanOffs(channel);
+    rebuildMask();
     update();
     return true;
+}
+
+bool WaveView::setReferenceFrame(const ChannelFrame &frame, int channel)
+{
+    if (!frame.valid || frame.v.size() < 2 || channel < 0 || channel > 1)
+        return false;
+    m_reference = frame;
+    m_referenceChannel = channel;
+    m_maskReferenceScal = m_frame.scal;
+    m_maskReferenceVdiv = frame.vdiv > 0 ? frame.vdiv : chanVdiv(channel);
+    m_maskReferenceOffs = frame.offs;
+    rebuildMask();
+    update();
+    return true;
+}
+
+void WaveView::rebuildMask()
+{
+    m_maskBand = m_referenceChannel >= 0 ? mask::build(m_reference, 512, m_maskTolerance)
+                                         : mask::Envelope{};
+    m_maskFail = 0.0;
+    m_maskMismatch = false;
+}
+
+void WaveView::setMaskEnabled(bool on)
+{
+    m_maskOn = on;
+    if (on && !m_maskBand.valid() && m_referenceChannel >= 0)
+        rebuildMask();
+    update();
+}
+
+void WaveView::setMaskTolerance(double volts)
+{
+    m_maskTolerance = std::max(0.0, volts);
+    rebuildMask();
+    update();
+}
+
+void WaveView::evaluateMask()
+{
+    if (!m_maskOn || !m_maskBand.valid() || m_referenceChannel < 0)
+        return;
+    const ChannelFrame &live = m_frame.ch[m_referenceChannel];
+    const double vdiv = chanVdiv(m_referenceChannel);
+    const bool scalOk = !(m_maskReferenceScal > 0)
+        || (m_frame.scal > 0 && std::abs(m_frame.scal - m_maskReferenceScal) <= m_maskReferenceScal * 0.02);
+    const bool vdivOk = !(m_maskReferenceVdiv > 0)
+        || (vdiv > 0 && std::abs(vdiv - m_maskReferenceVdiv) <= m_maskReferenceVdiv * 0.05);
+    m_maskMismatch = !(scalOk && vdivOk);
+    if (m_maskMismatch)
+        return;
+    const auto result = mask::compare(live, m_maskBand);
+    if (!result.valid())
+        return;
+    m_maskFail = 0.75 * m_maskFail + 0.25 * result.ratio();
 }
 
 void WaveView::clearReference()
 {
     m_reference = {};
     m_referenceChannel = -1;
+    m_maskBand = {};
+    m_maskFail = 0.0;
+    m_maskMismatch = false;
     update();
 }
 
@@ -706,6 +769,7 @@ void WaveView::setFrame(const WaveFrame &f)
     }
     stabilizeFrame(use);
     m_frame = use;
+    evaluateMask();
     if (resetWindow) {
         m_have = true;
         applyDeviceWindow();
@@ -1785,6 +1849,55 @@ void WaveView::drawComparison(QPainter &p, const Grid &g) const
     QFont font(theme::monoFamily());
     font.setPixelSize(11);
     p.setFont(font);
+    const QFontMetrics metrics(font);
+
+    if (m_maskOn && m_maskBand.valid() && m_referenceChannel >= 0) {
+        const bool active = m_frame.ch[m_referenceChannel].valid;
+        const double scale = active ? chanVdiv(m_referenceChannel) : m_reference.vdiv;
+        const double offset = active ? chanOffs(m_referenceChannel) : m_reference.offs;
+        if (scale > 0.0) {
+            QPainterPath band;
+            bool started = false;
+            const auto point = [&](double time, double volts) {
+                return QPointF(g.x + g.w / 2.0 + (time - m_center) * g.w / m_span,
+                               g.y + g.h / 2.0 - (volts + offset) * g.h / (8 * scale));
+            };
+            for (int column = 0; column < m_maskBand.columns; ++column) {
+                const double time = m_maskBand.t0
+                    + (m_maskBand.t1 - m_maskBand.t0) * column / (m_maskBand.columns - 1);
+                const QPointF p1 = point(time, m_maskBand.hi[column]);
+                if (!started) {
+                    band.moveTo(p1);
+                    started = true;
+                } else {
+                    band.lineTo(p1);
+                }
+            }
+            for (int column = m_maskBand.columns - 1; column >= 0 && started; --column) {
+                const double time = m_maskBand.t0
+                    + (m_maskBand.t1 - m_maskBand.t0) * column / (m_maskBand.columns - 1);
+                band.lineTo(point(time, m_maskBand.lo[column]));
+            }
+            if (started) {
+                band.closeSubpath();
+                const QColor colour = m_maskMismatch ? theme::color("#f59e0b")
+                    : m_maskFail > 0.02 ? theme::color("#ef4444") : theme::color("#22c55e");
+                QColor fill = colour;
+                fill.setAlpha(48);
+                p.fillPath(band, fill);
+                p.setPen(QPen(colour, 1.2));
+                p.drawPath(band);
+                const QString text = m_maskMismatch
+                    ? tr("MASKER: instellingen verschillen")
+                    : m_maskFail > 0.02
+                        ? tr("MASKER FAIL %1%").arg(m_maskFail * 100.0, 0, 'f', 1)
+                        : tr("MASKER PASS");
+                p.setPen(colour);
+                p.drawText(g.x + (g.w - metrics.horizontalAdvance(text)) / 2, g.y + 18, text);
+            }
+        }
+    }
+
     int labelY = g.y + g.h - 10;
     const auto draw = [&](auto voltage, double scale, double offset, const QColor &pen, const QString &label) {
         if (scale <= 0.0)

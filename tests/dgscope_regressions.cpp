@@ -9,6 +9,10 @@
 #include "core/ripple.h"
 #include "core/firmwarerelease.h"
 #include "core/updatecheck.h"
+#include "core/waterfall.h"
+#include "core/mask.h"
+#include "core/eyediagram.h"
+#include "core/audiotracer.h"
 #include "ui/connectioncheckdialog.h"
 #include "core/firmwaredrive.h"
 #include "core/openoscimage.h"
@@ -2298,6 +2302,128 @@ void checkMeterThemeWrite()
 
 } // namespace
 
+
+void checkWaterfall()
+{
+    waterfall::History history(3, 4);
+    require(history.isEmpty(), "the waterfall starts empty");
+    const QVector<double> dark{-100, -100, -100, -100};
+    history.push(dark, -100, 0);
+    require(history.count() == 1 && history.at(0, 0) == 0,
+            "the waterfall maps the floor to black");
+    const QVector<double> peak{-100, -100, 0, -100};
+    history.push(peak, -100, 0);
+    require(history.at(0, 2) == 255 && history.at(0, 0) == 0,
+            "the waterfall maps the strongest bin per column");
+    history.push(dark, -100, 0);
+    history.push(dark, -100, 0);
+    require(history.count() == 3 && history.at(2, 2) == 255 && history.at(1, 2) == 0,
+            "the waterfall drops the oldest row");
+    const auto picture = history.image(QColor(0, 0, 0), QColor(0, 255, 0));
+    require(picture.size() == QSize(4, 3), "the waterfall renders its history");
+    history.clear();
+    require(history.isEmpty(), "the waterfall clears");
+    std::puts("PASS: waterfall history rows, wrap and rendering");
+}
+
+void checkMask()
+{
+    ChannelFrame reference;
+    reference.valid = true;
+    reference.xinc = 1e-6;
+    reference.xorig = -0.0005;
+    for (int i = 0; i < 1000; ++i)
+        reference.v.append(float(0.5 * std::sin(2 * 3.14159265358979 * 1000 * i * 1e-6)));
+    reference.count = reference.v.size();
+
+    const auto band = mask::build(reference, 200, 0.05);
+    require(band.valid(), "the mask band builds from a capture");
+    const auto same = mask::compare(reference, band);
+    require(same.samples > 900 && same.outside == 0, "a capture fits its own mask");
+
+    ChannelFrame shifted = reference;
+    for (float &value : shifted.v)
+        value += 0.2f;
+    const auto moved = mask::compare(shifted, band);
+    require(moved.outside > moved.samples / 4, "a shifted trace leaves the mask");
+
+    const auto wide = mask::build(reference, 200, 0.5);
+    require(mask::compare(shifted, wide).outside == 0, "a wider tolerance absorbs the shift");
+
+    ChannelFrame empty;
+    require(!mask::build(empty, 200, 0.05).valid(), "an empty capture makes no mask");
+    std::puts("PASS: mask band, tolerance and violation count");
+}
+
+void checkEye()
+{
+    ChannelFrame frame;
+    frame.valid = true;
+    frame.xinc = 1e-6;
+    frame.xorig = -0.002;
+    const double period = 1e-3;
+    for (int i = 0; i < 5000; ++i) {
+        const double time = frame.xorig + i * frame.xinc;
+        const double phase = std::fmod(time + 0.002, period) / period;
+        frame.v.append(phase < 0.5 ? 1.0f : -1.0f);
+    }
+    frame.count = frame.v.size();
+
+    const double found = eye::estimatePeriod(frame);
+    require(std::abs(found - period) < period * 0.02, "the eye finds the bit period");
+
+    eye::Grid grid;
+    grid.reset(120, 80, 32);
+    require(eye::add(grid, frame, found), "the eye folds a capture");
+    require(grid.frames == 1 && std::abs(grid.period - found) < 1e-12, "the eye keeps the period");
+    require(grid.top > grid.bottom, "the eye keeps a vertical range");
+    int lit = 0;
+    for (float cell : grid.cells)
+        if (cell > 0)
+            ++lit;
+    require(lit > 100, "the eye has lit cells");
+    float crossings = 0;
+    for (float bin : grid.hist)
+        crossings += bin;
+    require(crossings >= 3, "the eye counts the crossings");
+    require(!eye::add(grid, ChannelFrame{}, found), "the eye refuses an empty capture");
+    const auto picture = eye::render(grid, QColor(0, 255, 0), QColor(0, 0, 0));
+    require(!picture.isNull() && picture.size() == QSize(120, 80), "the eye renders");
+
+    ChannelFrame noise;
+    noise.valid = true;
+    noise.xinc = 1e-6;
+    for (int i = 0; i < 1000; ++i)
+        noise.v.append(0.0f);
+    require(eye::estimatePeriod(noise) == 0.0, "the eye rejects a signal without edges");
+    std::puts("PASS: eye period, folding, jitter and rendering");
+}
+
+void checkAudio()
+{
+    QVector<float> sine;
+    const double rate = 480000;
+    for (int i = 0; i < 4800; ++i)
+        sine.append(float(0.5 * std::sin(2 * 3.14159265358979 * 1000 * i / rate)));
+    const auto out = audio::resample(sine, rate, 48000);
+    require(out.size() >= 470 && out.size() <= 481, "the resampler keeps the duration");
+    double peak = 0.0;
+    for (float value : out)
+        peak = std::max(peak, std::abs(double(value)));
+    require(peak > 0.3 && peak < 0.55, "the resampler keeps the amplitude");
+
+    audio::Ring ring(5);
+    const float values[8] = {0, 1, 2, 3, 4, 5, 6, 7};
+    ring.append(values, 8);
+    require(ring.size() == 5, "the audio ring keeps its capacity");
+    float read[5]{};
+    ring.read(read, 5);
+    require(read[0] == 3 && read[4] == 7, "the audio ring drops the oldest samples");
+    float silence[4]{};
+    require(ring.read(silence, 4) == 0 && silence[0] == 0, "the audio ring pads with silence");
+    std::puts("PASS: audio resampler and ring");
+}
+
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
@@ -2313,6 +2439,10 @@ int main(int argc, char **argv)
     app.setStyleSheet(theme::stylesheet());
 
     checkVersionIdentity();
+    checkWaterfall();
+    checkMask();
+    checkEye();
+    checkAudio();
     checkUpdateVersions();
     checkFirmwareRelease();
     checkDiagnosticReport();

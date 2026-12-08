@@ -6,6 +6,10 @@
 #include <QWidget>
 
 class QCheckBox;
+class QComboBox;
+class QDoubleSpinBox;
+class EyeView;
+class WaterfallView;
 class QLabel;
 class QPushButton;
 class QSpinBox;
@@ -73,7 +77,7 @@ private:
 class AnalysisPanel : public QWidget {
     Q_OBJECT
 public:
-    enum Page { Spectrum, Bode };
+    enum Page { Spectrum, Bode, Eye };
     explicit AnalysisPanel(QWidget *parent = nullptr);
 
     static constexpr int kTagFirst = 100; // a range per request kind, cycled: replies to
@@ -114,6 +118,7 @@ private:
     void tick();
     void updateFftCapture();
     void updateSpectrum(const WaveFrame &frame, bool record);
+    void updateEye(const WaveFrame &frame);
     void showSpectrum(const QByteArray &raw);
     void showBode(const QByteArray &raw);
     void syncFftAverage();
@@ -138,6 +143,16 @@ private:
     QSpinBox *m_firstHz = nullptr, *m_lastHz = nullptr, *m_points = nullptr;
     int m_specEmpty = 0;     // empty WAV:SPEC? answers in a row
     QStackedWidget *m_pages = nullptr;
+    WaterfallView *m_waterfall = nullptr;
+    QCheckBox *m_waterfallOn = nullptr;
+    EyeView *m_eye = nullptr;
+    QComboBox *m_eyeChannel = nullptr;
+    QCheckBox *m_eyeAuto = nullptr;
+    QDoubleSpinBox *m_eyePeriod = nullptr;
+    QLabel *m_eyeInfo = nullptr;
+    QElapsedTimer m_waterfallClock;
+    QElapsedTimer m_eyeClock;
+    double m_eyeDetected = 0.0;
     AnalysisPlot *m_fft = nullptr, *m_gain = nullptr;
     QLabel *m_fftInfo = nullptr, *m_bodeInfo = nullptr;
     QCheckBox *m_fftLog = nullptr;

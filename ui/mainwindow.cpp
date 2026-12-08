@@ -33,6 +33,7 @@
 
 #include <QAbstractItemView>
 #include <QCheckBox>
+#include <QDoubleSpinBox>
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QComboBox>
@@ -56,6 +57,8 @@
 #include <QSplitter>
 #include <QActionGroup>
 #include <QMenu>
+#include <QWidgetAction>
+#include <QToolButton>
 #include <QAction>
 #include <QDesktopServices>
 #include <QJsonArray>
@@ -614,9 +617,11 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(m_deviceAct, &QAction::triggered, this, &MainWindow::showDeviceInfo);
     m_spectrumAct = new QAction(tr("Spectrum"), this);
     m_bodeAct = new QAction(tr("Bode"), this);
+    m_eyeAct = new QAction(tr("Eye"), this);
     m_spectrumAct->setToolTip(tr("Toon het frequentiespectrum onder de meting."));
     m_bodeAct->setToolTip(tr("Toon de Bode-grafiek en de sweepbediening onder de meting."));
-    for (auto *action : {m_spectrumAct, m_bodeAct}) {
+    m_eyeAct->setToolTip(tr("Toon het eye-diagram met de jitterhistogram onder de meting."));
+    for (auto *action : {m_spectrumAct, m_bodeAct, m_eyeAct}) {
         action->setCheckable(true);
         action->setEnabled(false);
     }
@@ -1026,6 +1031,18 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_meterFiles = new MeterFilesPanel([this](int tag, const QString &cmd, bool raw) {
         emit wantLatestRequest(tag, cmd, raw, QStringLiteral("meterFiles"));
     }, writeSetting, meterPages);
+    m_meterFiles->setUseAsMask([this](const WaveFrame &frame) {
+        const int channel = frame.ch[0].valid ? 0 : frame.ch[1].valid ? 1 : -1;
+        if (channel < 0 || !m_view->setReferenceFrame(frame.ch[channel], channel))
+            return;
+        m_view->setMaskEnabled(true);
+        if (auto *check = findChild<QCheckBox *>(QStringLiteral("maskCheck"))) {
+            const QSignalBlocker block(check);
+            check->setEnabled(true);
+            check->setChecked(true);
+        }
+        statusBar()->showMessage(tr("Masker geladen uit de opname."), 4000);
+    });
     meterPages->addWidget(m_meterControls);
     meterPages->addWidget(m_meterDeviceControls);
     meterPages->addWidget(m_meterDmmControls);
@@ -1154,7 +1171,76 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(m_spectrumAct, &QAction::changed, spectrumButton, [this, spectrumButton] {
         spectrumButton->setEnabled(m_spectrumAct->isEnabled());
     });
-    for (auto *button : {m_generatorButton, m_multimeterButton, spectrumButton}) {
+    auto *eyeButton = iconButton(instrumentRow, "eyeButton", tr("Eye"),
+        scopeIcon({{{2,8},{5,5},{9,5},{12,8},{9,11},{5,11},{2,8}}, {{6,8},{8,8}}}));
+    eyeButton->setToolTip(tr("Eye-diagram (bitpatroon en jitter)") + QLatin1Char('\n') + m_eyeAct->toolTip());
+    eyeButton->setCheckable(true);
+    eyeButton->setEnabled(m_eyeAct->isEnabled());
+    connect(eyeButton, &QPushButton::toggled, m_eyeAct, &QAction::setChecked);
+    connect(m_eyeAct, &QAction::toggled, eyeButton, &QPushButton::setChecked);
+    connect(m_eyeAct, &QAction::changed, eyeButton, [this, eyeButton] {
+        eyeButton->setEnabled(m_eyeAct->isEnabled());
+    });
+    auto *audioButton = new QToolButton(m_controls);
+    audioButton->setObjectName(QStringLiteral("audioButton"));
+    audioButton->setAccessibleName(tr("Audio"));
+    audioButton->setToolTip(tr("Laat het gekozen kanaal horen via de geluidskaart."));
+    audioButton->setIcon(scopeIcon({{{2,6},{5,6},{8,3},{8,13},{5,10},{2,10},{2,6}},
+                                   {{11,5},{14,8},{11,11}}}));
+    audioButton->setCheckable(true);
+    audioButton->setPopupMode(QToolButton::MenuButtonPopup);
+    audioButton->setFixedSize(30, 30);
+    audioButton->setProperty("instrumentShortcut", true);
+    auto *audioMenu = new QMenu(audioButton);
+    auto *channelAction = new QWidgetAction(audioMenu);
+    auto *channelRow = new QWidget(audioMenu);
+    auto *channelLayout = new QHBoxLayout(channelRow);
+    channelLayout->setContentsMargins(10, 4, 10, 4);
+    channelLayout->addWidget(new QLabel(tr("Kanaal"), channelRow));
+    auto *audioChannel = new QComboBox(channelRow);
+    audioChannel->setObjectName(QStringLiteral("audioChannel"));
+    audioChannel->addItems({QStringLiteral("CH1"), QStringLiteral("CH2")});
+    audioChannel->setCurrentIndex(QSettings().value(QStringLiteral("audio/channel"), 0).toInt() == 1 ? 1 : 0);
+    channelLayout->addWidget(audioChannel);
+    channelAction->setDefaultWidget(channelRow);
+    audioMenu->addAction(channelAction);
+    auto *volumeAction = new QWidgetAction(audioMenu);
+    auto *volumeRow = new QWidget(audioMenu);
+    auto *volumeLayout = new QHBoxLayout(volumeRow);
+    volumeLayout->setContentsMargins(10, 4, 10, 4);
+    volumeLayout->addWidget(new QLabel(tr("Volume"), volumeRow));
+    auto *audioVolume = new QSlider(Qt::Horizontal, volumeRow);
+    audioVolume->setObjectName(QStringLiteral("audioVolume"));
+    audioVolume->setRange(0, 100);
+    audioVolume->setValue(QSettings().value(QStringLiteral("audio/volume"), 40).toInt());
+    audioVolume->setFixedWidth(120);
+    volumeLayout->addWidget(audioVolume);
+    volumeAction->setDefaultWidget(volumeRow);
+    audioMenu->addAction(volumeAction);
+    audioButton->setMenu(audioMenu);
+    instrumentRow->addWidget(audioButton);
+    m_audio.setChannel(audioChannel->currentIndex());
+    m_audio.setVolume(audioVolume->value());
+    connect(audioChannel, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
+        m_audio.setChannel(index);
+        QSettings().setValue(QStringLiteral("audio/channel"), index);
+    });
+    connect(audioVolume, &QSlider::valueChanged, this, [this](int value) {
+        m_audio.setVolume(value);
+        QSettings().setValue(QStringLiteral("audio/volume"), value);
+    });
+    connect(audioButton, &QToolButton::toggled, this, [this, audioButton](bool on) {
+        if (!on) {
+            m_audio.stop();
+            return;
+        }
+        if (m_audio.start())
+            return;
+        statusBar()->showMessage(tr("Audio kon niet starten: %1").arg(m_audio.error()), 5000);
+        const QSignalBlocker block(audioButton);
+        audioButton->setChecked(false);
+    });
+    for (auto *button : {m_generatorButton, m_multimeterButton, spectrumButton, eyeButton}) {
         button->setProperty("instrumentShortcut", true);
         InstrumentLed::onButton(button);
     }
@@ -1316,26 +1402,56 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     clearRef->setObjectName(QStringLiteral("clearReferenceButton"));
     clearRef->setFixedHeight(theme::kFunctionControlHeight);
     clearRef->setEnabled(false);
+    auto *maskOn = new QCheckBox(tr("Masker"), comparison);
+    maskOn->setObjectName(QStringLiteral("maskCheck"));
+    maskOn->setFixedHeight(theme::kFunctionControlHeight);
+    maskOn->setToolTip(tr("Vergelijk de golf met de referentie binnen een tolerantieband."));
+    maskOn->setEnabled(false);
+    auto *maskTol = new QDoubleSpinBox(comparison);
+    maskTol->setObjectName(QStringLiteral("maskTolerance"));
+    maskTol->setRange(1, 5000);
+    maskTol->setDecimals(0);
+    maskTol->setSuffix(tr(" mV"));
+    maskTol->setValue(QSettings().value(QStringLiteral("trace/maskToleranceMv"), 50).toInt());
+    maskTol->setFixedHeight(theme::kFunctionControlHeight);
+    maskTol->setToolTip(tr("Toegestane afwijking boven en onder de referentie."));
+    maskTol->setEnabled(false);
     for (int c = 0; c < 2; ++c) {
         auto *keep = new QPushButton(tr("REF CH%1").arg(c + 1), comparison);
         keep->setObjectName(QStringLiteral("referenceCh%1Button").arg(c + 1));
         keep->setFixedHeight(theme::kFunctionControlHeight);
         keep->setToolTip(tr("Leg de weergegeven golf van CH%1 vast als referentie.").arg(c + 1));
         refRow->addWidget(keep);
-        connect(keep, &QPushButton::clicked, this, [this, clearRef, c] {
-            if (m_view->captureReference(c))
+        connect(keep, &QPushButton::clicked, this, [this, clearRef, maskOn, c] {
+            if (m_view->captureReference(c)) {
                 clearRef->setEnabled(true);
-            else
+                maskOn->setEnabled(true);
+            } else {
                 statusBar()->showMessage(tr("Er is nog geen opname voor CH%1.").arg(c + 1), 3000);
+            }
         });
     }
     refRow->setSpacing(theme::kFunctionPanelSpacing);
     refRow->addWidget(clearRef);
+    refRow->addWidget(maskOn);
+    refRow->addWidget(maskTol);
     refRow->addStretch();
-    connect(clearRef, &QPushButton::clicked, this, [this, clearRef] {
+    connect(clearRef, &QPushButton::clicked, this, [this, clearRef, maskOn] {
         m_view->clearReference();
         clearRef->setEnabled(false);
+        maskOn->setChecked(false);
+        maskOn->setEnabled(false);
     });
+    connect(maskOn, &QCheckBox::toggled, this, [this, maskTol](bool on) {
+        QSettings().setValue(QStringLiteral("trace/maskOn"), on);
+        m_view->setMaskEnabled(on);
+        maskTol->setEnabled(on);
+    });
+    connect(maskTol, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double value) {
+        QSettings().setValue(QStringLiteral("trace/maskToleranceMv"), int(value));
+        m_view->setMaskTolerance(value / 1000.0);
+    });
+    m_view->setMaskTolerance(maskTol->value() / 1000.0);
     comparisonLayout->addLayout(refRow);
     connect(math, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int mode) {
         m_view->setMathMode(mode);
@@ -1722,10 +1838,10 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     }, m_view, m_lowerPane);
     lowerLayout->addWidget(m_decoder);
     m_decoder->hide();
-    for (auto *selected : {m_spectrumAct, m_bodeAct, m_decoderAct}) {
+    for (auto *selected : {m_spectrumAct, m_bodeAct, m_eyeAct, m_decoderAct}) {
         connect(selected, &QAction::toggled, this, [this, selected](bool shown) {
             if (shown)
-                for (auto *other : {m_spectrumAct, m_bodeAct, m_decoderAct})
+                for (auto *other : {m_spectrumAct, m_bodeAct, m_eyeAct, m_decoderAct})
                     if (other != selected)
                         other->setChecked(false);
             updateLowerPanels();
@@ -1865,6 +1981,9 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         }
     });
     connect(m_pump, &FramePump::frame, m_analysis, &AnalysisPanel::setFrame);
+    connect(m_pump, &FramePump::frame, this, [this](const WaveFrame &frame) {
+        m_audio.push(frame);
+    });
     connect(m_pump, &FramePump::record, m_analysis, [this](const WaveFrame &frame) {
         if (!frame.running)
             m_analysis->setSpectrumRecord(frame);
@@ -3329,6 +3448,7 @@ void MainWindow::onClosed()
     m_decoder->setActive(false);
     m_spectrumAct->setEnabled(false);
     m_bodeAct->setEnabled(false);
+    m_eyeAct->setEnabled(false);
     updateLowerPanels();
     m_capsShown.clear();
     if (!m_userClose && (m_autoReAct->isChecked() || !m_modeWant.isEmpty() || m_firmwareDialog->restarting() || m_firmwareDialog->waitingForFirmwareVersion()) && !m_lastPort.isEmpty())
@@ -3569,17 +3689,22 @@ void MainWindow::updateLowerPanels()
     const bool scope = m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty();
     const bool spectrum = m_spectrumAct->isEnabled() && m_spectrumAct->isChecked();
     const bool bode = m_bodeAct->isEnabled() && m_bodeAct->isChecked();
-    const bool analysis = !m_clean && scope && !m_meterSettingsOpen && !m_meterThemeOpen && m_online && (spectrum || bode);
+    const bool eye = m_eyeAct->isEnabled() && m_eyeAct->isChecked();
+    const bool analysis = !m_clean && scope && !m_meterSettingsOpen && !m_meterThemeOpen && m_online
+                          && (spectrum || bode || eye);
     const bool decoder = !analysis && !m_clean && (scope || !m_online) && m_decoderAct->isChecked()
                          && m_scopeStack->currentWidget() == m_view->parentWidget();
     if (analysis)
-        m_analysis->setPage(bode ? AnalysisPanel::Bode : AnalysisPanel::Spectrum);
+        m_analysis->setPage(bode ? AnalysisPanel::Bode
+                                 : eye ? AnalysisPanel::Eye : AnalysisPanel::Spectrum);
     m_decoder->setVisible(decoder);
     m_analysis->setVisible(analysis);
 
     QString heightKey;
     if (analysis)
-        heightKey = bode ? QStringLiteral("window/lowerPanel/bode") : QStringLiteral("window/lowerPanel/spectrum");
+        heightKey = bode ? QStringLiteral("window/lowerPanel/bode")
+                  : eye ? QStringLiteral("window/lowerPanel/eye")
+                        : QStringLiteral("window/lowerPanel/spectrum");
     else if (decoder)
         heightKey = QStringLiteral("window/lowerPanel/decoder");
     m_scopeSplitter->setPanel(heightKey);
@@ -3622,6 +3747,7 @@ void MainWindow::setMeterMode(const QString &mode, bool refresh)
         updateMeterSettingsTabs();
     m_spectrumAct->setEnabled(scope);
     m_bodeAct->setEnabled(scope);
+    m_eyeAct->setEnabled(scope);
     for (QPushButton *b : {m_run, m_arm, m_center, m_force, m_autoscale})
         b->setEnabled(scope);
     m_saveViewAct->setEnabled(scope);

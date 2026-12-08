@@ -1,4 +1,6 @@
 #include "analysispanel.h"
+#include "eyeview.h"
+#include "waterfallview.h"
 #include "metercontrols.h"
 
 #include "theme.h"
@@ -7,6 +9,8 @@
 #include <QSlider>
 #include <QSignalBlocker>
 #include <QCheckBox>
+#include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLocale>
@@ -109,7 +113,7 @@ AnalysisPlot::AnalysisPlot(QWidget *parent, bool spectrum)
     : QWidget(parent), m_spectrum(spectrum)
 {
     setMouseTracking(true);
-    setMinimumSize(320, 145);
+    setMinimumSize(320, 110);
     if (m_spectrum) {
         setAccessibleName(tr("Frequentiespectrum"));
         setToolTip(tr("Klik om een meetmarker vast te zetten. Rechtsklik om die te wissen. "
@@ -634,11 +638,23 @@ AnalysisPanel::AnalysisPanel(QWidget *parent)
         emit wantSet(QStringLiteral("DISP:CONT FFTAVERAGE,%1").arg(index));
         syncFftAverage();
     });
+    m_waterfallOn = new QCheckBox(tr("Waterval"), fftPage);
+    m_waterfallOn->setFixedHeight(theme::kBottomPanelControlHeight);
+    m_waterfallOn->setToolTip(tr("Toon de laatste seconden van het spectrum als waterval."));
+    m_waterfallOn->setChecked(QSettings().value(QStringLiteral("analysis/waterfall"), true).toBool());
+    frow->addWidget(m_waterfallOn);
     frow->addWidget(fullSpectrum);
     fl->addLayout(frow);
     m_fft = new AnalysisPlot(fftPage, true);
     m_fft->setEmptyText(tr("Wachten op samples voor het spectrum…"));
     fl->addWidget(m_fft, 1);
+    m_waterfall = new WaterfallView(fftPage);
+    m_waterfall->setVisible(m_waterfallOn->isChecked());
+    fl->addWidget(m_waterfall);
+    connect(m_waterfallOn, &QCheckBox::toggled, this, [this](bool on) {
+        QSettings().setValue(QStringLiteral("analysis/waterfall"), on);
+        m_waterfall->setVisible(on);
+    });
     connect(followPeak, &QPushButton::clicked, m_fft, &AnalysisPlot::setFollowPeak);
     connect(m_fft, &AnalysisPlot::followPeakChanged, followPeak, &QPushButton::setChecked);
     connect(m_fft, &AnalysisPlot::followPeakChanged, peakSpan, &QSlider::setEnabled);
@@ -741,6 +757,77 @@ AnalysisPanel::AnalysisPanel(QWidget *parent)
                             "Kies het bereik en klik op Start sweep."));
     bl->addWidget(m_gain, 1);
     m_pages->addWidget(bodePage);
+
+    auto *eyePage = new QWidget(m_pages);
+    auto *el = new QVBoxLayout(eyePage);
+    el->setContentsMargins(0, 0, 0, 0);
+    el->setSpacing(theme::kBottomPanelSpacing);
+    auto *erow = new QHBoxLayout;
+    erow->setSpacing(theme::kBottomPanelSpacing);
+    erow->addWidget(title(tr("Eye"), eyePage));
+    m_eyeChannel = new QComboBox(eyePage);
+    m_eyeChannel->setObjectName(QStringLiteral("eyeChannel"));
+    m_eyeChannel->addItems({QStringLiteral("CH1"), QStringLiteral("CH2")});
+    m_eyeChannel->setFixedHeight(theme::kBottomPanelControlHeight);
+    m_eyeChannel->setToolTip(tr("Kanaal voor het eye-diagram"));
+    erow->addWidget(m_eyeChannel);
+    m_eyeAuto = new QCheckBox(tr("Auto"), eyePage);
+    m_eyeAuto->setObjectName(QStringLiteral("eyeAuto"));
+    m_eyeAuto->setFixedHeight(theme::kBottomPanelControlHeight);
+    m_eyeAuto->setToolTip(tr("Leid de bitperiode af uit de stijgende flanken"));
+    erow->addWidget(m_eyeAuto);
+    m_eyePeriod = new QDoubleSpinBox(eyePage);
+    m_eyePeriod->setObjectName(QStringLiteral("eyePeriod"));
+    m_eyePeriod->setDecimals(3);
+    m_eyePeriod->setRange(0.1, 100000.0);
+    m_eyePeriod->setSuffix(QStringLiteral(" µs"));
+    m_eyePeriod->setFixedHeight(theme::kBottomPanelControlHeight);
+    m_eyePeriod->setFixedWidth(154);
+    m_eyePeriod->setKeyboardTracking(false);
+    m_eyePeriod->setToolTip(tr("Bitperiode van één UI"));
+    erow->addWidget(m_eyePeriod);
+    auto *eyeClear = new QPushButton(tr("Wissen"), eyePage);
+    eyeClear->setFixedHeight(theme::kBottomPanelControlHeight);
+    erow->addWidget(eyeClear);
+    m_eyeInfo = new QLabel(eyePage);
+    m_eyeInfo->setTextFormat(Qt::RichText);
+    m_eyeInfo->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    erow->addWidget(m_eyeInfo, 1);
+    el->addLayout(erow);
+    m_eye = new EyeView(eyePage);
+    el->addWidget(m_eye, 1);
+    m_pages->addWidget(eyePage);
+
+    m_eyeChannel->setCurrentIndex(QSettings().value(QStringLiteral("analysis/eyeChannel"), 0).toInt() == 1 ? 1 : 0);
+    m_eyeAuto->setChecked(QSettings().value(QStringLiteral("analysis/eyeAuto"), true).toBool());
+    m_eyePeriod->setValue(QSettings().value(QStringLiteral("analysis/eyePeriodUs"), 1000.0).toDouble());
+    m_eyePeriod->setEnabled(!m_eyeAuto->isChecked());
+    m_eye->setTraceColor(kCh[m_eyeChannel->currentIndex()]);
+    m_eye->setMessage(tr("Kies een kanaal en een bitperiode; de app leidt de periode af uit de flanken."));
+    connect(m_eyeChannel, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
+        QSettings().setValue(QStringLiteral("analysis/eyeChannel"), index);
+        m_eye->setTraceColor(kCh[index]);
+        m_eye->clear();
+        m_eyeInfo->clear();
+    });
+    connect(m_eyeAuto, &QCheckBox::toggled, this, [this](bool on) {
+        QSettings().setValue(QStringLiteral("analysis/eyeAuto"), on);
+        m_eyePeriod->setEnabled(!on);
+        m_eye->clear();
+        m_eyeInfo->clear();
+    });
+    connect(m_eyePeriod, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double value) {
+        QSettings().setValue(QStringLiteral("analysis/eyePeriodUs"), value);
+        if (!m_eyeAuto->isChecked()) {
+            m_eye->clear();
+            m_eyeInfo->clear();
+        }
+    });
+    connect(eyeClear, &QPushButton::clicked, this, [this] {
+        m_eye->clear();
+        m_eyeInfo->clear();
+    });
+
     m_measuredGain.color = kCh[1];
     m_measuredGain.unit = QStringLiteral("dB");
     m_measuredPhase.color = kPhase;
@@ -773,6 +860,9 @@ AnalysisPanel::AnalysisPanel(QWidget *parent)
         m_measuredPhase.x.clear();
         m_measuredPhase.y.clear();
         m_gain->setTraces({});
+    m_waterfall->clear();
+    m_eye->clear();
+    m_eyeInfo->clear();
         setBodeStatus(true, tr("Sweep voorbereiden…"));
         emit startSweep(m_firstHz->value(), m_lastHz->value(), m_points->value());
     });
@@ -974,6 +1064,41 @@ void AnalysisPanel::updateFftCapture()
 void AnalysisPanel::setFrame(const WaveFrame &frame)
 {
     updateSpectrum(frame, false);
+    if (m_active && m_pages->currentIndex() == Eye)
+        updateEye(frame);
+}
+
+void AnalysisPanel::updateEye(const WaveFrame &frame)
+{
+    if (!m_active || !frame.settled || !m_eye)
+        return;
+    const int channel = m_eyeChannel->currentIndex();
+    const ChannelFrame &ch = frame.ch[channel];
+    if (!ch.valid || ch.v.size() < 8)
+        return;
+    double period = 0.0;
+    if (m_eyeAuto->isChecked()) {
+        m_eyeDetected = eye::estimatePeriod(ch);
+        period = m_eyeDetected;
+        if (period > 0) {
+            const QSignalBlocker block(m_eyePeriod);
+            m_eyePeriod->setValue(period * 1e6);
+        }
+    } else {
+        period = m_eyePeriod->value() * 1e-6;
+    }
+    if (!(period > 0)) {
+        m_eyeInfo->setText(tr("Geen stabiele periode gevonden"));
+        return;
+    }
+    if (m_eyeClock.isValid() && m_eyeClock.elapsed() < 80)
+        return;
+    m_eyeClock.restart();
+    if (!eye::add(m_eye->grid(), ch, period))
+        return;
+    m_eyeInfo->setText(tr("<b>%1</b> · %2 · %3 opnames")
+        .arg(channel == 0 ? QStringLiteral("CH1") : QStringLiteral("CH2"),
+             frequencyText(1.0 / period), QString::number(m_eye->grid().frames)));
 }
 
 void AnalysisPanel::setSpectrumRecord(const WaveFrame &frame)
@@ -1011,6 +1136,13 @@ void AnalysisPanel::updateSpectrum(const WaveFrame &frame, bool record)
     }
     if (traces.isEmpty())
         return;
+    if (m_waterfallOn->isChecked()
+        && (!m_waterfallClock.isValid() || m_waterfallClock.elapsed() >= 100)) {
+        m_waterfallClock.restart();
+        const auto &trace = traces.first();
+        if (!trace.y.isEmpty())
+            m_waterfall->push(trace.y, trace.x.isEmpty() ? 0.0 : trace.x.last());
+    }
     m_fftDraw.restart();
     if (record)
         m_fftRecordDraw.restart();
@@ -1080,6 +1212,11 @@ void AnalysisPanel::showSpectrum(const QByteArray &raw)
         t.y << (a > 0 ? 20 * std::log10(a) : qQNaN());
     }
     m_fft->setTraces({t});
+    if (m_waterfallOn->isChecked()
+        && (!m_waterfallClock.isValid() || m_waterfallClock.elapsed() >= 100)) {
+        m_waterfallClock.restart();
+        m_waterfall->push(t.y, t.x.isEmpty() ? 0.0 : t.x.last());
+    }
     bool peak = false;
     const double peakHz = h[4].toDouble(&peak);
     peak = peak && peakHz > 0 && std::isfinite(peakHz);

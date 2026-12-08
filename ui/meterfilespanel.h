@@ -22,6 +22,9 @@
 class MeterFilesPanel : public QWidget {
 public:
     using Request = std::function<void(int, const QString &, bool)>;
+    using UseAsMask = std::function<void(const WaveFrame &)>;
+
+    void setUseAsMask(UseAsMask use) { m_useAsMask = std::move(use); }
 
     MeterFilesPanel(Request request, MeterControls::Write write, QWidget *parent)
         : QWidget(parent), m_request(std::move(request)), m_write(std::move(write))
@@ -271,6 +274,17 @@ private:
             auto *actions = new QHBoxLayout;
             actions->addWidget(zoomIn);
             actions->addWidget(zoomOut);
+            if (m_useAsMask) {
+                auto *useMask = new QPushButton(label("Als masker gebruiken"), dialog);
+                useMask->setObjectName(QStringLiteral("useAsMaskButton"));
+                const WaveFrame reference = frame;
+                connect(useMask, &QPushButton::clicked, dialog, [this, dialog, reference] {
+                    if (m_useAsMask)
+                        m_useAsMask(reference);
+                    dialog->close();
+                });
+                actions->addWidget(useMask);
+            }
             actions->addStretch();
             body->addLayout(actions);
         } else if (lower.endsWith(QStringLiteral(".png")) || lower.endsWith(QStringLiteral(".bmp"))) {
@@ -370,6 +384,7 @@ private:
     }
 
     Request m_request;
+    UseAsMask m_useAsMask;
     MeterControls::Write m_write;
     QComboBox *m_folder;
     QPushButton *m_refresh, *m_open, *m_download, *m_remove, *m_csv, *m_raw;
