@@ -1,5 +1,20 @@
 # Changelog
 
+## DGscope 1.6 – 2026-12-08
+
+DGscope 1.6 cleans up the audio and eye controls added in 1.5; no firmware
+update is needed:
+
+- The **Audio** button in the toolbar now holds the channel and volume menu
+  behind its arrow. The duplicate speaker button in the system row is gone, so
+  **AUTO** no longer overlaps it.
+- The **Eye** switch has moved to the toolbar's logic group, next to
+  **Logic levels** and **Ripple**, and keeps its green checked state and LED.
+- The system row is back to **Stop**, **Single**, **Generator**,
+  **Multimeter**, **Spectrum** and **AUTO**.
+
+Everything else is unchanged from 1.5.
+
 ## DGscope 1.5 – 2026-12-08
 
 DGscope 1.5 is a small toolbar polish on top of 1.4; no firmware update is
