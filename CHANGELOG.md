@@ -1,5 +1,21 @@
 # Changelog
 
+## DGscope 1.0 – 2026-12-08
+
+DGscope 1.0 is the first stable release. It carries everything from the beta
+line through Beta 1.37, now under a version that no longer says beta:
+
+- The window title, status bar, information page and problem report all show
+  **DGscope 1.0**; the beta label is gone.
+- The 1/0 badges keep the readability floor from Beta 1.37: the per-pulse
+  labels stay off while the periods are too tight, and return when you zoom in
+  or widen the window.
+- The in-app update notice now compares build numbers, so this release is
+  offered to everyone still on the beta line.
+- The Windows package ships as a normal release instead of a pre-release, with
+  the executable named `DGscope-1.0-windows-x64.exe`.
+- No firmware change is needed; the analysis runs on the PC.
+
 ## Beta 1.37 – 2026-12-08
 
 Beta 1.36 labelled every pulse of a square wave, which turned the overlay into
