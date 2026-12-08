@@ -1,5 +1,23 @@
 # Changelog
 
+## Beta 1.37 – 2026-12-08
+
+Beta 1.36 labelled every pulse of a square wave, which turned the overlay into
+a solid band once a screen held more than a few dozen periods. Beta 1.37 gives
+the 1/0 labels a readability floor:
+
+- The per-pulse **1** and **0** stay off while the periods are packed too
+  tightly to read them, instead of piling up into an unreadable strip. Zoom in,
+  lower the timebase or widen the window and they come back.
+- The floor is the badge width plus a small air gap, so it follows the window:
+  about 37 periods fit on the default window and about 56 on a maximised
+  1920-wide screen. Past that, 40 or 80 periods look the same as 37: a clean
+  waveform without labels.
+- Each channel is judged on its own pulse spacing, and a flat or floating line
+  keeps its single **?** at any timebase.
+- The **1/0** tooltip and the README now explain when the labels stay away.
+- No firmware change is needed; the analysis runs on the PC.
+
 ## Beta 1.36 – 2026-12-08
 
 Beta 1.35 applied one TTL threshold to every channel, so a clean 1.8 V logic
