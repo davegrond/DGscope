@@ -1,5 +1,15 @@
 # Changelog
 
+## DGscope 1.9 – 2026-12-08
+
+DGscope 1.9 is a small spacing fix on top of 1.8; no firmware update is
+needed:
+
+- The audio row in the system card now has two extra pixels of room below the
+  Generator, Multimeter and Spectrum buttons.
+
+Everything else is unchanged from 1.8.
+
 ## DGscope 1.8 – 2026-12-08
 
 DGscope 1.8 returns to the single-row toolbar; no firmware update is needed:
