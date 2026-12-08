@@ -2756,9 +2756,7 @@ void MainWindow::checkForUpdates()
                     release.value(QStringLiteral("tag_name")).toString());
                 if (version.isEmpty())
                     continue;
-                const int build = updatecheck::buildFromBody(
-                    release.value(QStringLiteral("body")).toString());
-                if (!updatecheck::isNewerBuild(build, DGSCOPE_BUILD))
+                if (!updatecheck::isNewerVersion(version, QString::fromLatin1(DGSCOPE_VERSION)))
                     continue;
                 if (QSettings().value(QStringLiteral("update/skip")).toString() == version)
                     break;

@@ -89,27 +89,32 @@ void checkVersionIdentity()
 
 void checkUpdateVersions()
 {
-    using updatecheck::buildFromBody;
-    using updatecheck::isNewerBuild;
+    using updatecheck::isNewerVersion;
     using updatecheck::versionFromTag;
     require(versionFromTag(QStringLiteral("1.0-windows")) == QStringLiteral("1.0"),
             "a stable release tag parses to its version");
-    require(versionFromTag(QStringLiteral("beta-1.27-windows")) == QStringLiteral("1.27"),
-            "a beta release tag still parses to its version");
-    require(versionFromTag(QStringLiteral("beta-12.3-windows")) == QStringLiteral("12.3"),
+    require(versionFromTag(QStringLiteral("1.10-windows")) == QStringLiteral("1.10"),
+            "a two-digit minor parses");
+    require(versionFromTag(QStringLiteral("12.3-windows")) == QStringLiteral("12.3"),
             "a two-digit major parses");
+    require(versionFromTag(QStringLiteral("beta-1.37-windows")).isEmpty(),
+            "a beta tag is not offered as a stable release");
     require(versionFromTag(QStringLiteral("v1.27")).isEmpty(), "an unrelated tag does not parse");
     require(versionFromTag(QStringLiteral("1.0")).isEmpty(),
             "a tag without the platform suffix does not parse");
-    require(buildFromBody(QStringLiteral("Build: `1.0.0+release.161`\nSHA-256: `abc`")) == 161,
-            "the release body names its build number");
-    require(buildFromBody(QStringLiteral("no build line")) == 0,
-            "a body without a build line has no build number");
-    require(isNewerBuild(161, 160), "a later build is newer");
-    require(!isNewerBuild(160, 160), "the same build is not newer");
-    require(!isNewerBuild(159, 160), "an earlier build is not newer");
-    require(isNewerBuild(161, 0), "a build beats an unknown one");
-    std::puts("PASS: release tags and build ordering for the update notice");
+    require(isNewerVersion(QStringLiteral("1.1"), QStringLiteral("1.0")),
+            "a later minor version is newer");
+    require(isNewerVersion(QStringLiteral("1.10"), QStringLiteral("1.9")),
+            "minor versions compare as numbers");
+    require(isNewerVersion(QStringLiteral("2.0"), QStringLiteral("1.99")),
+            "a later major version is newer");
+    require(!isNewerVersion(QStringLiteral("1.0"), QStringLiteral("1.0")),
+            "the same version is not newer");
+    require(!isNewerVersion(QStringLiteral("1.0"), QStringLiteral("1.1")),
+            "an earlier version is not newer");
+    require(!isNewerVersion(QStringLiteral("1.0"), QStringLiteral("no version")),
+            "a malformed version is not newer");
+    std::puts("PASS: stable release tags and version ordering for the update notice");
 }
 
 void checkFirmwareRelease()

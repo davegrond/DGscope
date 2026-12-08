@@ -6,13 +6,10 @@
 // network code so the regression tests can cover it directly.
 namespace updatecheck {
 
-// "1.0-windows" or "beta-1.27-windows" -> "1.0" / "1.27"; any other tag -> empty.
+// "1.0-windows" -> "1.0"; a beta or unrelated tag -> empty.
 QString versionFromTag(const QString &tag);
 
-// Build number from a release body's "Build: `1.0.0+release.161`" line, or 0.
-int buildFromBody(const QString &body);
-
-// True when candidate is a later build than current.
-bool isNewerBuild(int candidate, int current);
+// True when candidate is a later stable X.Y version than current.
+bool isNewerVersion(const QString &candidate, const QString &current);
 
 } // namespace updatecheck

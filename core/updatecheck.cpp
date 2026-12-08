@@ -7,31 +7,28 @@ namespace updatecheck {
 QString versionFromTag(const QString &tag)
 {
     static const QRegularExpression pattern(
-        QStringLiteral("\\A(?:beta-)?(\\d+)\\.(\\d+)-windows\\z"));
+        QStringLiteral("\\A(\\d+)\\.(\\d+)-windows\\z"));
     const auto match = pattern.match(tag);
     if (!match.hasMatch())
         return {};
     return match.captured(1) + QLatin1Char('.') + match.captured(2);
 }
 
-int buildFromBody(const QString &body)
+bool isNewerVersion(const QString &candidate, const QString &current)
 {
-    static const QRegularExpression line(QStringLiteral("Build: `([^`]+)`"));
-    const auto match = line.match(body);
-    if (!match.hasMatch())
-        return 0;
-    static const QRegularExpression digits(QStringLiteral("(\\d+)\\z"));
-    const auto number = digits.match(match.captured(1));
-    if (!number.hasMatch())
-        return 0;
-    bool ok = false;
-    const int build = number.captured(1).toInt(&ok);
-    return ok ? build : 0;
-}
-
-bool isNewerBuild(int candidate, int current)
-{
-    return candidate > current;
+    static const QRegularExpression pattern(
+        QStringLiteral("\\A(\\d+)\\.(\\d+)\\z"));
+    const auto a = pattern.match(candidate);
+    const auto b = pattern.match(current);
+    if (!a.hasMatch() || !b.hasMatch())
+        return false;
+    const int candidateMajor = a.captured(1).toInt();
+    const int candidateMinor = a.captured(2).toInt();
+    const int currentMajor = b.captured(1).toInt();
+    const int currentMinor = b.captured(2).toInt();
+    if (candidateMajor != currentMajor)
+        return candidateMajor > currentMajor;
+    return candidateMinor > currentMinor;
 }
 
 } // namespace updatecheck
