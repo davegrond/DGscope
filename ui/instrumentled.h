@@ -2,9 +2,9 @@
 
 #include "theme.h"
 
+#include <QAbstractButton>
 #include <QEvent>
 #include <QPainter>
-#include <QPushButton>
 #include <QVariant>
 
 class InstrumentLed : public QWidget {
@@ -19,7 +19,7 @@ public:
         setProperty("lit", false);
     }
 
-    static InstrumentLed *onButton(QPushButton *button, Accent accent = Accent::Active, bool followsCheck = true)
+    static InstrumentLed *onButton(QAbstractButton *button, Accent accent = Accent::Active, bool followsCheck = true)
     {
         auto *led = new InstrumentLed(button, accent);
         led->setObjectName(QStringLiteral("functionLed"));
@@ -27,7 +27,7 @@ public:
         led->m_followsCheck = followsCheck;
         button->installEventFilter(led);
         if (followsCheck)
-            connect(button, &QPushButton::toggled, led, [led] { led->syncButton(); });
+            connect(button, &QAbstractButton::toggled, led, [led] { led->syncButton(); });
         led->moveToCorner();
         led->syncButton();
         return led;
@@ -85,7 +85,7 @@ private:
             setLit(m_button->isChecked() && m_button->isEnabled());
     }
 
-    QPushButton *m_button = nullptr;
+    QAbstractButton *m_button = nullptr;
     const Accent m_accent;
     bool m_lit = false;
     bool m_followsCheck = false;

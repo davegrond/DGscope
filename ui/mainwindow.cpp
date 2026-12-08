@@ -597,12 +597,65 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
             updateRipple(m_view->frame());
     });
 
-    auto *audioToggle = iconButton(tlay, "audioButton", tr("Audio aan/uit"), audioIcon(false));
-    audioToggle->setCheckable(true);
+    auto *eyeButton = iconButton(tlay, "eyeButton", tr("Eye"),
+        scopeIcon({{{2,8},{5,5},{9,5},{12,8},{9,11},{5,11},{2,8}}, {{6,8},{8,8}}}));
+    InstrumentLed::onButton(eyeButton);
+
+    // The button switches the audio on and off; its arrow opens the channel
+    // and volume settings that used to sit in the system row.
+    auto *audioToggle = new QToolButton(topbar);
+    audioToggle->setObjectName(QStringLiteral("audioButton"));
+    audioToggle->setAccessibleName(tr("Audio aan/uit"));
     audioToggle->setToolTip(tr("Audio aan/uit") + QLatin1Char('\n')
-                            + tr("Laat het gekozen kanaal horen via de geluidskaart."));
+                            + tr("Laat het gekozen kanaal horen via de geluidskaart.")
+                            + QLatin1Char('\n')
+                            + tr("Audio-instellingen") + QStringLiteral(": ")
+                            + tr("Kies het kanaal en het volume voor de luidspreker."));
+    audioToggle->setIcon(audioIcon(false));
+    audioToggle->setIconSize(QSize(15, 15));
+    audioToggle->setFixedSize(theme::kScopeButtonWidth, theme::kScopeButtonHeight);
+    audioToggle->setCheckable(true);
+    audioToggle->setPopupMode(QToolButton::MenuButtonPopup);
+    tlay->addWidget(audioToggle);
+    auto *audioMenu = new QMenu(audioToggle);
+    auto *channelAction = new QWidgetAction(audioMenu);
+    auto *channelRow = new QWidget(audioMenu);
+    auto *channelLayout = new QHBoxLayout(channelRow);
+    channelLayout->setContentsMargins(10, 4, 10, 4);
+    channelLayout->addWidget(new QLabel(tr("Kanaal"), channelRow));
+    auto *audioChannel = new QComboBox(channelRow);
+    audioChannel->setObjectName(QStringLiteral("audioChannel"));
+    audioChannel->addItems({QStringLiteral("CH1"), QStringLiteral("CH2")});
+    audioChannel->setCurrentIndex(QSettings().value(QStringLiteral("audio/channel"), 0).toInt() == 1 ? 1 : 0);
+    channelLayout->addWidget(audioChannel);
+    channelAction->setDefaultWidget(channelRow);
+    audioMenu->addAction(channelAction);
+    auto *volumeAction = new QWidgetAction(audioMenu);
+    auto *volumeRow = new QWidget(audioMenu);
+    auto *volumeLayout = new QHBoxLayout(volumeRow);
+    volumeLayout->setContentsMargins(10, 4, 10, 4);
+    volumeLayout->addWidget(new QLabel(tr("Volume"), volumeRow));
+    auto *audioVolume = new QSlider(Qt::Horizontal, volumeRow);
+    audioVolume->setObjectName(QStringLiteral("audioVolume"));
+    audioVolume->setRange(0, 100);
+    audioVolume->setValue(QSettings().value(QStringLiteral("audio/volume"), 40).toInt());
+    audioVolume->setFixedWidth(120);
+    volumeLayout->addWidget(audioVolume);
+    volumeAction->setDefaultWidget(volumeRow);
+    audioMenu->addAction(volumeAction);
+    audioToggle->setMenu(audioMenu);
+    m_audio.setChannel(audioChannel->currentIndex());
+    m_audio.setVolume(audioVolume->value());
+    connect(audioChannel, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
+        m_audio.setChannel(index);
+        QSettings().setValue(QStringLiteral("audio/channel"), index);
+    });
+    connect(audioVolume, &QSlider::valueChanged, this, [this](int value) {
+        m_audio.setVolume(value);
+        QSettings().setValue(QStringLiteral("audio/volume"), value);
+    });
     InstrumentLed::onButton(audioToggle);
-    connect(audioToggle, &QPushButton::toggled, this, [this, audioToggle](bool on) {
+    connect(audioToggle, &QToolButton::toggled, this, [this, audioToggle](bool on) {
         if (!on) {
             m_audio.stop();
             audioToggle->setIcon(audioIcon(false));
@@ -1203,8 +1256,6 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(m_spectrumAct, &QAction::changed, spectrumButton, [this, spectrumButton] {
         spectrumButton->setEnabled(m_spectrumAct->isEnabled());
     });
-    auto *eyeButton = iconButton(instrumentRow, "eyeButton", tr("Eye"),
-        scopeIcon({{{2,8},{5,5},{9,5},{12,8},{9,11},{5,11},{2,8}}, {{6,8},{8,8}}}));
     eyeButton->setToolTip(tr("Eye-diagram (bitpatroon en jitter)") + QLatin1Char('\n') + m_eyeAct->toolTip());
     eyeButton->setCheckable(true);
     eyeButton->setEnabled(m_eyeAct->isEnabled());
@@ -1213,61 +1264,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(m_eyeAct, &QAction::changed, eyeButton, [this, eyeButton] {
         eyeButton->setEnabled(m_eyeAct->isEnabled());
     });
-    // The channel and volume stay with the instrument controls; the speaker
-    // button in the toolbar only switches the audio on and off.
-    auto *audioSettings = new QToolButton(m_controls);
-    audioSettings->setObjectName(QStringLiteral("audioSettingsButton"));
-    audioSettings->setAccessibleName(tr("Audio-instellingen"));
-    audioSettings->setToolTip(tr("Audio-instellingen") + QLatin1Char('\n')
-                              + tr("Kies het kanaal en het volume voor de luidspreker."));
-    audioSettings->setIcon(scopeIcon({{{2,6},{5,6},{8,3},{8,13},{5,10},{2,10},{2,6}},
-                                     {{10,6},{15,6}}, {{12.5,4},{12.5,8}},
-                                     {{10,11},{15,11}}, {{13.5,9},{13.5,13}}}));
-    audioSettings->setIconSize(QSize(15, 15));
-    audioSettings->setPopupMode(QToolButton::InstantPopup);
-    // Keep the original 30 px footprint: the system row is exactly wide enough
-    // with seven 38 px buttons, and an eighth full-width one pushes AUTO over it.
-    audioSettings->setFixedSize(30, 30);
-    audioSettings->setProperty("instrumentShortcut", true);
-    auto *audioMenu = new QMenu(audioSettings);
-    auto *channelAction = new QWidgetAction(audioMenu);
-    auto *channelRow = new QWidget(audioMenu);
-    auto *channelLayout = new QHBoxLayout(channelRow);
-    channelLayout->setContentsMargins(10, 4, 10, 4);
-    channelLayout->addWidget(new QLabel(tr("Kanaal"), channelRow));
-    auto *audioChannel = new QComboBox(channelRow);
-    audioChannel->setObjectName(QStringLiteral("audioChannel"));
-    audioChannel->addItems({QStringLiteral("CH1"), QStringLiteral("CH2")});
-    audioChannel->setCurrentIndex(QSettings().value(QStringLiteral("audio/channel"), 0).toInt() == 1 ? 1 : 0);
-    channelLayout->addWidget(audioChannel);
-    channelAction->setDefaultWidget(channelRow);
-    audioMenu->addAction(channelAction);
-    auto *volumeAction = new QWidgetAction(audioMenu);
-    auto *volumeRow = new QWidget(audioMenu);
-    auto *volumeLayout = new QHBoxLayout(volumeRow);
-    volumeLayout->setContentsMargins(10, 4, 10, 4);
-    volumeLayout->addWidget(new QLabel(tr("Volume"), volumeRow));
-    auto *audioVolume = new QSlider(Qt::Horizontal, volumeRow);
-    audioVolume->setObjectName(QStringLiteral("audioVolume"));
-    audioVolume->setRange(0, 100);
-    audioVolume->setValue(QSettings().value(QStringLiteral("audio/volume"), 40).toInt());
-    audioVolume->setFixedWidth(120);
-    volumeLayout->addWidget(audioVolume);
-    volumeAction->setDefaultWidget(volumeRow);
-    audioMenu->addAction(volumeAction);
-    audioSettings->setMenu(audioMenu);
-    instrumentRow->addWidget(audioSettings);
-    m_audio.setChannel(audioChannel->currentIndex());
-    m_audio.setVolume(audioVolume->value());
-    connect(audioChannel, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
-        m_audio.setChannel(index);
-        QSettings().setValue(QStringLiteral("audio/channel"), index);
-    });
-    connect(audioVolume, &QSlider::valueChanged, this, [this](int value) {
-        m_audio.setVolume(value);
-        QSettings().setValue(QStringLiteral("audio/volume"), value);
-    });
-    for (auto *button : {m_generatorButton, m_multimeterButton, spectrumButton, eyeButton}) {
+    for (auto *button : {m_generatorButton, m_multimeterButton, spectrumButton}) {
         button->setProperty("instrumentShortcut", true);
         InstrumentLed::onButton(button);
     }
