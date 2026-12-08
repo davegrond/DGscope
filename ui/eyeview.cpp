@@ -58,6 +58,7 @@ void EyeView::paintEvent(QPaintEvent *)
     const QRect plot = rect().adjusted(0, 0, -histogramWidth, -metrics.height() - 8);
     if (plot.width() < 40 || plot.height() < 30)
         return;
+    p.setRenderHint(QPainter::SmoothPixmapTransform, true);
     p.drawImage(plot, eye::render(m_grid, m_colour, background));
 
     // Two unit intervals, with the ideal edges at 0, 1 and 2 UI.
