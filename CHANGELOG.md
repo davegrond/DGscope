@@ -1,5 +1,15 @@
 # Changelog
 
+## DGscope 1.2 – 2026-12-08
+
+DGscope 1.2 turns the timebase knob the way the meter does:
+
+- Clicking the left half of the **Tijd/div** knob now makes the timebase
+  faster and the right half slower, like the meter's Left and Right buttons.
+  Dragging up and the scroll wheel keep working as before, both faster.
+- The knob's tooltip says which side does what, in Dutch and English.
+- No firmware change is needed; the analysis runs on the PC.
+
 ## DGscope 1.1 – 2026-12-08
 
 DGscope 1.1 is the first update on the stable line. It fixes a few things in
