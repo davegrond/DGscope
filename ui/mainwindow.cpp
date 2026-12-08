@@ -58,7 +58,6 @@
 #include <QActionGroup>
 #include <QMenu>
 #include <QWidgetAction>
-#include <QToolButton>
 #include <QAction>
 #include <QDesktopServices>
 #include <QJsonArray>
@@ -380,18 +379,6 @@ void ScopePanelGrip::mouseDoubleClickEvent(QMouseEvent *event)
     event->accept();
 }
 
-void addToolbarSeparator(QHBoxLayout *row)
-{
-    auto *separator = new QWidget(row->parentWidget());
-    auto *layout = new QHBoxLayout(separator);
-    layout->setContentsMargins(4, 0, 4, 0);
-    auto *line = new QFrame(separator);
-    line->setObjectName(QStringLiteral("toolbarSeparator"));
-    line->setFixedSize(1, 18);
-    layout->addWidget(line);
-    row->addWidget(separator, 0, Qt::AlignVCenter);
-}
-
 QIcon languageFlag(bool english)
 {
     QPixmap flag(english ? QSize(60, 30) : QSize(54, 36));
@@ -453,15 +440,53 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     topbar->installEventFilter(this);
     topbar->setAttribute(Qt::WA_StyledBackground, true);
     auto *toolbarLayout = new QHBoxLayout(topbar);
-    toolbarLayout->setContentsMargins(10, 7, 10, 7);
+    toolbarLayout->setContentsMargins(8, 4, 8, 4);
     toolbarLayout->setSpacing(8);
-    auto *tlay = new QHBoxLayout;
-    tlay->setSpacing(7);
-    toolbarLayout->addLayout(tlay);
-    auto *linkRow = new QHBoxLayout;
-    linkRow->setSpacing(7);
-    toolbarLayout->addLayout(linkRow, 1);
-    linkRow->addStretch(1);
+
+    auto *brandColumn = new QVBoxLayout;
+    brandColumn->setSpacing(2);
+    toolbarLayout->addLayout(brandColumn, 0);
+
+    auto *cardRows = new QVBoxLayout;
+    cardRows->setSpacing(4);
+    toolbarLayout->addLayout(cardRows, 1);
+    auto *row1 = new QHBoxLayout;
+    row1->setSpacing(6);
+    auto *row2 = new QHBoxLayout;
+    row2->setSpacing(6);
+    cardRows->addLayout(row1);
+    cardRows->addLayout(row2);
+
+    // Compact cards in the side panel's style: one title line and one row of
+    // buttons, so two rows still leave most of the waveform visible.
+    const auto toolbarCard = [topbar](QHBoxLayout *row, const QString &title) -> QHBoxLayout * {
+        auto *frame = new QFrame(topbar);
+        frame->setObjectName(QStringLiteral("toolbarCard"));
+        frame->setAttribute(Qt::WA_StyledBackground, true);
+        auto *layout = new QVBoxLayout(frame);
+        layout->setContentsMargins(4, 2, 4, 3);
+        layout->setSpacing(1);
+        auto *label = new QLabel(title, frame);
+        label->setProperty("cls", QStringLiteral("cardTitle"));
+        layout->addWidget(label);
+        auto *buttons = new QHBoxLayout;
+        buttons->setSpacing(4);
+        layout->addLayout(buttons);
+        row->addWidget(frame, 0, Qt::AlignTop);
+        return buttons;
+    };
+
+    auto *opnameCard = toolbarCard(row1, tr("OPNAME"));
+    auto *triggerCard = toolbarCard(row1, tr("TRIGGER"));
+    auto *weergaveCard = toolbarCard(row1, tr("WEERGAVE"));
+    auto *markersCard = toolbarCard(row1, tr("MARKERS"));
+    row1->addStretch(1);
+    auto *vensterCard = toolbarCard(row1, tr("VENSTER"));
+    auto *analyseCard = toolbarCard(row2, tr("ANALYSE"));
+    auto *audioCard = toolbarCard(row2, tr("AUDIO"));
+    auto *verbindingCard = toolbarCard(row2, tr("VERBINDING"));
+    auto *gereedschapCard = toolbarCard(row2, tr("GEREEDSCHAP"));
+    row2->addStretch(1);
 
     const auto iconButton = [](QHBoxLayout *row, const char *name,
                                         const QString &label, const QIcon &icon) -> QPushButton * {
@@ -482,8 +507,10 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     auto *brand = new QLabel(QLatin1String(DGSCOPE_APP_NAME), topbar);
     brand->setObjectName(QStringLiteral("scopeBrand"));
     brand->installEventFilter(this);
-    tlay->addWidget(brand);
-    tlay->addWidget(m_chip);
+    brandColumn->addStretch(1);
+    brandColumn->addWidget(brand);
+    brandColumn->addWidget(m_chip);
+    brandColumn->addStretch(1);
 
     m_run = new QPushButton(tr("Gestopt"), this);
     m_run->setObjectName(QStringLiteral("panelRun"));
@@ -492,19 +519,23 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
                        tr("Start of stop de golfvormopname (spatiebalk)"));
     InstrumentLed::onButton(m_run, InstrumentLed::Accent::Running);
     connect(m_run, &QPushButton::clicked, this, [this] { emit wantRunStop(!m_acqRunning); });
+    opnameCard->addWidget(m_run);
     m_arm = new QPushButton(tr("Eenmalig"), this);
     setScopeIconButton(m_arm, tr("Eenmalige opname"), scopeIcon({{{2,11},{5,11},{5,5},{11,5},{11,11},{14,11}}}),
                        tr("Wacht op een trigger en houd daarna één opname vast (A)"));
     connect(m_arm, &QPushButton::clicked, this, [this] { emit wantArm(); });
+    opnameCard->addWidget(m_arm);
     m_center = new QPushButton(tr("Centreren"), this);
     setScopeIconButton(m_center, tr("Centreren"),
         scopeIcon({{{8,2},{8,14}}, {{2,8},{6,8},{4,6}}, {{6,8},{4,10}}, {{14,8},{10,8},{12,6}}, {{10,8},{12,10}}}),
         tr("Centreer het triggerpunt horizontaal (C)"));
+    triggerCard->addWidget(m_center);
     m_force = new QPushButton(tr("Forceer trigger"), this);
     setScopeIconButton(m_force, tr("Forceer trigger"),
         scopeIcon({{{9,1},{4,9},{8,9},{7,15},{13,6},{9,6},{9,1}}}),
         tr("Forceer direct één trigger"));
     connect(m_force, &QPushButton::clicked, this, [this] { emit wantSet(QStringLiteral("TFOR")); });
+    triggerCard->addWidget(m_force);
     m_autoscale = new QPushButton(QStringLiteral("AUTO"), this);
     m_autoscale->setObjectName(QStringLiteral("scopeAutoscale"));
     m_autoscale->setAccessibleName(tr("Auto schalen"));
@@ -513,15 +544,15 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
                             + tr("Laat de meter V/div, de tijdbasis en de trigger instellen"));
 
     auto *autoscaleLed = InstrumentLed::onButton(m_autoscale, InstrumentLed::Accent::Autoscale, false);
+    opnameCard->addWidget(m_autoscale);
 
-    addToolbarSeparator(tlay);
-    auto *smooth = iconButton(tlay, "smoothButton", tr("Middelen"),
+    auto *smooth = iconButton(weergaveCard, "smoothButton", tr("Middelen"),
                                  scopeIcon({{{4,3},{12,3}}, {{2,8},{14,8}}, {{4,13},{12,13}}}));
     smooth->setCheckable(true);
     smooth->setChecked(preferences.value(QStringLiteral("trace/smooth"), true).toBool());
     smooth->setToolTip(tr("Middelen") + QLatin1Char('\n')
                        + tr("Middel naburige meetpunten tot een dunnere lijn. Korte pieken kunnen wegvallen."));
-    auto *stabilize = iconButton(tlay, "stabilizeButton", tr("Stabiliseren"),
+    auto *stabilize = iconButton(weergaveCard, "stabilizeButton", tr("Stabiliseren"),
         scopeIcon({{{2,6},{2,2},{6,2}}, {{10,2},{14,2},{14,6}}, {{14,10},{14,14},{10,14}},
                    {{6,14},{2,14},{2,10}}, {{4,9},{6,6},{9,10},{12,6}}}));
     stabilize->setCheckable(true);
@@ -532,16 +563,15 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     InstrumentLed::onButton(smooth);
     InstrumentLed::onButton(stabilize);
 
-    addToolbarSeparator(tlay);
-    auto *markerH = iconButton(tlay, "markerH", tr("Marker-H"),
+    auto *markerH = iconButton(markersCard, "markerH", tr("Marker-H"),
         scopeIcon({{{3,4},{13,4}}, {{3,12},{13,12}}}));
-    auto *markerV = iconButton(tlay, "markerV", tr("Marker-V"),
+    auto *markerV = iconButton(markersCard, "markerV", tr("Marker-V"),
         scopeIcon({{{4,3},{4,13}}, {{12,3},{12,13}}}));
-    auto *autoMarkers = iconButton(tlay, "autoPlaceCursors", tr("Auto-Marker"),
+    auto *autoMarkers = iconButton(markersCard, "autoPlaceCursors", tr("Auto-Marker"),
         scopeIcon({{{3,3},{3,13}}, {{13,3},{13,13}}, {{5.5,11},{8,5},{10.5,11}}, {{6.5,9},{9.5,9}}}));
-    auto *markersOff = iconButton(tlay, "markersOff", tr("Marker-Off"),
+    auto *markersOff = iconButton(markersCard, "markersOff", tr("Marker-Off"),
         scopeIcon({{{3,3},{3,13}}, {{13,3},{13,13}}, {{5.8,5.8},{10.2,10.2}}, {{10.2,5.8},{5.8,10.2}}}));
-    auto *markerChannel = iconButton(tlay, "markerChannel", tr("Marker-kanaal"), QIcon());
+    auto *markerChannel = iconButton(markersCard, "markerChannel", tr("Marker-kanaal"), QIcon());
     markerH->setCheckable(true);
     markerV->setCheckable(true);
     InstrumentLed::onButton(markerH);
@@ -554,8 +584,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
                            + tr("Plaats alle markers op één periode van het zichtbare signaal."));
     markersOff->setToolTip(tr("Marker-Off") + QLatin1Char('\n') + tr("Markers uit"));
 
-    addToolbarSeparator(tlay);
-    m_logicLevels = iconButton(tlay, "logicLevelsButton", tr("Logische niveaus"),
+    m_logicLevels = iconButton(analyseCard, "logicLevelsButton", tr("Logische niveaus"),
         scopeIcon({{{4,4},{4,12}}, {{4,4},{2,6}}, {{7,12},{9,4}},
                    {{12,4},{15,5},{15,11},{12,12},{10,10},{10,6},{12,4}}}));
     m_logicLevels->setCheckable(true);
@@ -577,7 +606,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
             updateLogicLevels(m_view->frame());
     });
 
-    m_ripple = iconButton(tlay, "rippleButton", tr("Rimpel"),
+    m_ripple = iconButton(analyseCard, "rippleButton", tr("Rimpel"),
         scopeIcon({{{2,8},{4,8},{5,6},{7,10},{9,6},{11,10},{13,8},{15,8}},
                    {{3,4},{13,4}}, {{3,12},{13,12}}}));
     m_ripple->setCheckable(true);
@@ -597,27 +626,21 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
             updateRipple(m_view->frame());
     });
 
-    auto *eyeButton = iconButton(tlay, "eyeButton", tr("Eye"),
+    auto *eyeButton = iconButton(analyseCard, "eyeButton", tr("Eye"),
         scopeIcon({{{2,8},{5,5},{9,5},{12,8},{9,11},{5,11},{2,8}}, {{6,8},{8,8}}}));
     InstrumentLed::onButton(eyeButton);
 
-    // The button switches the audio on and off; its arrow opens the channel
-    // and volume settings that used to sit in the system row.
-    auto *audioToggle = new QToolButton(topbar);
-    audioToggle->setObjectName(QStringLiteral("audioButton"));
-    audioToggle->setAccessibleName(tr("Audio aan/uit"));
-    audioToggle->setToolTip(tr("Audio aan/uit") + QLatin1Char('\n')
-                            + tr("Laat het gekozen kanaal horen via de geluidskaart.")
-                            + QLatin1Char('\n')
-                            + tr("Audio-instellingen") + QStringLiteral(": ")
-                            + tr("Kies het kanaal en het volume voor de luidspreker."));
-    audioToggle->setIcon(audioIcon(false));
-    audioToggle->setIconSize(QSize(15, 15));
-    audioToggle->setFixedSize(theme::kScopeButtonWidth, theme::kScopeButtonHeight);
+    auto *audioToggle = iconButton(audioCard, "audioButton", tr("Audio aan/uit"), audioIcon(false));
     audioToggle->setCheckable(true);
-    audioToggle->setPopupMode(QToolButton::MenuButtonPopup);
-    tlay->addWidget(audioToggle);
-    auto *audioMenu = new QMenu(audioToggle);
+    audioToggle->setToolTip(tr("Audio aan/uit") + QLatin1Char('\n')
+                            + tr("Laat het gekozen kanaal horen via de geluidskaart."));
+    auto *audioSettings = iconButton(audioCard, "audioSettingsButton", tr("Audio-instellingen"),
+        scopeIcon({{{2,6},{5,6},{8,3},{8,13},{5,10},{2,10},{2,6}},
+                   {{10,6},{15,6}}, {{12.5,4},{12.5,8}},
+                   {{10,11},{15,11}}, {{13.5,9},{13.5,13}}}));
+    audioSettings->setToolTip(tr("Audio-instellingen") + QLatin1Char('\n')
+                              + tr("Kies het kanaal en het volume voor de luidspreker."));
+    auto *audioMenu = new QMenu(audioSettings);
     auto *channelAction = new QWidgetAction(audioMenu);
     auto *channelRow = new QWidget(audioMenu);
     auto *channelLayout = new QHBoxLayout(channelRow);
@@ -643,7 +666,6 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     volumeLayout->addWidget(audioVolume);
     volumeAction->setDefaultWidget(volumeRow);
     audioMenu->addAction(volumeAction);
-    audioToggle->setMenu(audioMenu);
     m_audio.setChannel(audioChannel->currentIndex());
     m_audio.setVolume(audioVolume->value());
     connect(audioChannel, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
@@ -655,7 +677,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         QSettings().setValue(QStringLiteral("audio/volume"), value);
     });
     InstrumentLed::onButton(audioToggle);
-    connect(audioToggle, &QToolButton::toggled, this, [this, audioToggle](bool on) {
+    connect(audioToggle, &QPushButton::toggled, this, [this, audioToggle](bool on) {
         if (!on) {
             m_audio.stop();
             audioToggle->setIcon(audioIcon(false));
@@ -670,7 +692,12 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         audioToggle->setChecked(false);
         audioToggle->setIcon(audioIcon(false));
     });
-    addToolbarSeparator(tlay);
+    auto *audioLed = InstrumentLed::onButton(audioSettings, InstrumentLed::Accent::Panel, false);
+    connect(audioSettings, &QPushButton::clicked, this, [audioSettings, audioMenu] {
+        audioMenu->popup(audioSettings->mapToGlobal(QPoint(0, audioSettings->height())));
+    });
+    connect(audioMenu, &QMenu::aboutToShow, audioLed, [audioLed] { audioLed->setLit(true); });
+    connect(audioMenu, &QMenu::aboutToHide, audioLed, [audioLed] { audioLed->setLit(false); });
 
     auto *stableTrigger = new QPushButton(tr("S-Trigger"), this);
     stableTrigger->setObjectName(QStringLiteral("stableTriggerButton"));
@@ -680,6 +707,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         scopeIcon({{{1,10},{5,10},{5,5},{9,5}}, {{9,10},{11,12},{15,7}}}),
         tr("Vang een korte onderbreking in het spoor op en zoek in Auto bij een gemiste trigger naar de ingestelde flank."));
     InstrumentLed::onButton(stableTrigger);
+    triggerCard->addWidget(stableTrigger);
     m_shotAct = new QAction(tr("Schermopname meter"), this);
     m_shotAct->setToolTip(tr("Schermopname van het scherm op de meter (Ctrl+P)"));
     connect(m_shotAct, &QAction::triggered, this, [this] {
@@ -753,17 +781,17 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_bufferDepth->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     m_bufferDepth->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     m_bufferDepth->setMinimumContentsLength(4);
-    linkRow->addWidget(m_bufferDepth);
-    linkRow->addWidget(m_ports);
+    verbindingCard->addWidget(m_bufferDepth);
+    verbindingCard->addWidget(m_ports);
     connect(m_ports, &QComboBox::currentTextChanged, this, [this](const QString &text) {
         m_ports->setToolTip(text.isEmpty() ? tr("Seriële poort van de meter") : text);
     });
 
-    m_refresh = iconButton(linkRow, "refreshPorts", tr("Vernieuwen"),
+    m_refresh = iconButton(verbindingCard, "refreshPorts", tr("Vernieuwen"),
         scopeIcon({{{3,5},{5,3},{8,2},{11,3},{13,5},{14,7}}, {{10,7},{14,7},{14,3}},
                    {{13,11},{11,13},{8,14},{5,13},{3,11},{2,9}}, {{6,9},{2,9},{2,13}}}));
     connect(m_refresh, &QPushButton::clicked, this, &MainWindow::refreshPorts);
-    m_connect = iconButton(linkRow, "linkConnect", tr("Verbinden"), connectionIcon(false));
+    m_connect = iconButton(verbindingCard, "linkConnect", tr("Verbinden"), connectionIcon(false));
     connect(m_connect, &QPushButton::clicked, this, &MainWindow::toggleConnect);
 
     m_reTimer = new QTimer(this);
@@ -796,10 +824,9 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     // The link chip sits on the right of the status bar (added there below),
     // the toolbar has no room left for it on the Scope page.
 
-    addToolbarSeparator(linkRow);
     // The virtual meter sits with the device settings: both act on the
     // instrument rather than on the link.
-    m_virtualButton = iconButton(linkRow, "virtualButton", tr("Virtueel"),
+    m_virtualButton = iconButton(gereedschapCard, "virtualButton", tr("Virtueel"),
         scopeIcon({{{4,4},{12,4},{12,12},{4,12},{4,4}},
                    {{7.75,7.75},{8.25,7.75},{8.25,8.25},{7.75,8.25},{7.75,7.75}},
                    {{6.4,1.8},{6.4,4}}, {{9.6,1.8},{9.6,4}},
@@ -810,28 +837,27 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
                                 + tr("Simuleer signalen op kanaal 1 en 2 en stel ze in."));
     m_virtualLed = InstrumentLed::onButton(m_virtualButton, InstrumentLed::Accent::Active, false);
     connect(m_virtualButton, &QPushButton::clicked, this, &MainWindow::showVirtualDialog);
-    m_meterSettingsButton = iconButton(linkRow, "meterSettingsButton", tr("Apparaatmenu’s"),
+    m_meterSettingsButton = iconButton(gereedschapCard, "meterSettingsButton", tr("Apparaatmenu’s"),
         scopeIcon({{{2,4},{14,4}}, {{2,8},{14,8}}, {{2,12},{14,12}}, {{5,2},{5,6}}, {{11,6},{11,10}}, {{7,10},{7,14}}}));
     m_meterSettingsButton->setCheckable(true);
-    InstrumentLed::onButton(m_meterSettingsButton);
-    auto *updateDevice = iconButton(linkRow, "deviceUpdateButton", tr("Apparaat bijwerken"),
+    InstrumentLed::onButton(m_meterSettingsButton, InstrumentLed::Accent::Panel);
+    auto *updateDevice = iconButton(gereedschapCard, "deviceUpdateButton", tr("Apparaat bijwerken"),
         scopeIcon({{{8,2},{8,10}}, {{5,7},{8,10},{11,7}}, {{2,10},{2,14},{14,14},{14,10}}}));
 #ifndef Q_OS_WIN
     updateDevice->setEnabled(false);
 #endif
-    addToolbarSeparator(linkRow);
-    auto *themeCycle = iconButton(linkRow, "nextThemeButton", tr("Volgend kleurthema"),
+    auto *themeCycle = iconButton(gereedschapCard, "nextThemeButton", tr("Volgend kleurthema"),
         scopeIcon({{{8,1},{11.5,2},{14,4.5},{15,8},{14,11.5},{11.5,14},{8,15},
                     {4.5,14},{2,11.5},{1,8},{2,4.5},{4.5,2},{8,1}},
                    {{8,1},{8,15}}, {{8,5},{13,5}}, {{8,8},{14,8}}, {{8,11},{13,11}}}));
-    m_meterThemeButton = iconButton(linkRow, "editMeterThemeButton", tr("Thema’s bewerken"),
+    m_meterThemeButton = iconButton(gereedschapCard, "editMeterThemeButton", tr("Thema’s bewerken"),
         scopeIcon({{{7,3},{2,3},{2,14},{13,14},{13,9}}, {{5,11},{6,8},{12,2},{15,5},{9,11},{5,11}},
                    {{10.5,3.5},{13.5,6.5}}}));
     m_meterThemeButton->setCheckable(true);
     m_meterThemeButton->setToolTip(tr("Thema’s bewerken") + QLatin1Char('\n')
                                    + tr("Bewerk het kleurthema van het scherm op de meter."));
-    InstrumentLed::onButton(m_meterThemeButton);
-    auto *glow = iconButton(linkRow, "traceGlowButton", tr("Gloed"),
+    InstrumentLed::onButton(m_meterThemeButton, InstrumentLed::Accent::Panel);
+    auto *glow = iconButton(weergaveCard, "traceGlowButton", tr("Gloed"),
         scopeIcon({{{6,6},{10,6},{11,8},{10,10},{6,10},{5,8},{6,6}},
                    {{8,1},{8,3}}, {{8,13},{8,15}}, {{1,8},{3,8}}, {{13,8},{15,8}},
                    {{3,3},{4,4}}, {{12,12},{13,13}}, {{13,3},{12,4}}, {{4,12},{3,13}}}));
@@ -850,7 +876,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     }
 
     const bool english = language::savedEnglish();
-    auto *languageToggle = iconButton(linkRow, "languageToggle", english ? QStringLiteral("Nederlands")
+    auto *languageToggle = iconButton(gereedschapCard, "languageToggle", english ? QStringLiteral("Nederlands")
                                                                      : QStringLiteral("English"),
                                          languageFlag(english));
     const QString languageHelp = english ? tr("Taal wijzigen naar Nederlands") : tr("Taal wijzigen naar Engels");
@@ -867,12 +893,11 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         m_languagePort = m_online ? m_port : QString();
         close();
     });
-    addToolbarSeparator(linkRow);
-    auto *minimize = iconButton(linkRow, "windowMinimize", tr("Minimaliseren"), scopeIcon({{{3,8},{13,8}}}));
-    auto *fullScreen = iconButton(linkRow, "windowFullScreen", tr("Volledig scherm aan of uit"),
+    auto *minimize = iconButton(vensterCard, "windowMinimize", tr("Minimaliseren"), scopeIcon({{{3,8},{13,8}}}));
+    auto *fullScreen = iconButton(vensterCard, "windowFullScreen", tr("Volledig scherm aan of uit"),
         scopeIcon({{{2,6},{2,2},{6,2}}, {{10,2},{14,2},{14,6}},
                    {{14,10},{14,14},{10,14}}, {{6,14},{2,14},{2,10}}}));
-    auto *closeWindow = iconButton(linkRow, "windowClose", tr("Venster sluiten"),
+    auto *closeWindow = iconButton(vensterCard, "windowClose", tr("Venster sluiten"),
         scopeIcon({{{3,3},{13,13}}, {{13,3},{3,13}}}));
     connect(minimize, &QPushButton::clicked, this, &QWidget::showMinimized);
     connect(fullScreen, &QPushButton::clicked, this, &MainWindow::toggleFullScreen);
@@ -1232,14 +1257,11 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     acquisition->setObjectName(QStringLiteral("scopeAcquisition"));
     auto *acqRow = new QHBoxLayout;
     acqRow->setSpacing(4);
-    for (auto *button : {m_run, m_arm})
-        acqRow->addWidget(button);
     acqRow->addStretch(1);
     auto *instrumentRow = new QHBoxLayout;
     instrumentRow->setSpacing(4);
     acqRow->addLayout(instrumentRow);
     acqRow->addStretch(1);
-    acqRow->addWidget(m_autoscale);
     qobject_cast<QVBoxLayout *>(acquisition->layout())->addLayout(acqRow);
 
     m_generatorButton = iconButton(instrumentRow, "generatorButton", tr("Generator"),
@@ -2596,6 +2618,13 @@ void MainWindow::lockMinimumWindowSize()
     const QMargins currentMargins = contentsMargins();
     minimum.rheight() += kWindowCaseMargins.top() + kWindowCaseMargins.bottom()
                          - currentMargins.top() - currentMargins.bottom();
+    // The toolbar is a menu widget, so the window would otherwise be allowed
+    // to squeeze it until its fixed buttons overlap.
+    if (const QWidget *bar = menuWidget()) {
+        const int barWidth = bar->minimumSizeHint().width()
+                             + currentMargins.left() + currentMargins.right();
+        minimum.setWidth(qMax(minimum.width(), barWidth));
+    }
     m_decoder->setVisible(showDecoder);
     m_analysis->setVisible(showAnalysis);
     m_meas->setVisible(showMeasurements);
