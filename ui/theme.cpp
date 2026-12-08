@@ -354,7 +354,7 @@ QLabel#scopeBrand {
     font-weight: bold;
     font-size: 11px;
 }
-QWidget#topbar QPushButton, QWidget#topbar QToolButton {
+QWidget#topbar QPushButton {
     background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #495a65,stop:0.26 #374852,stop:0.68 #303f49,stop:1 #17222b);
     border: 1px solid #495a65;
     border-top-color: #637681;
@@ -364,19 +364,19 @@ QWidget#topbar QPushButton, QWidget#topbar QToolButton {
     color: #eef5fa;
     font-size: 11px;
 }
-QWidget#topbar QPushButton:hover, QWidget#topbar QToolButton:hover { background: #4a6374; border-color: #7a929f; }
-QWidget#topbar QPushButton:pressed, QWidget#topbar QToolButton:pressed {
+QWidget#topbar QPushButton:hover { background: #4a6374; border-color: #7a929f; }
+QWidget#topbar QPushButton:pressed {
     background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #182630,stop:1 #435463);
     border-top: 2px solid #111a22;
     border-bottom: 1px solid #708590;
 }
-QWidget#topbar QPushButton:checked, QWidget#topbar QToolButton:checked {
+QWidget#topbar QPushButton:checked {
     background: #355a6b;
     border-color: #63899c;
     border-bottom: 2px solid #1e3644;
 }
 QWidget#topbar QPushButton[cls="primary"] { background: #15583f; color: #aaf2c9; }
-QWidget#topbar QPushButton:disabled, QWidget#topbar QToolButton:disabled {
+QWidget#topbar QPushButton:disabled {
     background: #293a46;
     border-color: #3a4b56;
     color: #94a5b1;
@@ -590,7 +590,7 @@ QWidget#controlDock[frontPanel="true"] QFrame[channelCard="true"] QPushButton[cl
 QWidget#controlDock[frontPanel="true"] QFrame[channelCard="true"] QPushButton[cls="iconbtn"] { padding: 0; }
 QWidget#topbar QPushButton#smoothButton:checked,
 QWidget#topbar QPushButton#stabilizeButton:checked,
-QWidget#topbar QToolButton#audioButton:checked,
+QWidget#topbar QPushButton#audioButton:checked,
 QWidget#topbar QPushButton#eyeButton:checked,
 QWidget#topbar QPushButton#traceGlowButton:checked,
 QWidget#topbar QPushButton#logicLevelsButton:checked,

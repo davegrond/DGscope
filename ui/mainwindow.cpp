@@ -58,7 +58,6 @@
 #include <QActionGroup>
 #include <QMenu>
 #include <QWidgetAction>
-#include <QToolButton>
 #include <QAction>
 #include <QDesktopServices>
 #include <QJsonArray>
@@ -215,6 +214,8 @@ constexpr int kFrontPanelHeightIncrease = 40;
 constexpr qreal kCaseRadius = 24.0;
 constexpr QMargins kWindowCaseMargins(7, 8, 7, 7);
 constexpr QMargins kFullScreenCaseMargins(7, 3, 7, 4);
+// A one-row toolbar needs about 1500 px; 1600 still fits a Full HD screen.
+constexpr int kMinimumWindowWidth = 1600;
 
 } // namespace
 
@@ -444,7 +445,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     setAttribute(Qt::WA_TranslucentBackground);
     const QSettings preferences;
     loadVirtualSources();
-    resize(1440, 900 + kFrontPanelHeightIncrease);
+    resize(1600, 900 + kFrontPanelHeightIncrease);
     updateCaseMargins();
 
     // --- Toolbar --------------------------------------
@@ -601,61 +602,15 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         scopeIcon({{{2,8},{5,5},{9,5},{12,8},{9,11},{5,11},{2,8}}, {{6,8},{8,8}}}));
     InstrumentLed::onButton(eyeButton);
 
-    // The button switches the audio on and off; its arrow opens the channel
-    // and volume settings that used to sit in the system row.
-    auto *audioToggle = new QToolButton(topbar);
-    audioToggle->setObjectName(QStringLiteral("audioButton"));
-    audioToggle->setAccessibleName(tr("Audio aan/uit"));
+    auto *audioToggle = iconButton(tlay, "audioButton", tr("Audio aan/uit"), audioIcon(false));
+    audioToggle->setCheckable(true);
     audioToggle->setToolTip(tr("Audio aan/uit") + QLatin1Char('\n')
                             + tr("Laat het gekozen kanaal horen via de geluidskaart.")
                             + QLatin1Char('\n')
                             + tr("Audio-instellingen") + QStringLiteral(": ")
                             + tr("Kies het kanaal en het volume voor de luidspreker."));
-    audioToggle->setIcon(audioIcon(false));
-    audioToggle->setIconSize(QSize(15, 15));
-    audioToggle->setFixedSize(theme::kScopeButtonWidth, theme::kScopeButtonHeight);
-    audioToggle->setCheckable(true);
-    audioToggle->setPopupMode(QToolButton::MenuButtonPopup);
-    tlay->addWidget(audioToggle);
-    auto *audioMenu = new QMenu(audioToggle);
-    auto *channelAction = new QWidgetAction(audioMenu);
-    auto *channelRow = new QWidget(audioMenu);
-    auto *channelLayout = new QHBoxLayout(channelRow);
-    channelLayout->setContentsMargins(10, 4, 10, 4);
-    channelLayout->addWidget(new QLabel(tr("Kanaal"), channelRow));
-    auto *audioChannel = new QComboBox(channelRow);
-    audioChannel->setObjectName(QStringLiteral("audioChannel"));
-    audioChannel->addItems({QStringLiteral("CH1"), QStringLiteral("CH2")});
-    audioChannel->setCurrentIndex(QSettings().value(QStringLiteral("audio/channel"), 0).toInt() == 1 ? 1 : 0);
-    channelLayout->addWidget(audioChannel);
-    channelAction->setDefaultWidget(channelRow);
-    audioMenu->addAction(channelAction);
-    auto *volumeAction = new QWidgetAction(audioMenu);
-    auto *volumeRow = new QWidget(audioMenu);
-    auto *volumeLayout = new QHBoxLayout(volumeRow);
-    volumeLayout->setContentsMargins(10, 4, 10, 4);
-    volumeLayout->addWidget(new QLabel(tr("Volume"), volumeRow));
-    auto *audioVolume = new QSlider(Qt::Horizontal, volumeRow);
-    audioVolume->setObjectName(QStringLiteral("audioVolume"));
-    audioVolume->setRange(0, 100);
-    audioVolume->setValue(QSettings().value(QStringLiteral("audio/volume"), 40).toInt());
-    audioVolume->setFixedWidth(120);
-    volumeLayout->addWidget(audioVolume);
-    volumeAction->setDefaultWidget(volumeRow);
-    audioMenu->addAction(volumeAction);
-    audioToggle->setMenu(audioMenu);
-    m_audio.setChannel(audioChannel->currentIndex());
-    m_audio.setVolume(audioVolume->value());
-    connect(audioChannel, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
-        m_audio.setChannel(index);
-        QSettings().setValue(QStringLiteral("audio/channel"), index);
-    });
-    connect(audioVolume, &QSlider::valueChanged, this, [this](int value) {
-        m_audio.setVolume(value);
-        QSettings().setValue(QStringLiteral("audio/volume"), value);
-    });
     InstrumentLed::onButton(audioToggle);
-    connect(audioToggle, &QToolButton::toggled, this, [this, audioToggle](bool on) {
+    connect(audioToggle, &QPushButton::toggled, this, [this, audioToggle](bool on) {
         if (!on) {
             m_audio.stop();
             audioToggle->setIcon(audioIcon(false));
@@ -1277,6 +1232,41 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
                              ? QStringLiteral("SCOP") : QStringLiteral("DMM"));
     });
     updateInstrumentButtons();
+
+    // Channel and volume sit under the function buttons, so the toolbar only
+    // carries the on/off speaker.
+    auto *audioRow = new QHBoxLayout;
+    audioRow->setSpacing(4);
+    auto *audioLabel = new QLabel(tr("Audio"), acquisition);
+    audioLabel->setProperty("cls", QStringLiteral("rowLabel"));
+    audioRow->addWidget(audioLabel);
+    auto *audioChannel = new QComboBox(acquisition);
+    audioChannel->setObjectName(QStringLiteral("audioChannel"));
+    audioChannel->addItems({QStringLiteral("CH1"), QStringLiteral("CH2")});
+    audioChannel->setCurrentIndex(QSettings().value(QStringLiteral("audio/channel"), 0).toInt() == 1 ? 1 : 0);
+    audioRow->addWidget(audioChannel);
+    auto *audioVolume = new QSlider(Qt::Horizontal, acquisition);
+    audioVolume->setObjectName(QStringLiteral("audioVolume"));
+    audioVolume->setRange(0, 100);
+    audioVolume->setValue(QSettings().value(QStringLiteral("audio/volume"), 40).toInt());
+    audioRow->addWidget(audioVolume, 1);
+    auto *audioValue = new QLabel(QStringLiteral("%1%").arg(audioVolume->value()), acquisition);
+    audioValue->setProperty("cls", QStringLiteral("val"));
+    audioValue->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    audioValue->setMinimumWidth(30);
+    audioRow->addWidget(audioValue);
+    qobject_cast<QVBoxLayout *>(acquisition->layout())->addLayout(audioRow);
+    m_audio.setChannel(audioChannel->currentIndex());
+    m_audio.setVolume(audioVolume->value());
+    connect(audioChannel, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
+        m_audio.setChannel(index);
+        QSettings().setValue(QStringLiteral("audio/channel"), index);
+    });
+    connect(audioVolume, &QSlider::valueChanged, this, [this, audioValue](int value) {
+        m_audio.setVolume(value);
+        QSettings().setValue(QStringLiteral("audio/volume"), value);
+        audioValue->setText(QStringLiteral("%1%").arg(value));
+    });
 
     auto *triggerControls = new QWidget(m_controls);
     auto *triggerGrid = new QGridLayout(triggerControls);
@@ -2596,6 +2586,7 @@ void MainWindow::lockMinimumWindowSize()
     const QMargins currentMargins = contentsMargins();
     minimum.rheight() += kWindowCaseMargins.top() + kWindowCaseMargins.bottom()
                          - currentMargins.top() - currentMargins.bottom();
+    minimum.setWidth(qMax(minimum.width(), kMinimumWindowWidth));
     m_decoder->setVisible(showDecoder);
     m_analysis->setVisible(showAnalysis);
     m_meas->setVisible(showMeasurements);
