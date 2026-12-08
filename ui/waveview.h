@@ -132,15 +132,25 @@ public:
     int cursorMode() const { return m_curMode; }
     int cursorChannel() const { return m_curCh; }
 
-    // Logic-level overlay (toolbar "Logische niveaus"): a 1 at the top and a
-    // 0 at the bottom of the plot for a TTL line, or a ? when the levels do
-    // not qualify. Crisp overlay, never stamped into the phosphor.
+    // Logic-level overlay (toolbar "Logische niveaus"): one 1/0 (or ?) per
+    // high/low plateau of a digital line, plus a single marker for a static
+    // or floating level. Crisp overlay, never stamped into the phosphor.
+    struct LogicMark {
+        enum class Place { Above, Below, At };
+        double t = 0.0;     // capture time, s
+        double volts = 0.0; // plateau level; for a floating ?, the signal level
+        int channel = 0;
+        QString text;
+        Place place = Place::Above;
+        bool operator==(const LogicMark &other) const
+        {
+            return t == other.t && volts == other.volts && channel == other.channel
+                   && text == other.text && place == other.place;
+        }
+    };
     struct LogicBadges {
         bool active = false;
-        bool top[2] = {false, false};
-        bool bottom[2] = {false, false};
-        QString topText[2];
-        QString bottomText[2];
+        QVector<LogicMark> marks;
     };
     void setLogicBadges(const LogicBadges &badges);
     void clearLogicBadges();

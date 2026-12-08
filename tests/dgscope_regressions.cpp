@@ -693,6 +693,14 @@ void checkLogicLevels()
     require(ttl.state == logiclevel::State::Square, "a 5 V square is a TTL logic square");
     require(logiclevel::badge(ttl.state) == "1", "a square carries the 1 badge");
     require(ttl.low < 0.2 && ttl.high > 4.8, "the classifier finds both plateaus");
+    require(ttl.runs.size() == 80, "the TTL square yields one run per plateau");
+    require(ttl.runs.first().high && !ttl.runs.at(1).high,
+            "the runs alternate between high and low");
+    require(std::abs(ttl.runs.first().mid - 24.5e-6) < 1e-9,
+            "a run is centred in its plateau");
+    require(logiclevel::runBadge(ttl.state, true) == "1"
+            && logiclevel::runBadge(ttl.state, false) == "0",
+            "a TTL square labels its plateaus 1 and 0");
 
     require(logiclevel::classify(square(0.0, 3.3), 1e-6).state == logiclevel::State::Square,
             "a 3.3 V square is TTL compatible");
@@ -700,6 +708,10 @@ void checkLogicLevels()
     const auto lv18 = logiclevel::classify(square(0.0, 1.8), 1e-6);
     require(lv18.state == logiclevel::State::NotTtl, "a 1.8 V square is not TTL");
     require(logiclevel::badge(lv18.state) == "?", "a non-TTL square shows ?");
+    require(!lv18.runs.isEmpty()
+            && logiclevel::runBadge(lv18.state, true) == "?"
+            && logiclevel::runBadge(lv18.state, false) == "?",
+            "a non-TTL square keeps the runs but labels them ?");
 
     require(logiclevel::classify(square(-5.0, 5.0), 1e-6).state == logiclevel::State::NotTtl,
             "an RS-232 level is not TTL");
@@ -710,6 +722,8 @@ void checkLogicLevels()
     const auto analog = logiclevel::classify(sine, 1e-6);
     require(analog.state == logiclevel::State::Floating, "a sine is not a digital line");
     require(logiclevel::badge(analog.state) == "?", "a sine shows ?");
+    require(analog.runs.isEmpty(), "a floating sine has no plateaus to label");
+    require(std::abs(analog.mean) < 0.05, "the floating level is the signal mean");
 
     require(logiclevel::classify(QVector<float>(4000, 3.3f), 1e-6).state == logiclevel::State::High,
             "a steady 3.3 V line is a static high");
@@ -719,43 +733,92 @@ void checkLogicLevels()
     QVector<float> pickup(4000);
     for (int i = 0; i < pickup.size(); ++i)
         pickup[i] = float(1.6 + 0.8 * std::sin(2.0 * 3.141592653589793 * 50.0 * i * 1e-6));
-    require(logiclevel::classify(pickup, 1e-6).state == logiclevel::State::Floating,
+    const auto pickupResult = logiclevel::classify(pickup, 1e-6);
+    require(pickupResult.state == logiclevel::State::Floating,
             "50 Hz pickup is not a digital line");
+    require(pickupResult.mean > 1.0 && pickupResult.mean < 2.6,
+            "the floating ? follows the actual signal voltage");
 
     require(logiclevel::classify(QVector<float>(), 1e-6).state == logiclevel::State::Unknown,
             "an empty capture is unknown");
 
-    // The overlay must paint in the top centre and disappear on clear.
+    // Every plateau gets its own badge at its own level; a floating ? sits at
+    // the voltage it was measured at instead of at the top of the plot.
     WaveView scope;
     scope.resize(800, 420);
     scope.setAttribute(Qt::WA_DontShowOnScreen);
     scope.show();
     auto frame = sineCapture(false, 1);
     for (int i = 0; i < frame.ch[0].v.size(); ++i)
-        frame.ch[0].v[i] = i % 200 < 100 ? 0.125f : -0.125f;
+        frame.ch[0].v[i] = 0.0f;
     scope.setRecord(frame);
     const QImage plain = scope.grab().toImage();
+
     WaveView::LogicBadges badges;
     badges.active = true;
-    badges.top[0] = true;
-    badges.topText[0] = QStringLiteral("1");
-    badges.bottom[0] = true;
-    badges.bottomText[0] = QStringLiteral("0");
+    const double span = frame.ch[0].xinc * (frame.ch[0].v.size() - 1);
+    for (int k = 0; k < 4; ++k) {
+        for (int high = 0; high < 2; ++high) {
+            WaveView::LogicMark mark;
+            mark.t = frame.ch[0].xorig + (0.12 + 0.25 * k) * span;
+            mark.volts = high ? 0.3 : -0.3;
+            mark.channel = 0;
+            mark.text = high ? QStringLiteral("1") : QStringLiteral("0");
+            mark.place = high ? WaveView::LogicMark::Place::Above
+                              : WaveView::LogicMark::Place::Below;
+            badges.marks.append(mark);
+        }
+    }
     scope.setLogicBadges(badges);
     const QImage marked = scope.grab().toImage();
     const QColor channel = theme::channel(0);
-    int accent = 0;
-    for (int x = marked.width() / 2 - 60; x <= marked.width() / 2 + 60; ++x) {
-        for (int y = 20; y < 70; ++y) {
-            const QColor c = marked.pixelColor(x, y);
+    const auto accent = [&](int x, int y) {
+        const QColor c = marked.pixelColor(x, y);
+        return qAbs(c.red() - channel.red()) + qAbs(c.green() - channel.green())
+               + qAbs(c.blue() - channel.blue()) < 40;
+    };
+    const auto clusters = [&](int y0, int y1) {
+        int count = 0;
+        bool inside = false;
+        for (int x = 0; x < marked.width(); ++x) {
+            bool hit = false;
+            for (int y = y0; y < y1 && !hit; ++y)
+                hit = accent(x, y);
+            if (hit && !inside)
+                ++count;
+            inside = hit;
+        }
+        return count;
+    };
+    require(clusters(0, marked.height() / 5) >= 3,
+            "the logic overlay paints a 1 above every high plateau");
+    require(clusters(marked.height() * 4 / 5, marked.height()) >= 3,
+            "the logic overlay paints a 0 below every low plateau");
+
+    scope.clearLogicBadges();
+    require(scope.grab().toImage() == plain, "clearing the logic badges restores the plot");
+
+    badges.marks.clear();
+    WaveView::LogicMark floating;
+    floating.t = frame.ch[0].xorig + 0.5 * span;
+    floating.volts = 0.2;
+    floating.channel = 0;
+    floating.text = QStringLiteral("?");
+    floating.place = WaveView::LogicMark::Place::At;
+    badges.marks.append(floating);
+    scope.setLogicBadges(badges);
+    const QImage floatingShot = scope.grab().toImage();
+    int floatingAccent = 0;
+    for (int y = floatingShot.height() * 20 / 100; y < floatingShot.height() * 30 / 100; ++y) {
+        for (int x = floatingShot.width() / 2 - 40; x <= floatingShot.width() / 2 + 40; ++x) {
+            const QColor c = floatingShot.pixelColor(x, y);
             if (qAbs(c.red() - channel.red()) + qAbs(c.green() - channel.green())
                     + qAbs(c.blue() - channel.blue()) < 40)
-                ++accent;
+                ++floatingAccent;
         }
     }
-    require(accent > 5, "the logic badge paints in the top centre");
+    require(floatingAccent > 5, "the floating ? sits at the measured voltage");
     scope.clearLogicBadges();
-    require(scope.grab().toImage() == plain, "clearing the logic badge restores the plot");
 
     const auto key = QStringLiteral("analysis/logicLevels");
     QSettings().remove(key);
@@ -772,7 +835,7 @@ void checkLogicLevels()
         require(!QSettings().value(key).toBool(), "the logic-level button clears again");
         require(led && !led->property("lit").toBool(), "the logic-level LED goes dark again");
     }
-    std::puts("PASS: logic-level badge for TTL, non-TTL and floating signals");
+    std::puts("PASS: logic-level badges per plateau and the floating question mark");
 }
 
 void checkRipple()

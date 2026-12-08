@@ -2601,14 +2601,7 @@ int WaveView::cursorAt(const QPoint &pos) const
 
 void WaveView::setLogicBadges(const LogicBadges &badges)
 {
-    bool changed = m_logic.active != badges.active;
-    for (int c = 0; c < 2 && !changed; ++c) {
-        changed = m_logic.top[c] != badges.top[c]
-                  || m_logic.bottom[c] != badges.bottom[c]
-                  || m_logic.topText[c] != badges.topText[c]
-                  || m_logic.bottomText[c] != badges.bottomText[c];
-    }
-    if (!changed)
+    if (m_logic.active == badges.active && m_logic.marks == badges.marks)
         return;
     m_logic = badges;
     update();
@@ -2718,62 +2711,82 @@ void WaveView::drawRippleMarkers(QPainter &p, const Grid &g)
 
 void WaveView::drawLogicBadges(QPainter &p, const Grid &g)
 {
-    if (!m_logic.active)
+    if (!m_logic.active || m_logic.marks.isEmpty() || g.w <= 0 || g.h <= 0 || m_span <= 0.0)
         return;
 
     QFont badgeFont(theme::monoFamily());
-    badgeFont.setPixelSize(18);
+    badgeFont.setPixelSize(13);
     badgeFont.setBold(true);
     const QFontMetrics fm(badgeFont);
-    constexpr int badgeHeight = 26;
-    constexpr int pad = 9;
-    constexpr int gap = 6;
+    constexpr int badgeHeight = 19;
+    constexpr int pad = 4;
+    constexpr int gap = 3;
+    const double t0 = m_center - m_span / 2.0;
+    const double pxPerSec = g.w / m_span;
+    const double cy = g.y + g.h / 2.0;
 
     p.save();
     p.setFont(badgeFont);
-    for (int row = 0; row < 2; ++row) {
-        const bool top = row == 0;
-        int chans[2] = {-1, -1};
-        int count = 0;
-        for (int c = 0; c < 2; ++c) {
-            const bool on = top ? m_logic.top[c] : m_logic.bottom[c];
-            const QString &text = top ? m_logic.topText[c] : m_logic.bottomText[c];
-            if (on && !text.isEmpty())
-                chans[count++] = c;
-        }
-        if (count == 0)
+    p.setClipRect(QRect(g.x, g.y, g.w + 1, g.h + 1));
+    QVector<QRectF> placed;
+    for (const LogicMark &mark : m_logic.marks) {
+        if (mark.text.isEmpty())
             continue;
+        const int c = qBound(0, mark.channel, 1);
+        const double vdiv = chanVdiv(c);
+        if (!(vdiv > 0.0))
+            continue;
+        const double width = fm.horizontalAdvance(mark.text) + 2 * pad;
+        const double x = g.x + (mark.t - t0) * pxPerSec;
+        if (x < g.x - width || x > g.x + g.w + width)
+            continue;
+        const double levelY = cy - (mark.volts + chanOffs(c)) / vdiv * (g.h / 8.0);
+        const auto rectAt = [&](double top) {
+            const double left = qBound(double(g.x) + width / 2.0, x,
+                                       double(g.x + g.w) - width / 2.0);
+            return QRectF(left - width / 2.0, top, width, badgeHeight);
+        };
+        const auto fits = [&](const QRectF &candidate) {
+            if (candidate.top() < g.y + 1.0 || candidate.bottom() > g.y + g.h - 1.0)
+                return false;
+            for (const QRectF &other : placed)
+                if (candidate.intersects(other.adjusted(-gap, -1.0, gap, 1.0)))
+                    return false;
+            return true;
+        };
 
-        QString texts[2];
-        int widths[2] = {0, 0};
-        int total = gap * (count - 1);
-        for (int i = 0; i < count; ++i) {
-            const int c = chans[i];
-            QString text = top ? m_logic.topText[c] : m_logic.bottomText[c];
-            if (count == 2)
-                text = (c == 0 ? QStringLiteral("CH1 ") : QStringLiteral("CH2 ")) + text;
-            texts[i] = text;
-            widths[i] = fm.horizontalAdvance(text) + 2 * pad;
-            total += widths[i];
+        QRectF rect;
+        switch (mark.place) {
+        case LogicMark::Place::Above: rect = rectAt(levelY - badgeHeight - gap); break;
+        case LogicMark::Place::Below: rect = rectAt(levelY + gap); break;
+        case LogicMark::Place::At: rect = rectAt(levelY - badgeHeight / 2.0); break;
         }
+        if (!fits(rect)) {
+            // Flip to the other side of the level before giving up: a high
+            // pulse near the top edge and a low one near the bottom have more
+            // room on the inside.
+            switch (mark.place) {
+            case LogicMark::Place::Above: rect = rectAt(levelY + gap); break;
+            case LogicMark::Place::Below: rect = rectAt(levelY - badgeHeight - gap); break;
+            case LogicMark::Place::At: rect = rectAt(levelY + gap); break;
+            }
+        }
+        if (!fits(rect)) {
+            rect.moveTop(qBound(double(g.y + 1), rect.top(),
+                                double(g.y + g.h - 1 - badgeHeight)));
+            if (!fits(rect))
+                continue;
+        }
+        placed.append(rect);
 
-        double x = g.x + (g.w - total) / 2.0;
-        // The bottom badge sits above the time-axis labels so it never hides
-        // the trigger's 0 µs label.
-        const double y = top ? g.y + 8.0 : g.y + g.h - 58.0;
-        for (int i = 0; i < count; ++i) {
-            const int c = chans[i];
-            const QRectF r(x, y, widths[i], badgeHeight);
-            const QColor border = theme::channel(c);
-            QColor fill = theme::color(theme::kScopePlotBackground);
-            fill.setAlpha(240);
-            p.setPen(QPen(border, 1.4));
-            p.setBrush(fill);
-            p.drawRoundedRect(r, 5, 5);
-            p.setPen(border);
-            p.drawText(r, Qt::AlignCenter, texts[i]);
-            x += widths[i] + gap;
-        }
+        QColor fill = theme::color(theme::kScopePlotBackground);
+        fill.setAlpha(215);
+        const QColor color = theme::channel(c);
+        p.setPen(QPen(color, 1.2));
+        p.setBrush(fill);
+        p.drawRoundedRect(rect, 4, 4);
+        p.setPen(color);
+        p.drawText(rect, Qt::AlignCenter, mark.text);
     }
     p.restore();
 }

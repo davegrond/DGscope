@@ -278,15 +278,6 @@ int main(int argc, char **argv)
             logicButton->style()->polish(logicButton);
             logicButton->update();
         }
-        WaveView::LogicBadges badges;
-        badges.active = true;
-        badges.top[0] = true;
-        badges.topText[0] = QStringLiteral("1");
-        badges.bottom[0] = true;
-        badges.bottomText[0] = QStringLiteral("0");
-        badges.top[1] = true;
-        badges.topText[1] = QStringLiteral("?");
-        view->setLogicBadges(badges);
     }
 
     const bool rippleShot = parser.isSet(rippleOption);

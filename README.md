@@ -28,9 +28,9 @@ These screenshots show the English interface with example measurements. The app 
 | --- | --- |
 | [![Square-wave preview and generator settings](docs/beta/signal-generator.png)](docs/beta/signal-generator.png) | [![Large multimeter reading with colour bar and history](docs/beta/multimeter.png)](docs/beta/multimeter.png) |
 
-**1/0 logic levels** · The **1/0** button marks the top and bottom of a digital line with **1** and **0**. CH1's 3.3 V TTL square gets both levels; CH2's 1.8 V square gets **?**, because DGscope does not report a level it cannot trust.
+**1/0 logic levels** · The **1/0** button puts a **1** at the top of every high pulse and a **0** at the bottom of every low pulse. CH1's 3.3 V TTL square is labelled period by period; a signal that is not TTL, or that floats, gets **?** at its own level instead of a 1 or 0.
 
-[![Logic-level 1 and 0 badges on a TTL square wave, with a question mark for a signal that does not reach TTL levels](docs/beta/logic-levels.png)](docs/beta/logic-levels.png)
+[![Logic-level 1 and 0 badges on every pulse of a TTL square wave, with question marks on a signal that does not reach TTL levels](docs/beta/logic-levels.png)](docs/beta/logic-levels.png)
 
 **Ripple** · The **Ripple** button finds the periodic ripple on a supply and draws its top and bottom markers with a Vpp and frequency badge. A **?** replaces the reading when noise, clipping or too little vertical resolution makes the measurement unreliable.
 

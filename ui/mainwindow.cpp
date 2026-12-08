@@ -3062,10 +3062,9 @@ void MainWindow::updateLogicLevels(const WaveFrame &frame)
 {
     WaveView::LogicBadges badges;
     badges.active = true;
-    bool any = false;
     for (int c = 0; c < 2; ++c) {
         const ChannelFrame &ch = frame.ch[c];
-        if (!ch.valid || ch.v.size() < 32) {
+        if (!ch.valid || ch.v.size() < 32 || !(ch.xinc > 0.0)) {
             m_logicShown[c] = logiclevel::State::Unknown;
             m_logicCandidate[c] = logiclevel::State::Unknown;
             m_logicFrames[c] = 0;
@@ -3094,33 +3093,60 @@ void MainWindow::updateLogicLevels(const WaveFrame &frame)
             m_logicFrames[c] = 1;
         }
 
+        // While a new verdict settles, do not label plateaus this frame does
+        // not have: the old 1/0 would sit on an analog or floating trace.
+        if (r.state != m_logicShown[c])
+            continue;
+
+        using Place = WaveView::LogicMark::Place;
+        const double centre = ch.xorig + 0.5 * (ch.v.size() - 1) * ch.xinc;
+        const auto add = [&](double t, double volts, const QString &text, Place place) {
+            WaveView::LogicMark mark;
+            mark.t = t;
+            mark.volts = volts;
+            mark.channel = c;
+            mark.text = text;
+            mark.place = place;
+            badges.marks.append(mark);
+        };
+
+        // A square line gets one label per plateau: 1 at the top of every
+        // high pulse and 0 at the bottom of every low one. A non-TTL square
+        // keeps the same positions but marks both levels with ?.
+        if ((m_logicShown[c] == logiclevel::State::Square
+             || m_logicShown[c] == logiclevel::State::NotTtl)
+            && !r.runs.isEmpty()) {
+            for (const logiclevel::Run &run : r.runs) {
+                add(ch.xorig + run.mid, run.volts,
+                    logiclevel::runBadge(m_logicShown[c], run.high),
+                    run.high ? Place::Above : Place::Below);
+            }
+            continue;
+        }
+
         switch (m_logicShown[c]) {
         case logiclevel::State::Square:
-            badges.top[c] = true;
-            badges.topText[c] = QStringLiteral("1");
-            badges.bottom[c] = true;
-            badges.bottomText[c] = QStringLiteral("0");
+            add(centre, r.high, QStringLiteral("1"), Place::Above);
+            add(centre, r.low, QStringLiteral("0"), Place::Below);
             break;
         case logiclevel::State::High:
-            badges.top[c] = true;
-            badges.topText[c] = QStringLiteral("1");
+            add(centre, r.high, QStringLiteral("1"), Place::Above);
             break;
         case logiclevel::State::Low:
-            badges.bottom[c] = true;
-            badges.bottomText[c] = QStringLiteral("0");
+            add(centre, r.low, QStringLiteral("0"), Place::Below);
             break;
         case logiclevel::State::NotTtl:
         case logiclevel::State::Floating:
-            badges.top[c] = true;
-            badges.topText[c] = QStringLiteral("?");
+            // A floating line gets its ? at the height it actually sits at,
+            // not pinned to the top of the plot.
+            add(centre, r.mean, QStringLiteral("?"), Place::At);
             break;
         case logiclevel::State::Unknown:
             break;
         }
-        any = any || badges.top[c] || badges.bottom[c];
     }
 
-    if (any)
+    if (!badges.marks.isEmpty())
         m_view->setLogicBadges(badges);
     else
         m_view->clearLogicBadges();

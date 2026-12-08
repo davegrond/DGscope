@@ -42,6 +42,51 @@ int countEdges(const QVector<float> &samples, double low, double high)
     return edges;
 }
 
+// Split the samples into contiguous high and low plateaus. The 30/70
+// hysteresis is the one countEdges() already uses, so a slow or noisy edge
+// does not create extra runs. Times are relative to the first sample.
+void findRuns(Result &r, const QVector<float> &samples, int step, double sampleSec)
+{
+    const double sep = r.high - r.low;
+    if (!(sep > 0.0) || !(sampleSec > 0.0) || samples.isEmpty())
+        return;
+    const double lo = r.low + 0.30 * sep;
+    const double hi = r.high - 0.30 * sep;
+    const double dt = qMax(1, step) * sampleSec;
+    constexpr int kMinSamples = 3;
+    constexpr int kMaxRuns = 512;
+
+    const auto close = [&](int start, int end, bool high) {
+        if (end - start + 1 < kMinSamples || r.runs.size() >= kMaxRuns)
+            return;
+        Run run;
+        run.start = start * dt;
+        run.end = end * dt;
+        run.mid = 0.5 * (run.start + run.end);
+        run.volts = high ? r.high : r.low;
+        run.high = high;
+        r.runs.append(run);
+    };
+
+    int state = -1; // -1 unknown, 0 low, 1 high
+    int start = 0;
+    for (int i = 0; i < samples.size(); ++i) {
+        if (state != 1 && samples.at(i) >= hi) {
+            if (state == 0)
+                close(start, i - 1, false);
+            state = 1;
+            start = i;
+        } else if (state != 0 && samples.at(i) <= lo) {
+            if (state == 1)
+                close(start, i - 1, true);
+            state = 0;
+            start = i;
+        }
+    }
+    if (state >= 0)
+        close(start, samples.size() - 1, state == 1);
+}
+
 Result staticLevel(double mean, double sigma)
 {
     Result r;
@@ -97,6 +142,7 @@ Result classify(const QVector<float> &volts, double sampleSec)
     for (float x : s)
         mean += x;
     mean /= s.size();
+    r.mean = mean;
 
     double sigma = 0.0;
     for (float x : s)
@@ -195,6 +241,8 @@ Result classify(const QVector<float> &volts, double sampleSec)
         return r;
     }
 
+    findRuns(r, s, step, sampleSec);
+
     const double marginLow = kLowMax - low;
     const double marginHigh = high - kHighMin;
     const bool ttl = low >= -0.3 && low <= kLowMax
@@ -230,6 +278,13 @@ QString badge(State state)
         break;
     }
     return {};
+}
+
+QString runBadge(State state, bool high)
+{
+    if (state == State::Square)
+        return high ? QStringLiteral("1") : QStringLiteral("0");
+    return QStringLiteral("?");
 }
 
 const char *name(State state)
