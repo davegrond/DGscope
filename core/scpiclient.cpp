@@ -2,6 +2,11 @@
 
 #include <QSerialPortInfo>
 
+namespace {
+constexpr qint64 kMaxBlock = 4000000;              // the longest definite-length block taken
+constexpr qint64 kMaxMemBlock = 128 * 1024 * 1024; // MMEM:DATA? (a screenshot)
+} // namespace
+
 ScpiClient::ScpiClient(QObject *parent)
     : QObject(parent)
     , m_port(this)
@@ -521,7 +526,10 @@ void ScpiClient::feed(const QByteArray &in)
             m_rx.clear();
             writeRaw(QByteArrayLiteral("*ESE 0\n"));
             emit traffic(tr(". Verbinding opnieuw gesynchroniseerd"));
+            emit resynced();
             pump();
+        } else {
+            boundRx();
         }
         return;
     }
@@ -531,8 +539,10 @@ void ScpiClient::feed(const QByteArray &in)
         m_timer.start(replyTimeout(m_inflight.front()));
     for (;;) {
         if (!m_inflight.empty() && m_inflight.front().isRaw) {
-            if (!tryReadBlock())
+            if (!tryReadBlock()) {
+                boundRx();
                 return; // block header/body still arriving
+            }
             continue;    // block consumed, the head moved on
         }
         // A block where a text line is due: the replies are shifted (a lost
@@ -544,8 +554,10 @@ void ScpiClient::feed(const QByteArray &in)
             return;
         }
         const int nl = m_rx.indexOf('\n');
-        if (nl < 0)
+        if (nl < 0) {
+            boundRx();
             return;
+        }
         QByteArray raw = m_rx.left(nl);
         m_rx.remove(0, nl + 1);
         if (raw.endsWith('\r'))
@@ -622,6 +634,22 @@ void ScpiClient::onTimeout()
     m_rx.clear();
     finishSet(head);
     startResync();
+}
+
+// More input than a reply can hold, and no end of it: a meter in another mode or a
+// noisy link that streams without LF. Dropped, so the buffer (and each scan of it
+// for the LF) stays within one reply instead of growing with the stream.
+void ScpiClient::boundRx()
+{
+    const bool mem = !m_inflight.empty()
+                     && m_inflight.front().cmd.startsWith(QLatin1String("MMEM:DATA?"));
+    const qint64 limit = (mem ? kMaxMemBlock : kMaxBlock) + 64; // block head and trailing LF too
+    if (m_rx.size() <= limit)
+        return;
+    if (m_resync || m_inflight.empty())
+        m_rx.clear(); // nothing to fail: a resync keeps probing, unsolicited bytes just go
+    else
+        desyncResync(m_inflight.front().cmd, "geen antwoordeinde");
 }
 
 void ScpiClient::desyncResync(const QString &cmd, const char *why)
@@ -730,7 +758,7 @@ bool ScpiClient::tryReadBlock()
         return false;
     bool ok = false;
     const qint64 len = m_rx.mid(2, digits).toLongLong(&ok);
-    const qint64 limit = cur.cmd.startsWith(QLatin1String("MMEM:DATA?")) ? 128 * 1024 * 1024 : 4000000;
+    const qint64 limit = cur.cmd.startsWith(QLatin1String("MMEM:DATA?")) ? kMaxMemBlock : kMaxBlock;
     if (!ok || len < 0 || len > limit) {
         desyncResync(cur.cmd, "ongeldige bloklengte");
         return false;

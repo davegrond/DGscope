@@ -57,6 +57,7 @@ signals:
     void rawResponse(qint64 cookie, const QString &cmd, const QByteArray &data);
     void traffic(const QString &line); // "-> cmd" / "<- reply" / ". info" / "! problem"
     void scpiError(const QString &err); // SYST:ERR? code != 0
+    void resynced(); // the link is clean again; requests in flight before it were dropped unanswered
 
 public slots:
     void openPort(const QString &name);
@@ -125,6 +126,7 @@ private:
     void desyncResync(const QString &cmd, const char *why); // reply of the wrong shape
     void sendResyncProbe();
     bool scanResync(); // true: the marker came in, the link is clean
+    void boundRx();    // input past the longest reply with no end: dropped
     void linkLost(const QString &why); // close and report: auto-reconnect takes over
     bool portListed() const; // the open port is still in the system's port list
     bool linkOpen() const { return m_virtual || m_port.isOpen(); }

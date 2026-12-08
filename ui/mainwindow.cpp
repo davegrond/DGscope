@@ -1829,6 +1829,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     // client responses and follows the link state.
     connect(m_client, &ScpiClient::response, m_pump, &FramePump::onText);
     connect(m_client, &ScpiClient::rawResponse, m_pump, &FramePump::onRaw);
+    connect(m_client, &ScpiClient::resynced, m_pump, &FramePump::onResynced);
     // 5: the pump starts once SYST:MODE? says SCOP (setMeterMode).
     connect(this, &MainWindow::wantPumpStart, m_pump, &FramePump::start);
     connect(this, &MainWindow::wantPumpStop, m_pump, &FramePump::stop);
@@ -3733,7 +3734,11 @@ void MainWindow::saveCsv(bool whole)
         }
         out << cells.join(QLatin1Char(',')) << '\n';
     }
-    out.flush();
+    out.flush(); // also the file's own buffer: a full disk shows here
+    if (out.status() != QTextStream::Ok) {
+        statusBar()->showMessage(tr("Kan %1 niet schrijven").arg(path), 8000);
+        return;
+    }
     statusBar()->showMessage(tr("%1 rijen opgeslagen in %2").arg(rows).arg(path), 8000);
 }
 

@@ -1032,6 +1032,11 @@ void FramePump::onText(qint64 cookieV, const QString &cmd, const QString &answer
         // (gen bump) and start a fresh cycle; a refresh-driven window send
         // lands between cycles and just re-kicks the next one.
         ++m_gen;
+        // The window the meter now uses. A frame still in flight when a pan
+        // moved m_winStart must place itself with this one, not the new request.
+        bool winOk = false;
+        const int meterStart = answer.trimmed().toInt(&winOk);
+        m_meterStart = winOk && meterStart >= 1 ? meterStart : m_winStart;
         // Any record chain is over (done or dropped by a view group). One
         // queued behind this window would move STAR/STOP again: drop it.
         dropRecord();
@@ -1133,7 +1138,10 @@ bool FramePump::applyCyclePre(int ch, const QString &answer)
         cf.yref = f.at(9).toDouble();
         cf.vdiv = cf.yinc * kCodesPerDiv;
         cf.offs = cf.yorg * cf.yinc;
-        if (cf.count <= 0 || cf.xinc <= 0.0 || cf.yinc <= 0.0) {
+        // toDouble() takes "nan" and "inf": neither may reach the renderer's index math.
+        const bool finite = std::isfinite(cf.xinc) && std::isfinite(cf.xorig) && std::isfinite(cf.yinc)
+                            && std::isfinite(cf.yorg) && std::isfinite(cf.yref);
+        if (cf.count <= 0 || !finite || cf.xinc <= 0.0 || cf.yinc <= 0.0) {
             emit info(tr("! Ongeldig PRE-antwoord (%1). Kanaal %2 overgeslagen.")
                           .arg(answer)
                           .arg(ch));
@@ -1161,14 +1169,14 @@ bool FramePump::applyCyclePre(int ch, const QString &answer)
         if (m_winPoin == 0) {
             m_recT0 = recordStart(cf.xorig, cf.count, cf.xinc);
             if (m_baseInt > 0.0) {
-                cf.xorig = m_recT0 + double(m_winStart - 1) * m_baseInt;
+                cf.xorig = m_recT0 + double(m_meterStart - 1) * m_baseInt;
                 cf.xinc = m_baseInt;
             }
             cf.stride = 1;
         } else {
             cf.stride = m_baseInt > 0.0 ? qMax(1, qRound(cf.xinc / m_baseInt)) : 1;
             if (m_baseInt > 0.0) {
-                const double t0 = cf.xorig - double(m_winStart - 1) * m_baseInt;
+                const double t0 = cf.xorig - double(m_meterStart - 1) * m_baseInt;
                 m_recT0 = recordStart(t0, m_recN, m_baseInt);
                 cf.xorig += m_recT0 - t0; // same shift for the window
             }
@@ -1520,7 +1528,7 @@ void FramePump::handleFrameBlock(const QByteArray &data)
             }
             cf.stride = m_baseInt > 0.0 ? qMax(1, qRound(cf.xinc / m_baseInt)) : 1;
             if (m_baseInt > 0.0) {
-                const double t0 = cf.xorig - double(m_winStart - 1) * m_baseInt;
+                const double t0 = cf.xorig - double(m_meterStart - 1) * m_baseInt;
                 m_recT0 = recordStart(t0, m_recN, m_baseInt);
                 cf.xorig += m_recT0 - t0;
             }
@@ -2710,6 +2718,15 @@ void FramePump::setTimeOffset(double s)
     computeScreenWindow();
     sendWindow(QStringLiteral("TIM:OFFS %1").arg(m_offs, 0, 'e', 6), true, false);
     m_ovPos.start();
+}
+
+void FramePump::onResynced()
+{
+    // The 1.5 s horizontal refresh keeps feeding the watchdog, so it would never see this.
+    if (!m_active || m_idle)
+        return;
+    ++m_gen; // the dropped requests never answer
+    restartAfterBarrier();
 }
 
 void FramePump::onWatchdog()
