@@ -184,6 +184,8 @@ private:
     QList<QLineEdit *> m_infoVals;
     // 5/6: meter mode (SYST:MODE?) picks the page: scope, DMM or generator.
     void setMeterMode(const QString &mode, bool refresh = false);
+    // Show only the settings page that belongs to the meter's mode.
+    void updateMeterSettingsTabs();
     QLabel *m_scopeNotice = nullptr;
     ScopePanelSplitter *m_scopeSplitter = nullptr;
     QWidget *m_lowerPane = nullptr;
