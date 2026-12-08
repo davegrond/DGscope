@@ -1237,6 +1237,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     // carries the on/off speaker.
     auto *audioRow = new QHBoxLayout;
     audioRow->setSpacing(4);
+    // Two extra pixels separate the audio row from the function buttons.
+    audioRow->setContentsMargins(0, 2, 0, 0);
     auto *audioLabel = new QLabel(tr("Audio"), acquisition);
     audioLabel->setProperty("cls", QStringLiteral("rowLabel"));
     audioRow->addWidget(audioLabel);
