@@ -136,6 +136,10 @@ $(APPSHOT_TARGET): $(APPSHOT_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) $(MOC_OB
 app-shot: $(APPSHOT_TARGET)
 	./$(APPSHOT_TARGET) --out docs/beta/oscilloscope.png --lang en
 	./$(APPSHOT_TARGET) --out docs/beta/nl/oscilloscope.png --lang nl
+	./$(APPSHOT_TARGET) --out docs/beta/logic-levels.png --lang en --logic
+	./$(APPSHOT_TARGET) --out docs/beta/nl/logic-levels.png --lang nl --logic
+	./$(APPSHOT_TARGET) --out docs/beta/ripple.png --lang en --ripple
+	./$(APPSHOT_TARGET) --out docs/beta/nl/ripple.png --lang nl --ripple
 	./$(APPSHOT_TARGET) --out docs/beta/theme-light.png --lang en --theme white
 	./$(APPSHOT_TARGET) --out docs/beta/nl/theme-light.png --lang nl --theme white
 	./$(APPSHOT_TARGET) --out docs/beta/theme-navy.png --lang en --theme navy

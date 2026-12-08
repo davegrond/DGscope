@@ -79,18 +79,21 @@ QStringList channelsToSwitchOff(const QString &argument)
     return off;
 }
 
-// The settings the dock would have read back from the meter.
-DeviceState simulatedState(const QStringList &off)
+// The settings the dock would have read back from the meter. The defaults
+// match makeFrame(); the logic and ripple shots pass their own scale and
+// offset so the dock agrees with the frame it shows.
+DeviceState simulatedState(const QStringList &off, double scal = 0.1, double offs = 0.0,
+                           bool ac = false)
 {
     DeviceState state;
     const int known = (1 << DeviceState::Disp) | (1 << DeviceState::Scal) | (1 << DeviceState::Offs)
                     | (1 << DeviceState::Coup) | (1 << DeviceState::Prob);
     for (int c = 0; c < 2; ++c) {
         state.ch[c].disp = !off.contains(QString::number(c + 1));
-        state.ch[c].scal = 0.1; // V/div, matches the frames below
-        state.ch[c].offs = 0.0;
+        state.ch[c].scal = scal;
+        state.ch[c].offs = offs;
         state.ch[c].prob = 1.0;
-        state.ch[c].ac = false;
+        state.ch[c].ac = ac;
         state.ch[c].known = known;
     }
     state.trig.source = 1;
@@ -100,6 +103,14 @@ DeviceState simulatedState(const QStringList &off)
     state.trig.known = (1 << DeviceState::TSour) | (1 << DeviceState::TSlop) | (1 << DeviceState::TLev)
                      | (1 << DeviceState::TSwe) | (1 << DeviceState::TNrej);
     return state;
+}
+
+// Rebuild the ADC origin the pump derives from the device's PRE reply, so the
+// measurement bar decodes a simulated frame exactly as it decodes a real one.
+void setVerticalOrigin(ChannelFrame &channel)
+{
+    channel.yorg = channel.yinc > 0.0 ? channel.offs / channel.yinc : 0.0;
+    channel.yref = 128.0;
 }
 
 // One SNAP lease: a 1 kHz sine on CH1 and a 1 kHz square on CH2, 100 mV/div.
@@ -243,6 +254,7 @@ int main(int argc, char **argv)
     view->setRecord(record);
     view->setFrame(shown);
     view->setTrigger(1, 0.0, true);
+    double dockScal = 0.1, dockOffs = 0.0;
 
     if (parser.isSet(logicOption)) {
         for (int i = 0; i < shown.ch[0].v.size(); ++i) {
@@ -254,7 +266,10 @@ int main(int argc, char **argv)
             shown.ch[c].vdiv = 0.5;
             shown.ch[c].offs = -1.65;
             shown.ch[c].yinc = 0.5 / (80.0 / 3.0);
+            setVerticalOrigin(shown.ch[c]);
         }
+        dockScal = 0.5;
+        dockOffs = -1.65;
         view->setFrame(shown);
         view->setTrigger(1, 1.65, true);
         if (auto *logicButton = window.findChild<QPushButton *>(QStringLiteral("logicLevelsButton"))) {
@@ -274,19 +289,25 @@ int main(int argc, char **argv)
         view->setLogicBadges(badges);
     }
 
-    if (parser.isSet(rippleOption)) {
+    const bool rippleShot = parser.isSet(rippleOption);
+    if (rippleShot) {
         shown = makeFrame(0.005, 4000, 1000, 42);
         for (int i = 0; i < shown.ch[0].v.size(); ++i) {
             const double t = shown.ch[0].xorig + i * shown.ch[0].xinc;
             const double phase = 2.0 * kPi * 1000.0 * t;
-            shown.ch[0].v[i] = float(5.0 + 0.05 * std::sin(phase));
+            // A 5 V rail has no room for a 100 mV ripple at 100 mV/div with a
+            // DC offset, so the shot shows the usual AC-coupled measurement.
+            shown.ch[0].v[i] = float(0.05 * std::sin(phase));
         }
         shown.ch[1].valid = false;
         for (int c = 0; c < 2; ++c) {
             shown.ch[c].vdiv = 0.1;
-            shown.ch[c].offs = -5.0;
+            shown.ch[c].offs = 0.0;
             shown.ch[c].yinc = 0.1 / (80.0 / 3.0);
+            setVerticalOrigin(shown.ch[c]);
         }
+        dockScal = 0.1;
+        dockOffs = 0.0;
         view->setFrame(shown);
         view->setTrigger(1, 5.0, true);
         if (auto *rippleButton = window.findChild<QPushButton *>(QStringLiteral("rippleButton"))) {
@@ -302,7 +323,8 @@ int main(int argc, char **argv)
     bar->setCounter(true, 1000.0, 0, 1);
 
     dock->setOnline(true);
-    dock->setState(simulatedState(offChannels));
+    dock->setState(simulatedState(rippleShot ? QStringList{QStringLiteral("2")} : offChannels,
+                                 dockScal, dockOffs, rippleShot));
     horiz->setOnline(true);
     horiz->setHoriz(0.0005, 0.0);
     horiz->setRecordDepth(65536, 2);

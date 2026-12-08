@@ -28,6 +28,14 @@ These screenshots show the English interface with example measurements. The app 
 | --- | --- |
 | [![Square-wave preview and generator settings](docs/beta/signal-generator.png)](docs/beta/signal-generator.png) | [![Large multimeter reading with colour bar and history](docs/beta/multimeter.png)](docs/beta/multimeter.png) |
 
+**1/0 logic levels** · The **1/0** button marks the top and bottom of a digital line with **1** and **0**. CH1's 3.3 V TTL square gets both levels; CH2's 1.8 V square gets **?**, because DGscope does not report a level it cannot trust.
+
+[![Logic-level 1 and 0 badges on a TTL square wave, with a question mark for a signal that does not reach TTL levels](docs/beta/logic-levels.png)](docs/beta/logic-levels.png)
+
+**Ripple** · The **Ripple** button finds the periodic ripple on a supply and draws its top and bottom markers with a Vpp and frequency badge. A **?** replaces the reading when noise, clipping or too little vertical resolution makes the measurement unreliable.
+
+[![AC-coupled 100 mV ripple with top and bottom markers and a 100.0 mVpp badge](docs/beta/ripple.png)](docs/beta/ripple.png)
+
 **Spectrum analyzer** · The time-domain signal remains visible above the frequency plot.
 
 [![Scope waveform and spectrum centered on a 1 kHz peak](docs/beta/spectrum-analyzer.png)](docs/beta/spectrum-analyzer.png)
