@@ -130,9 +130,8 @@ fi
 VERSION=$(sed -n 's/^#define ZOYI_GUI_VERSION "\(.*\)"/\1/p' core/version.h | tr -d '\r')
 [ -n "$VERSION" ] || die "cannot read the version from core/version.h"
 BUILD=${VERSION##*.}
-PREFIX=${VERSION%.*}
 NEW_BUILD=$((BUILD + 1))
-NEW_VERSION="$PREFIX.$NEW_BUILD"
+NEW_VERSION="$RELEASE.0+release.$NEW_BUILD" # the app string follows the public line
 
 echo "DGscope $RELEASE"
 echo "  version:   $VERSION -> $NEW_VERSION"

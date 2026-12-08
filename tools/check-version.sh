@@ -33,6 +33,11 @@ case "$APP" in
 *) fail "$APP does not end with .$BUILD" ;;
 esac
 
+case "$APP" in
+"$RELEASE".*) ;;
+*) fail "ZOYI_GUI_VERSION ($APP) does not follow the $RELEASE line" ;;
+esac
+
 if [ -n "$EXPECTED" ] && [ "$RELEASE" != "$EXPECTED" ]; then
     fail "DGSCOPE_VERSION is $RELEASE, expected $EXPECTED"
 fi

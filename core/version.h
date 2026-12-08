@@ -6,4 +6,4 @@
 // together with ZOYI_GUI_VERSION; tools/check-version.sh verifies they agree.
 #define DGSCOPE_VERSION "1.1"
 #define DGSCOPE_BUILD 162
-#define ZOYI_GUI_VERSION "1.0.0+release.162"
+#define ZOYI_GUI_VERSION "1.1.0+release.162"
