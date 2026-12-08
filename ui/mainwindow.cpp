@@ -1225,7 +1225,9 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
                                      {{10,11},{15,11}}, {{13.5,9},{13.5,13}}}));
     audioSettings->setIconSize(QSize(15, 15));
     audioSettings->setPopupMode(QToolButton::InstantPopup);
-    audioSettings->setFixedSize(theme::kScopeButtonWidth, theme::kScopeButtonHeight);
+    // Keep the original 30 px footprint: the system row is exactly wide enough
+    // with seven 38 px buttons, and an eighth full-width one pushes AUTO over it.
+    audioSettings->setFixedSize(30, 30);
     audioSettings->setProperty("instrumentShortcut", true);
     auto *audioMenu = new QMenu(audioSettings);
     auto *channelAction = new QWidgetAction(audioMenu);
