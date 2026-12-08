@@ -23,6 +23,9 @@ public:
 
     void setChannel(int channel) { m_channel = channel; }
     void setTriggerAccent() { m_triggerAccent = true; }
+    // The meter's Left/Right work the other way round than a knob: left is
+    // faster. Only the click halves follow it; drag and wheel keep theirs.
+    void setClickReversed(bool reversed) { m_clickReversed = reversed; }
 
 protected:
     void mousePressEvent(QMouseEvent *event) override
@@ -63,8 +66,10 @@ protected:
             return;
         }
 
-        if (!m_dragged && rect().contains(localPosition(event).toPoint()))
-            turn(m_pressPosition.x() < width() / 2.0 ? -1 : 1);
+        if (!m_dragged && rect().contains(localPosition(event).toPoint())) {
+            const int side = m_pressPosition.x() < width() / 2.0 ? -1 : 1;
+            turn(m_clickReversed ? -side : side);
+        }
         event->accept();
     }
 
@@ -178,4 +183,5 @@ private:
     int m_wheelRemainder = 0;
     int m_channel = -1;
     bool m_triggerAccent = false;
+    bool m_clickReversed = false;
 };

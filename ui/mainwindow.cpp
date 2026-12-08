@@ -813,7 +813,9 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     auto *timeDial = new ScopeDial(centerBox);
     timeDial->setObjectName(QStringLiteral("scopeTimeDial"));
     timeDial->setAccessibleName(tr("Tijdbasis"));
-    timeDial->setToolTip(tr("Tijd/div: klik links of rechts op de knop, sleep omhoog of omlaag, of gebruik het scrollwiel"));
+    // As the meter's Left/Right: left is faster, right is slower.
+    timeDial->setClickReversed(true);
+    timeDial->setToolTip(tr("Tijd/div: klik links voor sneller en rechts voor langzamer, sleep omhoog of omlaag, of gebruik het scrollwiel"));
     m_horiz = new HorizBar(timeDial, m_center, centerBox);
     m_scopeSplitter = new ScopePanelSplitter(displayWell);
     m_scopeStack = new QStackedWidget(m_scopeSplitter);
