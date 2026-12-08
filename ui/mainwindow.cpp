@@ -198,6 +198,16 @@ QIcon connectionIcon(bool connected)
     return connected ? unplug : plug;
 }
 
+// Speaker with sound waves while listening, crossed out when muted.
+QIcon audioIcon(bool on)
+{
+    static const QIcon playing = scopeIcon({{{2,6},{5,6},{8,3},{8,13},{5,10},{2,10},{2,6}},
+                                            {{11,5},{14,8},{11,11}}});
+    static const QIcon muted = scopeIcon({{{2,6},{5,6},{8,3},{8,13},{5,10},{2,10},{2,6}},
+                                          {{11,5},{15,9}}, {{15,5},{11,9}}});
+    return on ? playing : muted;
+}
+
 const qint16 kZoyiVid = 0x0483; // STMicro CDC
 const qint16 kZoyiPid = 0x572A;
 constexpr int kLinkChipMaxWidth = 300;
@@ -585,6 +595,27 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
             clearRipple();
         else if (m_view && m_view->hasFrame())
             updateRipple(m_view->frame());
+    });
+
+    auto *audioToggle = iconButton(tlay, "audioButton", tr("Audio aan/uit"), audioIcon(false));
+    audioToggle->setCheckable(true);
+    audioToggle->setToolTip(tr("Audio aan/uit") + QLatin1Char('\n')
+                            + tr("Laat het gekozen kanaal horen via de geluidskaart."));
+    InstrumentLed::onButton(audioToggle);
+    connect(audioToggle, &QPushButton::toggled, this, [this, audioToggle](bool on) {
+        if (!on) {
+            m_audio.stop();
+            audioToggle->setIcon(audioIcon(false));
+            return;
+        }
+        if (m_audio.start()) {
+            audioToggle->setIcon(audioIcon(true));
+            return;
+        }
+        statusBar()->showMessage(tr("Audio kon niet starten: %1").arg(m_audio.error()), 5000);
+        const QSignalBlocker block(audioToggle);
+        audioToggle->setChecked(false);
+        audioToggle->setIcon(audioIcon(false));
     });
 
     auto *stableTrigger = new QPushButton(tr("S-Trigger"), this);
@@ -1181,17 +1212,21 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(m_eyeAct, &QAction::changed, eyeButton, [this, eyeButton] {
         eyeButton->setEnabled(m_eyeAct->isEnabled());
     });
-    auto *audioButton = new QToolButton(m_controls);
-    audioButton->setObjectName(QStringLiteral("audioButton"));
-    audioButton->setAccessibleName(tr("Audio"));
-    audioButton->setToolTip(tr("Laat het gekozen kanaal horen via de geluidskaart."));
-    audioButton->setIcon(scopeIcon({{{2,6},{5,6},{8,3},{8,13},{5,10},{2,10},{2,6}},
-                                   {{11,5},{14,8},{11,11}}}));
-    audioButton->setCheckable(true);
-    audioButton->setPopupMode(QToolButton::MenuButtonPopup);
-    audioButton->setFixedSize(30, 30);
-    audioButton->setProperty("instrumentShortcut", true);
-    auto *audioMenu = new QMenu(audioButton);
+    // The channel and volume stay with the instrument controls; the speaker
+    // button in the toolbar only switches the audio on and off.
+    auto *audioSettings = new QToolButton(m_controls);
+    audioSettings->setObjectName(QStringLiteral("audioSettingsButton"));
+    audioSettings->setAccessibleName(tr("Audio-instellingen"));
+    audioSettings->setToolTip(tr("Audio-instellingen") + QLatin1Char('\n')
+                              + tr("Kies het kanaal en het volume voor de luidspreker."));
+    audioSettings->setIcon(scopeIcon({{{2,6},{5,6},{8,3},{8,13},{5,10},{2,10},{2,6}},
+                                     {{10,6},{15,6}}, {{12.5,4},{12.5,8}},
+                                     {{10,11},{15,11}}, {{13.5,9},{13.5,13}}}));
+    audioSettings->setIconSize(QSize(15, 15));
+    audioSettings->setPopupMode(QToolButton::InstantPopup);
+    audioSettings->setFixedSize(theme::kScopeButtonWidth, theme::kScopeButtonHeight);
+    audioSettings->setProperty("instrumentShortcut", true);
+    auto *audioMenu = new QMenu(audioSettings);
     auto *channelAction = new QWidgetAction(audioMenu);
     auto *channelRow = new QWidget(audioMenu);
     auto *channelLayout = new QHBoxLayout(channelRow);
@@ -1217,8 +1252,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     volumeLayout->addWidget(audioVolume);
     volumeAction->setDefaultWidget(volumeRow);
     audioMenu->addAction(volumeAction);
-    audioButton->setMenu(audioMenu);
-    instrumentRow->addWidget(audioButton);
+    audioSettings->setMenu(audioMenu);
+    instrumentRow->addWidget(audioSettings);
     m_audio.setChannel(audioChannel->currentIndex());
     m_audio.setVolume(audioVolume->value());
     connect(audioChannel, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
@@ -1228,17 +1263,6 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(audioVolume, &QSlider::valueChanged, this, [this](int value) {
         m_audio.setVolume(value);
         QSettings().setValue(QStringLiteral("audio/volume"), value);
-    });
-    connect(audioButton, &QToolButton::toggled, this, [this, audioButton](bool on) {
-        if (!on) {
-            m_audio.stop();
-            return;
-        }
-        if (m_audio.start())
-            return;
-        statusBar()->showMessage(tr("Audio kon niet starten: %1").arg(m_audio.error()), 5000);
-        const QSignalBlocker block(audioButton);
-        audioButton->setChecked(false);
     });
     for (auto *button : {m_generatorButton, m_multimeterButton, spectrumButton, eyeButton}) {
         button->setProperty("instrumentShortcut", true);
