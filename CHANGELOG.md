@@ -1,24 +1,5 @@
 # Changelog
 
-## DGscope 1.1 – 2026-12-08
-
-DGscope 1.1 is the first update on the stable line. It fixes a few things in
-the acquisition loop and makes the update notice follow the version number:
-
-- Dragging in the overview strip keeps the frame where you drop it. A frame
-  fetched while the meter still had the previous window was placed with the
-  new one, so the box could jump to either end of the strip.
-- The acquisition restarts after the link resynchronises. Before, one lost
-  reply could stop the trace for good while the periodic refresh kept the
-  watchdog quiet.
-- A CSV save that cannot write (disk full, volume gone) says so instead of
-  reporting the row count.
-- Input that never ends and a PRE answer with nan or inf are dropped instead
-  of growing the buffer or reaching the drawing code.
-- The in-app update notice compares release versions, so 1.1 is offered to 1.0
-  and later releases follow in order.
-- No firmware change is needed; the analysis runs on the PC.
-
 ## DGscope 1.0 – 2026-12-08
 
 DGscope 1.0 is the first stable release and the start of the 1.x line. It
