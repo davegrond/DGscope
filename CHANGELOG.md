@@ -1,5 +1,23 @@
 # Changelog
 
+## Beta 1.36 – 2026-12-08
+
+Beta 1.35 applied one TTL threshold to every channel, so a clean 1.8 V logic
+high on CH2 was labelled **?** even though its own levels were stable. Beta
+1.36 takes the 1 and 0 from each channel's own plateaus:
+
+- A digital square gets **1** above every high pulse and **0** below every low
+  pulse, in the channel colour, for 1.8 V, 3.3 V and 5 V logic alike.
+- CH2 no longer shares a detector threshold with CH1; each channel is
+  classified and placed against its own levels and its own zero line.
+- **?** remains for a floating, analog or otherwise ambiguous line, at the
+  voltage where it actually sits.
+- The documentation screenshots now run CH1 at 1 kHz and CH2 at 1.6 kHz, so
+  the 1/0 badges of both channels stay readable next to each other.
+- The scope and multimeter settings pages follow the meter's mode: only the
+  relevant page is offered and it opens automatically.
+- No firmware change is needed; the analysis runs on the PC.
+
 ## Beta 1.35 – 2026-12-08
 
 The **1/0** analyser now labels every plateau of a digital line instead of
