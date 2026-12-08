@@ -2,4 +2,4 @@ blank_issues_enabled: false
 contact_links:
   - name: DGscope releases
     url: https://github.com/davegrond/DGscope/releases
-    about: Download the latest beta and read the release notes.
+    about: Download the latest release and read the release notes.

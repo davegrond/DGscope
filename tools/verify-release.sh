@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Verify the published Windows release for one DGscope beta.
+# Verify the published Windows release for one DGscope version.
 #
-#   make verify-release BETA=1.29
+#   make verify-release VERSION=1.0
 #   bash tools/verify-release.sh 1.29
 #
 # This is an optional, on-demand check; `make publish` does not run it.
-# It waits at most two minutes for beta-<beta>-windows to leave draft, then
+# It waits at most two minutes for <version>-windows to leave draft, then
 # checks the target commit, asset name, state, size, build number and SHA-256.
 # It downloads the executable once so the published digest is checked against
 # real bytes. Set GH_TOKEN (or GITHUB_TOKEN) to avoid GitHub's anonymous rate
@@ -15,11 +15,11 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
-BETA=${1:-}
+RELEASE=${1:-}
 
 usage() {
     cat <<'EOF'
-usage: make verify-release BETA=1.29
+usage: make verify-release VERSION=1.0
        bash tools/verify-release.sh 1.29
 EOF
 }
@@ -29,20 +29,20 @@ die() {
     exit 1
 }
 
-[ -n "$BETA" ] || {
+[ -n "$RELEASE" ] || {
     usage >&2
     exit 2
 }
-printf '%s\n' "$BETA" | grep -qE '^[0-9]+\.[0-9]+$' || die "beta must look like 1.29"
+printf '%s\n' "$RELEASE" | grep -qE '^[0-9]+\.[0-9]+$' || die "version must look like 1.0"
 
 command -v curl >/dev/null 2>&1 || die "curl is required"
 command -v jq >/dev/null 2>&1 || die "jq is required"
 command -v sha256sum >/dev/null 2>&1 || die "sha256sum is required"
 
 REPO=${DGSCOPE_REPO:-davegrond/DGscope}
-TAG="release-$BETA"
-RELEASE_TAG="beta-$BETA-windows"
-ASSET="DGscope-beta-$BETA-windows-x64.exe"
+TAG="release-$RELEASE"
+RELEASE_TAG="$RELEASE-windows"
+ASSET="DGscope-$RELEASE-windows-x64.exe"
 RELEASE_URL="https://github.com/$REPO/releases/tag/$RELEASE_TAG"
 ACTIONS_URL="https://github.com/$REPO/actions"
 API="https://api.github.com/repos/$REPO/releases/tags/$RELEASE_TAG"

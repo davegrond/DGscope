@@ -1,12 +1,13 @@
 #!/bin/sh
-# Keep the README download links in step with a beta release.
+# Keep the README download links in step with a release.
 #
 # The download line at the top of README.md carries its version twice: in the
-# visible labels ("Beta 1.16") and in the URLs and asset names
-# (".../beta-1.16-windows/..."). Release preparation must move both together,
-# or the GitHub front page advertises one build and links to another. Run:
+# visible label ("DGscope 1.0") and in the URL and asset name
+# (".../1.0-windows/DGscope-1.0-windows-x64.exe"). Release preparation must
+# move both together, or the GitHub front page advertises one build and links
+# to another. Run:
 #
-#     make release-links BETA=1.16
+#     make release-links VERSION=1.0
 #
 # --check (used by CI) fails when a hand-edited line has them out of step.
 set -eu
@@ -14,23 +15,22 @@ set -eu
 cd "$(dirname "$0")/.."
 
 readme=README.md
-download=releases/download/beta-
 
 usage() {
     cat <<'EOF'
 usage: tools/release-links.sh <major.minor>
        tools/release-links.sh --check
 
-<major.minor>  rewrite the README download links to that beta
+<major.minor>  rewrite the README download links to that release
 --check        fail when a label and its URL name different versions
 EOF
 }
 
-# Every version a line names, from both the labels and the URLs.
+# Every version a line names, from both the label and the URLs.
 line_versions() {
     printf '%s\n' "$1" |
-        grep -oE 'Beta [0-9]+\.[0-9]+|beta-[0-9]+\.[0-9]+' |
-        sed -E 's/^Beta //; s/^beta-//'
+        grep -oE 'DGscope [0-9]+\.[0-9]+|[0-9]+\.[0-9]+-windows' |
+        sed -E 's/^DGscope //; s/-windows$//'
 }
 
 check_file() {
@@ -41,12 +41,12 @@ check_file() {
     version=
     while IFS= read -r line; do
         case $line in
-            *"$download"*) ;;
+            *releases/download/*) ;;
             *) continue ;;
         esac
         found=$((found + 1))
-        labels=$(printf '%s\n' "$line" | grep -oE 'Beta [0-9]+\.[0-9]+' | sed 's/^Beta //')
-        urls=$(printf '%s\n' "$line" | grep -oE 'beta-[0-9]+\.[0-9]+' | sed 's/^beta-//')
+        labels=$(printf '%s\n' "$line" | grep -oE 'DGscope [0-9]+\.[0-9]+' | sed 's/^DGscope //')
+        urls=$(printf '%s\n' "$line" | grep -oE '[0-9]+\.[0-9]+-windows' | sed 's/-windows$//')
         versions=$(line_versions "$line" | sort -u)
         count=$(printf '%s\n' "$versions" | grep -c . || true)
         if [ -z "$labels" ] || [ -z "$urls" ] || [ "$count" -ne 1 ]; then
@@ -57,7 +57,7 @@ check_file() {
         fi
         version=$versions
         if [ -n "$expected" ] && [ "$version" != "$expected" ]; then
-            echo "release-links: download line names Beta $version, expected Beta $expected" >&2
+            echo "release-links: download line names DGscope $version, expected DGscope $expected" >&2
             printf '  %s\n' "$line" >&2
             status=1
         fi
@@ -67,7 +67,7 @@ check_file() {
         return 1
     fi
     if [ "$status" -eq 0 ]; then
-        echo "release-links: $file names Beta $version in its labels and its URLs"
+        echo "release-links: $file names DGscope $version in its label and its URLs"
     fi
     return "$status"
 }
@@ -75,10 +75,10 @@ check_file() {
 update() {
     version=$1
     if ! printf '%s\n' "$version" | grep -qE '^[0-9]+\.[0-9]+$'; then
-        echo "release-links: expected a version like 1.16, got '$version'" >&2
+        echo "release-links: expected a version like 1.0, got '$version'" >&2
         exit 2
     fi
-    if ! grep -q "$download" "$readme"; then
+    if ! grep -q "releases/download/" "$readme"; then
         echo "release-links: no download links found in $readme" >&2
         exit 1
     fi
@@ -86,8 +86,8 @@ update() {
     tmp=$(mktemp) || exit 1
     trap 'rm -f "$tmp"' EXIT HUP INT TERM
     # Preserve the file's line endings: sed keeps the CR of a CRLF line.
-    addr=$(printf '%s' "$download" | sed 's|/|\\/|g')
-    sed -E "/$addr/ s/Beta [0-9]+\.[0-9]+/Beta $version/g; /$addr/ s/beta-[0-9]+\.[0-9]+/beta-$version/g" \
+    addr='releases\/download\/'
+    sed -E "/$addr/ s/DGscope [0-9]+\.[0-9]+/DGscope $version/g; /$addr/ s/[0-9]+\.[0-9]+-windows/$version-windows/g" \
         "$readme" > "$tmp"
 
     check_file "$tmp" "$version" || {
@@ -95,7 +95,7 @@ update() {
         exit 1
     }
     cat "$tmp" > "$readme"
-    echo "release-links: $readme now points at Beta $version"
+    echo "release-links: $readme now points at DGscope $version"
 }
 
 case ${1:-} in

@@ -249,7 +249,7 @@ int main(int argc, char **argv)
     QApplication::setApplicationDisplayName(QLatin1String(DGSCOPE_APP_NAME));
     QApplication::setApplicationName(QStringLiteral("zt703s")); // settings key, kept from the old name
     QApplication::setApplicationVersion(QStringLiteral("%1.0.%2")
-                                            .arg(QLatin1String(DGSCOPE_BETA))
+                                            .arg(QLatin1String(DGSCOPE_VERSION))
                                             .arg(DGSCOPE_BUILD));
     QApplication::setOrganizationName(QStringLiteral("zoyi"));
     // Fusion renders every QSS rule; the native Windows and macOS styles fight them.

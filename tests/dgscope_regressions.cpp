@@ -65,47 +65,51 @@ void require(bool condition, const char *description)
 
 void checkVersionIdentity()
 {
-    const QString beta = QStringLiteral(DGSCOPE_BETA);
+    const QString version = QStringLiteral(DGSCOPE_VERSION);
     const QString build = QString::number(DGSCOPE_BUILD);
-    require(beta.contains(QLatin1Char('.')) && DGSCOPE_BUILD > 0, "version macros are set");
+    require(version.contains(QLatin1Char('.')) && DGSCOPE_BUILD > 0, "version macros are set");
     require(QString::fromLatin1(ZOYI_GUI_VERSION).endsWith(QStringLiteral(".") + build),
             "the build string ends with the build number");
 
     MainWindow window(QString(), false, nullptr, false);
-    require(window.windowTitle().contains(QStringLiteral("Beta %1").arg(beta)),
-            "the window title shows the beta");
+    require(window.windowTitle().contains(QStringLiteral("DGscope %1").arg(version)),
+            "the window title shows the version");
     auto *status = window.findChild<QLabel *>(QStringLiteral("appVersionLabel"));
-    require(status && status->text() == QStringLiteral("DGscope Beta %1 (%2)").arg(beta, build),
-            "the status bar shows beta and build");
+    require(status && status->text() == QStringLiteral("DGscope %1 (%2)").arg(version, build),
+            "the status bar shows the version and build");
     auto *info = window.findChild<QLabel *>(QStringLiteral("appVersionInfo"));
-    require(info && info->text().contains(QStringLiteral("Beta %1").arg(beta))
+    require(info && info->text().contains(QStringLiteral("DGscope %1").arg(version))
             && info->text().contains(QString::fromLatin1(ZOYI_GUI_VERSION)),
-            "the information page shows the beta and the build string");
+            "the information page shows the version and the build string");
     auto *feedback = window.findChild<QPushButton *>(QStringLiteral("feedbackButton"));
     require(feedback && feedback->text() == QStringLiteral("Probleem melden"),
             "the information page offers a feedback button");
-    std::puts("PASS: one beta and build identity across the UI");
+    std::puts("PASS: one version and build identity across the UI");
 }
 
 void checkUpdateVersions()
 {
-    using updatecheck::isNewer;
+    using updatecheck::buildFromBody;
+    using updatecheck::isNewerBuild;
     using updatecheck::versionFromTag;
+    require(versionFromTag(QStringLiteral("1.0-windows")) == QStringLiteral("1.0"),
+            "a stable release tag parses to its version");
     require(versionFromTag(QStringLiteral("beta-1.27-windows")) == QStringLiteral("1.27"),
-            "a release tag parses to its version");
+            "a beta release tag still parses to its version");
     require(versionFromTag(QStringLiteral("beta-12.3-windows")) == QStringLiteral("12.3"),
             "a two-digit major parses");
     require(versionFromTag(QStringLiteral("v1.27")).isEmpty(), "an unrelated tag does not parse");
-    require(versionFromTag(QStringLiteral("beta-1.27")).isEmpty(),
+    require(versionFromTag(QStringLiteral("1.0")).isEmpty(),
             "a tag without the platform suffix does not parse");
-    require(isNewer(QStringLiteral("1.27"), QStringLiteral("1.26")), "a later minor is newer");
-    require(!isNewer(QStringLiteral("1.26"), QStringLiteral("1.26")), "the same version is not newer");
-    require(isNewer(QStringLiteral("2.0"), QStringLiteral("1.99")), "a later major is newer");
-    require(!isNewer(QStringLiteral("1.9"), QStringLiteral("1.10")),
-            "minor numbers compare as integers, not strings");
-    require(!isNewer(QStringLiteral("1.x"), QStringLiteral("1.26")), "a malformed version is not newer");
-    require(!isNewer(QString(), QStringLiteral("1.26")), "an empty version is not newer");
-    std::puts("PASS: release tags and version ordering for the update notice");
+    require(buildFromBody(QStringLiteral("Build: `1.0.0+release.161`\nSHA-256: `abc`")) == 161,
+            "the release body names its build number");
+    require(buildFromBody(QStringLiteral("no build line")) == 0,
+            "a body without a build line has no build number");
+    require(isNewerBuild(161, 160), "a later build is newer");
+    require(!isNewerBuild(160, 160), "the same build is not newer");
+    require(!isNewerBuild(159, 160), "an earlier build is not newer");
+    require(isNewerBuild(161, 0), "a build beats an unknown one");
+    std::puts("PASS: release tags and build ordering for the update notice");
 }
 
 void checkFirmwareRelease()

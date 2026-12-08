@@ -5,21 +5,21 @@ set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 HEADER="$ROOT/core/version.h"
 
-BETA=$(sed -n 's/^#define DGSCOPE_BETA "\([0-9][0-9]*\.[0-9][0-9]*\)"/\1/p' "$HEADER" | tr -d '\r')
+RELEASE=$(sed -n 's/^#define DGSCOPE_VERSION "\([0-9][0-9]*\.[0-9][0-9]*\)"/\1/p' "$HEADER" | tr -d '\r')
 BUILD=$(sed -n 's/^#define DGSCOPE_BUILD \([0-9][0-9]*\)/\1/p' "$HEADER" | tr -d '\r')
-VERSION=$(sed -n 's/^#define ZOYI_GUI_VERSION "\(.*\)"/\1/p' "$HEADER" | tr -d '\r')
+APP=$(sed -n 's/^#define ZOYI_GUI_VERSION "\(.*\)"/\1/p' "$HEADER" | tr -d '\r')
 
-[ -n "$BETA" ] || { echo "version-rc: DGSCOPE_BETA is missing" >&2; exit 1; }
+[ -n "$RELEASE" ] || { echo "version-rc: DGSCOPE_VERSION is missing" >&2; exit 1; }
 [ -n "$BUILD" ] || { echo "version-rc: DGSCOPE_BUILD is missing" >&2; exit 1; }
-[ -n "$VERSION" ] || { echo "version-rc: ZOYI_GUI_VERSION is missing" >&2; exit 1; }
+[ -n "$APP" ] || { echo "version-rc: ZOYI_GUI_VERSION is missing" >&2; exit 1; }
 
-case "$VERSION" in
+case "$APP" in
 *".$BUILD") ;;
-*) echo "version-rc: $VERSION does not end with .$BUILD" >&2; exit 1 ;;
+*) echo "version-rc: $APP does not end with .$BUILD" >&2; exit 1 ;;
 esac
 
-MAJOR=${BETA%%.*}
-MINOR=${BETA#*.}
+MAJOR=${RELEASE%%.*}
+MINOR=${RELEASE#*.}
 
 cat <<EOF
 #include <windows.h>
@@ -44,7 +44,7 @@ BEGIN
             VALUE "LegalCopyright", "MIT License"
             VALUE "OriginalFilename", "DGscope.exe"
             VALUE "ProductName", "DGscope"
-            VALUE "ProductVersion", "Beta $BETA"
+            VALUE "ProductVersion", "$RELEASE"
         END
     END
     BLOCK "VarFileInfo"

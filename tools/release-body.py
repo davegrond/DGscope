@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Compose the GitHub release body for a DGscope beta.
+"""Compose the GitHub release body for a DGscope release.
 
 Used by the tag workflow in .github/workflows/build.yml. The highlights live
-in release/<beta>.md; this script adds the standard intro, screenshot, build
+in release/<version>.md; this script adds the standard intro, screenshot, build
 link, download text and asset checksum. DGscope ships one Windows package:
 the standalone 64-bit executable for Windows 10 and 11.
 """
@@ -28,7 +28,7 @@ DOWNLOAD = (
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--beta", required=True, help="beta number, such as 1.17")
+    parser.add_argument("--release", required=True, help="release version, such as 1.0")
     parser.add_argument("--sha", required=True, help="commit the screenshots come from")
     parser.add_argument("--run", required=True, help="URL of the build and package run")
     parser.add_argument("--version", required=True, help="app version, such as 0.1.8+smooth.nl.139")
@@ -47,7 +47,7 @@ def main() -> int:
 
     body = (
         f"{INTRO}\n\n"
-        f"### New in Beta {args.beta}\n\n"
+        f"### New in DGscope {args.release}\n\n"
         f"{notes}\n\n"
         f"![The complete DGscope window](https://raw.githubusercontent.com/davegrond/DGscope/"
         f"{args.sha}/docs/beta/oscilloscope.png)\n\n"

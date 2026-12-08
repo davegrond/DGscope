@@ -42,8 +42,8 @@ body:
     id: version
     attributes:
       label: DGscope version
-      description: Shown in the status bar, for example Beta 1.22 (144).
-      placeholder: Beta 1.22 (144)
+      description: Shown in the status bar, for example DGscope 1.0 (161).
+      placeholder: DGscope 1.0 (161)
     validations:
       required: true
 
@@ -63,7 +63,7 @@ body:
     attributes:
       label: Checklist
       options:
-        - label: I used the latest beta from the releases page.
+        - label: I used the latest release from the releases page.
           required: true
         - label: I removed private information from the report.
           required: true

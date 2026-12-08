@@ -425,8 +425,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     : QMainWindow(parent)
     , m_verbose(verbose)
 {
-    setWindowTitle(QStringLiteral("%1 Beta %2 - ZOYI ZT703S / ZT706S")
-                       .arg(QLatin1String(DGSCOPE_APP_NAME), QLatin1String(DGSCOPE_BETA)));
+    setWindowTitle(QStringLiteral("%1 %2 - ZOYI ZT703S / ZT706S")
+                       .arg(QLatin1String(DGSCOPE_APP_NAME), QLatin1String(DGSCOPE_VERSION)));
     setWindowFlag(Qt::FramelessWindowHint);
     setAttribute(Qt::WA_TranslucentBackground);
     const QSettings preferences;
@@ -1641,8 +1641,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     auto *infoLayout = qobject_cast<QVBoxLayout *>(m_info->layout());
     infoLayout->addWidget(deviceField, 0, Qt::AlignLeft);
     infoLayout->addWidget(deviceValues);
-    auto *version = new QLabel(QStringLiteral("Beta %1 (build %2)\n%3")
-                                   .arg(QLatin1String(DGSCOPE_BETA))
+    auto *version = new QLabel(QStringLiteral("DGscope %1 (build %2)\n%3")
+                                   .arg(QLatin1String(DGSCOPE_VERSION))
                                    .arg(DGSCOPE_BUILD)
                                    .arg(QLatin1String(ZOYI_GUI_VERSION)),
                                m_info);
@@ -1747,14 +1747,14 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_statCore->setToolTip(tr("Klokfrequentie van de meter. Opnemen via USB vereist het snelle klokprofiel."));
     for (QLabel *l : {m_statLed, m_statTrig, m_statAcq, m_statCore})
         sb->addWidget(l);
-    auto *appVersion = new QLabel(QStringLiteral("%1 Beta %2 (%3)")
-                                      .arg(QLatin1String(DGSCOPE_APP_NAME), QLatin1String(DGSCOPE_BETA))
+    auto *appVersion = new QLabel(QStringLiteral("%1 %2 (%3)")
+                                      .arg(QLatin1String(DGSCOPE_APP_NAME), QLatin1String(DGSCOPE_VERSION))
                                       .arg(DGSCOPE_BUILD),
                                   sb);
     appVersion->setObjectName(QStringLiteral("appVersionLabel"));
     appVersion->setToolTip(tr("Versie van deze app") + QLatin1Char('\n')
-                           + QStringLiteral("Beta %1 (build %2) · %3")
-                                 .arg(QLatin1String(DGSCOPE_BETA))
+                           + QStringLiteral("DGscope %1 (build %2) · %3")
+                                 .arg(QLatin1String(DGSCOPE_VERSION))
                                  .arg(DGSCOPE_BUILD)
                                  .arg(QLatin1String(ZOYI_GUI_VERSION)));
     theme::setInlineStyle(appVersion, QStringLiteral("color:#64748b"));
@@ -2755,8 +2755,10 @@ void MainWindow::checkForUpdates()
                     release.value(QStringLiteral("tag_name")).toString());
                 if (version.isEmpty())
                     continue;
-                if (!updatecheck::isNewer(version, QLatin1String(DGSCOPE_BETA)))
-                    break;
+                const int build = updatecheck::buildFromBody(
+                    release.value(QStringLiteral("body")).toString());
+                if (!updatecheck::isNewerBuild(build, DGSCOPE_BUILD))
+                    continue;
                 if (QSettings().value(QStringLiteral("update/skip")).toString() == version)
                     break;
                 showUpdateChip(version, release.value(QStringLiteral("html_url")).toString());
@@ -2766,7 +2768,7 @@ void MainWindow::checkForUpdates()
     }
     QNetworkRequest request(QUrl(QStringLiteral(
         "https://api.github.com/repos/davegrond/DGscope/releases?per_page=10")));
-    request.setRawHeader("User-Agent", QByteArray("DGscope/") + QByteArray(DGSCOPE_BETA));
+    request.setRawHeader("User-Agent", QByteArray("DGscope/") + QByteArray(DGSCOPE_VERSION));
     request.setRawHeader("Accept", "application/vnd.github+json");
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::UserVerifiedRedirectPolicy);
     request.setTransferTimeout(15000);
@@ -2777,7 +2779,7 @@ void MainWindow::showUpdateChip(const QString &version, const QString &url)
 {
     if (url.isEmpty() || m_updateChip)
         return;
-    m_updateChip = new QPushButton(tr("Beta %1 beschikbaar").arg(version), this);
+    m_updateChip = new QPushButton(tr("DGscope %1 beschikbaar").arg(version), this);
     m_updateChip->setObjectName(QStringLiteral("updateChip"));
     m_updateChip->setFlat(true);
     m_updateChip->setCursor(Qt::PointingHandCursor);
@@ -2843,7 +2845,7 @@ void MainWindow::checkFirmwareUpdates()
     m_firmwareUpdateFetching = true;
     QNetworkRequest request(QUrl(QStringLiteral(
         "https://api.github.com/repos/bve/OpenOSC/releases?per_page=20")));
-    request.setRawHeader("User-Agent", QByteArray("DGscope/") + QByteArray(DGSCOPE_BETA));
+    request.setRawHeader("User-Agent", QByteArray("DGscope/") + QByteArray(DGSCOPE_VERSION));
     request.setRawHeader("Accept", "application/vnd.github+json");
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::UserVerifiedRedirectPolicy);
     request.setTransferTimeout(15000);
@@ -3758,8 +3760,8 @@ void MainWindow::showFeedback()
 {
     DiagnosticReportInput input;
     input.generatedAt = QDateTime::currentDateTime().toString(Qt::ISODate);
-    input.appVersion = QStringLiteral("%1 Beta %2 (build %3) · %4")
-                           .arg(QLatin1String(DGSCOPE_APP_NAME), QLatin1String(DGSCOPE_BETA))
+    input.appVersion = QStringLiteral("%1 %2 (build %3) · %4")
+                           .arg(QLatin1String(DGSCOPE_APP_NAME), QLatin1String(DGSCOPE_VERSION))
                            .arg(DGSCOPE_BUILD)
                            .arg(QLatin1String(ZOYI_GUI_VERSION));
 

@@ -2,8 +2,8 @@
 
 // The app's version: window title, status bar, device information page.
 #define DGSCOPE_APP_NAME "DGscope"
-// The beta and build this tree reports. tools/release.sh updates these
+// The public version and build this tree reports. tools/release.sh updates these
 // together with ZOYI_GUI_VERSION; tools/check-version.sh verifies they agree.
-#define DGSCOPE_BETA "1.37"
+#define DGSCOPE_VERSION "1.0"
 #define DGSCOPE_BUILD 160
-#define ZOYI_GUI_VERSION "0.1.8+smooth.nl.160"
+#define ZOYI_GUI_VERSION "1.0.0+release.160"

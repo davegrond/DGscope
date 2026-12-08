@@ -4,7 +4,7 @@
 
 Connect your OpenOSC-equipped scopemeter over USB and work on a larger screen. DGscope puts the controls where you would expect them on a bench oscilloscope, with dedicated channel, timebase and trigger controls next to the waveform. The app supports **English and Dutch**. Use the flag button in the toolbar to switch languages.
 
-**[Beta 1.37 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/beta-1.37-windows/DGscope-beta-1.37-windows-x64.exe)** · [Release notes](https://github.com/davegrond/DGscope/releases)
+**[DGscope 1.0 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/1.0-windows/DGscope-1.0-windows-x64.exe)** · [Release notes](https://github.com/davegrond/DGscope/releases)
 
 ![Oscilloscope with automatic time and voltage markers, a waveform overview and physical-style controls](docs/beta/oscilloscope.png)
 
@@ -81,7 +81,7 @@ The converter supports JPEG, PNG and BMP. See the [original OpenOSC Image Conver
 
 - **Windows 10 and 11:** Run the standalone 64-bit executable directly.
 
-DGscope checks once a day for a newer beta and shows a notice in the status bar. Click it to open the release page; right-click it to stop checking. When a meter is connected, DGscope also checks once a day whether OpenOSC has a newer release for that model. On the ZT703S the notice opens firmware maintenance; on the ZT706S it opens the OpenOSC release page. Right-click the notice to hide that version or stop firmware checks.
+DGscope checks once a day for a newer release and shows a notice in the status bar. Click it to open the release page; right-click it to stop checking. When a meter is connected, DGscope also checks once a day whether OpenOSC has a newer release for that model. On the ZT703S the notice opens firmware maintenance; on the ZT706S it opens the OpenOSC release page. Right-click the notice to hide that version or stop firmware checks.
 
 The meter needs [OpenOSC firmware](https://github.com/bve/OpenOSC/releases) with desktop SCPI support. Check the meter's high-speed clock setting if the app connects but no waveform data arrives.
 
@@ -91,25 +91,24 @@ Found a bug or have an idea? [Open an issue](https://github.com/davegrond/DGscop
 
 ## Build from source
 
-The app is written in C++17 and uses Qt Widgets, Serial Port, Network and zlib. The downloadable beta was built and tested on Windows. The source also contains build targets for macOS and Linux.
+The app is written in C++17 and uses Qt Widgets, Serial Port, Network and zlib. The downloadable Windows build was built and tested on Windows 10 and 11. The source also contains build targets for macOS and Linux.
 
-- **Windows:** Install [MSYS2](https://www.msys2.org/). From UCRT64, run `setup_msys2.sh` once, then `make`. Run `make test` to run the Windows regression tests without a connected instrument. Run `make screenshots` to rewrite the front-page screenshots in `docs/beta` from a simulated meter state. Before a release, `make release-links BETA=1.17` points only the download links above at the new tags; `make check-release-links` fails when a label and its URL disagree.
+- **Windows:** Install [MSYS2](https://www.msys2.org/). From UCRT64, run `setup_msys2.sh` once, then `make`. Run `make test` to run the Windows regression tests without a connected instrument. Run `make screenshots` to rewrite the front-page screenshots in `docs/beta` from a simulated meter state. Before a release, `make release-links VERSION=1.0` points only the download links above at the new tags; `make check-release-links` fails when a label and its URL disagree.
 - **macOS:** Install Qt with Homebrew and run `make -f Makefile.mac zip`.
 - **Linux:** Install `qt6-base-dev`, `libqt6serialport6-dev` and `zlib1g-dev`, then run `make -f Makefile.linux`.
 
 ## Releasing
 
-Write the release highlights in `release/1.17.md`, then run this from the UCRT64 shell:
+Write the release highlights in `release/1.0.md`, then run this from the UCRT64 shell:
 
-    make publish BETA=1.17
+    make publish VERSION=1.0
 
 This preflights the current tree, bumps `core/version.h`, points the download
 links above at the new tags, regenerates the screenshots in `docs/beta`,
-prepends `CHANGELOG.md`, commits, tags and pushes the release, then waits for
-the tag workflow and verifies the attached Windows executable, its build number
-and SHA-256. The workflow creates a private draft and publishes it only after
-the asset has been checked. Use `make release` to prepare and push without
-waiting, or `make verify-release BETA=1.17` to check an existing release. Use
+prepends `CHANGELOG.md`, commits, tags and pushes the release. The tag
+workflow builds the Windows package, verifies the draft and publishes it. Use
+`make release` to prepare and push without the workflow check, or
+`make verify-release VERSION=1.0` to check an existing release. Use
 `make screenshots` or `make release-links` for those steps on their own.
 
 ## Credits and license

@@ -1,34 +1,37 @@
 #include "updatecheck.h"
 
 #include <QRegularExpression>
-#include <QStringList>
 
 namespace updatecheck {
 
 QString versionFromTag(const QString &tag)
 {
-    static const QRegularExpression pattern(QStringLiteral("\\Abeta-(\\d+)\\.(\\d+)-windows\\z"));
+    static const QRegularExpression pattern(
+        QStringLiteral("\\A(?:beta-)?(\\d+)\\.(\\d+)-windows\\z"));
     const auto match = pattern.match(tag);
     if (!match.hasMatch())
         return {};
     return match.captured(1) + QLatin1Char('.') + match.captured(2);
 }
 
-bool isNewer(const QString &candidate, const QString &current)
+int buildFromBody(const QString &body)
 {
-    const QStringList next = candidate.split(QLatin1Char('.'));
-    const QStringList known = current.split(QLatin1Char('.'));
-    if (next.size() != 2 || known.size() != 2)
-        return false;
-    bool nextOk = false;
-    bool knownOk = false;
-    const int nextMajor = next[0].toInt(&nextOk);
-    const int nextMinor = next[1].toInt(&nextOk);
-    const int knownMajor = known[0].toInt(&knownOk);
-    const int knownMinor = known[1].toInt(&knownOk);
-    if (!nextOk || !knownOk)
-        return false;
-    return nextMajor != knownMajor ? nextMajor > knownMajor : nextMinor > knownMinor;
+    static const QRegularExpression line(QStringLiteral("Build: `([^`]+)`"));
+    const auto match = line.match(body);
+    if (!match.hasMatch())
+        return 0;
+    static const QRegularExpression digits(QStringLiteral("(\\d+)\\z"));
+    const auto number = digits.match(match.captured(1));
+    if (!number.hasMatch())
+        return 0;
+    bool ok = false;
+    const int build = number.captured(1).toInt(&ok);
+    return ok ? build : 0;
+}
+
+bool isNewerBuild(int candidate, int current)
+{
+    return candidate > current;
 }
 
 } // namespace updatecheck

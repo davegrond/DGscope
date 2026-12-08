@@ -2,14 +2,17 @@
 
 #include <QString>
 
-// Version handling for the daily "new beta" notice. Free of widgets and
+// Version handling for the daily "new release" notice. Free of widgets and
 // network code so the regression tests can cover it directly.
 namespace updatecheck {
 
-// "beta-1.27-windows" -> "1.27"; any other tag -> empty.
+// "1.0-windows" or "beta-1.27-windows" -> "1.0" / "1.27"; any other tag -> empty.
 QString versionFromTag(const QString &tag);
 
-// True when candidate is a later major.minor than current.
-bool isNewer(const QString &candidate, const QString &current);
+// Build number from a release body's "Build: `1.0.0+release.161`" line, or 0.
+int buildFromBody(const QString &body);
+
+// True when candidate is a later build than current.
+bool isNewerBuild(int candidate, int current);
 
 } // namespace updatecheck

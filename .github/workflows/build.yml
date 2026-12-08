@@ -60,15 +60,15 @@ jobs:
         shell: pwsh
         run: |
           $header = Get-Content core/version.h -Raw
-          $beta = [regex]::Match($header, '#define DGSCOPE_BETA "([0-9]+\.[0-9]+)"').Groups[1].Value
+          $release = [regex]::Match($header, '#define DGSCOPE_VERSION "([0-9]+\.[0-9]+)"').Groups[1].Value
           $build = [regex]::Match($header, '#define DGSCOPE_BUILD ([0-9]+)').Groups[1].Value
           $info = (Get-Item build/win/DGscope.exe).VersionInfo
-          if ($beta -eq '' -or $build -eq '') { throw 'version macros not found' }
-          if ($info.FileVersionRaw -ne [version]"$beta.0.$build") {
-            throw "FileVersion $($info.FileVersionRaw) != $beta.0.$build"
+          if ($release -eq '' -or $build -eq '') { throw 'version macros not found' }
+          if ($info.FileVersionRaw -ne [version]"$release.0.$build") {
+            throw "FileVersion $($info.FileVersionRaw) != $release.0.$build"
           }
-          if ($info.ProductVersion -notlike "Beta $beta*") {
-            throw "ProductVersion $($info.ProductVersion) does not start with Beta $beta"
+          if ($info.ProductVersion -ne $release) {
+            throw "ProductVersion $($info.ProductVersion) != $release"
           }
           if ($info.ProductName -ne 'DGscope') { throw "ProductName $($info.ProductName)" }
           if ($info.OriginalFilename -ne 'DGscope.exe') { throw "OriginalFilename $($info.OriginalFilename)" }
@@ -84,7 +84,7 @@ jobs:
           path: DGscope-windows.zip
 
   macos:
-    # Manual only: the beta ships for Windows, and these builds cost minutes
+    # Manual only: the release ships for Windows, and these builds cost minutes
     # on every push. Start the workflow by hand to check the source targets.
     if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
@@ -173,7 +173,7 @@ jobs:
         run: make -j4 -f Makefile.linux
 
   publish:
-    # A release-1.17 tag publishes the Windows 10/11 release with its executable.
+    # A release-1.0 tag publishes the Windows 10/11 release with its executable.
     if: startsWith(github.ref, 'refs/tags/release-')
     needs: [readme-links, windows]
     runs-on: ubuntu-latest
@@ -186,31 +186,31 @@ jobs:
       - name: Prepare assets
         run: |
           set -euo pipefail
-          BETA="${GITHUB_REF_NAME#release-}"
+          RELEASE="${GITHUB_REF_NAME#release-}"
           mkdir -p out
           (cd dist-windows && unzip -q DGscope-windows.zip DGscope.exe)
-          mv dist-windows/DGscope.exe "out/DGscope-beta-${BETA}-windows-x64.exe"
+          mv dist-windows/DGscope.exe "out/DGscope-${RELEASE}-windows-x64.exe"
       - name: Compose release notes
         run: |
           set -euo pipefail
-          BETA="${GITHUB_REF_NAME#release-}"
+          RELEASE="${GITHUB_REF_NAME#release-}"
           VERSION=$(sed -n 's/^#define ZOYI_GUI_VERSION "\(.*\)"/\1/p' core/version.h)
-          EXE_SHA=$(sha256sum "out/DGscope-beta-${BETA}-windows-x64.exe" | cut -d' ' -f1)
+          EXE_SHA=$(sha256sum "out/DGscope-${RELEASE}-windows-x64.exe" | cut -d' ' -f1)
           RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          python3 tools/release-body.py --beta "$BETA" --sha "$GITHUB_SHA" \
+          python3 tools/release-body.py --release "$RELEASE" --sha "$GITHUB_SHA" \
             --run "$RUN_URL" --version "$VERSION" --asset-sha "$EXE_SHA" \
-            --notes "release/${BETA}.md" > out/windows.md
+            --notes "release/${RELEASE}.md" > out/windows.md
       - name: Create the draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          BETA="${GITHUB_REF_NAME#release-}"
-          TAG="beta-${BETA}-windows"
+          RELEASE="${GITHUB_REF_NAME#release-}"
+          TAG="${RELEASE}-windows"
           # A failed attempt can leave a draft behind, tagged or untagged.
           # Remove those before attaching a fresh draft to the tag.
           gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100"\
-            | jq -r --arg tag "$TAG" --arg prefix "DGscope Beta ${BETA} "\
+            | jq -r --arg tag "$TAG" --arg prefix "DGscope ${RELEASE} "\
                 '.[] | select(.draft and ((.tag_name == $tag) or (.name | startswith($prefix)))) | .id'\
             | while read -r id; do
                 if [ -n "$id" ]; then
@@ -227,18 +227,18 @@ jobs:
           # ignores --target when the tag already exists. Drop it so the tag
           # is created at this commit.
           gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}" >/dev/null 2>&1 || true
-          gh release create "$TAG" "out/DGscope-beta-${BETA}-windows-x64.exe"\
-            --draft --title "DGscope Beta ${BETA} – Windows 10 and 11 (64-bit)"\
-            --notes-file out/windows.md --prerelease --target "$GITHUB_SHA"
+          gh release create "$TAG" "out/DGscope-${RELEASE}-windows-x64.exe"\
+            --draft --title "DGscope ${RELEASE} – Windows 10 and 11 (64-bit)"\
+            --notes-file out/windows.md --target "$GITHUB_SHA"
 
       - name: Verify the draft asset
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          BETA="${GITHUB_REF_NAME#release-}"
-          TAG="beta-${BETA}-windows"
-          ASSET="DGscope-beta-${BETA}-windows-x64.exe"
+          RELEASE="${GITHUB_REF_NAME#release-}"
+          TAG="${RELEASE}-windows"
+          ASSET="DGscope-${RELEASE}-windows-x64.exe"
           EXPECTED_SHA=$(awk '/^SHA-256: / {gsub(/`/, "", $2); print $2}' out/windows.md)
           [ -n "$EXPECTED_SHA" ] || { echo "publish: no SHA-256 in the release body" >&2; exit 1; }
           # The releases/tags endpoint does not return drafts, so select the
@@ -266,8 +266,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          BETA="${GITHUB_REF_NAME#release-}"
-          TAG="beta-${BETA}-windows"
+          RELEASE="${GITHUB_REF_NAME#release-}"
+          TAG="${RELEASE}-windows"
           [ -n "${RELEASE_ID:-}" ] || { echo "publish: no verified draft" >&2; exit 1; }
           gh api --method PATCH "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" -F draft=false >/dev/null
           [ "$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" --jq '.draft')" = false ]\

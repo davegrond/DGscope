@@ -84,35 +84,35 @@ test: $(TEST_TARGET)
 check-version:
 	sh tools/check-version.sh
 
-# Release preparation: point the README download links at the new beta
+# Release preparation: point the README download links at the new release
 # tags, labels and URLs in one edit. CI runs --check so a hand-edited line
 # cannot ship a label that disagrees with its URL.
-BETA ?=
+VERSION ?=
 
 release-links:
-	@if [ -z "$(BETA)" ]; then echo "usage: make release-links BETA=1.16"; exit 2; fi
-	sh tools/release-links.sh "$(BETA)"
+	@if [ -z "$(VERSION)" ]; then echo "usage: make release-links VERSION=1.0"; exit 2; fi
+	sh tools/release-links.sh "$(VERSION)"
 
 check-release-links:
 	sh tools/release-links.sh --check
 
-# One command prepares a beta: version, README links, screenshots, changelog,
+# One command prepares a release: version, README links, screenshots, changelog,
 # commit, tag and push. The tag workflow publishes the Windows 10/11 release.
 release:
-	@if [ -z "$(BETA)" ]; then echo "usage: make release BETA=1.17 [RELEASE_ARGS=--yes]"; exit 2; fi
-	bash tools/release.sh "$(BETA)" --notes "release/$(BETA).md" $(RELEASE_ARGS)
+	@if [ -z "$(VERSION)" ]; then echo "usage: make release VERSION=1.0 [RELEASE_ARGS=--yes]"; exit 2; fi
+	bash tools/release.sh "$(VERSION)" --notes "release/$(VERSION).md" $(RELEASE_ARGS)
 
 # Full publication: release, then leave the tag workflow to verify the draft
 # asset and publish. A fresh-download check is optional afterwards:
-#   make verify-release BETA=1.17
+#   make verify-release VERSION=1.0
 publish:
-	@if [ -z "$(BETA)" ]; then echo "usage: make publish BETA=1.17"; exit 2; fi
-	bash tools/release.sh "$(BETA)" --notes "release/$(BETA).md" --yes
+	@if [ -z "$(VERSION)" ]; then echo "usage: make publish VERSION=1.0"; exit 2; fi
+	bash tools/release.sh "$(VERSION)" --notes "release/$(VERSION).md" --yes
 
 # Check an already published release without preparing a new one.
 verify-release:
-	@if [ -z "$(BETA)" ]; then echo "usage: make verify-release BETA=1.17"; exit 2; fi
-	bash tools/verify-release.sh "$(BETA)"
+	@if [ -z "$(VERSION)" ]; then echo "usage: make verify-release VERSION=1.0"; exit 2; fi
+	bash tools/verify-release.sh "$(VERSION)"
 
 PANELSHOT_TARGET := $(BUILD)/panelshot.exe
 PANELSHOT_OBJ := $(BUILD)/tools/panelshot.o

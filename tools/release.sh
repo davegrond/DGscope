@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Prepare one DGscope beta and let the tag workflow publish it.
+# Prepare one DGscope release and let the tag workflow publish it.
 #
-#   make release BETA=1.17
+#   make release VERSION=1.17
 #   bash tools/release.sh 1.17 --yes
 #
 # The steps are deliberately the same every round:
 #   1. preflight the current build, tests, version and README links
 #   2. bump the build number in core/version.h
-#   3. point the README download links at beta-1.17
+#   3. point the README download links at 1.17-windows
 #   4. regenerate the front-page screenshots from a simulated meter state
 #   5. prepend the highlights from release/1.17.md to CHANGELOG.md
 #   6. commit, tag release-1.17, push branch and tag
 #   7. restore the prepared files if a step before the commit fails
 #
 # The tag workflow (.github/workflows/build.yml) builds the Windows package and
-# creates beta-1.17-windows with its asset, body and checksum.
+# creates 1.17-windows with its asset, body and checksum.
 #
 # Run from the UCRT64 shell so make/g++ and the static Qt kit are on PATH.
 set -euo pipefail
@@ -22,7 +22,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
-BETA=
+RELEASE=
 NOTES=
 DO_BUILD=1
 DO_SCREENSHOTS=1
@@ -34,11 +34,11 @@ COMMITTED=0
 
 usage() {
     cat <<'EOF'
-usage: make release BETA=1.17
+usage: make release VERSION=1.17
        bash tools/release.sh 1.17 [options]
 
 Options:
-  --notes FILE        release highlights (default: release/<beta>.md)
+  --notes FILE        release highlights (default: release/<version>.md)
   --no-build          skip preflight build/tests, build and screenshots
   --no-screenshots    keep the screenshots already in docs/beta
   --no-push           prepare and commit locally, but do not push
@@ -100,19 +100,19 @@ while [ $# -gt 0 ]; do
         die "unknown option $1"
         ;;
     *)
-        [ -z "$BETA" ] || die "give exactly one beta number"
-        BETA=$1
+        [ -z "$RELEASE" ] || die "give exactly one version number"
+        RELEASE=$1
         shift
         ;;
     esac
 done
 
-[ -n "$BETA" ] || {
+[ -n "$RELEASE" ] || {
     usage >&2
     exit 2
 }
-printf '%s\n' "$BETA" | grep -qE '^[0-9]+\.[0-9]+$' || die "beta must look like 1.17"
-[ -n "$NOTES" ] || NOTES="release/$BETA.md"
+printf '%s\n' "$RELEASE" | grep -qE '^[0-9]+\.[0-9]+$' || die "version must look like 1.0"
+[ -n "$NOTES" ] || NOTES="release/$RELEASE.md"
 [ -f "$NOTES" ] && [ -s "$NOTES" ] || die "write the release highlights in $NOTES first"
 
 [ -z "$(git status --porcelain)" ] || die "the working tree is not clean"
@@ -120,11 +120,11 @@ printf '%s\n' "$BETA" | grep -qE '^[0-9]+\.[0-9]+$' || die "beta must look like 
 git fetch fork --quiet
 [ "$(git rev-parse HEAD)" = "$(git rev-parse fork/smooth-nl)" ] \
     || die "smooth-nl is not in sync with fork/smooth-nl"
-if git ls-remote --exit-code --tags fork "refs/tags/release-$BETA" >/dev/null 2>&1; then
-    die "tag release-$BETA already exists"
+if git ls-remote --exit-code --tags fork "refs/tags/release-$RELEASE" >/dev/null 2>&1; then
+    die "tag release-$RELEASE already exists"
 fi
-if git ls-remote --exit-code --tags fork "refs/tags/beta-$BETA-windows" >/dev/null 2>&1; then
-    die "release beta-$BETA-windows already exists"
+if git ls-remote --exit-code --tags fork "refs/tags/$RELEASE-windows" >/dev/null 2>&1; then
+    die "release $RELEASE-windows already exists"
 fi
 
 VERSION=$(sed -n 's/^#define ZOYI_GUI_VERSION "\(.*\)"/\1/p' core/version.h | tr -d '\r')
@@ -134,7 +134,7 @@ PREFIX=${VERSION%.*}
 NEW_BUILD=$((BUILD + 1))
 NEW_VERSION="$PREFIX.$NEW_BUILD"
 
-echo "DGscope Beta $BETA"
+echo "DGscope $RELEASE"
 echo "  version:   $VERSION -> $NEW_VERSION"
 echo "  notes:     $NOTES"
 echo "  build:     $([ "$DO_BUILD" = 1 ] && echo yes || echo no)"
@@ -154,10 +154,10 @@ sh tools/release-links.sh --check
 
 MUTATED=1
 sed -i "s/^#define ZOYI_GUI_VERSION \".*\"/#define ZOYI_GUI_VERSION \"$NEW_VERSION\"/" core/version.h
-sed -i "s/^#define DGSCOPE_BETA \".*\"/#define DGSCOPE_BETA \"$BETA\"/" core/version.h
+sed -i "s/^#define DGSCOPE_VERSION \".*\"/#define DGSCOPE_VERSION \"$RELEASE\"/" core/version.h
 sed -i "s/^#define DGSCOPE_BUILD [0-9][0-9]*/#define DGSCOPE_BUILD $NEW_BUILD/" core/version.h
-sh tools/check-version.sh --beta "$BETA"
-sh tools/release-links.sh "$BETA"
+sh tools/check-version.sh --version "$RELEASE"
+sh tools/release-links.sh "$RELEASE"
 
 # Build after the bump so the screenshots show the version being released.
 if [ "$DO_BUILD" = 1 ]; then
@@ -170,7 +170,7 @@ fi
 
 ENTRY=$(mktemp)
 {
-    echo "## Beta $BETA – $(date +%F)"
+    echo "## DGscope $RELEASE – $(date +%F)"
     echo
     sed -e 's/[[:space:]]*$//' "$NOTES"
     echo
@@ -194,24 +194,24 @@ rm -f "$ENTRY"
 
 git add -A
 git commit -m "$(cat <<EOF
-Prepare Beta $BETA downloads
+Prepare DGscope $RELEASE downloads
 
 Version $NEW_VERSION, README links, refreshed screenshots and changelog for
-the Beta $BETA release. The release-$BETA tag lets CI build and publish the
-Windows 10/11 package.
+the DGscope $RELEASE release. The release-$RELEASE tag lets CI build, verify
+and publish the Windows 10/11 package.
 EOF
 )"
 COMMITTED=1
-if ! git tag -a "release-$BETA" -m "DGscope Beta $BETA"; then
-    die "commit is kept; remove the stale tag release-$BETA or choose a new beta"
+if ! git tag -a "release-$RELEASE" -m "DGscope $RELEASE"; then
+    die "commit is kept; remove the stale tag release-$RELEASE or choose a new version"
 fi
 
 if [ "$DO_PUSH" = 0 ]; then
-    echo "prepared locally; push smooth-nl and release-$BETA to publish"
+    echo "prepared locally; push smooth-nl and release-$RELEASE to publish"
     exit 0
 fi
 if [ "$ASSUME_YES" = 0 ] && [ -t 0 ]; then
-    read -r -p "Push smooth-nl and release-$BETA? [y/N] " answer
+    read -r -p "Push smooth-nl and release-$RELEASE? [y/N] " answer
     case $answer in
     y | Y | yes | YES) ;;
     *) die "not pushed" ;;
@@ -219,15 +219,15 @@ if [ "$ASSUME_YES" = 0 ] && [ -t 0 ]; then
 fi
 
 if ! git push fork smooth-nl; then
-    die "commit and tag are kept; retry git push fork smooth-nl and git push fork release-$BETA"
+    die "commit and tag are kept; retry git push fork smooth-nl and git push fork release-$RELEASE"
 fi
-if ! git push fork "release-$BETA"; then
-    die "commit and tag are kept; retry git push fork release-$BETA"
+if ! git push fork "release-$RELEASE"; then
+    die "commit and tag are kept; retry git push fork release-$RELEASE"
 fi
 echo
 echo "Pushed. The tag workflow verifies the draft and publishes:"
-echo "  https://github.com/davegrond/DGscope/releases/tag/beta-$BETA-windows"
+echo "  https://github.com/davegrond/DGscope/releases/tag/$RELEASE-windows"
 echo "  https://github.com/davegrond/DGscope/actions"
-echo "A fresh-download check is optional: make verify-release BETA=$BETA"
+echo "A fresh-download check is optional: make verify-release VERSION=$RELEASE"
 echo
-echo "Verify with: make verify-release BETA=$BETA"
+echo "Verify with: make verify-release VERSION=$RELEASE"
