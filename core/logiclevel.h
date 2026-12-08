@@ -13,8 +13,8 @@ enum class State {
     Unknown,  // no usable data (too short, no samples)
     High,     // static TTL high
     Low,      // static TTL low
-    Square,   // square wave with TTL levels
-    NotTtl,   // digital-looking, but the levels are not TTL
+    Square,   // digital square with two stable levels
+    NotTtl,   // a steady level between the usual TTL thresholds
     Floating, // no stable two-level signal (noise, analog, ...)
 };
 
@@ -34,7 +34,7 @@ struct Result {
     double high = 0.0;  // V, centre of the high plateau
     double noise = 0.0; // V RMS within both plateaus
     double mean = 0.0;  // V, average of the window (for a floating ?)
-    double confidence = 0.0; // 0..1, grows with the TTL margin
+    double confidence = 0.0; // 0..1, grows with a clean separation
     QVector<Run> runs;  // filled for Square and NotTtl
     const char *reason = "no data";
 };
@@ -42,7 +42,7 @@ struct Result {
 Result classify(const QVector<float> &volts, double sampleSec);
 
 // Overlay text: "1" for a high or square line, "0" for a static low and "?"
-// when the line is not a TTL logic level. Empty for Unknown.
+// for a floating or ambiguous line. Empty for Unknown.
 QString badge(State state);
 
 // Overlay text for one plateau: 1/0 for a TTL square, ? when the levels are

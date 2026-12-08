@@ -549,7 +549,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_logicLevels->setChecked(preferences.value(QStringLiteral("analysis/logicLevels"), false).toBool());
     InstrumentLed::onButton(m_logicLevels);
     m_logicLevels->setToolTip(tr("Logische niveaus") + QLatin1Char('\n')
-        + tr("Toon 1 en 0 bij een digitaal signaal met TTL-niveaus, of ? als de niveaus niet kloppen."));
+        + tr("Toon 1 en 0 bij een digitaal signaal met twee stabiele niveaus, of ? bij een zwevend of onduidelijk signaal."));
     connect(m_logicLevels, &QPushButton::toggled, this, [this](bool on) {
         QSettings().setValue(QStringLiteral("analysis/logicLevels"), on);
         // A custom-painted toolbar button keeps its first style until it is
@@ -1041,11 +1041,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         m_meterSettingsOpen = on && m_modeWant.isEmpty();
         if (m_meterSettingsOpen) {
             m_meterThemeOpen = false;
-            // Scope and multimeter settings only work in their own mode, so open the page for the mode the meter is in.
-            const int tab = m_meterMode == QLatin1String("DMM") ? 2
-                          : m_meterMode == QLatin1String("SCOP") ? 0 : -1;
-            if (tab >= 0)
-                m_meterTabs->setCurrentIndex(tab);
+            // Scope and multimeter settings only work in their own mode, so show the page for the mode the meter is in.
+            updateMeterSettingsTabs();
         }
         showInstrumentPanel();
         updateLowerPanels();
@@ -3024,6 +3021,7 @@ void MainWindow::onOpened(const QString &port)
     // 5: the mode picks the page and whether the scope pump runs. Firmware
     // with no SYST:MODE? (or a lost reply): scope after 2.5 s.
     m_meterMode.clear();
+    updateMeterSettingsTabs();
     emit wantRequest(3, QStringLiteral("SYST:MODE?"), false);
     m_parallel = m_parTried = m_parKnown = false; // m_parOurs survives a lost link
     m_parAsks = 1;
@@ -3306,6 +3304,7 @@ void MainWindow::onClosed()
     m_shotAct->setEnabled(false);
     m_remoteAct->setEnabled(false);
     m_meterMode.clear();
+    updateMeterSettingsTabs();
     m_dmm->setActive(false);
     m_gen->setActive(false);
     m_capTimer->stop();
@@ -3581,6 +3580,24 @@ void MainWindow::updateLowerPanels()
     m_analysis->setActive(analysis);
 }
 
+void MainWindow::updateMeterSettingsTabs()
+{
+    if (!m_meterTabs)
+        return;
+    // The scope and multimeter pages only work in their own mode, so the mode
+    // the meter is in decides which of the two is offered at all.
+    constexpr int scopeTab = 0;
+    constexpr int dmmTab = 2;
+    const bool scope = m_meterMode == QLatin1String("SCOP");
+    const bool dmm = m_meterMode == QLatin1String("DMM");
+    m_meterTabs->setTabVisible(scopeTab, !dmm);
+    m_meterTabs->setTabVisible(dmmTab, !scope);
+    if (scope)
+        m_meterTabs->setCurrentIndex(scopeTab);
+    else if (dmm)
+        m_meterTabs->setCurrentIndex(dmmTab);
+}
+
 void MainWindow::setMeterMode(const QString &mode, bool refresh)
 {
     if (!m_online || m_modeSwitching || (!m_modeWant.isEmpty() && mode != m_modeWant))
@@ -3593,7 +3610,10 @@ void MainWindow::setMeterMode(const QString &mode, bool refresh)
         m_gen->setScopeCapture(m_view->frame());
     m_modeWant.clear();
     const bool scope = mode == QLatin1String("SCOP");
+    const bool modeChanged = mode != m_meterMode;
     m_meterMode = mode;
+    if (modeChanged)
+        updateMeterSettingsTabs();
     m_spectrumAct->setEnabled(scope);
     m_bodeAct->setEnabled(scope);
     for (QPushButton *b : {m_run, m_arm, m_center, m_force, m_autoscale})

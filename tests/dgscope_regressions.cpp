@@ -706,15 +706,15 @@ void checkLogicLevels()
             "a 3.3 V square is TTL compatible");
 
     const auto lv18 = logiclevel::classify(square(0.0, 1.8), 1e-6);
-    require(lv18.state == logiclevel::State::NotTtl, "a 1.8 V square is not TTL");
-    require(logiclevel::badge(lv18.state) == "?", "a non-TTL square shows ?");
-    require(!lv18.runs.isEmpty()
-            && logiclevel::runBadge(lv18.state, true) == "?"
-            && logiclevel::runBadge(lv18.state, false) == "?",
-            "a non-TTL square keeps the runs but labels them ?");
+    require(lv18.state == logiclevel::State::Square,
+            "a 1.8 V square is a digital square with its own levels");
+    require(lv18.runs.size() == 80, "the 1.8 V square labels every plateau too");
+    require(logiclevel::runBadge(lv18.state, true) == "1"
+            && logiclevel::runBadge(lv18.state, false) == "0",
+            "a 1.8 V logic high gets 1 and its low gets 0");
 
-    require(logiclevel::classify(square(-5.0, 5.0), 1e-6).state == logiclevel::State::NotTtl,
-            "an RS-232 level is not TTL");
+    require(logiclevel::classify(square(-5.0, 5.0), 1e-6).state == logiclevel::State::Square,
+            "each channel decides from its own levels, not a fixed TTL family");
 
     QVector<float> sine(4000);
     for (int i = 0; i < sine.size(); ++i)

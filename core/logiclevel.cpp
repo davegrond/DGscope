@@ -243,23 +243,13 @@ Result classify(const QVector<float> &volts, double sampleSec)
 
     findRuns(r, s, step, sampleSec);
 
-    const double marginLow = kLowMax - low;
-    const double marginHigh = high - kHighMin;
-    const bool ttl = low >= -0.3 && low <= kLowMax
-                     && high >= kHighMin && high <= kHighMax
-                     && sep >= (kHighMin - kLowMax)
-                     && 3.0 * noise <= qMin(marginLow, marginHigh);
-    if (!ttl) {
-        r.state = State::NotTtl;
-        r.reason = "not TTL";
-        return r;
-    }
-
-    const double margin = qMin(marginLow, marginHigh);
+    // The two plateaus are this channel's own logic levels. A 1.8 V or 3.3 V
+    // family is just as digital as a 5 V TTL line, so never apply one family's
+    // absolute thresholds to another channel.
     const double clean = 1.0 - qBound(0.0, noise / qMax(sep, 0.5), 1.0);
     r.state = State::Square;
-    r.confidence = qBound(0.0, margin / 0.8, 1.0) * qBound(0.0, clean, 1.0);
-    r.reason = "TTL square";
+    r.confidence = qBound(0.0, clean, 1.0);
+    r.reason = "digital square";
     return r;
 }
 
