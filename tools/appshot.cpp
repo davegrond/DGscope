@@ -194,7 +194,7 @@ int main(int argc, char **argv)
                                           QStringLiteral("Window height in pixels."),
                                           QStringLiteral("px"), QStringLiteral("960"));
     const QCommandLineOption logicOption({QStringLiteral("logic")},
-        QStringLiteral("Show the logic-level badges: a TTL square on CH1 and a non-TTL square on CH2."));
+        QStringLiteral("Show the logic-level badges: a 3.3 V square on CH1 and a 1.8 V square on CH2, at different frequencies."));
     const QCommandLineOption rippleOption({QStringLiteral("ripple")},
         QStringLiteral("Show the ripple overlay: a 100 mV ripple on a 5 V rail with its Vpp badge."));
     parser.addOptions({out, off, themeOption, languageOption, widthOption, heightOption, virtualOption,
@@ -257,10 +257,11 @@ int main(int argc, char **argv)
     double dockScal = 0.1, dockOffs = 0.0;
 
     if (parser.isSet(logicOption)) {
+        // Different periods so the per-pulse labels of the two channels do not
+        // line up and hide each other in the documentation screenshot.
         for (int i = 0; i < shown.ch[0].v.size(); ++i) {
-            const bool high = (i % 400) < 200;
-            shown.ch[0].v[i] = high ? 3.3f : 0.0f;
-            shown.ch[1].v[i] = high ? 1.8f : 0.0f;
+            shown.ch[0].v[i] = (i % 800) < 400 ? 3.3f : 0.0f; // 1 kHz
+            shown.ch[1].v[i] = (i % 500) < 250 ? 1.8f : 0.0f; // 1.6 kHz
         }
         for (int c = 0; c < 2; ++c) {
             shown.ch[c].vdiv = 0.5;

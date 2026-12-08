@@ -28,9 +28,9 @@ These screenshots show the English interface with example measurements. The app 
 | --- | --- |
 | [![Square-wave preview and generator settings](docs/beta/signal-generator.png)](docs/beta/signal-generator.png) | [![Large multimeter reading with colour bar and history](docs/beta/multimeter.png)](docs/beta/multimeter.png) |
 
-**1/0 logic levels** · The **1/0** button puts a **1** at the top of every high pulse and a **0** at the bottom of every low pulse. Each channel uses its own high and low levels, so a 3.3 V and a 1.8 V logic family are both labelled period by period; a floating or analog line gets **?** at its own level.
+**1/0 logic levels** · The **1/0** button puts a **1** at the top of every high pulse and a **0** at the bottom of every low pulse. Each channel uses its own high and low levels, so a 3.3 V and a 1.8 V logic family are both labelled period by period, each at its own frequency; a floating or analog line gets **?** at its own level.
 
-[![Logic-level 1 and 0 badges above and below every pulse on two digital channels](docs/beta/logic-levels.png)](docs/beta/logic-levels.png)
+[![Logic-level 1 and 0 badges above and below every pulse on two digital channels at different frequencies](docs/beta/logic-levels.png)](docs/beta/logic-levels.png)
 
 **Ripple** · The **Ripple** button finds the periodic ripple on a supply and draws its top and bottom markers with a Vpp and frequency badge. A **?** replaces the reading when noise, clipping or too little vertical resolution makes the measurement unreliable.
 
