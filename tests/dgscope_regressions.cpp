@@ -2403,6 +2403,24 @@ void checkPhoneApi()
                 == 200,
             "the frame honours the column count");
 
+    // The pump asks for CH1 and CH2 in the same cycle. A 4 Hz clock shared by
+    // both channels sent CH1 and dropped CH2 every time, so the phone showed
+    // dashes for the second trace.
+    const auto hasMeas = [&messages](int channel) {
+        for (const QString &text : messages) {
+            const QJsonObject message = QJsonDocument::fromJson(text.toUtf8()).object();
+            if (message.value(QStringLiteral("type")).toString() != QLatin1String("meas"))
+                continue;
+            if (message.value(QStringLiteral("channel")).toInt() == channel)
+                return true;
+        }
+        return false;
+    };
+    require(waitFor([&hasMeas] { return hasMeas(1); }, 8000),
+            "measurements reach the client for channel 1");
+    require(waitFor([&hasMeas] { return hasMeas(2); }, 8000),
+            "measurements reach the client for channel 2");
+
     socket.sendTextMessage(QStringLiteral(
         "{\"type\":\"cmd\",\"id\":7,\"op\":\"run\",\"arguments\":{}}"));
     require(waitFor([&messages] {

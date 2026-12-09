@@ -70,7 +70,9 @@ private:
         QSet<QString> streams;
         qint64 lastFrameMs = -1;
         qint64 lastStateMs = -1;
-        qint64 lastMeasMs = -1;
+        // One clock per channel: the pump asks for both channels in the same
+        // cycle, so a single clock sent CH1 and dropped CH2 every time.
+        qint64 lastMeasMs[2] = {-1, -1};
     };
 
     void onText(Client *client, const QString &text);

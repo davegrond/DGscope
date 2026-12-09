@@ -208,7 +208,8 @@ void RemoteApi::onSubscribe(Client *client, const QJsonObject &message)
     client->subscribed = true;
     client->lastFrameMs = -1;
     client->lastStateMs = -1;
-    client->lastMeasMs = -1;
+    client->lastMeasMs[0] = -1;
+    client->lastMeasMs[1] = -1;
     QJsonObject ack;
     ack.insert(QStringLiteral("type"), QStringLiteral("subscribed"));
     ack.insert(QStringLiteral("fps"), fps);
@@ -347,6 +348,8 @@ void RemoteApi::onMeas(int channel, const meas::Result &result)
 {
     if (!m_hub || m_clients.isEmpty())
         return;
+    if (channel < 0 || channel > 1)
+        return;
     const qint64 now = m_clock.elapsed();
     QJsonObject message;
     message.insert(QStringLiteral("type"), QStringLiteral("meas"));
@@ -356,9 +359,12 @@ void RemoteApi::onMeas(int channel, const meas::Result &result)
     for (Client *client : m_clients) {
         if (!client->subscribed || !client->streams.contains(QStringLiteral("meas")))
             continue;
-        if (client->lastMeasMs >= 0 && now - client->lastMeasMs < 250)
+        // Each channel holds its own 4 Hz clock. One shared clock dropped the
+        // second channel of every pair, because the pump asks for both in the
+        // same cycle and the throttled reply was simply skipped.
+        if (client->lastMeasMs[channel] >= 0 && now - client->lastMeasMs[channel] < 250)
             continue;
-        client->lastMeasMs = now;
+        client->lastMeasMs[channel] = now;
         send(client, message);
     }
 }
