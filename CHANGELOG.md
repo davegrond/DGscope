@@ -1,5 +1,27 @@
 # Changelog
 
+## DGscope 1.12 – 2026-12-09
+
+DGscope 1.12 brings the OpenOSC 0.23 readouts that belong in the desktop app;
+no firmware update is needed for these:
+
+- The spectrum shows total harmonic distortion: the percentage and the highest
+  harmonic it could measure (H2 to H5), beside the channel peak.
+- AC voltage on the multimeter also shows its level in dBm at 50 ohm, next to
+  the frequency when the meter reports one.
+- The multimeter digits turn red above 60 V DC or 30 V AC, and a warning chip
+  appears. These are the meter's own default limits.
+- A change to V/div, time/div, position, coupling, probe, channel on/off or
+  trigger level shows a short pop-up over the trace.
+- Holding a position arrow repeats about twice per second, like the meter's own
+  keys, instead of eight times.
+- Auto can keep each channel's 0 V line where it is. The option is on the
+  Grafiek tab and is off by default.
+- The frame request waits longer at slow timebases, so firmware 0.23.13 and
+  later no longer look like a dead link.
+
+Everything else is unchanged from 1.11.
+
 ## DGscope 1.11 – 2026-12-09
 
 DGscope 1.11 gives the side panel more room; no firmware update is needed:
