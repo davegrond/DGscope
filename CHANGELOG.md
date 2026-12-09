@@ -1,5 +1,21 @@
 # Changelog
 
+## DGscope 1.11 – 2026-12-09
+
+DGscope 1.11 gives the side panel more room; no firmware update is needed:
+
+- The icon buttons in the side panel are smaller: 34 x 25 pixels with a 14
+  pixel icon. The channel cards, the trigger card and the system row no longer
+  look packed.
+- The three position buttons in a channel card form one group with 2 pixels
+  between them, and an 8 pixel gap to the position value.
+- The system row uses the same sizes and gaps. The colours of the Start/Stop,
+  Generator, Multimeter and Auto buttons stay the same.
+- Every icon button takes its size, icon size and gaps from `theme.h`, so the
+  toolbar and the function row follow the same rhythm.
+
+Everything else is unchanged from 1.10.
+
 ## DGscope 1.10 – 2026-12-09
 
 DGscope 1.10 finds the meter's port by itself; no firmware update is needed:
