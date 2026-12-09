@@ -1,5 +1,27 @@
 # Changelog
 
+## DGscope 1.18 – 2026-12-09
+
+DGscope 1.18 fixes the phone app after the first test on a real phone.
+
+- **Tap zones that work**: each band is a third of its side now. Left makes the
+  time base slower, right makes it faster, so the wave widens or narrows in both
+  directions. Before, a tap in the left third counted as a middle tap and opened
+  the full measurement box.
+- **Every value stays in view**: the thin strip shows Vmin, Vmax, Vpp,
+  frequency, period and duty for both channels all the time. The full box still
+  opens on a tap in the middle and closes after six seconds.
+- **Dutch labels on the phone**: LOOPT, GESTOPT, START, ENKEL, MIDDEN,
+  HORIZONTAAL and VERTICAAL.
+- **A clear message when the meter is stopped**: the meter takes a new time base
+  only while it runs. A tap on the left or right third then says: press START to
+  change the time/div.
+- **A cleaner launcher icon**: the drawing sits inside the safe zone of the
+  round mask, so no wave is cut off. The APK carries the icon; if the phone
+  still shows the old one, remove the app and install it again.
+
+Everything else is unchanged from 1.17.
+
 ## DGscope 1.17 – 2026-12-09
 
 DGscope 1.17 gives both apps a new icon and makes the phone app easier to use.
