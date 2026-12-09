@@ -19,11 +19,12 @@ the screen stays on.
 - **Meetstrook** — one thin line per channel along the bottom of the plot:
   Vmin, Vmax, Vpp, Freq, Tijd and Duty. The wave in the middle stays free. A
   tap in the middle of the plot opens the full box for six seconds.
-- **Tikzones** — a tap near an edge of the plot steps a value. Left: the next
-  measurement lights up in the strip. Right: time/div one step finer, so more
-  cycles and a sharper frequency. Top and bottom: V/div of the chosen channel,
-  larger or smaller. The chosen channel colours the edge of the plot. A swipe
-  changes nothing.
+- **Tikzones** — a tap near an edge of the plot steps a value. Each band is a
+  third of that side, so it is easy to hit. Left: time/div one step slower, so
+  the wave widens. Right: one step faster, so more cycles fit. Top and bottom:
+  V/div of the chosen channel, larger or smaller. The chosen channel colours
+  the edge of the plot. A swipe changes nothing. The meter takes a new time/div
+  only while it runs; when it is stopped, the app says so.
 - **Bediening** — in the right-hand column: time/div; channel choice with V/div
   and position; trigger source, sweep (AUTO, NORM, ENKEL), level and slope.
   Press and hold a step button to repeat. The column fits without scrolling.
@@ -84,7 +85,10 @@ events that keep the header in step.
 The thin measurement strip, the column without scrolling and the four tap
 zones came in after that: on the emulator every zone steps one value per tap,
 the strip leaves the middle of the plot free, the box opens on a middle tap and
-closes by itself, and a slow swipe changes nothing.
+closes by itself, and a slow swipe changes nothing. The bands were widened to a
+third of each side after a phone test: a tap in the left third used to count as
+a middle tap and opened the box. Left and right now step the time/div in both
+directions.
 
 Not checked yet: a real phone, a real meter, and more than one client at once.
 The horizontal position has no op in the protocol, so the app has no knob for

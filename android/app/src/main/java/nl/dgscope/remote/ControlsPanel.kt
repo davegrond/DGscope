@@ -60,7 +60,7 @@ fun ControlsPanel(
         modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        SectionBar("HORIZONTAL")
+        SectionBar("HORIZONTAAL")
         StepperRow(
             label = formatTime(settings?.timebase),
             onDown = {
@@ -77,7 +77,7 @@ fun ControlsPanel(
             },
         )
 
-        SectionBar("VERTICAL")
+        SectionBar("VERTICAAL")
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             for (number in 1..2) {
                 Chip(

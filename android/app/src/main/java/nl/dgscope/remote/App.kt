@@ -190,19 +190,19 @@ private fun TopBar(state: RemoteState, client: RemoteClient, onSettings: () -> U
         HeaderValue(settings?.let { formatSweep(it.trigger.sweep) + " CH" + it.trigger.source } ?: "–")
         Box(Modifier.weight(1f))
         Text(
-            if (running) "RUNNING" else "STOPPED",
+            if (running) "LOOPT" else "GESTOPT",
             color = if (running) ScopeColors.Run else ScopeColors.TextDim,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
         )
         ModeButton(
-            if (running) "STOP" else "RUN",
+            if (running) "STOP" else "START",
             active = running,
             activeColor = if (running) ScopeColors.Warning else ScopeColors.Run,
         ) { client.command(if (running) "stop" else "run") }
-        ModeButton("SINGLE") { client.command("single") }
+        ModeButton("ENKEL") { client.command("single") }
         ModeButton("AUTO") { client.command("autoscale") }
-        ModeButton("MID") { client.command("center") }
+        ModeButton("MIDDEN") { client.command("center") }
         SmallButton("Verbinden", onSettings)
     }
 }

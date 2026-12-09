@@ -42,8 +42,12 @@ import org.json.JSONObject
 private const val GRID_COLUMNS = 10
 private const val GRID_ROWS = 8
 
-/** The share of the plot that acts as a tap zone. */
-private const val ZONE = 0.22f
+/**
+ * The share of each side of the plot that acts as a tap zone. A tap counts
+ * for the side it is nearest to, measured as a share of that side, so the
+ * left and right bands are as easy to hit as the top and bottom ones.
+ */
+private const val ZONE = 0.30f
 
 private const val ZONE_NONE = 0
 private const val ZONE_LEFT = 1
@@ -85,7 +89,6 @@ fun ScopeScreen(
     val settings = state.settings
     val haptic = LocalHapticFeedback.current
     var boxOpen by remember { mutableStateOf(false) }
-    var measureIndex by remember { mutableStateOf(0) }
     var flash by remember { mutableStateOf(ZONE_NONE) }
 
     LaunchedEffect(boxOpen) {
@@ -102,6 +105,8 @@ fun ScopeScreen(
     }
 
     val channel = settings?.channels?.firstOrNull { it.channel == selectedChannel }
+    val timebase = settings?.timebase ?: 1e-3
+    val running = settings?.running == true
 
     Box(modifier.background(ScopeColors.Background)) {
         ScopePlot(
@@ -112,14 +117,17 @@ fun ScopeScreen(
                 flash = zone
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 when (zone) {
-                    ZONE_LEFT -> measureIndex = (measureIndex + 1) % (MeasureFields.size + 1)
-                    ZONE_RIGHT -> client.command(
+                    // Left is slower, right is faster: the wave widens or
+                    // narrows under the finger, in both directions. The meter
+                    // takes a new time base only while it runs.
+                    ZONE_LEFT -> if (running) client.command(
                         "timebase.set",
-                        JSONObject().put(
-                            "s_div",
-                            ladderStep(settings?.timebase ?: 1e-3, -1, TimeLadder),
-                        ),
-                    )
+                        JSONObject().put("s_div", ladderStep(timebase, 1, TimeLadder)),
+                    ) else state.message = "Druk op START om de tijd/div te wijzigen."
+                    ZONE_RIGHT -> if (running) client.command(
+                        "timebase.set",
+                        JSONObject().put("s_div", ladderStep(timebase, -1, TimeLadder)),
+                    ) else state.message = "Druk op START om de tijd/div te wijzigen."
                     ZONE_TOP -> client.command(
                         "channel.set",
                         JSONObject().put("channel", selectedChannel)
@@ -146,8 +154,6 @@ fun ScopeScreen(
         } else {
             MeasureStrip(
                 state = state,
-                selectedChannel = selectedChannel,
-                index = measureIndex,
                 modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(),
             )
         }
@@ -174,18 +180,18 @@ fun ScopePlot(
                 val width = size.width.toFloat()
                 val height = size.height.toFloat()
                 if (width <= 0f || height <= 0f) return@detectTapGestures
-                val left = offset.x
-                val right = width - offset.x
-                val top = offset.y
-                val bottom = height - offset.y
-                val nearest = minOf(left, right, top, bottom)
-                val band = minOf(width, height) * ZONE
+                // A share of the side, so a tap one finger from the left edge
+                // counts as left on a wide screen too.
+                val edges = arrayOf(
+                    ZONE_LEFT to offset.x / width,
+                    ZONE_RIGHT to (width - offset.x) / width,
+                    ZONE_TOP to offset.y / height,
+                    ZONE_BOTTOM to (height - offset.y) / height,
+                )
+                val nearest = edges.minByOrNull { it.second }
                 val zone = when {
-                    nearest > band -> ZONE_NONE
-                    nearest == left -> ZONE_LEFT
-                    nearest == right -> ZONE_RIGHT
-                    nearest == top -> ZONE_TOP
-                    else -> ZONE_BOTTOM
+                    nearest == null || nearest.second > ZONE -> ZONE_NONE
+                    else -> nearest.first
                 }
                 currentOnZone.value(zone)
             }
@@ -301,8 +307,6 @@ fun ScopePlot(
 @Composable
 private fun MeasureStrip(
     state: RemoteState,
-    selectedChannel: Int,
-    index: Int,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -325,11 +329,10 @@ private fun MeasureStrip(
                     fontFamily = FontFamily.Monospace,
                     modifier = Modifier.width(26.dp),
                 )
-                for ((i, field) in MeasureFields.withIndex()) {
-                    val active = index == 0 || index == i + 1
+                for (field in MeasureFields) {
                     Text(
                         field.label + " " + fieldText(values, field),
-                        color = if (active) ScopeColors.Text else ScopeColors.TextDim.copy(alpha = 0.45f),
+                        color = ScopeColors.Text,
                         fontSize = 9.sp,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1,
