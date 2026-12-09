@@ -1,8 +1,8 @@
 # Plan: MCP server and Android remote access for DGscope
 
 Status: approved 2026-12-09. Phases 0, 1 and 2 are implemented, and the web
-client of phase 3 is served from the app. The native Android app is not built;
-the phone uses the served page. `raw_scpi` is the only MCP item still open.
+client of phase 3 is served from the app, and `android/` holds the first
+native app. `raw_scpi` is the only MCP item still open.
 
 Goal: the meter stays on USB and DGscope stays the only program that talks
 to it. DGscope then becomes a server with two front doors:
@@ -221,12 +221,16 @@ fetches the screenshot and streams frames over a real WebSocket. The Server
 page (Systeem → Server) has the switch, port, LAN toggle, pairing code, token
 button and the client list.
 
-**Phase 3 — phone client (web page done 2026-12-09; native app open).** The
-served page at `/` (ui/phone.html) pairs, plots both channels, shows the
-readouts and drives run/stop/single/autoscale/center, V/div and the timebase,
-and reconnects with a saved token. The native Kotlin app from the plan is not
-built; the page covers the v1 goal on any phone browser. A native app would
-add a better plot and offline storage, not new protocol work.
+**Phase 3 — phone client (web page done 2026-12-09; native app started
+2026-12-09).** The served page at `/` (ui/phone.html) pairs, plots both
+channels, shows the readouts and drives run/stop/single/autoscale/center,
+V/div and the timebase, and reconnects with a saved token. That page covers
+the v1 goal in any phone browser. `android/` holds the first native
+Kotlin/Compose app: connect with address and code, the plot with its readouts,
+and the control screen; the protocol code follows the served page. It builds
+(`gradle assembleDebug`, debug APK), but it has not run on a phone or an
+emulator yet. Next: the DMM page, a reconnect with backoff, and a phone pass
+against `make mcp-stand`.
 
 **Phase 4 — hardening and docs (partly done).** Rate limits (20 writes/s,
 4 clients, 10 fps default, 2000 columns), the lease in every write result,

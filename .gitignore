@@ -2,9 +2,11 @@ build/
 *.o
 *.d
 moc_*.cpp
-zoyi_gui
-zoyi_gui.exe
-DGscope
-DGscope.exe
+# The built program in the repo root only. Without the slash these names also
+# match the Android package folder nl/dgscope on Windows, which hides sources.
+/zoyi_gui
+/zoyi_gui.exe
+/DGscope
+/DGscope.exe
 *.log
 .DS_Store

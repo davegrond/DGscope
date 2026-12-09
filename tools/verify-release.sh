@@ -9,7 +9,7 @@
 # checks the target commit, asset name, state, size, build number and SHA-256.
 # It downloads the executable once so the published digest is checked against
 # real bytes. Set GH_TOKEN (or GITHUB_TOKEN) to avoid GitHub's anonymous rate
-# limit. Requires curl, jq and sha256sum.
+# limit. Requires curl, python 3 and sha256sum.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -36,8 +36,51 @@ die() {
 printf '%s\n' "$RELEASE" | grep -qE '^[0-9]+\.[0-9]+$' || die "version must look like 1.0"
 
 command -v curl >/dev/null 2>&1 || die "curl is required"
-command -v jq >/dev/null 2>&1 || die "jq is required"
+PYTHON=$(command -v python3 || command -v python || true)
+[ -n "$PYTHON" ] || die "python 3 is required"
 command -v sha256sum >/dev/null 2>&1 || die "sha256sum is required"
+
+# json_field FILE NAME: print one top-level field of a release document.
+# Python's json module reads the document the same way jq does, without a
+# separate tool to install on Windows.
+json_field() {
+    "$PYTHON" - "$1" "$2" <<'PY'
+import json
+import sys
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        document = json.load(handle)
+except (OSError, ValueError):
+    document = {}
+value = document.get(sys.argv[2]) if isinstance(document, dict) else None
+if value is None:
+    value = ""
+if isinstance(value, bool):
+    print("true" if value else "false")
+else:
+    print(value)
+PY
+}
+
+# json_asset FILE ASSET FIELD: print one field of the named release asset.
+json_asset() {
+    "$PYTHON" - "$1" "$2" "$3" <<'PY'
+import json
+import sys
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        document = json.load(handle)
+except (OSError, ValueError):
+    document = {}
+for asset in document.get("assets") or []:
+    if asset.get("name") == sys.argv[2]:
+        value = asset.get(sys.argv[3])
+        print("" if value is None else value)
+        break
+PY
+}
 
 REPO=${DGSCOPE_REPO:-davegrond/DGscope}
 TAG="release-$RELEASE"
@@ -70,9 +113,9 @@ PUBLISHED=0
 echo "verify-release: waiting for $RELEASE_TAG (up to $((TIMEOUT / 60)) minutes)"
 while [ "$(date +%s)" -lt "$DEADLINE" ]; do
     CODE=$(curl -sS -o "$TMP/release.json" -w '%{http_code}' \
-        -H 'Accept: application/vnd.github+json' "${AUTH[@]}" "$API" || true)
+        -H 'Accept: application/vnd.github+json' ${AUTH[@]+"${AUTH[@]}"} "$API" || true)
     if [ "$CODE" = 200 ]; then
-        DRAFT=$(jq -r '.draft' "$TMP/release.json")
+        DRAFT=$(json_field "$TMP/release.json" draft)
         if [ "$DRAFT" = false ]; then
             PUBLISHED=1
             break
@@ -89,23 +132,22 @@ while [ "$(date +%s)" -lt "$DEADLINE" ]; do
 done
 [ "$PUBLISHED" = 1 ] || die "not published after $((TIMEOUT / 60)) minutes; check $RELEASE_URL"
 
-TARGET=$(jq -r '.target_commitish' "$TMP/release.json")
+TARGET=$(json_field "$TMP/release.json" target_commitish)
 if [ "$TARGET" != "$TAG_SHA" ]; then
     TARGET_SHA=$(git rev-parse "$TARGET^{commit}" 2>/dev/null || true)
     [ "$TARGET_SHA" = "$TAG_SHA" ] || die "release targets $TARGET, expected $TAG_SHA"
 fi
 
-ASSET_JSON=$(jq -c --arg name "$ASSET" '.assets[] | select(.name == $name)' "$TMP/release.json")
-[ -n "$ASSET_JSON" ] || die "release has no asset $ASSET"
-STATE=$(printf '%s' "$ASSET_JSON" | jq -r '.state')
+STATE=$(json_asset "$TMP/release.json" "$ASSET" state)
+[ -n "$STATE" ] || die "release has no asset $ASSET"
 [ "$STATE" = uploaded ] || die "$ASSET is in state $STATE"
-SIZE=$(printf '%s' "$ASSET_JSON" | jq -r '.size')
-URL=$(printf '%s' "$ASSET_JSON" | jq -r '.browser_download_url')
-DIGEST=$(printf '%s' "$ASSET_JSON" | jq -r '.digest // empty')
+SIZE=$(json_asset "$TMP/release.json" "$ASSET" size)
+URL=$(json_asset "$TMP/release.json" "$ASSET" browser_download_url)
+DIGEST=$(json_asset "$TMP/release.json" "$ASSET" digest)
 DIGEST=${DIGEST#sha256:}
 printf '%s\n' "$DIGEST" | grep -qE '^[0-9a-f]{64}$' || die "release has no SHA-256 digest for $ASSET"
 
-BODY=$(jq -r '.body // empty' "$TMP/release.json")
+BODY=$(json_field "$TMP/release.json" body)
 printf '%s\n' "$BODY" | grep -Fq "Build: \`$VERSION\`" || die "release body does not name build $VERSION"
 printf '%s\n' "$BODY" | grep -Fq "SHA-256: \`$DIGEST\`" || die "release body does not name the asset SHA-256"
 
