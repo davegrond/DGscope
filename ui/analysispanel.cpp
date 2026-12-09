@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 namespace {
 
@@ -36,6 +37,41 @@ const QColor kBg(0x0b, 0x11, 0x20), kGrid(0x1e, 0x29, 0x3b), kAxis(0x3b, 0x50, 0
     kText(0x94, 0xa3, 0xb8), kLabel(0xe2, 0xe8, 0xf0), kMarker(0xfb, 0x92, 0x3c);
 const QColor kCh[2] = {QColor(0xfa, 0xcc, 0x15), QColor(0x38, 0xbd, 0xf8)};
 const QColor kPhase(0xa7, 0x8b, 0xfa);
+
+// Total harmonic distortion of the strongest component, H2 through H5, from
+// the desktop spectrum. False when the fundamental or every harmonic falls
+// outside the span. Leakage moves a harmonic by a bin on either side, so the
+// strongest of the three bins around the multiple counts.
+bool thdOf(const desktopAnalysis::Spectrum &s, double &percent, int &harmonics)
+{
+    if (s.peak <= 0 || s.hz.size() < 4 || !(s.binHz > 0.0))
+        return false;
+    const double f0 = s.hz.at(s.peak);
+    const double fundamental = std::pow(10.0, s.dbv.at(s.peak) / 20.0);
+    if (!(f0 > 0.0) || !(fundamental > 0.0) || !std::isfinite(fundamental))
+        return false;
+    double sum = 0.0;
+    harmonics = 0;
+    for (int n = 2; n <= 5; ++n) {
+        const double target = f0 * n;
+        if (target > s.hz.last() * (1.0 + 1e-9))
+            break;
+        const int centre = int(std::lround(target / s.binHz));
+        double best = -std::numeric_limits<double>::infinity();
+        for (int i = centre - 1; i <= centre + 1; ++i)
+            if (i > 0 && i < s.hz.size())
+                best = std::max(best, s.dbv.at(i));
+        if (!std::isfinite(best))
+            break;
+        const double amplitude = std::pow(10.0, best / 20.0);
+        sum += amplitude * amplitude;
+        harmonics = n;
+    }
+    if (harmonics < 2)
+        return false;
+    percent = std::sqrt(sum) / fundamental * 100.0;
+    return std::isfinite(percent);
+}
 
 // 1, 2, 5 steps: "12.5k", "3M".
 QString siText(double v)
@@ -1128,6 +1164,12 @@ void AnalysisPanel::updateSpectrum(const WaveFrame &frame, bool record)
             const double level = result.dbv.at(result.peak);
             peaks.append(tr("CH%1 piek %2 (%3 dBV)").arg(c + 1)
                          .arg(frequencyText(frequency), spectrumNumber(level, 'f', 1)));
+            double thd = 0.0;
+            int harmonic = 0;
+            if (thdOf(result, thd, harmonic))
+                peaks.append(tr("CH%1 THD %2 % (H2-H%3)").arg(c + 1)
+                             .arg(spectrumNumber(thd, 'f', thd < 10.0 ? 2 : 1))
+                             .arg(harmonic));
             if (level > highest) {
                 highest = level;
                 markerHz = frequency;

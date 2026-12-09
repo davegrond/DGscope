@@ -47,6 +47,12 @@ constexpr Fn kFns[] = {
 constexpr int kFnCount = int(sizeof kFns / sizeof *kFns);
 constexpr int kContinuityFunction = 3;
 constexpr double kContinuityOhms = 30.0;
+// OpenOSC's default voltage-warning limits, so the app warns at the same
+// points as the meter screen.
+constexpr double kVoltageWarnDc = 60.0;
+constexpr double kVoltageWarnAc = 30.0;
+// dBm reference: 1 mW in 50 ohm, so 0.2236 V RMS is 0 dBm.
+constexpr double kDbmReferenceVolts = 0.223607;
 
 // DataStatus order (include/openosc/data/status.hpp).
 const char *const kHealth[] = {"OK", "GEEN DATA", "BEZIG", "ONGELDIGE WAARDE",
@@ -201,6 +207,16 @@ public:
         setText(unit.isEmpty() ? value : value + QLatin1Char(' ') + unit);
     }
 
+    // Above the meter's warning threshold the digits turn red, like the
+    // warning colour on the meter's own DMM screen.
+    void setWarning(bool on)
+    {
+        if (m_warning == on)
+            return;
+        m_warning = on;
+        update();
+    }
+
     QSize sizeHint() const override
     {
         const QRectF digits = QFontMetricsF(m_digits).tightBoundingRect(m_value);
@@ -216,7 +232,7 @@ protected:
     {
         QFrame::paintEvent(event);
         QPainter painter(this);
-        painter.setPen(theme::color("#72dcff"));
+        painter.setPen(theme::color(m_warning ? "#f87171" : "#72dcff"));
         const QRectF digits = QFontMetricsF(m_digits).tightBoundingRect(m_value);
         const QRectF unit = QFontMetricsF(m_units).tightBoundingRect(m_unit);
         const QPointF center = QRectF(contentsRect()).center();
@@ -236,6 +252,7 @@ private:
     QFont m_units;
     QString m_value;
     QString m_unit;
+    bool m_warning = false;
 };
 
 class DmmBarGraph : public QWidget {
@@ -752,6 +769,7 @@ void DmmPanel::applyResult(const QString &text)
                                              : tr("ONBEKENDE FUNCTIE"));
 
     const double v = p.at(1).toDouble(&ok);
+    const bool valueOk = ok;
     const int health = p.at(2).toInt();
     const QString unit = unitFor(fn);
     const double noiseLimit = fn == 0 || fn == 1 ? 0.050 : fn == 8 || fn == 9 ? 0.005 : 0.0;
@@ -776,10 +794,24 @@ void DmmPanel::applyResult(const QString &text)
         setReadout(QStringLiteral("-----"), unit);
     }
 
+    // AC voltage also shows its level in dBm at 50 ohm, beside the
+    // frequency when the meter reports one.
+    const bool acVoltage = fn == 1 || fn == 9;
+    QString second;
     const double v2 = p.at(3).toDouble(&ok);
     if (!filtered && ok && std::isfinite(v2) && p.at(4).toInt() == 5) {
         QString pre;
-        m_second->setText(siText(v2, &pre) + QLatin1Char(' ') + pre + QStringLiteral("Hz"));
+        second = siText(v2, &pre) + QLatin1Char(' ') + pre + QStringLiteral("Hz");
+    }
+    if (acVoltage && !filtered && health == 0 && valueOk && std::isfinite(v) && v > 0.0) {
+        const double dbm = 20.0 * std::log10(v / kDbmReferenceVolts);
+        if (std::isfinite(dbm)) {
+            const QString level = tr("%1 dBm").arg(QString::number(dbm, 'f', 2));
+            second = second.isEmpty() ? level + tr(" bij 50 ohm") : second + QStringLiteral("  ·  ") + level;
+        }
+    }
+    if (!second.isEmpty()) {
+        m_second->setText(second);
         m_second->show();
     } else {
         m_second->clear();
@@ -833,6 +865,14 @@ void DmmPanel::applyResult(const QString &text)
         flags << chip.arg(QStringLiteral("#38bdf8"), tr("REL"));
     if (filtered)
         flags << chip.arg(QStringLiteral("#94a3b8"), tr("GEFILTERD"));
+    const bool overVoltage = !filtered && health == 0 && valueOk && std::isfinite(v)
+        && (acVoltage ? std::abs(v) >= kVoltageWarnAc : std::abs(v) >= kVoltageWarnDc)
+        && (fn == 0 || fn == 1 || fn == 8 || fn == 9);
+    if (overVoltage)
+        flags << chip.arg(QStringLiteral("#f87171"),
+                          acVoltage ? tr("! > 30 V AC") : tr("! > 60 V DC"));
+    if (m_readout)
+        m_readout->setWarning(overVoltage);
     if (health != 0 && health != 6 && health >= 0 && health < 9)
         flags << chip.arg(QStringLiteral("#94a3b8"), tr(kHealth[health]));
     theme::setRichText(m_flags, flags.join(QStringLiteral("&nbsp;&nbsp;")));

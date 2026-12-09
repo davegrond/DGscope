@@ -566,10 +566,12 @@ QWidget *ControlDock::buildCard(int c)
         scopeIcon({{{3,9},{8,4},{13,9}}, {{8,4},{8,13}}}));
     setScopeIconButton(pd, tr("Verplaats de trace van CH%1 omlaag").arg(ch),
         scopeIcon({{{3,7},{8,12},{13,7}}, {{8,12},{8,3}}}));
+    // Holding an arrow repeats about twice per second, like the meter's own
+    // scale keys (OpenOSC 0.23.9); one tap still steps at once.
     for (auto *button : {pu, pd}) {
         button->setAutoRepeat(true);
         button->setAutoRepeatDelay(400);
-        button->setAutoRepeatInterval(120);
+        button->setAutoRepeatInterval(500);
     }
     k.pos = value(card);
     k.pos->setFixedSize(43, theme::kScopeDisplayHeight);

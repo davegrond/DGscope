@@ -182,6 +182,10 @@ public:
     void setRippleOverlay(const RippleOverlay &overlay);
     void clearRippleOverlay();
 
+    // Adjustment pop-up: a short label over the trace after a scale,
+    // position, trigger or cursor change, like OpenOSC's adjustment pop-ups.
+    void showAdjustment(const QString &text);
+
 signals:
     void cleanViewToggled(); // : context menu "Clean view" (F11)
     void copyImageRequested(); // context menu: copy the plot as a PNG image
@@ -372,6 +376,7 @@ private:
     void drawLogicBadges(QPainter &p, const Grid &g);
     void drawRippleMarkers(QPainter &p, const Grid &g);
     void drawSimulationTag(QPainter &p, const Grid &g); // SIMULATIE, bottom right
+    void drawAdjustment(QPainter &p, const Grid &g); // short change pop-up
     void drawReadout(QPainter &p, const Grid &g); // crosshair t / V box
     void drawScopeReadouts(QPainter &p, const Grid &g);
     void drawComparison(QPainter &p, const Grid &g) const;
@@ -380,6 +385,8 @@ private:
     QList<QPair<QRect, QChar>> m_scopeReadoutTips;
     LogicBadges m_logic;
     RippleOverlay m_ripple;
+    QString m_adjustText;
+    QElapsedTimer m_adjustClock;
     void emitCursors();
     void initializeCursors();
     void saveCursorPositions() const;

@@ -393,10 +393,15 @@ void FramePump::kickCycle()
     m_cycle.snapMs = QDateTime::currentMSecsSinceEpoch();
     m_cycleCh = -1;
     m_cycleStopwatch.restart();
-    m_watchdog.start(4000);
+    // OpenOSC 0.23.13 and later answer WAV:FRAM? only after a fresh capture,
+    // so the reply can take up to a screen time. Scale the time-out with the
+    // timebase: a slow trace waits longer instead of looking like a dead link.
+    const int frameTimeout = qBound(1500, 1500 + int(20.0 * m_scal * 1000.0), 30000);
+    m_watchdog.start(frameTimeout + 1500);
     m_client->submit(QStringLiteral("WAV:SNAP"), 0, false, false, true);
     if (m_caps.frame && !m_rolling)
-        m_client->submit(QStringLiteral("WAV:FRAM?"), cookie(CFram, 0), true, true, true);
+        m_client->submit(QStringLiteral("WAV:FRAM?"), cookie(CFram, 0), true, true, true,
+                         QString(), true, frameTimeout);
     else
         m_client->submit(QStringLiteral("WAV:SEQ?"), cookie(SSeq, 0), true, false, true);
 }
@@ -472,6 +477,15 @@ void FramePump::autoScale()
     constexpr int completionMs = 605000;
     if (!m_active || !m_client || m_autoScaling)
         return;
+    // The meter's Auto Setup moves both traces. Remember the 0 V line in
+    // divisions before it runs when the preference asks for it.
+    const bool keepZero = QSettings().value(QStringLiteral("scope/autoKeepZero"), false).toBool();
+    for (int c = 0; c < 2; ++c) {
+        const ChannelState &cs = m_state.ch[c];
+        m_autoKeepOn[c] = keepZero && (cs.known & (1 << DeviceState::Scal)) && cs.scal > 0.0
+                          && (cs.known & (1 << DeviceState::Offs));
+        m_autoKeepDiv[c] = m_autoKeepOn[c] ? cs.offs / cs.scal : 0.0;
+    }
     m_autoScaling = true;
     emit autoScaleState(true, false);
     ++m_gen;
@@ -497,6 +511,27 @@ void FramePump::autoScale()
     m_client->submit(QStringLiteral("*OPC?"), cookie(SAuto, 0), true, false, true,
                      QString(), true, completionMs);
     m_watchdog.start(completionMs + 5000);
+}
+
+// CHAN:OFFS is in volts and the meter clamps it to +-4 divisions, so the
+// stored division count is turned into volts with the new V/div.
+void FramePump::keepAutoZero()
+{
+    for (int c = 0; c < 2; ++c) {
+        if (!m_autoKeepOn[c])
+            continue;
+        m_autoKeepOn[c] = false;
+        const ChannelState &cs = m_state.ch[c];
+        if (!(cs.known & (1 << DeviceState::Scal)) || !(cs.scal > 0.0))
+            continue;
+        const double limit = 4.0 * cs.scal * (1.0 - 1e-5);
+        const double target = qBound(-limit, m_autoKeepDiv[c] * cs.scal, limit);
+        if (std::abs(target - cs.offs) <= 0.01 * cs.scal)
+            continue;
+        m_client->submit(QStringLiteral("CHAN%1:OFFS %2").arg(c + 1).arg(target, 0, 'g', 6),
+                         0, false, false, false,
+                         QStringLiteral("CH%1:%2").arg(c + 1).arg(DeviceState::Offs), true);
+    }
 }
 
 void FramePump::startBode(double firstHz, double lastHz, int points)
@@ -858,6 +893,7 @@ void FramePump::onText(qint64 cookieV, const QString &cmd, const QString &answer
         m_ovDue = true;
         if (answer.trimmed() != QLatin1String("1")) {
             m_autoScaling = false;
+            m_autoKeepOn[0] = m_autoKeepOn[1] = false;
             emit autoScaleState(false, false);
             resyncSetup();
             return;
@@ -898,6 +934,7 @@ void FramePump::onText(qint64 cookieV, const QString &cmd, const QString &answer
         applyPoll(DeviceState::kTrigBase + DeviceState::TNrej, fields.at(5));
         updateTriggerType(fields.value(20));
         emit stateChanged(m_state);
+        keepAutoZero();
         emit autoScaleState(false, true);
         sendSetup(true, true);
     } else if (step == RStat || step == SRun) {

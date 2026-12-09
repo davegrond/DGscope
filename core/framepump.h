@@ -280,6 +280,11 @@ private:
     bool m_chOn[2] = {true, true};
     int m_dispGot = 0;
     int m_setupMask = 0;   // 1=scal 2=pos 4=base -> sendWindow()
+    // Optional Auto Setup behaviour: put each channel's 0 V line back where
+    // the user had it, in divisions, after the meter has rescaled.
+    void keepAutoZero();
+    bool m_autoKeepOn[2] = {false, false};
+    double m_autoKeepDiv[2] = {0.0, 0.0};
     bool m_autoScaling = false;
     bool m_edgeTrigger = true;
     bool m_setupQuiet = false;

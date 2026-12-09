@@ -1542,6 +1542,38 @@ void WaveView::setSimulated(bool on)
     update();
 }
 
+void WaveView::showAdjustment(const QString &text)
+{
+    if (text.isEmpty())
+        return;
+    m_adjustText = text;
+    m_adjustClock.restart();
+    update();
+}
+
+// A small centred box with the value the user just changed. It never
+// enters the phosphor layers, so it does not smear with the trace.
+void WaveView::drawAdjustment(QPainter &p, const Grid &g)
+{
+    if (m_adjustText.isEmpty() || !m_adjustClock.isValid() || m_adjustClock.elapsed() > 1400)
+        return;
+    QFont font = theme::monoFont();
+    font.setPixelSize(13);
+    p.setFont(font);
+    const QFontMetrics metrics(font);
+    const int width = metrics.horizontalAdvance(m_adjustText) + 22;
+    const int height = metrics.height() + 10;
+    const QRectF box(g.x + (g.w - width) / 2.0, g.y + 8, width, height);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.setPen(QPen(theme::color("#487da2"), 1.0));
+    QColor background = theme::color("#0d1726");
+    background.setAlpha(232);
+    p.setBrush(background);
+    p.drawRoundedRect(box, 5, 5);
+    p.setPen(theme::color("#eef8ff"));
+    p.drawText(box, Qt::AlignCenter, m_adjustText);
+}
+
 void WaveView::drawSimulationTag(QPainter &p, const Grid &g)
 {
     if (!m_simulated || g.w < 150 || g.h < 60)
@@ -1828,6 +1860,7 @@ void WaveView::paintEvent(QPaintEvent *event)
     }
 
     drawSimulationTag(p, g);
+    drawAdjustment(p, g);
 
     // Paint-time + f/s readout, emitted every 2 s.
     m_lastPaintMs = double(paintClock.elapsed());
@@ -2275,6 +2308,7 @@ void WaveView::zoomAt(int dir, double frac)
         m_devLockSince.restart();
         m_liveDirty = true; // view changed: ghosts clear in renderLive
         emit scaleChangeRequested(newSpan / 10.0);
+        showAdjustment(fmt::seconds(newSpan / 10.0) + tr("/div"));
     } else {
         // Stopped: zoom inside the stored record anchored at the cursor.
         // With the deep record it is all local; without it the pump

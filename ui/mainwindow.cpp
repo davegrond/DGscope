@@ -1723,6 +1723,15 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
             applyBrightness();
         });
     }
+    auto *keepZero = new QCheckBox(tr("AUTO houdt de 0 V-positie"), graphPage);
+    keepZero->setObjectName(QStringLiteral("autoKeepZero"));
+    keepZero->setChecked(QSettings().value(QStringLiteral("scope/autoKeepZero"), false).toBool());
+    keepZero->setToolTip(tr("Auto schaalt V/div en tijd/div, maar laat de 0 V-lijn van elk kanaal "
+                            "staan waar hij staat."));
+    connect(keepZero, &QCheckBox::toggled, this, [](bool on) {
+        QSettings().setValue(QStringLiteral("scope/autoKeepZero"), on);
+    });
+    graphGrid->addWidget(keepZero, 3, 0, 1, 3);
     restoreBrightness();
     const QStringList themeNames = {tr("Standaard"), tr("Zwart"), tr("Wit"), tr("Donkerblauw"),
                                     tr("Donkergrijs"), tr("Donkergroen"), tr("Donkerpaars"), tr("Warm licht"), tr("Dark mode")};
@@ -2403,6 +2412,35 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(m_controls, &ControlDock::channelValue, m_pump, &FramePump::setChannelValue);
     // Trigger: dock + level tag drag -> pump; model -> view + status bar.
     connect(m_controls, &ControlDock::triggerValue, m_pump, &FramePump::setTriggerValue);
+    // The plot confirms a change with a short pop-up, so the side panel and
+    // the plot agree on the value the meter will get.
+    connect(m_controls, &ControlDock::channelValue, this,
+            [this](int ch, int field, double value) {
+        switch (field) {
+        case DeviceState::Disp:
+            m_view->showAdjustment(tr("CH%1 %2").arg(ch).arg(value != 0.0 ? tr("aan") : tr("uit")));
+            break;
+        case DeviceState::Coup:
+            m_view->showAdjustment(tr("CH%1 koppeling %2").arg(ch)
+                                   .arg(value != 0.0 ? QStringLiteral("AC") : QStringLiteral("DC")));
+            break;
+        case DeviceState::Prob:
+            m_view->showAdjustment(tr("CH%1 sonde %2x").arg(ch).arg(value, 0, 'g', 3));
+            break;
+        case DeviceState::Offs:
+            m_view->showAdjustment(tr("CH%1 positie %2").arg(ch).arg(fmt::volts(value)));
+            break;
+        case DeviceState::Scal:
+            m_view->showAdjustment(tr("CH%1 %2/div").arg(ch).arg(fmt::volts(value)));
+            break;
+        default:
+            break;
+        }
+    });
+    connect(m_controls, &ControlDock::triggerValue, this, [this](int field, double value) {
+        if (field == DeviceState::TLev)
+            m_view->showAdjustment(tr("Trigger %1").arg(fmt::volts(value)));
+    });
     connect(m_controls, &ControlDock::trigAlignChanged, m_pump, &FramePump::setTrigAlign);
     connect(m_view, &WaveView::renderSincChanged, m_pump, &FramePump::setTrigAlignSinc);
     connect(stableTrigger, &QPushButton::toggled, m_pump, &FramePump::setStableTrigger);
