@@ -5,6 +5,11 @@
 
 #include "core/framepump.h"
 #include "core/diagnosticreport.h"
+#include "core/mcpserver.h"
+#include "core/remoteapi.h"
+#include "core/remoteauth.h"
+#include "core/remotehub.h"
+#include "core/remoteserver.h"
 #include "core/firmwarerelease.h"
 #include "core/linkdiagnostics.h"
 #include "core/version.h"
@@ -22,6 +27,7 @@
 #include "feedbackdialog.h"
 #include "connectioncheckdialog.h"
 #include "virtualdialog.h"
+#include "serverdialog.h"
 #include "meterthemeeditor.h"
 #include <QTabBar>
 #include "measbar.h"
@@ -57,7 +63,9 @@
 #include <QStackedWidget>
 #include <QSplitter>
 #include <QActionGroup>
+#include <QBuffer>
 #include <QMenu>
+#include <QNetworkInterface>
 #include <QWidgetAction>
 #include <QAction>
 #include <QDesktopServices>
@@ -94,6 +102,7 @@
 #include <QStatusBar>
 #include <QStyle>
 #include <QStyleOptionButton>
+#include <QAbstractEventDispatcher>
 #include <QThread>
 #include <QTime>
 #include <QTimer>
@@ -1631,6 +1640,12 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     checkConnection->setToolTip(tr("Controleer poort, IDN, firmware, modus, klok en frames."));
     systemGrid->addWidget(checkConnection, 2, 0, 1, 3);
     connect(checkConnection, &QPushButton::clicked, this, &MainWindow::showConnectionCheck);
+    auto *serverButton = new QPushButton(tr("Server"), systemPage);
+    serverButton->setObjectName(QStringLiteral("serverButton"));
+    serverButton->setFixedHeight(theme::kFunctionControlHeight);
+    serverButton->setToolTip(tr("MCP voor een AI-client en de telefoonpagina op het netwerk."));
+    systemGrid->addWidget(serverButton, 3, 0, 1, 3);
+    connect(serverButton, &QPushButton::clicked, this, &MainWindow::showServerDialog);
 
     auto *viewPage = section(QString());
     auto *viewLayout = qobject_cast<QVBoxLayout *>(viewPage->layout());
@@ -2066,6 +2081,58 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(this, &MainWindow::wantChannelSet, m_pump, &FramePump::setChannelValue);
     connect(m_client, &ScpiClient::closed, m_pump, &FramePump::stop);
     connect(m_client, &ScpiClient::failed, m_pump, &FramePump::stop);
+
+    // Shared remote layer: the hub sits with the pump. MCP and the phone API
+    // live in that thread too, so frame encoding and op execution need no
+    // thread hop; only the HTTP server stays here.
+    m_hub = new RemoteHub;
+    m_hub->moveToThread(m_thread);
+    connect(m_thread, &QThread::finished, m_hub, &QObject::deleteLater);
+    QMetaObject::invokeMethod(m_hub, [hub = m_hub, pump = m_pump] { hub->attachPump(pump); },
+                             Qt::QueuedConnection);
+
+    m_auth = new RemoteAuth(this);
+    m_mcp = new McpServer(m_hub);
+    m_mcp->setScreenshotCache(&m_shots);
+    m_mcp->moveToThread(m_thread);
+    connect(m_thread, &QThread::finished, m_mcp, &QObject::deleteLater);
+    // The phone API lives with the hub. Its sockets stay in this thread; text
+    // arrives and leaves as queued calls, so a frame burst never blocks here.
+    m_api = new RemoteApi(m_hub);
+    m_api->moveToThread(m_thread);
+    connect(m_thread, &QThread::finished, m_api, &QObject::deleteLater);
+    connect(m_api, &RemoteApi::clientListChanged, this, [this](const QStringList &names) {
+        m_serverClients = names;
+        updateServerDialog();
+    });
+
+    m_server = new RemoteServer(this);
+    m_server->setMcp(m_mcp);
+    m_server->setApi(m_api);
+    m_server->setAuth(m_auth);
+    m_server->setScreenshots(&m_shots);
+    m_server->setInfoProvider([this] {
+        QJsonObject device;
+        device.insert(QStringLiteral("model"), m_firmwareModel);
+        device.insert(QStringLiteral("firmware"), m_firmwareVersion);
+        device.insert(QStringLiteral("app"), QLatin1String(DGSCOPE_VERSION));
+        return device;
+    });
+    m_serverShot = new QTimer(this);
+    m_serverShot->setInterval(1000);
+    connect(m_serverShot, &QTimer::timeout, this, &MainWindow::refreshServerScreenshot);
+    m_serverUi = new QTimer(this);
+    m_serverUi->setInterval(1000);
+    connect(m_serverUi, &QTimer::timeout, this, &MainWindow::updateServerDialog);
+
+    // The server stays on across starts; the switch is on the Server page.
+    if (QSettings().value(QStringLiteral("server/enabled"), false).toBool()) {
+        QTimer::singleShot(0, this, [this] {
+            startServer(QSettings().value(QStringLiteral("server/lan"), false).toBool(),
+                        quint16(QSettings().value(QStringLiteral("server/port"),
+                                                  RemoteServer::kDefaultPort).toInt()));
+        });
+    }
 
     // Frames and console notes cross back to the UI thread (queued).
     connect(m_pump, &FramePump::frame, m_view, [this](const WaveFrame &frame) {
@@ -2930,6 +2997,31 @@ void MainWindow::showInstrumentPanel()
 
 MainWindow::~MainWindow()
 {
+    if (m_server)
+        m_server->close();
+    // Delete the pump-thread objects in their own thread, and only there: an
+    // object whose thread has stopped must not be deleted from this thread,
+    // and a half-dead object must not receive a queued frame later.
+    QAbstractEventDispatcher *dispatcher =
+        m_thread->isRunning() ? QAbstractEventDispatcher::instance(m_thread) : nullptr;
+    if (m_hub && dispatcher) {
+        QMetaObject::invokeMethod(dispatcher, [this] {
+            if (m_api) {
+                m_api->closeClients();
+                delete m_api;
+                m_api = nullptr;
+            }
+            delete m_mcp;
+            m_mcp = nullptr;
+            delete m_hub;
+            m_hub = nullptr;
+            QThread::currentThread()->quit();
+        }, Qt::QueuedConnection);
+        m_thread->wait(5000);
+    }
+    // Sockets die with the server; the API is already gone.
+    delete m_server;
+    m_server = nullptr;
     m_thread->quit();
     m_thread->wait(2000);
 }
@@ -4321,4 +4413,111 @@ void MainWindow::setLinkChip(const QString &ledColor, const QString &text)
     theme::setRichText(m_link, QStringLiteral("<span style=\"color:%1\">&#9679;</span>  %2")
                         .arg(ledColor, visible.toHtmlEscaped()));
     m_link->setToolTip(visible == text ? QString() : text.toHtmlEscaped());
+}
+// --- Server page -----------------------------------------------------------
+
+QString MainWindow::serverPageUrl() const
+{
+    if (!m_server || !m_server->isListening())
+        return QString();
+    if (m_server->address().isLoopback())
+        return QStringLiteral("http://127.0.0.1:%1/").arg(m_server->port());
+    QString ip;
+    for (const QNetworkInterface &iface : QNetworkInterface::allInterfaces()) {
+        const auto flags = iface.flags();
+        if (!flags.testFlag(QNetworkInterface::IsUp)
+            || flags.testFlag(QNetworkInterface::IsLoopBack))
+            continue;
+        for (const QNetworkAddressEntry &entry : iface.addressEntries()) {
+            if (entry.ip().protocol() == QAbstractSocket::IPv4Protocol) {
+                ip = entry.ip().toString();
+                break;
+            }
+        }
+        if (!ip.isEmpty())
+            break;
+    }
+    return QStringLiteral("http://%1:%2/")
+        .arg(ip.isEmpty() ? QStringLiteral("127.0.0.1") : ip)
+        .arg(m_server->port());
+}
+
+void MainWindow::showServerDialog()
+{
+    if (!m_serverDialog) {
+        m_serverDialog = new ServerDialog(this);
+        connect(m_serverDialog, &ServerDialog::startRequested, this, &MainWindow::startServer);
+        connect(m_serverDialog, &ServerDialog::stopRequested, this, &MainWindow::stopServer);
+        connect(m_serverDialog, &ServerDialog::newCodeRequested, this, [this] {
+            m_auth->startPairing();
+            updateServerDialog();
+        });
+        connect(m_serverDialog, &ServerDialog::newTokenRequested, this, [this] {
+            m_auth->regenerate();
+            statusBar()->showMessage(
+                tr("Nieuw token. Gekoppelde telefoons moeten opnieuw koppelen."), 6000);
+        });
+    }
+    updateServerDialog();
+    m_serverDialog->show();
+    m_serverDialog->raise();
+}
+
+void MainWindow::startServer(bool lan, quint16 port)
+{
+    const QHostAddress address =
+        lan ? QHostAddress(QHostAddress::Any) : QHostAddress(QHostAddress::LocalHost);
+    if (!m_server->listen(address, port)) {
+        statusBar()->showMessage(tr("De server kan niet luisteren op poort %1.").arg(port), 6000);
+        updateServerDialog();
+        return;
+    }
+    QSettings().setValue(QStringLiteral("server/port"), port);
+    QSettings().setValue(QStringLiteral("server/lan"), lan);
+    QSettings().setValue(QStringLiteral("server/enabled"), true);
+    if (m_auth->pairingCode().isEmpty())
+        m_auth->startPairing();
+    m_serverShot->start();
+    m_serverUi->start();
+    refreshServerScreenshot();
+    updateServerDialog();
+}
+
+void MainWindow::stopServer()
+{
+    if (m_server)
+        m_server->close();
+    if (m_serverShot)
+        m_serverShot->stop();
+    if (m_serverUi)
+        m_serverUi->stop();
+    m_shots.clear();
+    QSettings().setValue(QStringLiteral("server/enabled"), false);
+    updateServerDialog();
+}
+
+void MainWindow::updateServerDialog()
+{
+    if (!m_serverDialog || !m_serverDialog->isVisible())
+        return;
+    const bool running = m_server && m_server->isListening();
+    m_serverDialog->setRunning(running, running ? serverPageUrl() : QString());
+    m_serverDialog->setPairingCode(m_auth->pairingCode(), m_auth->pairingSecondsLeft());
+    m_serverDialog->setClients(m_serverClients);
+}
+
+void MainWindow::refreshServerScreenshot()
+{
+    if (!m_server || !m_server->isListening() || !m_view)
+        return;
+    const auto encode = [](const QPixmap &pixmap) {
+        QByteArray bytes;
+        QBuffer buffer(&bytes);
+        buffer.open(QIODevice::WriteOnly);
+        pixmap.toImage().save(&buffer, "PNG");
+        return bytes;
+    };
+    const QByteArray view = encode(m_view->grab());
+    const QByteArray window = encode(grab());
+    m_shots.set(view, window);
 }

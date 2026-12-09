@@ -85,6 +85,46 @@ DGscope checks once a day for a newer release and shows a notice in the status b
 
 The meter needs [OpenOSC firmware](https://github.com/bve/OpenOSC/releases) with desktop SCPI support. Check the meter's high-speed clock setting if the app connects but no waveform data arrives.
 
+## AI and phone access
+
+The app can serve the scope to a local AI client (MCP) and to a phone on the
+same network. The meter stays on USB and DGscope stays the only program that
+talks to it. Both front doors read the frames the app already fetches.
+
+Open **Systeem → Server**. The server is off by default.
+
+- **MCP** listens on `http://127.0.0.1:8731/mcp` (Streamable HTTP, protocol
+  revision 2026-07-28). Tools: `device_status`, `get_settings`,
+  `capture_waveform`, `get_measurements`, `screenshot`, `set_channel`,
+  `set_timebase`, `set_trigger`, `run_control`. Resources:
+  `dgscope://status`, `dgscope://settings`, `dgscope://waveform/1`,
+  `dgscope://waveform/2`, `dgscope://screenshot.png`.
+
+  Claude Desktop config:
+
+  ```json
+  {
+    "mcpServers": {
+      "dgscope": {
+        "type": "http",
+        "url": "http://127.0.0.1:8731/mcp"
+      }
+    }
+  }
+  ```
+
+- **Phone page.** Turn on *Ook op het netwerk*, open the address shown in the
+  dialog on the phone, and enter the six-digit pairing code. The code is valid
+  for two minutes and works once; the phone keeps a bearer token.
+
+When two clients write, the newest writer holds control for three seconds and
+the others stay read-only. Writes are capped at 20 per second per client.
+There is no TLS in this version: use the phone page only on your own, trusted
+network.
+
+Without the GUI, `make mcp-stand` starts the same endpoints on the internal
+virtual meter for testing with MCP Inspector or a phone.
+
 ## Feedback
 
 Found a bug or have an idea? [Open an issue](https://github.com/davegrond/DGscope/issues/new/choose). For a bug, use **Info → Probleem melden** in the app (the English interface calls it **Report a problem**). DGscope shows a report with its version, operating system and Qt versions and the current meter connection. Review the text, copy it and paste it into the bug report. The report contains no measurements or SCPI traffic; it does include the COM port and the meter model and firmware.

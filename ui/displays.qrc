@@ -3,5 +3,6 @@
         <file>zoyi-segments.ttf</file>
         <file>dial-cap.png</file>
         <file>english.json</file>
+        <file>phone.html</file>
     </qresource>
 </RCC>

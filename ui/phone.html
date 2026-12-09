@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DGscope telefoon</title>
+<style>
+  :root { color-scheme: dark; --bg:#0b1220; --card:#121c2e; --line:#22314a;
+          --text:#e6edf7; --dim:#8da2c0; --accent:#4ade80; --warn:#fbbf24; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+         background: var(--bg); color: var(--text); }
+  header { padding: 12px 14px; display:flex; align-items:center; gap:10px;
+           border-bottom:1px solid var(--line); }
+  header h1 { font-size: 18px; margin:0; flex:1; font-weight: 600; }
+  .chip { font-size: 12px; padding: 3px 9px; border-radius: 999px;
+          border:1px solid var(--line); color: var(--dim); }
+  .chip.live { color:#0b1220; background: var(--accent); border-color: var(--accent); }
+  main { padding: 12px; display: grid; gap: 12px; max-width: 900px; margin: 0 auto; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius: 12px;
+          padding: 12px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em;
+             color: var(--dim); margin: 0 0 8px; font-weight: 600; }
+  canvas { width: 100%; height: 300px; display:block; touch-action: none; }
+  .row { display:flex; gap:8px; flex-wrap: wrap; align-items:center; }
+  button { background:#1b2a42; color:var(--text); border:1px solid var(--line);
+           border-radius: 9px; padding: 9px 12px; font-size: 15px; }
+  button:active { background:#26395a; }
+  button.primary { background: var(--accent); color:#0b1220; border-color: var(--accent);
+                   font-weight: 600; }
+  label { color: var(--dim); font-size: 13px; }
+  input { background:#0e1728; color:var(--text); border:1px solid var(--line);
+          border-radius: 9px; padding: 9px 10px; font-size: 16px; width: 110px; }
+  .readouts { display:grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+              gap: 8px; }
+  .readout { background:#0e1728; border:1px solid var(--line); border-radius: 9px;
+             padding: 7px 9px; }
+  .readout b { display:block; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .readout span { color: var(--dim); font-size: 11px; }
+  .note { color: var(--dim); font-size: 12px; margin: 6px 0 0; }
+  .error { color: var(--warn); font-size: 13px; min-height: 17px; }
+  .pair { display:grid; gap:8px; }
+  .hidden { display:none; }
+  .legend { display:flex; gap:14px; font-size:12px; color:var(--dim); }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>DGscope</h1>
+  <span class="chip" id="status">los</span>
+</header>
+<main>
+  <section class="card" id="pairCard">
+    <h2>Verbinden</h2>
+    <div class="pair">
+      <p class="note">Open op de PC het serverscherm en typ de zes cijfers hier over.
+         De code is twee minuten geldig.</p>
+      <div class="row">
+        <input id="code" inputmode="numeric" autocomplete="one-time-code"
+               maxlength="6" placeholder="000000">
+        <button class="primary" id="pairButton">Koppelen</button>
+      </div>
+      <div class="row">
+        <input id="address" placeholder="192.168.1.10:8731" autocomplete="off">
+        <button id="manualButton">Verbinding maken</button>
+      </div>
+      <div class="error" id="pairError"></div>
+      <p class="note">Geen TLS: gebruik dit alleen op uw eigen netwerk.</p>
+    </div>
+  </section>
+
+  <section class="card hidden" id="scopeCard">
+    <h2>Golfvorm <span class="chip" id="runChip">loopt</span></h2>
+    <canvas id="plot"></canvas>
+    <div class="legend">
+      <span><i class="dot" style="background:#facc15"></i>CH1</span>
+      <span><i class="dot" style="background:#38bdf8"></i>CH2</span>
+      <span id="timebase"></span>
+    </div>
+    <div class="readouts" id="readouts"></div>
+  </section>
+
+  <section class="card hidden" id="controlCard">
+    <h2>Bediening</h2>
+    <div class="row">
+      <button id="run">Loopt</button>
+      <button id="stop">Stop</button>
+      <button id="single">Eenmalig</button>
+      <button id="auto">Auto schalen</button>
+      <button id="center">Centreren</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label>CH1 V/div</label>
+      <button data-vdiv="1,-1">−</button>
+      <span id="vdiv1" class="chip">–</span>
+      <button data-vdiv="1,1">+</button>
+      <label>CH2 V/div</label>
+      <button data-vdiv="2,-1">−</button>
+      <span id="vdiv2" class="chip">–</span>
+      <button data-vdiv="2,1">+</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label>Tijd/div</label>
+      <button id="slower">−</button>
+      <span id="sdiv" class="chip">–</span>
+      <button id="faster">+</button>
+    </div>
+    <div class="error" id="cmdError"></div>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const ladder = [10e-9,20e-9,50e-9,100e-9,200e-9,500e-9,1e-6,2e-6,5e-6,10e-6,20e-6,50e-6,
+                100e-6,200e-6,500e-6,1e-3,2e-3,5e-3,10e-3,20e-3,50e-3,100e-3,200e-3,500e-3,
+                1,2,5,10,20];
+const vdivLadder = [0.001,0.002,0.005,0.01,0.02,0.05,0.1,0.2,0.5,1,2,5,10];
+let socket = null, settings = {}, frame = null, measurements = {}, base = "";
+let vdiv = { 1: 0.5, 2: 0.5 };
+const tokenKey = "dgscope.token";
+
+function show(connected) {
+  $("pairCard").classList.toggle("hidden", connected);
+  $("scopeCard").classList.toggle("hidden", !connected);
+  $("controlCard").classList.toggle("hidden", !connected);
+}
+
+function setStatus(text, live) {
+  $("status").textContent = text;
+  $("status").classList.toggle("live", !!live);
+}
+
+function fmt(value, unit) {
+  if (!isFinite(value)) return "–";
+  const abs = Math.abs(value);
+  if (abs === 0) return "0 " + unit;
+  if (abs >= 1) return value.toFixed(3) + " " + unit;
+  if (abs >= 1e-3) return (value * 1e3).toFixed(2) + " m" + unit;
+  if (abs >= 1e-6) return (value * 1e6).toFixed(1) + " µ" + unit;
+  return (value * 1e9).toFixed(1) + " n" + unit;
+}
+
+function timeLabel(seconds) {
+  if (seconds >= 1) return seconds + " s/div";
+  if (seconds >= 1e-3) return (seconds * 1e3).toFixed(seconds * 1e3 < 10 ? 1 : 0) + " ms/div";
+  if (seconds >= 1e-6) return (seconds * 1e6).toFixed(seconds * 1e6 < 10 ? 1 : 0) + " µs/div";
+  return (seconds * 1e9).toFixed(0) + " ns/div";
+}
+
+function send(message) {
+  if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+}
+
+function command(op, args) {
+  const id = Date.now() % 1000000;
+  send({ type: "cmd", id: id, op: op, arguments: args || {} });
+}
+
+function applySettings(s) {
+  if (!s) return;
+  settings = s;
+  const channels = s.channels || [];
+  for (const ch of channels) {
+    vdiv[ch.channel] = ch.vdiv || vdiv[ch.channel];
+    $("vdiv" + ch.channel).textContent = fmt(ch.vdiv, "V");
+  }
+  $("sdiv").textContent = timeLabel(s.timebase || 0);
+  $("timebase").textContent = timeLabel(s.timebase || 0);
+  $("runChip").textContent = s.running ? "loopt" : "gestopt";
+}
+
+function readouts() {
+  const channels = [1, 2].map((ch) => {
+    const m = measurements[ch] || {};
+    const cells = [["Vpp", m.vpp], ["Vrms", m.vrms], ["Freq", m.frequency],
+                   ["Periode", m.period]].map(([name, value]) =>
+      `<div class="readout"><b>${fmt(value, name === "Freq" ? "Hz" : name === "Periode" ? "s" : "V")}</b><span>CH${ch} ${name}</span></div>`);
+    return cells.join("");
+  }).join("");
+  $("readouts").innerHTML = channels;
+}
+
+function draw() {
+  const canvas = $("plot");
+  const ratio = window.devicePixelRatio || 1;
+  const cssWidth = canvas.clientWidth || 320;
+  const cssHeight = canvas.clientHeight || 300;
+  if (canvas.width !== Math.round(cssWidth * ratio)) {
+    canvas.width = Math.round(cssWidth * ratio);
+    canvas.height = Math.round(cssHeight * ratio);
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, cssWidth, cssHeight);
+  ctx.strokeStyle = "#22314a";
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 10; i++) {
+    ctx.beginPath(); ctx.moveTo(i * cssWidth / 10, 0);
+    ctx.lineTo(i * cssWidth / 10, cssHeight); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i * cssHeight / 8);
+    ctx.lineTo(cssWidth, i * cssHeight / 8); ctx.stroke();
+  }
+  if (!frame || !frame.channels) return;
+  const colors = { 1: "#facc15", 2: "#38bdf8" };
+  for (const ch of frame.channels) {
+    if (!ch.available || !ch.min || !ch.min.length) continue;
+    const vd = ch.vdiv || 0.5;
+    const offs = ch.offset || 0;
+    const n = ch.min.length;
+    ctx.strokeStyle = colors[ch.ch] || "#fff";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const x = i * cssWidth / (n - 1);
+      const y = cssHeight / 2 - ((ch.max[i] + offs) / vd) * (cssHeight / 8);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    for (let i = n - 1; i >= 0; i--) {
+      const x = i * cssWidth / (n - 1);
+      const y = cssHeight / 2 - ((ch.min[i] + offs) / vd) * (cssHeight / 8);
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+}
+
+function handle(message) {
+  if (message.type === "welcome") {
+    base = "";
+    show(true);
+    setStatus("verbonden", true);
+    applySettings(message.settings);
+    send({ type: "sub", streams: ["frame", "state", "meas"], fps: 10, columns: 400 });
+    readouts();
+  } else if (message.type === "subscribed") {
+    setStatus("live", true);
+  } else if (message.type === "frame") {
+    frame = message;
+    draw();
+  } else if (message.type === "state") {
+    applySettings(message.settings);
+  } else if (message.type === "meas") {
+    measurements[message.channel] = message.values || {};
+    readouts();
+  } else if (message.type === "ack" && message.ok === false) {
+    $("cmdError").textContent = (message.error && message.error.message) || "Opdracht geweigerd.";
+  } else if (message.type === "error") {
+    $("pairError").textContent = "Server: " + (message.code || "fout");
+  }
+}
+
+function connect(host, token) {
+  base = host;
+  const url = (host.startsWith("http") ? host : "http://" + host)
+      .replace(/\/$/, "").replace(/^http/, "ws") + "/api/v1/ws";
+  setStatus("verbinden…");
+  if (socket) socket.close();
+  socket = new WebSocket(url + (token ? "?token=" + encodeURIComponent(token) : ""));
+  socket.onopen = () => {
+    send({ type: "hello", client: "phone-web", proto: 1 });
+    localStorage.setItem("dgscope.host", host);
+    if (token) localStorage.setItem(tokenKey, token);
+  };
+  socket.onmessage = (event) => {
+    try { handle(JSON.parse(event.data)); } catch (error) { /* ignore a broken frame */ }
+  };
+  socket.onclose = () => {
+    setStatus("los");
+    socket = null;
+  };
+}
+
+async function pair() {
+  $("pairError").textContent = "";
+  const host = $("address").value.trim() || location.host;
+  const code = $("code").value.trim();
+  if (code.length !== 6) { $("pairError").textContent = "De code heeft zes cijfers."; return; }
+  try {
+    const response = await fetch((host.startsWith("http") ? host : "http://" + host) + "/api/v1/pair",
+        { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: code }) });
+    if (!response.ok) { $("pairError").textContent = "Code ongeldig of verlopen."; return; }
+    const body = await response.json();
+    connect(host, body.token);
+  } catch (error) {
+    $("pairError").textContent = "Geen verbinding met " + host + ".";
+  }
+}
+
+function manual() {
+  const host = $("address").value.trim() || location.host;
+  connect(host, localStorage.getItem(tokenKey) || "");
+}
+
+function stepVdiv(ch, dir) {
+  const current = vdiv[ch] || 0.5;
+  let index = 0;
+  let best = Infinity;
+  vdivLadder.forEach((value, i) => {
+    const distance = Math.abs(Math.log(value / current));
+    if (distance < best) { best = distance; index = i; }
+  });
+  index = Math.max(0, Math.min(vdivLadder.length - 1, index + dir));
+  command("channel.set", { channel: ch, vdiv: vdivLadder[index] });
+}
+
+function stepTime(dir) {
+  const current = (settings.timebase || 1e-3);
+  let index = 0, best = Infinity;
+  ladder.forEach((value, i) => {
+    const distance = Math.abs(Math.log(value / current));
+    if (distance < best) { best = distance; index = i; }
+  });
+  index = Math.max(0, Math.min(ladder.length - 1, index + dir));
+  command("timebase.set", { s_div: ladder[index] });
+}
+
+$("pairButton").onclick = pair;
+$("manualButton").onclick = manual;
+$("run").onclick = () => command("run", {});
+$("stop").onclick = () => command("stop", {});
+$("single").onclick = () => command("single", {});
+$("auto").onclick = () => command("autoscale", {});
+$("center").onclick = () => command("center", {});
+$("slower").onclick = () => stepTime(-1);
+$("faster").onclick = () => stepTime(1);
+document.querySelectorAll("[data-vdiv]").forEach((button) => {
+  button.onclick = () => {
+    const parts = button.dataset.vdiv.split(",");
+    stepVdiv(Number(parts[0]), Number(parts[1]));
+  };
+});
+window.addEventListener("resize", draw);
+
+// A paired phone reconnects at once; a code is still needed the first time.
+const savedHost = localStorage.getItem("dgscope.host");
+const savedToken = localStorage.getItem(tokenKey);
+if (savedHost) $("address").value = savedHost;
+else if (location.protocol.startsWith("http")) $("address").value = location.host;
+if (savedHost && savedToken) connect(savedHost, savedToken);
+show(false);
+</script>
+</body>
+</html>

@@ -94,6 +94,13 @@ public:
     void onResynced(); // ScpiClient::resynced: the dropped frame chain starts again
     void setPoints(int points);         // WAV:POIN n (max pts/channel); 0 = full window
 
+    // Read-only view of the model, for the remote hub (same thread only).
+    double timeScale() const { return m_scal; }   // s/div
+    bool deviceRunning() const { return m_running; }
+    bool idle() const { return m_idle; }
+    const DeviceState &deviceState() const { return m_state; }
+    const DeviceCaps &deviceCaps() const { return m_caps; }
+
 signals:
     void frame(const WaveFrame &f);
     // Whole raw record, both displayed channels. While running about

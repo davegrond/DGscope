@@ -15,7 +15,8 @@ RCC       := $(QT_PREFIX)/share/qt6/bin/rcc.exe
 
 QT_INCDIR := $(QT_PREFIX)/include/qt6
 QT_INCS   := -I$(QT_INCDIR) -I$(QT_INCDIR)/QtCore -I$(QT_INCDIR)/QtGui \
-             -I$(QT_INCDIR)/QtWidgets -I$(QT_INCDIR)/QtSerialPort -I$(QT_INCDIR)/QtNetwork
+             -I$(QT_INCDIR)/QtWidgets -I$(QT_INCDIR)/QtSerialPort -I$(QT_INCDIR)/QtNetwork \
+             -I$(QT_INCDIR)/QtHttpServer -I$(QT_INCDIR)/QtWebSockets
 INCS      := $(QT_INCS) -I.
 # Compiler only: Qt as -isystem, so -MMD leaves Qt headers out of the .d
 # files. g++ writes them as C:/msys64/... and make reads "C:" as a target.
@@ -34,7 +35,7 @@ WINDRES  := windres
 # -> deterministic death). -DQT_STATIC: belt and braces for static kits.
 CXXFLAGS := -std=c++17 -O2 -g -Wall -Wextra \
             -DQT_NO_DEBUG -DQT_CORE_LIB -DQT_GUI_LIB -DQT_WIDGETS_LIB \
-            -DQT_SERIALPORT_LIB -DQT_NETWORK_LIB
+            -DQT_SERIALPORT_LIB -DQT_NETWORK_LIB -DQT_HTTPSERVER_LIB -DQT_WEBSOCKETS_LIB
 LDFLAGS  := -static -mwindows
 
 SRCS := $(wildcard *.cpp) $(wildcard core/*.cpp) $(wildcard ui/*.cpp)
@@ -44,9 +45,10 @@ RES_OBJ    := $(BUILD)/dgscope_version.o
 
 # Headers containing Q_OBJECT.
 # core/x.h -> $(BUILD)/moc_core/x.cpp (mirrored under BUILD, keeps names unique).
-MOC_HEADERS := core/scpiclient.h core/framepump.h core/virtualmeter.h ui/mainwindow.h ui/waveview.h \
+MOC_HEADERS := core/scpiclient.h core/framepump.h core/remotehub.h core/mcpserver.h core/remoteserver.h \
+               core/remoteapi.h core/remoteauth.h core/virtualmeter.h ui/mainwindow.h ui/waveview.h \
                ui/overview.h ui/virtualdialog.h ui/controldock.h ui/measbar.h ui/dmmpanel.h \
-               ui/genpanel.h ui/analysispanel.h
+               ui/genpanel.h ui/analysispanel.h ui/serverdialog.h
 MOC_OBJS    := $(patsubst %.h,$(BUILD)/moc_%.o,$(MOC_HEADERS))
 
 vpath %.h core ui .
@@ -57,12 +59,14 @@ vpath %.h core ui .
 PRL_LIBS := $(shell sh prl-libs.sh $(QT_PREFIX) $(QT_LIBDIR) $(QT_PLUGINS) \
     $(QT_PLUGINS)/platforms/qwindows.prl $(QT_PLUGINS)/tls/qschannelbackend.prl $(QT_PLUGINS)/imageformats/qjpeg.prl \
     $(QT_LIBDIR)/Qt6Widgets.prl $(QT_LIBDIR)/Qt6SerialPort.prl $(QT_LIBDIR)/Qt6Network.prl \
+    $(QT_LIBDIR)/Qt6HttpServer.prl $(QT_LIBDIR)/Qt6WebSockets.prl \
     | tr ' ' '\n' \
     | grep -vE '^(-lssl|-lglib-2\.0|-lintl|-lpcre2-8|%/|.*libQt6OpenGL\.a)$$' \
     | tr '\n' ' ')
 QT_LIBS := $(QT_PLUGINS)/platforms/libqwindows.a $(QT_PLUGINS)/tls/libqschannelbackend.a \
     $(QT_PLUGINS)/imageformats/libqjpeg.a -L$(QT_LIBDIR) \
-    -lQt6Widgets -lQt6SerialPort -lQt6Network $(PRL_LIBS) -lssl -lcrypto -ldbghelp -lbcrypt -lwinmm -lz
+    -lQt6Widgets -lQt6SerialPort -lQt6Network -lQt6HttpServer -lQt6WebSockets \
+    $(PRL_LIBS) -lssl -lcrypto -ldbghelp -lbcrypt -lwinmm -lz
 # -lbcrypt: MSYS2's static libcrypto calls BCryptGenRandom and its .prl
 # does not name bcrypt.
 
@@ -163,6 +167,17 @@ gallery-shot: $(GALLERYSHOT_TARGET)
 	./$(GALLERYSHOT_TARGET) --out docs/beta --lang en --theme warmlight --only multimeter --suffix -warm
 	./$(GALLERYSHOT_TARGET) --out docs/beta/nl --lang nl --theme warmlight --only multimeter --suffix -warm
 
+# Development stand for the MCP endpoint: virtual meter, hub, dispatcher and
+# HTTP server without the GUI, so MCP Inspector or an AI client can connect.
+MCPSTAND_TARGET := $(BUILD)/mcpstand.exe
+MCPSTAND_OBJ := $(BUILD)/tools/mcpstand.o
+
+$(MCPSTAND_TARGET): $(MCPSTAND_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) $(MOC_OBJS)
+	$(CXX) -static -mconsole -o $@ $^ $(QT_LIBS)
+
+mcp-stand: $(MCPSTAND_TARGET)
+	./$(MCPSTAND_TARGET)
+
 DIALOGSHOT_TARGET := $(BUILD)/dialogshot.exe
 DIALOGSHOT_OBJ := $(BUILD)/tools/dialogshot.o
 
@@ -214,6 +229,6 @@ clean:
 # a class with no explicit destructor gets its vtable in moc_<class>.o, so a
 # header it only includes can change its layout. Flag changes need make -B.
 -include $(OBJS:.o=.d) $(MOC_OBJS:.o=.d) $(TEST_OBJ:.o=.d) $(PANELSHOT_OBJ:.o=.d) $(APPSHOT_OBJ:.o=.d) $(GALLERYSHOT_OBJ:.o=.d) \
-         $(DIALOGSHOT_OBJ:.o=.d)
+         $(MCPSTAND_OBJ:.o=.d) $(DIALOGSHOT_OBJ:.o=.d)
 
-.PHONY: all clean test check-version panel-shot app-shot gallery-shot dialog-shot screenshots release-links check-release-links release publish verify-release
+.PHONY: all clean test check-version panel-shot app-shot gallery-shot dialog-shot screenshots mcp-stand release-links check-release-links release publish verify-release

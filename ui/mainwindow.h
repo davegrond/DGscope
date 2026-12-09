@@ -13,6 +13,7 @@
 #include "core/devicestate.h"
 #include "core/logiclevel.h"
 #include "core/ripple.h"
+#include "core/screenshotcache.h"
 #include "core/virtualmeter.h"
 
 class QComboBox;
@@ -37,6 +38,12 @@ struct WaveFrame;
 class ConnectionCheckDialog;
 class VirtualDialog;
 class InstrumentLed;
+class McpServer;
+class RemoteApi;
+class RemoteAuth;
+class RemoteHub;
+class RemoteServer;
+class ServerDialog;
 namespace linkdiagnostics { class Session; }
 
 // Main window: link toolbar (port picker, connect, status chip, IDN),
@@ -187,6 +194,13 @@ private:
     void showFeedback();
     void showConnectionCheck();
     void startConnectionCheck();
+    // Server page: MCP on loopback and the phone page/API on the network.
+    void showServerDialog();
+    void startServer(bool lan, quint16 port);
+    void stopServer();
+    void updateServerDialog();
+    void refreshServerScreenshot();
+    QString serverPageUrl() const;
     void sendConnectionQueries();
     void updateConnectionCheck();
     void stopConnectionCheck();
@@ -275,6 +289,18 @@ private:
     class MeasBar *m_meas = nullptr;
     ScpiClient *m_client = nullptr;
     FramePump *m_pump = nullptr;
+    // Shared remote layer. The hub lives with the pump; MCP and the phone API
+    // live in that thread too and reach the meter through it.
+    RemoteHub *m_hub = nullptr;
+    McpServer *m_mcp = nullptr;
+    RemoteApi *m_api = nullptr;
+    RemoteServer *m_server = nullptr;
+    RemoteAuth *m_auth = nullptr;
+    ServerDialog *m_serverDialog = nullptr;
+    QTimer *m_serverShot = nullptr;
+    QTimer *m_serverUi = nullptr;
+    ScreenshotCache m_shots;
+    QStringList m_serverClients;
     audio::Output m_audio;
     QThread *m_thread = nullptr;
     void loadVirtualSources();

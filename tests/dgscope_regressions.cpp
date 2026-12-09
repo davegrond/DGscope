@@ -5,8 +5,15 @@
 #include "core/measlog.h"
 #include "core/measstats.h"
 #include "core/measure.h"
+#include "core/mcpserver.h"
 #include "core/metertheme.h"
+#include "core/remoteapi.h"
+#include "core/remoteauth.h"
+#include "core/remotehub.h"
+#include "core/remoteserver.h"
+#include "core/screenshotcache.h"
 #include "core/ripple.h"
+#include "core/scpiclient.h"
 #include "core/firmwarerelease.h"
 #include "core/updatecheck.h"
 #include "core/waterfall.h"
@@ -21,6 +28,7 @@
 #include "ui/mainwindow.h"
 #include "ui/measbar.h"
 #include "ui/overview.h"
+#include "ui/serverdialog.h"
 #include "ui/settle.h"
 #include "ui/theme.h"
 #include "ui/virtualdialog.h"
@@ -40,21 +48,29 @@
 #include <QFileInfo>
 #include <QFontMetrics>
 #include <QHelpEvent>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
 #include <QMouseEvent>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QPushButton>
 #include <QSettings>
 #include <QSet>
 #include <QSplitter>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QTimer>
 #include <QToolTip>
+#include <QUrl>
 #include <QtPlugin>
+#include <QtWebSockets/QWebSocket>
 
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 
 Q_IMPORT_PLUGIN(QWindowsIntegrationPlugin)
 
@@ -1702,6 +1718,741 @@ void checkVirtualMeterLink()
     std::puts("PASS: the virtual meter runs through the pump and stops on disconnect");
 }
 
+void checkRemoteHub()
+{
+    // The hub belongs in the pump's worker thread, as in the app. Calls from
+    // this thread go through a blocking invoke, so the test also proves that
+    // none of the shared layer runs on the UI thread.
+    QThread thread;
+    auto *client = new ScpiClient;
+    auto *pump = new FramePump;
+    auto *hub = new RemoteHub;
+    pump->setClient(client);
+    client->moveToThread(&thread);
+    pump->moveToThread(&thread);
+    hub->moveToThread(&thread);
+    thread.start();
+    QObject::connect(&thread, &QThread::finished, hub, &QObject::deleteLater);
+    QObject::connect(&thread, &QThread::finished, pump, &QObject::deleteLater);
+    QObject::connect(&thread, &QThread::finished, client, &QObject::deleteLater);
+    QMetaObject::invokeMethod(hub, [hub, pump] { hub->attachPump(pump); },
+                             Qt::BlockingQueuedConnection);
+    QMetaObject::invokeMethod(client, [client, pump] {
+        // The same wiring MainWindow uses: replies and resyncs feed the pump.
+        QObject::connect(client, &ScpiClient::response, pump, &FramePump::onText);
+        QObject::connect(client, &ScpiClient::rawResponse, pump, &FramePump::onRaw);
+        QObject::connect(client, &ScpiClient::resynced, pump, &FramePump::onResynced);
+        QObject::connect(client, &ScpiClient::opened, pump, &FramePump::start);
+        client->openVirtual();
+    }, Qt::BlockingQueuedConnection);
+
+    const auto call = [hub](const QString &clientId, const QString &op,
+                            const QJsonObject &args) {
+        QJsonObject reply;
+        QMetaObject::invokeMethod(hub, [&reply, hub, clientId, op, args] {
+            reply = hub->execute(clientId, op, args);
+        }, Qt::BlockingQueuedConnection);
+        return reply;
+    };
+    const auto snapshot = [hub] {
+        QJsonObject s;
+        QMetaObject::invokeMethod(hub, [&s, hub] {
+            s.insert(QStringLiteral("has_frame"), hub->hasFrame());
+            s.insert(QStringLiteral("frame400"), hub->frame(1, RemoteHub::kDefaultColumns));
+            s.insert(QStringLiteral("frame137"), hub->frame(1, 137));
+            s.insert(QStringLiteral("frame3"), hub->frame(3, 10));
+            s.insert(QStringLiteral("settings"), hub->settings());
+            s.insert(QStringLiteral("lease"), hub->leaseOwner());
+        }, Qt::BlockingQueuedConnection);
+        return s;
+    };
+    const auto vdiv = [hub] {
+        double value = 0.0;
+        QMetaObject::invokeMethod(hub, [&value, hub] {
+            const QJsonObject ch =
+                hub->settings().value(QStringLiteral("channels")).toArray().at(0).toObject();
+            value = ch.value(QStringLiteral("vdiv")).toDouble();
+        }, Qt::BlockingQueuedConnection);
+        return value;
+    };
+
+    QElapsedTimer clock;
+    clock.start();
+    QJsonObject snap;
+    while (!snap.value(QStringLiteral("has_frame")).toBool() && clock.elapsed() < 8000) {
+        QThread::msleep(20);
+        snap = snapshot();
+    }
+    require(snap.value(QStringLiteral("has_frame")).toBool(),
+            "the hub receives the virtual meter's frames");
+
+    const QJsonObject first = snap.value(QStringLiteral("frame400")).toObject();
+    require(first.value(QStringLiteral("available")).toBool(), "a live frame is encoded");
+    require(first.value(QStringLiteral("columns")).toInt() == RemoteHub::kDefaultColumns,
+            "a frame encodes the requested column count");
+    require(first.value(QStringLiteral("min")).toArray().size() == RemoteHub::kDefaultColumns
+                && first.value(QStringLiteral("max")).toArray().size()
+                       == RemoteHub::kDefaultColumns,
+            "both column arrays are full");
+    double peak = 0.0;
+    for (const QJsonValue &v : first.value(QStringLiteral("max")).toArray())
+        peak = qMax(peak, v.toDouble());
+    require(peak > 0.5, "the encoded columns carry the signal");
+    require(snap.value(QStringLiteral("frame137"))
+                    .toObject()
+                    .value(QStringLiteral("columns"))
+                    .toInt()
+                == 137,
+            "any column count is exact");
+    require(snap.value(QStringLiteral("frame3"))
+                    .toObject()
+                    .value(QStringLiteral("channel"))
+                    .toInt()
+                == 2,
+            "a channel outside 1-2 is clamped");
+
+    const QJsonObject before = snap.value(QStringLiteral("settings")).toObject();
+    require(before.value(QStringLiteral("channels")).toArray().size() == 2,
+            "settings describe both channels");
+
+    QJsonObject args;
+    args.insert(QStringLiteral("channel"), 1);
+    args.insert(QStringLiteral("vdiv"), 1.0);
+    const QJsonObject reply =
+        call(QStringLiteral("phone"), QStringLiteral("channel.set"), args);
+    require(reply.value(QStringLiteral("ok")).toBool(), "the hub accepts a channel set");
+
+    bool changed = false;
+    clock.restart();
+    while (!changed && clock.elapsed() < 6000) {
+        QThread::msleep(20);
+        changed = std::abs(vdiv() - 1.0) < 1e-6;
+    }
+    require(changed, "the set reaches the device state model");
+
+    QJsonObject runArgs;
+    runArgs.insert(QStringLiteral("run"), true);
+    require(call(QStringLiteral("phone"), QStringLiteral("run.set"), runArgs)
+                .value(QStringLiteral("ok"))
+                .toBool(),
+            "the hub accepts a run control");
+    require(snapshot().value(QStringLiteral("lease")).toString() == QStringLiteral("phone"),
+            "the writer holds control");
+    require(call(QStringLiteral("ai"), QStringLiteral("run.set"), runArgs)
+                .value(QStringLiteral("ok"))
+                .toBool(),
+            "a second writer can take over");
+    require(snapshot().value(QStringLiteral("lease")).toString() == QStringLiteral("ai"),
+            "the newest writer holds control");
+
+    const QJsonObject unknown = call(QStringLiteral("ai"), QStringLiteral("bogus.op"), {});
+    require(unknown.value(QStringLiteral("error"))
+                    .toObject()
+                    .value(QStringLiteral("code"))
+                    .toString()
+                == QStringLiteral("unknown_op"),
+            "an unknown op returns an error");
+    QJsonObject bad;
+    bad.insert(QStringLiteral("channel"), 3);
+    require(call(QStringLiteral("ai"), QStringLiteral("channel.set"), bad)
+                    .value(QStringLiteral("error"))
+                    .toObject()
+                    .value(QStringLiteral("code"))
+                    .toString()
+                == QStringLiteral("bad_argument"),
+            "a bad channel is refused");
+    QJsonObject offLadder;
+    offLadder.insert(QStringLiteral("s_div"), 0.3);
+    require(call(QStringLiteral("ai"), QStringLiteral("timebase.set"), offLadder)
+                    .value(QStringLiteral("error"))
+                    .toObject()
+                    .value(QStringLiteral("code"))
+                    .toString()
+                == QStringLiteral("bad_argument"),
+            "a timebase off the 1-2-5 ladder is refused");
+
+    int accepted = 0;
+    int limited = 0;
+    for (int i = 0; i < RemoteHub::kMaxWritesPerSecond + 5; ++i) {
+        const QJsonObject burst =
+            call(QStringLiteral("burst"), QStringLiteral("run.set"), runArgs);
+        if (burst.value(QStringLiteral("ok")).toBool())
+            ++accepted;
+        else if (burst.value(QStringLiteral("error"))
+                         .toObject()
+                         .value(QStringLiteral("code"))
+                         .toString()
+                     == QStringLiteral("rate_limited"))
+            ++limited;
+    }
+    require(accepted == RemoteHub::kMaxWritesPerSecond && limited == 5,
+            "a write burst hits the per-second limit");
+
+    QMetaObject::invokeMethod(client, [client, pump] {
+        pump->stop();
+        client->closePort();
+    }, Qt::BlockingQueuedConnection);
+    thread.quit();
+    thread.wait();
+    std::puts("PASS: remote hub drives the virtual meter, encodes frames and guards writes");
+}
+
+void checkMcpServer()
+{
+    // MCP over Streamable HTTP: the hub and the JSON-RPC dispatcher live in
+    // the pump thread (as in the app); the HTTP server stays on this thread and
+    // forwards with a blocking invoke. Every request goes over a real socket.
+    QThread thread;
+    auto *client = new ScpiClient;
+    auto *pump = new FramePump;
+    auto *hub = new RemoteHub;
+    auto *mcp = new McpServer(hub);
+    ScreenshotCache shots;
+    shots.set(QByteArrayLiteral("VIEW-PNG"), QByteArrayLiteral("WINDOW-PNG"));
+    mcp->setScreenshotCache(&shots);
+    pump->setClient(client);
+    client->moveToThread(&thread);
+    pump->moveToThread(&thread);
+    hub->moveToThread(&thread);
+    mcp->moveToThread(&thread);
+    thread.start();
+    QObject::connect(&thread, &QThread::finished, mcp, &QObject::deleteLater);
+    QObject::connect(&thread, &QThread::finished, hub, &QObject::deleteLater);
+    QObject::connect(&thread, &QThread::finished, pump, &QObject::deleteLater);
+    QObject::connect(&thread, &QThread::finished, client, &QObject::deleteLater);
+    QMetaObject::invokeMethod(hub, [hub, pump] { hub->attachPump(pump); },
+                             Qt::BlockingQueuedConnection);
+    QMetaObject::invokeMethod(client, [client, pump] {
+        QObject::connect(client, &ScpiClient::response, pump, &FramePump::onText);
+        QObject::connect(client, &ScpiClient::rawResponse, pump, &FramePump::onRaw);
+        QObject::connect(client, &ScpiClient::resynced, pump, &FramePump::onResynced);
+        QObject::connect(client, &ScpiClient::opened, pump, &FramePump::start);
+        client->openVirtual();
+    }, Qt::BlockingQueuedConnection);
+
+    RemoteServer server;
+    server.setMcp(mcp);
+    require(server.listen(QHostAddress(QHostAddress::LocalHost), 0),
+            "the MCP server binds to loopback");
+    require(server.port() != 0, "the MCP server reports its port");
+    require(server.url().startsWith(QStringLiteral("http://127.0.0.1:")),
+            "the MCP URL is loopback only");
+    const QUrl url(server.url());
+
+    QElapsedTimer clock;
+    clock.start();
+    bool haveFrame = false;
+    while (!haveFrame && clock.elapsed() < 8000) {
+        QThread::msleep(20);
+        QMetaObject::invokeMethod(hub, [&haveFrame, hub] { haveFrame = hub->hasFrame(); },
+                                 Qt::BlockingQueuedConnection);
+    }
+    require(haveFrame, "the MCP test feeds on a live virtual frame");
+
+    struct HttpResponse {
+        int status = 0;
+        QByteArray body;
+        QByteArray protocol;
+    };
+    QNetworkAccessManager net;
+    const auto post = [&net, &url](const QByteArray &body) {
+        QNetworkRequest request(url);
+        request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+        request.setTransferTimeout(5000);
+        QNetworkReply *reply = net.post(request, body);
+        QEventLoop loop;
+        QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+        loop.exec();
+        HttpResponse out;
+        out.status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        out.body = reply->readAll();
+        out.protocol = reply->rawHeader("MCP-Protocol-Version");
+        reply->deleteLater();
+        return out;
+    };
+    const auto rpc = [](int id, const QString &method, const QJsonObject &params) {
+        QJsonObject message;
+        message.insert(QStringLiteral("jsonrpc"), QStringLiteral("2.0"));
+        message.insert(QStringLiteral("id"), id);
+        message.insert(QStringLiteral("method"), method);
+        if (!params.isEmpty())
+            message.insert(QStringLiteral("params"), params);
+        return QJsonDocument(message).toJson(QJsonDocument::Compact);
+    };
+    const auto toolCall = [&rpc](int id, const QString &name, const QJsonObject &args) {
+        QJsonObject params;
+        params.insert(QStringLiteral("name"), name);
+        params.insert(QStringLiteral("arguments"), args);
+        return rpc(id, QStringLiteral("tools/call"), params);
+    };
+    const auto parse = [](const HttpResponse &response) {
+        return QJsonDocument::fromJson(response.body).object();
+    };
+
+    QJsonObject initParams;
+    initParams.insert(QStringLiteral("protocolVersion"), QStringLiteral("2026-07-28"));
+    initParams.insert(QStringLiteral("capabilities"), QJsonObject());
+    initParams.insert(QStringLiteral("clientInfo"),
+                      QJsonObject{{QStringLiteral("name"), QStringLiteral("regressions")},
+                                  {QStringLiteral("version"), QStringLiteral("1")}});
+    const HttpResponse init = post(rpc(1, QStringLiteral("initialize"), initParams));
+    require(init.status == 200, "initialize is answered with HTTP 200");
+    require(init.protocol == QByteArray("2026-07-28"),
+            "the reply carries the pinned MCP protocol version");
+    const QJsonObject initResult = parse(init).value(QStringLiteral("result")).toObject();
+    require(initResult.value(QStringLiteral("protocolVersion")).toString()
+                == QStringLiteral("2026-07-28"),
+            "initialize negotiates the known revision");
+    require(initResult.value(QStringLiteral("capabilities"))
+                .toObject()
+                .contains(QStringLiteral("tools")),
+            "initialize lists the tools capability");
+    require(initResult.value(QStringLiteral("serverInfo"))
+                    .toObject()
+                    .value(QStringLiteral("name"))
+                    .toString()
+                == QStringLiteral("DGscope"),
+            "initialize names the server");
+
+    QJsonObject ready;
+    ready.insert(QStringLiteral("jsonrpc"), QStringLiteral("2.0"));
+    ready.insert(QStringLiteral("method"), QStringLiteral("notifications/initialized"));
+    const HttpResponse notified = post(QJsonDocument(ready).toJson(QJsonDocument::Compact));
+    require(notified.status == 202 && notified.body.isEmpty(),
+            "a notification gets 202 and no body");
+
+    const HttpResponse list = post(rpc(2, QStringLiteral("tools/list"), {}));
+    require(list.status == 200, "tools/list is answered");
+    const QJsonArray tools = parse(list).value(QStringLiteral("result"))
+                                 .toObject()
+                                 .value(QStringLiteral("tools"))
+                                 .toArray();
+    QStringList toolNames;
+    for (const QJsonValue &value : tools)
+        toolNames.append(value.toObject().value(QStringLiteral("name")).toString());
+    require(toolNames == McpServer::toolNames(), "tools/list names every read tool");
+    require(tools.first().toObject().value(QStringLiteral("inputSchema")).isObject(),
+            "each tool describes its arguments");
+
+    const HttpResponse status = post(toolCall(3, QStringLiteral("device_status"), {}));
+    require(status.status == 200, "device_status is answered");
+    const QJsonObject statusResult = parse(status).value(QStringLiteral("result")).toObject();
+    require(!statusResult.value(QStringLiteral("isError")).toBool(),
+            "device_status reports no error");
+    const QJsonObject statusData =
+        statusResult.value(QStringLiteral("structuredContent")).toObject();
+    require(statusData.value(QStringLiteral("frame_available")).toBool(),
+            "device_status sees the live frame");
+    require(statusData.value(QStringLiteral("timebase")).toDouble() > 0.0,
+            "device_status carries the timebase");
+
+    const HttpResponse settings = post(toolCall(4, QStringLiteral("get_settings"), {}));
+    const QJsonObject settingsData = parse(settings)
+                                         .value(QStringLiteral("result"))
+                                         .toObject()
+                                         .value(QStringLiteral("structuredContent"))
+                                         .toObject();
+    require(settingsData.value(QStringLiteral("channels")).toArray().size() == 2,
+            "get_settings describes both channels");
+    require(settingsData.value(QStringLiteral("trigger")).toObject().contains(
+                QStringLiteral("level")),
+            "get_settings carries the trigger");
+
+    QJsonObject waveArgs;
+    waveArgs.insert(QStringLiteral("channel"), 1);
+    waveArgs.insert(QStringLiteral("points"), 120);
+    const QJsonObject waveData =
+        parse(post(toolCall(5, QStringLiteral("capture_waveform"), waveArgs)))
+            .value(QStringLiteral("result"))
+            .toObject()
+            .value(QStringLiteral("structuredContent"))
+            .toObject();
+    require(waveData.value(QStringLiteral("available")).toBool(),
+            "capture_waveform returns the live frame");
+    require(waveData.value(QStringLiteral("columns")).toInt() == 120,
+            "capture_waveform honours the column count");
+    require(waveData.value(QStringLiteral("min")).toArray().size() == 120
+                && waveData.value(QStringLiteral("max")).toArray().size() == 120,
+            "capture_waveform fills both column arrays");
+    double peak = 0.0;
+    for (const QJsonValue &value : waveData.value(QStringLiteral("max")).toArray())
+        peak = qMax(peak, value.toDouble());
+    require(peak > 0.5, "capture_waveform carries the signal");
+    require(waveData.value(QStringLiteral("dt")).toDouble() > 0.0,
+            "capture_waveform carries the sample interval");
+
+    const QJsonObject measData =
+        parse(post(toolCall(6, QStringLiteral("get_measurements"), QJsonObject())))
+            .value(QStringLiteral("result"))
+            .toObject()
+            .value(QStringLiteral("structuredContent"))
+            .toObject();
+    require(measData.value(QStringLiteral("channels")).toArray().size() == 2,
+            "get_measurements answers for both channels");
+
+    const QJsonObject unknownMethod = parse(post(rpc(7, QStringLiteral("bogus/method"), {})));
+    require(unknownMethod.value(QStringLiteral("error"))
+                    .toObject()
+                    .value(QStringLiteral("code"))
+                    .toInt()
+                == -32601,
+            "an unknown method returns -32601");
+    const QJsonObject unknownTool =
+        parse(post(toolCall(8, QStringLiteral("bogus_tool"), {})));
+    require(unknownTool.value(QStringLiteral("error"))
+                    .toObject()
+                    .value(QStringLiteral("code"))
+                    .toInt()
+                == -32602,
+            "an unknown tool returns -32602");
+    QJsonObject badChannel;
+    badChannel.insert(QStringLiteral("channel"), 3);
+    const QJsonObject badArgs =
+        parse(post(toolCall(9, QStringLiteral("capture_waveform"), badChannel)));
+    require(badArgs.value(QStringLiteral("error"))
+                    .toObject()
+                    .value(QStringLiteral("code"))
+                    .toInt()
+                == -32602,
+            "a channel outside 1-2 returns -32602");
+    const QJsonObject badJson = parse(post(QByteArrayLiteral("{not json")));
+    require(badJson.value(QStringLiteral("error"))
+                    .toObject()
+                    .value(QStringLiteral("code"))
+                    .toInt()
+                == -32700,
+            "a broken body returns -32700");
+
+    // Control tools answer at once and carry the lease of the writer.
+    QJsonObject setChannel;
+    setChannel.insert(QStringLiteral("channel"), 1);
+    setChannel.insert(QStringLiteral("vdiv"), 2.0);
+    const QJsonObject setReply =
+        parse(post(toolCall(10, QStringLiteral("set_channel"), setChannel)));
+    const QJsonObject setResult = setReply.value(QStringLiteral("result")).toObject();
+    require(!setResult.value(QStringLiteral("isError")).toBool(),
+            "set_channel is accepted");
+    require(setResult.value(QStringLiteral("structuredContent"))
+                    .toObject()
+                    .value(QStringLiteral("control"))
+                    .toObject()
+                    .value(QStringLiteral("owner"))
+                    .toString()
+                == QStringLiteral("mcp"),
+            "set_channel carries the lease owner");
+    QJsonObject stopArgs;
+    stopArgs.insert(QStringLiteral("action"), QStringLiteral("stop"));
+    require(parse(post(toolCall(11, QStringLiteral("run_control"), stopArgs)))
+                .value(QStringLiteral("result"))
+                .toObject()
+                .value(QStringLiteral("isError"))
+                .toBool()
+                == false,
+            "run_control stop is accepted");
+    QJsonObject runArgs;
+    runArgs.insert(QStringLiteral("action"), QStringLiteral("run"));
+    require(parse(post(toolCall(12, QStringLiteral("run_control"), runArgs)))
+                .value(QStringLiteral("result"))
+                .toObject()
+                .value(QStringLiteral("isError"))
+                .toBool()
+                == false,
+            "run_control run is accepted");
+
+    // Resources read the same data without a tool call.
+    QJsonObject readParams;
+    readParams.insert(QStringLiteral("uri"), QStringLiteral("dgscope://waveform/1"));
+    const QJsonObject resource = parse(post(rpc(13, QStringLiteral("resources/read"),
+                                               readParams)))
+                                     .value(QStringLiteral("result"))
+                                     .toObject()
+                                     .value(QStringLiteral("contents"))
+                                     .toArray()
+                                     .first()
+                                     .toObject();
+    require(!resource.value(QStringLiteral("text")).toString().isEmpty(),
+            "resources/read returns the waveform");
+    const QJsonArray resources = parse(post(rpc(14, QStringLiteral("resources/list"), {})))
+                                     .value(QStringLiteral("result"))
+                                     .toObject()
+                                     .value(QStringLiteral("resources"))
+                                     .toArray();
+    require(resources.size() == McpServer::resourceList().size(),
+            "resources/list names every resource");
+
+    // The screenshot tool returns an image block from the cache.
+    const QJsonArray shotContent = parse(post(toolCall(15, QStringLiteral("screenshot"), {})))
+                                       .value(QStringLiteral("result"))
+                                       .toObject()
+                                       .value(QStringLiteral("content"))
+                                       .toArray();
+    require(shotContent.first().toObject().value(QStringLiteral("type")).toString()
+                == QStringLiteral("image"),
+            "screenshot returns an image block");
+    require(shotContent.first().toObject().value(QStringLiteral("data")).toString()
+                == QString::fromLatin1(QByteArrayLiteral("VIEW-PNG").toBase64()),
+            "screenshot sends the cached PNG");
+
+    server.close();
+    QMetaObject::invokeMethod(client, [client, pump] {
+        pump->stop();
+        client->closePort();
+    }, Qt::BlockingQueuedConnection);
+    thread.quit();
+    thread.wait();
+    std::puts("PASS: MCP over HTTP serves initialize, tools/list and the read tools");
+}
+
+void checkPhoneApi()
+{
+    // Pairing, REST and the WebSocket, against the virtual meter.
+    QThread thread;
+    auto *client = new ScpiClient;
+    auto *pump = new FramePump;
+    auto *hub = new RemoteHub;
+    auto *api = new RemoteApi(hub);
+    pump->setClient(client);
+    client->moveToThread(&thread);
+    pump->moveToThread(&thread);
+    hub->moveToThread(&thread);
+    api->moveToThread(&thread);
+    thread.start();
+    QObject::connect(&thread, &QThread::finished, hub, &QObject::deleteLater);
+    QObject::connect(&thread, &QThread::finished, pump, &QObject::deleteLater);
+    QObject::connect(&thread, &QThread::finished, client, &QObject::deleteLater);
+    QMetaObject::invokeMethod(hub, [hub, pump] { hub->attachPump(pump); },
+                             Qt::BlockingQueuedConnection);
+    QMetaObject::invokeMethod(client, [client, pump] {
+        QObject::connect(client, &ScpiClient::response, pump, &FramePump::onText);
+        QObject::connect(client, &ScpiClient::rawResponse, pump, &FramePump::onRaw);
+        QObject::connect(client, &ScpiClient::resynced, pump, &FramePump::onResynced);
+        QObject::connect(client, &ScpiClient::opened, pump, &FramePump::start);
+        client->openVirtual();
+    }, Qt::BlockingQueuedConnection);
+
+    RemoteAuth auth;
+    ScreenshotCache shots;
+    shots.set(QByteArrayLiteral("VIEW-PNG"), QByteArrayLiteral("WINDOW-PNG"));
+    RemoteServer server;
+    server.setApi(api);
+    server.setAuth(&auth);
+    server.setScreenshots(&shots);
+    server.setInfoProvider([] {
+        QJsonObject device;
+        device.insert(QStringLiteral("model"), QStringLiteral("ZT703S"));
+        device.insert(QStringLiteral("firmware"), QStringLiteral("VIRTUAL 1.0"));
+        return device;
+    });
+    require(server.listen(QHostAddress(QHostAddress::LocalHost), 0),
+            "the phone server binds to loopback");
+    require(server.pageUrl().startsWith(QStringLiteral("http://127.0.0.1:")),
+            "the phone page is on the loopback address");
+    const QString base = server.pageUrl();
+
+    QElapsedTimer clock;
+    clock.start();
+    bool haveFrame = false;
+    while (!haveFrame && clock.elapsed() < 8000) {
+        QThread::msleep(20);
+        QMetaObject::invokeMethod(hub, [&haveFrame, hub] { haveFrame = hub->hasFrame(); },
+                                 Qt::BlockingQueuedConnection);
+    }
+    require(haveFrame, "the phone API test has a live frame");
+
+    struct Result {
+        int status = 0;
+        QByteArray body;
+        QString error;
+    };
+    const auto request = [](const QUrl &url, bool post, const QByteArray &body,
+                            const QByteArray &token) {
+        QNetworkRequest network(url);
+        if (!body.isEmpty())
+            network.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+        if (!token.isEmpty())
+            network.setRawHeader("Authorization", QByteArrayLiteral("Bearer ") + token);
+        network.setTransferTimeout(5000);
+        QNetworkAccessManager manager;
+        QNetworkReply *reply = post ? manager.post(network, body) : manager.get(network);
+        QEventLoop loop;
+        QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+        loop.exec();
+        Result result;
+        result.status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        result.body = reply->readAll();
+        result.error = reply->errorString();
+        reply->deleteLater();
+        return result;
+    };
+    const auto waitFor = [](const std::function<bool()> &done, int timeoutMs) {
+        QElapsedTimer timer;
+        timer.start();
+        while (!done() && timer.elapsed() < timeoutMs)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        return done();
+    };
+
+    const Result info = request(QUrl(base + QStringLiteral("api/v1/info")), false, {}, {});
+    require(info.status == 200, "api/v1/info needs no token");
+    require(QJsonDocument::fromJson(info.body)
+                    .object()
+                    .value(QStringLiteral("device"))
+                    .toObject()
+                    .value(QStringLiteral("model"))
+                    .toString()
+                == QStringLiteral("ZT703S"),
+            "api/v1/info names the device");
+
+    const Result page = request(QUrl(base), false, {}, {});
+    require(page.status == 200 && page.body.contains("DGscope telefoon"),
+            "the phone page is served");
+
+    QJsonObject wrongCode;
+    wrongCode.insert(QStringLiteral("code"), QStringLiteral("000000"));
+    const Result refused = request(QUrl(base + QStringLiteral("api/v1/pair")), true,
+                                   QJsonDocument(wrongCode).toJson(QJsonDocument::Compact), {});
+    require(refused.status == 401, "a wrong pairing code is refused");
+
+    const QString code = auth.startPairing();
+    require(code.size() == 6, "the pairing code has six digits");
+    QJsonObject pairBody;
+    pairBody.insert(QStringLiteral("code"), code);
+    const Result paired = request(QUrl(base + QStringLiteral("api/v1/pair")), true,
+                                  QJsonDocument(pairBody).toJson(QJsonDocument::Compact), {});
+    require(paired.status == 200, "the pairing code is accepted");
+    const QString token = QJsonDocument::fromJson(paired.body)
+                              .object()
+                              .value(QStringLiteral("token"))
+                              .toString();
+    require(auth.checkToken(token), "the paired token is the server token");
+    require(!auth.pair(code), "a pairing code works only once");
+
+    // A fresh code dies after a few wrong guesses, and the server says so.
+    const QString lockedCode = auth.startPairing();
+    require(lockedCode.size() == 6, "a second code is made");
+    QJsonObject wrongBody;
+    wrongBody.insert(QStringLiteral("code"), QStringLiteral("111111"));
+    int lastStatus = 0;
+    const QByteArray wrongJson = QJsonDocument(wrongBody).toJson(QJsonDocument::Compact);
+    for (int i = 0; i < RemoteAuth::kMaxPairAttempts; ++i)
+        lastStatus = request(QUrl(base + QStringLiteral("api/v1/pair")), true, wrongJson,
+                             {}).status;
+    require(lastStatus == 429, "too many pairing attempts are refused with 429");
+    QJsonObject lockedBody;
+    lockedBody.insert(QStringLiteral("code"), lockedCode);
+    require(request(QUrl(base + QStringLiteral("api/v1/pair")), true,
+                    QJsonDocument(lockedBody).toJson(QJsonDocument::Compact), {}).status
+                == 429,
+            "a locked code stays refused");
+    require(auth.pairingCode().isEmpty(), "the code is dead after too many guesses");
+
+    const Result shot =
+        request(QUrl(base + QStringLiteral("api/v1/screenshot.png")), false, {}, token.toLatin1());
+    require(shot.status == 200 && shot.body == QByteArrayLiteral("VIEW-PNG"),
+            "api/v1/screenshot.png returns the cached view");
+
+    // The WebSocket: welcome, subscribe, five frames, one command.
+    QWebSocket socket;
+    QStringList messages;
+    QObject::connect(&socket, &QWebSocket::textMessageReceived,
+                     [&messages](const QString &text) { messages.append(text); });
+    const QUrl wsUrl(QStringLiteral("ws://127.0.0.1:%1/api/v1/ws?token=%2")
+                         .arg(server.port())
+                         .arg(token));
+    socket.open(wsUrl);
+    require(waitFor([&socket] {
+                return socket.state() == QAbstractSocket::ConnectedState;
+            }, 5000),
+            "the WebSocket upgrade is accepted");
+    const auto hasType = [&messages](const char *type) {
+        for (const QString &text : messages) {
+            if (QJsonDocument::fromJson(text.toUtf8())
+                    .object()
+                    .value(QStringLiteral("type"))
+                    .toString()
+                == QLatin1String(type))
+                return true;
+        }
+        return false;
+    };
+    socket.sendTextMessage(QStringLiteral(
+        "{\"type\":\"hello\",\"client\":\"regressions\",\"proto\":1}"));
+    require(waitFor([&hasType] { return hasType("welcome"); }, 5000),
+            "the client gets a welcome");
+    socket.sendTextMessage(QStringLiteral(
+        "{\"type\":\"sub\",\"streams\":[\"frame\",\"state\",\"meas\"],\"fps\":10,\"columns\":200}"));
+    require(waitFor([&hasType] { return hasType("frame"); }, 5000),
+            "a subscribed client gets frames");
+    int frameCount = 0;
+    QJsonObject lastFrame;
+    for (const QString &text : messages) {
+        const QJsonObject message = QJsonDocument::fromJson(text.toUtf8()).object();
+        if (message.value(QStringLiteral("type")).toString() == QLatin1String("frame")) {
+            ++frameCount;
+            lastFrame = message;
+        }
+    }
+    require(frameCount >= 1, "the frame message arrived");
+    const QJsonArray channels = lastFrame.value(QStringLiteral("channels")).toArray();
+    require(channels.size() == 2, "a frame carries both channels");
+    require(channels.first()
+                    .toObject()
+                    .value(QStringLiteral("min"))
+                    .toArray()
+                    .size()
+                == 200,
+            "the frame honours the column count");
+
+    socket.sendTextMessage(QStringLiteral(
+        "{\"type\":\"cmd\",\"id\":7,\"op\":\"run\",\"arguments\":{}}"));
+    require(waitFor([&messages] {
+                return messages.join(QLatin1Char('\n'))
+                    .contains(QStringLiteral("\"type\":\"ack\""));
+            }, 5000),
+            "a command is acknowledged");
+    QJsonObject ack;
+    for (const QString &text : messages) {
+        const QJsonObject message = QJsonDocument::fromJson(text.toUtf8()).object();
+        if (message.value(QStringLiteral("type")).toString() == QLatin1String("ack"))
+            ack = message;
+    }
+    require(ack.value(QStringLiteral("ok")).toBool()
+                && ack.value(QStringLiteral("id")).toInt() == 7,
+            "the ack matches the command");
+    socket.close();
+
+    server.close();
+    QMetaObject::invokeMethod(client, [client, pump] {
+        pump->stop();
+        client->closePort();
+    }, Qt::BlockingQueuedConnection);
+    // Remove the API in its own thread; a leaked one would keep receiving
+    // queued frames after the thread is gone.
+    QMetaObject::invokeMethod(hub, [api] {
+        api->closeClients();
+        delete api;
+    }, Qt::BlockingQueuedConnection);
+    thread.quit();
+    thread.wait();
+    std::puts("PASS: phone API pairs, serves the page and streams frames over WebSocket");
+}
+
+void checkServerPage()
+{
+    MainWindow window(QString(), false, nullptr, false);
+    auto *button = window.findChild<QPushButton *>(QStringLiteral("serverButton"));
+    require(button, "the system page offers the Server button");
+    button->click();
+    auto *dialog = window.findChild<ServerDialog *>();
+    require(dialog && !dialog->isHidden(), "the Server page opens");
+    auto *code = dialog->findChild<QLabel *>(QStringLiteral("serverPairingCode"));
+    require(code && code->text() == QStringLiteral("------"),
+            "the Server page shows no code while the server is off");
+    auto *toggle = dialog->findChild<QCheckBox *>(QStringLiteral("serverEnabled"));
+    require(toggle && !toggle->isChecked(), "the server starts off");
+    std::puts("PASS: the Server page opens from the system page");
+}
+
 void checkVirtualGeneratorCoupling()
 {
     VirtualMeter meter;
@@ -2496,6 +3247,10 @@ int main(int argc, char **argv)
     checkVirtualMeter();
     checkVirtualMeterModes();
     checkVirtualMeterLink();
+    checkRemoteHub();
+    checkMcpServer();
+    checkPhoneApi();
+    checkServerPage();
     checkVirtualGeneratorCoupling();
     checkVirtualGeneratorDialog();
     checkHardwarePriority();
