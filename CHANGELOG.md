@@ -1,5 +1,22 @@
 # Changelog
 
+## DGscope 1.13 – 2026-12-09
+
+DGscope 1.13 gives every key the same flat look:
+
+- The keys in the top bar, the side panel and the function row lost the dark
+  lip under the bottom edge. Each key is now one flat plate with a single
+  1 px border and a 7 px radius.
+- The keys are 34 x 28 px with a 15 px icon, so the icon sits in the middle.
+- The LED moved to the top right corner and is smaller: 5 px, with a dark ring
+  so it stays visible on the flat face.
+- AUTO keeps its red face and the instrument keys keep their blue face. Hover,
+  pressed and on states are flat too.
+- The port and buffer pickers in the top bar share the same flat face.
+- Every colour theme keeps the new keys readable.
+
+Everything else is unchanged from 1.12.
+
 ## DGscope 1.12 – 2026-12-09
 
 DGscope 1.12 brings the OpenOSC 0.23 readouts that belong in the desktop app;
