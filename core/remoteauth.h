@@ -24,6 +24,12 @@ public:
     QString regenerate();       // new token; older phones must pair again
     bool checkToken(const QString &token) const;
 
+    // With pairing on, a phone needs the six-digit code once. With it off the
+    // server hands the token to any device on the network it listens on; that
+    // suits a scope on the user's own network.
+    bool pairingRequired() const { return m_pairingRequired; }
+    void setPairingRequired(bool required);
+
     QString startPairing();     // new six-digit code, valid kPairingMs
     bool pair(const QString &code); // true: code matched and is now used up
     int pairingSecondsLeft() const;
@@ -36,6 +42,7 @@ private:
     void load() const;
 
     mutable QString m_token;
+    bool m_pairingRequired = true;
     QString m_code;
     QElapsedTimer m_codeAge;
     int m_attempts = 0;

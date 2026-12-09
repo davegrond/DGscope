@@ -42,6 +42,18 @@ ServerDialog::ServerDialog(QWidget *parent)
     warning->setProperty("cls", QStringLiteral("note"));
     contentLayout()->addWidget(warning);
 
+    m_pairing = new QCheckBox(label("Koppelcode vereisen"), this);
+    m_pairing->setObjectName(QStringLiteral("serverPairing"));
+    m_pairing->setChecked(settings.value(QStringLiteral("server/pairing"), true).toBool());
+    contentLayout()->addWidget(m_pairing);
+    auto *pairingNote = new QLabel(
+        label("Uit: elke telefoon op dit netwerk komt binnen zonder code. "
+              "Alleen voor een eigen, vertrouwd netwerk."),
+        this);
+    pairingNote->setWordWrap(true);
+    pairingNote->setProperty("cls", QStringLiteral("note"));
+    contentLayout()->addWidget(pairingNote);
+
     m_url = new QLabel(this);
     m_url->setTextInteractionFlags(Qt::TextSelectableByMouse);
     m_url->setObjectName(QStringLiteral("serverUrl"));
@@ -102,6 +114,10 @@ ServerDialog::ServerDialog(QWidget *parent)
         if (m_running)
             emit startRequested(lanEnabled(), port());
     });
+    connect(m_pairing, &QCheckBox::toggled, this, [this](bool on) {
+        QSettings().setValue(QStringLiteral("server/pairing"), on);
+        emit pairingChanged(on);
+    });
     connect(m_newCode, &QPushButton::clicked, this, &ServerDialog::newCodeRequested);
     connect(m_newToken, &QPushButton::clicked, this, &ServerDialog::newTokenRequested);
     updateStartButton();
@@ -115,6 +131,11 @@ bool ServerDialog::lanEnabled() const
 quint16 ServerDialog::port() const
 {
     return quint16(m_port->value());
+}
+
+bool ServerDialog::pairingRequired() const
+{
+    return m_pairing->isChecked();
 }
 
 void ServerDialog::updateStartButton()

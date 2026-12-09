@@ -246,6 +246,14 @@ void RemoteApi::onCommand(Client *client, const QJsonObject &message)
     else
         reply.insert(QStringLiteral("error"), result.value(QStringLiteral("error")));
     send(client, reply);
+    // The pump reports a state change when it polls, and a stopped pump never
+    // polls. Send the new settings at once, so the phone sees its own write.
+    if (result.value(QStringLiteral("ok")).toBool()) {
+        QJsonObject state;
+        state.insert(QStringLiteral("type"), QStringLiteral("state"));
+        state.insert(QStringLiteral("settings"), m_hub->settings());
+        send(client, state);
+    }
 }
 
 void RemoteApi::onFrame(const WaveFrame &frame)

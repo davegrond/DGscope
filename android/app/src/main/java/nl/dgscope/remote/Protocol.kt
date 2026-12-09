@@ -13,7 +13,9 @@ class ChannelTrace(
     val offset: Double,
     val low: FloatArray,
     val high: FloatArray,
-)
+) {
+    val points: Int get() = minOf(low.size, high.size)
+}
 
 class Frame(
     val seq: Long,
@@ -21,7 +23,11 @@ class Frame(
     val t0: Double,
     val dt: Double,
     val channels: List<ChannelTrace>,
-)
+) {
+    /** Samples per second, from the time between two samples. */
+    val sampleRate: Double get() = if (dt > 0.0) 1.0 / dt else 0.0
+    val points: Int get() = channels.maxOfOrNull { it.points } ?: 0
+}
 
 class ChannelSettings(
     val channel: Int,
@@ -123,25 +129,65 @@ fun parseMeasurements(json: JSONObject): Map<String, Double> {
     return out
 }
 
-/** A value with a unit and an SI prefix, like the desktop readouts. */
+private fun prefix(abs: Double): Pair<Double, String> = when {
+    abs == 0.0 -> 1.0 to ""
+    abs >= 1.0 -> 1.0 to ""
+    abs >= 1e-3 -> 1e3 to "m"
+    abs >= 1e-6 -> 1e6 to "µ"
+    else -> 1e9 to "n"
+}
+
+/** A value with an SI prefix, like the desktop readouts. */
 fun formatValue(value: Double?, unit: String): String {
     if (value == null || value.isNaN() || value.isInfinite()) return "–"
     val abs = abs(value)
-    return when {
-        abs == 0.0 -> "0 " + unit
-        abs >= 1.0 -> String.format(Locale.US, "%.3f %s", value, unit)
-        abs >= 1e-3 -> String.format(Locale.US, "%.2f m%s", value * 1e3, unit)
-        abs >= 1e-6 -> String.format(Locale.US, "%.1f µ%s", value * 1e6, unit)
-        else -> String.format(Locale.US, "%.1f n%s", value * 1e9, unit)
+    val (factor, prefix) = prefix(abs)
+    val scaled = value * factor
+    val digits = when {
+        abs == 0.0 -> 0
+        abs >= 100 -> 0
+        abs >= 10 -> 1
+        else -> 2
     }
+    return String.format(Locale.US, "%.${digits}f %s%s", scaled, prefix, unit)
 }
 
+/** A time per division, from 10 ns to 20 s. */
 fun formatTime(seconds: Double?): String {
     if (seconds == null || seconds <= 0.0 || seconds.isNaN()) return "–"
-    return when {
-        seconds >= 1.0 -> String.format(Locale.US, "%.0f s/div", seconds)
-        seconds >= 1e-3 -> String.format(Locale.US, "%.1f ms/div", seconds * 1e3)
-        seconds >= 1e-6 -> String.format(Locale.US, "%.1f µs/div", seconds * 1e6)
-        else -> String.format(Locale.US, "%.0f ns/div", seconds * 1e9)
-    }
+    return formatValue(seconds, "s/div")
+}
+
+/** The sample rate in the header, e.g. 10.0 kS/s. */
+fun formatSampleRate(rate: Double): String {
+    if (rate <= 0.0 || rate.isNaN()) return "–"
+    if (rate >= 1e6) return String.format(Locale.US, "%.1f MS/s", rate / 1e6)
+    if (rate >= 1e3) return String.format(Locale.US, "%.1f kS/s", rate / 1e3)
+    return String.format(Locale.US, "%.0f S/s", rate)
+}
+
+/** The number of points in the header, e.g. 3.20 kpts. */
+fun formatPoints(count: Int): String {
+    if (count <= 0) return "–"
+    if (count >= 1000) return String.format(Locale.US, "%.2f kpts", count / 1000.0)
+    return "$count pts"
+}
+
+/** Duty in percent, without a prefix. */
+fun formatPercent(value: Double?): String {
+    if (value == null || value.isNaN()) return "–"
+    return String.format(Locale.US, "%.1f %%", value)
+}
+
+/** A count of divisions or a small step, e.g. 0.02 for a fifth of a division. */
+fun formatDivisions(value: Double?): String {
+    if (value == null || value.isNaN()) return "–"
+    return String.format(Locale.US, "%.2f div", value)
+}
+
+/** The trigger sweep as the meter shows it. */
+fun formatSweep(sweep: String): String = when (sweep.lowercase()) {
+    "normal" -> "NORM"
+    "single" -> "ENKEL"
+    else -> "AUTO"
 }

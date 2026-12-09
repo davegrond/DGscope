@@ -27,7 +27,16 @@ QString makeCode()
 RemoteAuth::RemoteAuth(QObject *parent)
     : QObject(parent)
 {
+    m_pairingRequired = QSettings().value(QStringLiteral("server/pairing"), true).toBool();
     load();
+}
+
+void RemoteAuth::setPairingRequired(bool required)
+{
+    if (m_pairingRequired == required)
+        return;
+    m_pairingRequired = required;
+    QSettings().setValue(QStringLiteral("server/pairing"), required);
 }
 
 void RemoteAuth::load() const

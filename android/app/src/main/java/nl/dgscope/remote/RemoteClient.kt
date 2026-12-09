@@ -16,11 +16,16 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+import kotlin.math.min
 
 /**
- * The phone side of DGscope's remote API. Pairing gives a token, the socket
- * carries hello/sub/cmd out and welcome/state/frame/meas in. Every callback
- * runs on the main thread, so the screens can write their state directly.
+ * The phone side of DGscope's remote API. It pairs once (a code when the PC
+ * asks for one, nothing at all on an open server), keeps the token, and opens
+ * one socket for frames, settings and measurements. Every callback runs on the
+ * main thread, so the screens write their state directly.
+ *
+ * A lost socket brings itself back: the client remembers the host and tries
+ * again with a growing wait.
  */
 class RemoteClient(private val listener: Listener) {
 
@@ -48,15 +53,38 @@ class RemoteClient(private val listener: Listener) {
     private var nextId = 1L
     private val json = "application/json; charset=utf-8".toMediaType()
 
-    /** Posts the pairing code and connects as soon as the token arrives. */
-    fun pair(host: String, code: String) {
+    private var host = ""
+    private var code = ""
+    private var token = ""
+    private var wanted = false
+    private var attempt = 0
+    private var leaseUntil = 0L
+
+    /**
+     * Starts the session. A saved token connects at once; without one the
+     * client asks the server for it, with the code when there is one.
+     */
+    fun start(host: String, code: String, token: String) {
+        this.host = host.trim()
+        this.code = code.trim()
+        this.token = token
+        this.wanted = true
+        this.attempt = 0
+        if (this.token.isNotEmpty()) connect() else pair()
+    }
+
+    /** Pairs for a token and connects as soon as it arrives. */
+    private fun pair() {
+        val body = JSONObject().put("code", code).toString().toRequestBody(json)
         val request = Request.Builder()
             .url(baseUrl(host) + "/api/v1/pair")
-            .post(JSONObject().put("code", code).toString().toRequestBody(json))
+            .post(body)
             .build()
+        report("koppelen…", false)
         http.newCall(request).enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 report("Geen verbinding met $host.", false)
+                scheduleReconnect()
             }
 
             override fun onResponse(call: Call, response: Response) {
@@ -65,34 +93,37 @@ class RemoteClient(private val listener: Listener) {
                     if (!it.isSuccessful) {
                         report(
                             when (it.code) {
-                                401 -> "Code ongeldig of verlopen."
-                                429 -> "Te veel pogingen. Vraag een nieuwe code aan."
+                                401 -> "Code nodig of verlopen. Vraag een code op de PC."
+                                429 -> "Te veel pogingen. Vraag een nieuwe code."
                                 else -> "Server gaf HTTP ${it.code}."
                             },
                             false,
                         )
                         return
                     }
-                    val token = runCatching { JSONObject(text).optString("token") }.getOrDefault("")
-                    if (token.isEmpty()) {
+                    val supplied = runCatching { JSONObject(text).optString("token") }
+                        .getOrDefault("")
+                    if (supplied.isEmpty()) {
                         report("De server gaf geen token.", false)
                         return
                     }
-                    main.post { listener.onPaired(token) }
-                    connect(host, token)
+                    token = supplied
+                    main.post { listener.onPaired(supplied) }
+                    connect()
                 }
             }
         })
     }
 
-    fun connect(host: String, token: String) {
-        close()
+    private fun connect() {
+        closeSocket()
         val base = baseUrl(host).replaceFirst("http", "ws")
         val query = if (token.isEmpty()) "" else "?token=" + URLEncoder.encode(token, "UTF-8")
         val request = Request.Builder().url("$base/api/v1/ws$query").build()
         report("verbinden…", false)
         socket = streaming.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                attempt = 0
                 val hello = JSONObject()
                     .put("type", "hello")
                     .put("client", "android")
@@ -105,17 +136,42 @@ class RemoteClient(private val listener: Listener) {
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                socket = null
+                val refused = response?.code == 401
                 report("Verbinding weg.", false)
+                if (refused && token.isNotEmpty()) {
+                    // The PC made a new token; ask for a fresh one.
+                    token = ""
+                    pair()
+                } else {
+                    scheduleReconnect()
+                }
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                socket = null
                 report("los", false)
+                scheduleReconnect()
             }
         })
     }
 
+    /** Waits longer after every miss, up to fifteen seconds. */
+    private fun scheduleReconnect() {
+        if (!wanted)
+            return
+        attempt = min(attempt + 1, 4)
+        val delay = 1000L * min(15, 1 shl attempt)
+        main.postDelayed({
+            if (wanted && socket == null) {
+                if (token.isEmpty()) pair() else connect()
+            }
+        }, delay)
+    }
+
     /** Sends one write or read op; the reply arrives as an ack. */
     fun command(op: String, arguments: JSONObject = JSONObject()) {
+        takeLease()
         val body = JSONObject()
             .put("type", "cmd")
             .put("id", nextId++)
@@ -124,7 +180,29 @@ class RemoteClient(private val listener: Listener) {
         socket?.send(body.toString())
     }
 
-    fun close() {
+    /**
+     * Holds the write lease while the user works the buttons. Without it the
+     * PC wins every write, because the newest writer wins.
+     */
+    private fun takeLease() {
+        val now = System.currentTimeMillis()
+        if (now < leaseUntil)
+            return
+        leaseUntil = now + 2500
+        val body = JSONObject()
+            .put("type", "cmd")
+            .put("id", nextId++)
+            .put("op", "lease.take")
+            .put("arguments", JSONObject())
+        socket?.send(body.toString())
+    }
+
+    fun stop() {
+        wanted = false
+        closeSocket()
+    }
+
+    private fun closeSocket() {
         socket?.close(1000, "bye")
         socket = null
     }
@@ -141,7 +219,7 @@ class RemoteClient(private val listener: Listener) {
                     .put("type", "sub")
                     .put("streams", streams)
                     .put("fps", 10)
-                    .put("columns", 400)
+                    .put("columns", 500)
                 socket?.send(sub.toString())
             }
 

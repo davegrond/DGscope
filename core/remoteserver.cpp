@@ -163,6 +163,11 @@ QHttpServerResponse RemoteServer::handleMcp(const QHttpServerRequest &request)
     if (request.body().size() > kMaxBodyBytes)
         return jsonError(QHttpServerResponse::StatusCode::PayloadTooLarge,
                          QStringLiteral("request body is larger than %1 bytes").arg(kMaxBodyBytes));
+    // A LAN bind puts the tools within reach of the network, so the token
+    // guards them there too; loopback stays open for the user's own clients.
+    if (!tokenOk(request))
+        return jsonError(QHttpServerResponse::StatusCode::Unauthorized,
+                         QStringLiteral("pair first, then send the token"));
     if (!m_mcp)
         return jsonError(QHttpServerResponse::StatusCode::ServiceUnavailable,
                          QStringLiteral("the MCP server is not ready"));
@@ -218,7 +223,9 @@ QHttpServerResponse RemoteServer::handlePair(const QHttpServerRequest &request)
                          QStringLiteral("pairing is off"));
     const QJsonDocument body = QJsonDocument::fromJson(request.body());
     const QString code = body.object().value(QStringLiteral("code")).toString();
-    if (!m_auth->pair(code)) {
+    // An open server hands the token out without a code, for a scope on the
+    // user's own network. The token still guards the API, the socket and MCP.
+    if (m_auth->pairingRequired() && !m_auth->pair(code)) {
         if (m_auth->pairingLocked())
             return jsonError(QHttpServerResponse::StatusCode::TooManyRequests,
                              QStringLiteral("too many pairing attempts"));

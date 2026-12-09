@@ -1,16 +1,20 @@
 package nl.dgscope.remote
 
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -19,8 +23,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
 /** What the screens show. The client writes it on the main thread. */
 class RemoteState {
@@ -34,10 +44,13 @@ class RemoteState {
 
 @Composable
 fun RemoteApp(context: Context) {
-    val prefs = remember { context.getSharedPreferences("dgscope", Context.MODE_PRIVATE) }
-    val state = remember { RemoteState() }
+    val prefs = remember {
+        context.getSharedPreferences("dgscope", Context.MODE_PRIVATE)
+    }
     var host by remember { mutableStateOf(prefs.getString("host", "").orEmpty()) }
-    var page by remember { mutableStateOf(0) }
+    var code by remember { mutableStateOf("") }
+    var showConnect by remember { mutableStateOf(host.isEmpty()) }
+    val state = remember { RemoteState() }
 
     val client = remember {
         RemoteClient(object : RemoteClient.Listener {
@@ -73,63 +86,176 @@ fun RemoteApp(context: Context) {
     }
 
     DisposableEffect(Unit) {
-        onDispose { client.close() }
+        onDispose { client.stop() }
     }
 
     LaunchedEffect(Unit) {
-        val savedHost = prefs.getString("host", "").orEmpty()
-        val savedToken = prefs.getString("token", "").orEmpty()
-        if (savedHost.isNotEmpty()) host = savedHost
-        if (savedHost.isNotEmpty() && savedToken.isNotEmpty()) client.connect(savedHost, savedToken)
+        if (host.isNotEmpty()) {
+            client.start(host, "", prefs.getString("token", "").orEmpty())
+        }
     }
 
-    // Android 15 and later draw under the system bars; keep the header clear.
-    Column(Modifier.fillMaxSize().systemBarsPadding().padding(12.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                (if (state.connected) "● " else "○ ") + state.status,
-                style = MaterialTheme.typography.labelLarge,
-            )
-            Text(
-                state.settings?.let { formatTime(it.timebase) } ?: "–",
-                style = MaterialTheme.typography.labelLarge,
-            )
+    // A refused op shows for a few seconds, then the strip goes back to normal.
+    LaunchedEffect(state.message) {
+        if (state.message != null) {
+            delay(4000)
+            state.message = null
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(ScopeColors.Background)) {
+        Column(Modifier.fillMaxSize()) {
+            TopBar(state, onSettings = { showConnect = true })
+            Row(Modifier.fillMaxWidth().weight(1f)) {
+                ScopeScreen(state, Modifier.weight(1f).fillMaxHeight())
+                ControlsPanel(
+                    state = state,
+                    client = client,
+                    modifier = Modifier
+                        .width(268.dp)
+                        .fillMaxHeight()
+                        .background(ScopeColors.Panel)
+                        .padding(6.dp),
+                )
+            }
+            StatusStrip(state)
         }
 
-        TabRow(selectedTabIndex = page, modifier = Modifier.padding(top = 8.dp)) {
-            Tab(selected = page == 0, onClick = { page = 0 }, text = { Text("Scope") })
-            Tab(selected = page == 1, onClick = { page = 1 }, text = { Text("Besturing") })
-            Tab(selected = page == 2, onClick = { page = 2 }, text = { Text("Verbinden") })
-        }
-
-        state.message?.let {
-            Text(
-                it,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
-
-        when (page) {
-            0 -> ScopeScreen(state, Modifier.weight(1f))
-            1 -> ControlsScreen(state, client, Modifier.weight(1f))
-            else -> ConnectScreen(
+        if (showConnect) {
+            ConnectPanel(
                 host = host,
                 onHostChange = { host = it },
-                onPair = { code ->
-                    prefs.edit().putString("host", host).apply()
-                    client.pair(host, code)
-                },
+                code = code,
+                onCodeChange = { code = it },
                 onConnect = {
                     prefs.edit().putString("host", host).apply()
-                    client.connect(host, prefs.getString("token", "").orEmpty())
+                    showConnect = false
+                    client.start(host, code, prefs.getString("token", "").orEmpty())
                 },
-                modifier = Modifier.weight(1f),
+                onClose = { if (host.isNotEmpty()) showConnect = false },
+            )
+        }
+
+        state.message?.let { text ->
+            Text(
+                text,
+                color = ScopeColors.Text,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 8.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(ScopeColors.Warning)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
     }
+}
+
+@Composable
+private fun TopBar(state: RemoteState, onSettings: () -> Unit) {
+    val settings = state.settings
+    val frame = state.frame
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(30.dp)
+            .background(ScopeColors.Panel)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text(
+            (if (state.connected) "● " else "○ ") + state.status,
+            color = if (state.connected) ScopeColors.Run else ScopeColors.TextDim,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        HeaderValue(formatSampleRate(frame?.sampleRate ?: 0.0))
+        HeaderValue(formatPoints(frame?.points ?: 0))
+        HeaderValue(formatTime(settings?.timebase))
+        HeaderValue(settings?.let { formatSweep(it.trigger.sweep) + " CH" + it.trigger.source } ?: "–")
+        Box(Modifier.weight(1f))
+        Text(
+            if (settings?.running == true) "RUNNING" else "STOPPED",
+            color = if (settings?.running == true) ScopeColors.Run else ScopeColors.TextDim,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(end = 6.dp),
+        )
+        SmallButton("Verbinden", onSettings)
+    }
+}
+
+@Composable
+private fun HeaderValue(text: String) {
+    Text(
+        text,
+        color = ScopeColors.Text,
+        fontSize = 11.sp,
+        fontFamily = FontFamily.Monospace,
+    )
+}
+
+@Composable
+private fun StatusStrip(state: RemoteState) {
+    val settings = state.settings
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(26.dp)
+            .background(ScopeColors.Panel)
+            .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for (channel in 1..2) {
+            val current = settings?.channels?.firstOrNull { it.channel == channel }
+            StatusChip(
+                "CH$channel " + formatValue(current?.vdiv, "V/div") + " " +
+                    formatValue(current?.offset, "V"),
+                if (channel == 1) ScopeColors.Channel1 else ScopeColors.Channel2,
+            )
+        }
+        settings?.trigger?.let { trigger ->
+            StatusChip(
+                "TRIG CH${trigger.source} " + formatValue(trigger.level, "V"),
+                ScopeColors.TextDim,
+            )
+        }
+        Box(Modifier.weight(1f))
+        if (!state.connected) {
+            StatusChip("geen verbinding", ScopeColors.Warning)
+        }
+    }
+}
+
+@Composable
+private fun StatusChip(text: String, color: androidx.compose.ui.graphics.Color) {
+    Text(
+        text,
+        color = color,
+        fontSize = 10.sp,
+        fontFamily = FontFamily.Monospace,
+        modifier = Modifier
+            .clip(RoundedCornerShape(3.dp))
+            .background(ScopeColors.Background)
+            .border(1.dp, ScopeColors.PanelEdge, RoundedCornerShape(3.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}
+
+@Composable
+fun SmallButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        color = ScopeColors.Text,
+        fontSize = 11.sp,
+        modifier = modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(ScopeColors.Button)
+            .border(1.dp, ScopeColors.ButtonEdge, RoundedCornerShape(4.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    )
 }

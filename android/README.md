@@ -7,14 +7,23 @@ PC and the token.
 
 ## What it does
 
-- **Verbinden** — address of the PC and the six-digit code from
-  Systeem → Server. The token and the address are kept, so the next start
-  connects at once.
-- **Scope** — both traces from the min/max frame, 10 by 8 divisions, with the
-  firmware readouts (Vpp, Vrms, frequency, period) under the plot.
-- **Besturing** — run, stop, single, autoscale and centre; V/div and offset per
-  channel; time base; trigger level, slope and source. Steppers only, like the
-  plan asks.
+The app is one landscape screen, like the meter face: no tabs, no system bars,
+the screen stays on.
+
+- **Kopregel** — connection state, sample rate, points, time per division,
+  trigger sweep and source, and RUNNING or STOPPED.
+- **Spoor** — black screen with a 10 by 8 grid and brighter centre lines. One
+  line through the middle of every column, with a segment for the min/max
+  spread of that column. CH1 yellow, CH2 teal, trigger arrows on both edges.
+- **Meetkader** — Vmin, Vmax, Vpp, Freq, Tijd and Duty per channel, over the
+  lower left of the plot.
+- **Bediening** — in the right-hand column: RUN/STOP, SINGLE, AUTO, MID;
+  time/div; channel choice with V/div and position; trigger source, sweep
+  (AUTO, NORM, ENKEL), level and slope. Press and hold a step button to repeat.
+- **Verbinden** — the address of the PC. A code is only needed when the PC asks
+  for one: with **Koppelcode vereisen** off in Systeem → Server, the phone gets
+  the token on its own network without a code. The address and the token are
+  kept, and a lost socket comes back with a growing wait.
 
 Protocol: WebSocket at `/api/v1/ws` with `hello` → `welcome`, then
 `sub`, `frame`, `state`, `meas` and `cmd`/`ack`. Pairing is a `POST` to
@@ -57,15 +66,17 @@ desktop app has no TLS in v1; use it on your own network only.
 
 ## Status
 
-First version of the native app, written against the protocol the served page
-already uses. It builds (`gradle assembleDebug`) and it ran on the Android 36
-emulator against `make mcp-stand`: pairing with the code, the token saved, a
-reconnect at the next start, live traces on both channels, the CH1 readouts,
-run and stop, V/div, offset, time base and trigger buttons, and the state
+The five phases of the plan are in: the black scope face, the controls on
+screen, no pairing code on an own network, a whole trace at 60 frames, and a
+reconnect with backoff. It builds (`gradle assembleDebug`) and it ran on the
+Android 36 emulator against `make mcp-stand --lan --open`: connect with the
+address only, live traces on both channels, the full measurement box, run and
+stop, V/div, offset, time base, trigger source, sweep and level, and the state
 events that keep the header in step.
-Not checked yet: a real phone, a real meter, more than one client, and the
-meter page. It also shows the last measurements when the meter reports none;
-a stale chip is still open.
 
-Next steps from the plan: a meter page (read-only DMM), a reconnect with
-backoff, and a load pass with two phones plus the desktop view.
+Not checked yet: a real phone, a real meter, and more than one client at once.
+The horizontal position has no op in the protocol, so the app has no knob for
+it; the meter keeps its own position across a time base change.
+
+Next steps: a meter page (read-only DMM), and a load pass with two phones plus
+the desktop view.

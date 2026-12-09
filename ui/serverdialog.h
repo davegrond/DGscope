@@ -20,12 +20,14 @@ public:
     void setClients(const QStringList &names);
     bool lanEnabled() const;
     quint16 port() const;
+    bool pairingRequired() const;
 
 signals:
     void startRequested(bool lan, quint16 port);
     void stopRequested();
     void newCodeRequested();
     void newTokenRequested();
+    void pairingChanged(bool required);
 
 private:
     void updateStartButton();
@@ -37,6 +39,7 @@ private:
     QCheckBox *m_enabled = nullptr;
     QSpinBox *m_port = nullptr;
     QCheckBox *m_lan = nullptr;
+    QCheckBox *m_pairing = nullptr;
     QLabel *m_url = nullptr;
     QLabel *m_code = nullptr;
     QLabel *m_codeAge = nullptr;

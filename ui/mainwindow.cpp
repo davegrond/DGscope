@@ -4457,6 +4457,10 @@ void MainWindow::showServerDialog()
             statusBar()->showMessage(
                 tr("Nieuw token. Gekoppelde telefoons moeten opnieuw koppelen."), 6000);
         });
+        connect(m_serverDialog, &ServerDialog::pairingChanged, this, [this](bool required) {
+            m_auth->setPairingRequired(required);
+            updateServerDialog();
+        });
     }
     updateServerDialog();
     m_serverDialog->show();
@@ -4502,7 +4506,10 @@ void MainWindow::updateServerDialog()
         return;
     const bool running = m_server && m_server->isListening();
     m_serverDialog->setRunning(running, running ? serverPageUrl() : QString());
-    m_serverDialog->setPairingCode(m_auth->pairingCode(), m_auth->pairingSecondsLeft());
+    // With pairing off there is no code to show; the phone only needs the
+    // address, so the dialog shows a blank code field.
+    m_serverDialog->setPairingCode(m_auth->pairingRequired() ? m_auth->pairingCode() : QString(),
+                                   m_auth->pairingRequired() ? m_auth->pairingSecondsLeft() : 0);
     m_serverDialog->setClients(m_serverClients);
 }
 
