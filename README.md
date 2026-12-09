@@ -24,6 +24,10 @@ The scope, overview and analysis plots share a recessed display. The channel, ti
 
 These screenshots show the English interface with example measurements. The app also includes a Dutch interface. [Browse the Dutch screenshots](docs/beta/nl)
 
+**Phone app** · The Android app puts the same face on a phone: a black grid, both traces, a thin measurement strip along the bottom and all controls in one column. Tap near an edge of the plot to step a value; tap in the middle for the full measurement box.
+
+[![The phone app with two traces, a measurement strip and the controls](docs/beta/android.png)](docs/beta/android.png)
+
 | Signal generator | Multimeter |
 | --- | --- |
 | [![Square-wave preview and generator settings](docs/beta/signal-generator.png)](docs/beta/signal-generator.png) | [![Large multimeter reading with colour bar and history](docs/beta/multimeter.png)](docs/beta/multimeter.png) |

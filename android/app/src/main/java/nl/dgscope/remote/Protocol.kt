@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.ln
 
 /** One channel of a frame: the min/max envelope per plot column. */
 class ChannelTrace(
@@ -183,6 +184,37 @@ fun formatPercent(value: Double?): String {
 fun formatDivisions(value: Double?): String {
     if (value == null || value.isNaN()) return "–"
     return String.format(Locale.US, "%.2f div", value)
+}
+
+/** The steps the meter knows for volts per division. */
+val VdivLadder = listOf(
+    0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0,
+)
+
+/** The steps the meter knows for time per division, 10 ns to 20 s. */
+val TimeLadder = listOf(
+    10e-9, 20e-9, 50e-9, 100e-9, 200e-9, 500e-9,
+    1e-6, 2e-6, 5e-6, 10e-6, 20e-6, 50e-6,
+    100e-6, 200e-6, 500e-6,
+    1e-3, 2e-3, 5e-3, 10e-3, 20e-3, 50e-3,
+    100e-3, 200e-3, 500e-3,
+    1.0, 2.0, 5.0, 10.0, 20.0,
+)
+
+/** Steps to the next value on the ladder near [current]. */
+fun ladderStep(current: Double, direction: Int, ladder: List<Double>): Double {
+    if (ladder.isEmpty()) return current
+    if (current <= 0.0) return ladder.first()
+    var index = 0
+    var best = Double.MAX_VALUE
+    ladder.forEachIndexed { i, value ->
+        val distance = abs(ln(value / current))
+        if (distance < best) {
+            best = distance
+            index = i
+        }
+    }
+    return ladder[(index + direction).coerceIn(0, ladder.lastIndex)]
 }
 
 /** The trigger sweep as the meter shows it. */

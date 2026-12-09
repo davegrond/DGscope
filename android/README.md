@@ -11,15 +11,22 @@ The app is one landscape screen, like the meter face: no tabs, no system bars,
 the screen stays on.
 
 - **Kopregel** — connection state, sample rate, points, time per division,
-  trigger sweep and source, and RUNNING or STOPPED.
+  trigger sweep and source, RUNNING or STOPPED, then STOP/RUN, SINGLE, AUTO,
+  MID and Verbinden.
 - **Spoor** — black screen with a 10 by 8 grid and brighter centre lines. One
   line through the middle of every column, with a segment for the min/max
   spread of that column. CH1 yellow, CH2 teal, trigger arrows on both edges.
-- **Meetkader** — Vmin, Vmax, Vpp, Freq, Tijd and Duty per channel, over the
-  lower left of the plot.
-- **Bediening** — in the right-hand column: RUN/STOP, SINGLE, AUTO, MID;
-  time/div; channel choice with V/div and position; trigger source, sweep
-  (AUTO, NORM, ENKEL), level and slope. Press and hold a step button to repeat.
+- **Meetstrook** — one thin line per channel along the bottom of the plot:
+  Vmin, Vmax, Vpp, Freq, Tijd and Duty. The wave in the middle stays free. A
+  tap in the middle of the plot opens the full box for six seconds.
+- **Tikzones** — a tap near an edge of the plot steps a value. Left: the next
+  measurement lights up in the strip. Right: time/div one step finer, so more
+  cycles and a sharper frequency. Top and bottom: V/div of the chosen channel,
+  larger or smaller. The chosen channel colours the edge of the plot. A swipe
+  changes nothing.
+- **Bediening** — in the right-hand column: time/div; channel choice with V/div
+  and position; trigger source, sweep (AUTO, NORM, ENKEL), level and slope.
+  Press and hold a step button to repeat. The column fits without scrolling.
 - **Verbinden** — the address of the PC. A code is only needed when the PC asks
   for one: with **Koppelcode vereisen** off in Systeem → Server, the phone gets
   the token on its own network without a code. The address and the token are
@@ -73,6 +80,11 @@ Android 36 emulator against `make mcp-stand --lan --open`: connect with the
 address only, live traces on both channels, the full measurement box, run and
 stop, V/div, offset, time base, trigger source, sweep and level, and the state
 events that keep the header in step.
+
+The thin measurement strip, the column without scrolling and the four tap
+zones came in after that: on the emulator every zone steps one value per tap,
+the strip leaves the middle of the plot free, the box opens on a middle tap and
+closes by itself, and a slow swipe changes nothing.
 
 Not checked yet: a real phone, a real meter, and more than one client at once.
 The horizontal position has no op in the protocol, so the app has no knob for

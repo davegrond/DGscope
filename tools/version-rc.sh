@@ -24,6 +24,9 @@ MINOR=${RELEASE#*.}
 cat <<EOF
 #include <windows.h>
 
+// The window and taskbar icon. windres runs from the project root.
+IDI_ICON1 ICON "packaging/DGscope.ico"
+
 1 VERSIONINFO
 FILEVERSION $MAJOR,$MINOR,0,$BUILD
 PRODUCTVERSION $MAJOR,$MINOR,0,$BUILD

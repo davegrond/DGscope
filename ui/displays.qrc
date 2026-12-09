@@ -4,5 +4,6 @@
         <file>dial-cap.png</file>
         <file>english.json</file>
         <file>phone.html</file>
+        <file>app-icon.png</file>
     </qresource>
 </RCC>

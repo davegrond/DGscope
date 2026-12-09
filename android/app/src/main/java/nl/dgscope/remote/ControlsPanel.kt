@@ -37,48 +37,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import org.json.JSONObject
-import kotlin.math.abs
-import kotlin.math.ln
-
-private val VdivLadder = listOf(
-    0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0,
-)
-private val TimeLadder = listOf(
-    10e-9, 20e-9, 50e-9, 100e-9, 200e-9, 500e-9,
-    1e-6, 2e-6, 5e-6, 10e-6, 20e-6, 50e-6,
-    100e-6, 200e-6, 500e-6,
-    1e-3, 2e-3, 5e-3, 10e-3, 20e-3, 50e-3,
-    100e-3, 200e-3, 500e-3,
-    1.0, 2.0, 5.0, 10.0, 20.0,
-)
-
-/** Steps to the next value on the ladder near [current]. */
-private fun step(current: Double, direction: Int, ladder: List<Double>): Double {
-    if (ladder.isEmpty()) return current
-    if (current <= 0.0) return ladder.first()
-    var index = 0
-    var best = Double.MAX_VALUE
-    ladder.forEachIndexed { i, value ->
-        val distance = abs(ln(value / current))
-        if (distance < best) {
-            best = distance
-            index = i
-        }
-    }
-    return ladder[(index + direction).coerceIn(0, ladder.lastIndex)]
-}
 
 /**
- * The control column: run and stop, time base, both channels and the trigger.
- * Every button writes through the client, which holds the write lease.
+ * The control column: time base, both channels and the trigger. Every button
+ * writes through the client, which holds the write lease. The run and mode
+ * buttons live in the top bar, so this column fits without scrolling.
  */
 @Composable
-fun ControlsPanel(state: RemoteState, client: RemoteClient, modifier: Modifier = Modifier) {
+fun ControlsPanel(
+    state: RemoteState,
+    client: RemoteClient,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val settings = state.settings
-    val running = settings?.running == true
     val trigger = settings?.trigger
-    var selected by remember { mutableStateOf(1) }
-
     val channel = settings?.channels?.firstOrNull { it.channel == selected }
     val sourceChannel = settings?.channels?.firstOrNull { it.channel == trigger?.source }
 
@@ -86,36 +60,24 @@ fun ControlsPanel(state: RemoteState, client: RemoteClient, modifier: Modifier =
         modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            PanelButton(
-                if (running) "STOP" else "RUN",
-                modifier = Modifier.weight(1f),
-                active = running,
-                activeColor = if (running) ScopeColors.Warning else ScopeColors.Run,
-            ) { client.command(if (running) "stop" else "run") }
-            PanelButton("SINGLE", Modifier.weight(1f)) { client.command("single") }
-            PanelButton("AUTO", Modifier.weight(1f)) { client.command("autoscale") }
-            PanelButton("MID", Modifier.weight(1f)) { client.command("center") }
-        }
-
-        SectionTitle("Horizontal")
+        SectionBar("HORIZONTAL")
         StepperRow(
             label = formatTime(settings?.timebase),
             onDown = {
                 client.command(
                     "timebase.set",
-                    JSONObject().put("s_div", step(settings?.timebase ?: 1e-3, -1, TimeLadder)),
+                    JSONObject().put("s_div", ladderStep(settings?.timebase ?: 1e-3, -1, TimeLadder)),
                 )
             },
             onUp = {
                 client.command(
                     "timebase.set",
-                    JSONObject().put("s_div", step(settings?.timebase ?: 1e-3, 1, TimeLadder)),
+                    JSONObject().put("s_div", ladderStep(settings?.timebase ?: 1e-3, 1, TimeLadder)),
                 )
             },
         )
 
-        SectionTitle("Vertical")
+        SectionBar("VERTICAL")
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             for (number in 1..2) {
                 Chip(
@@ -123,7 +85,7 @@ fun ControlsPanel(state: RemoteState, client: RemoteClient, modifier: Modifier =
                     selected = selected == number,
                     color = if (number == 1) ScopeColors.Channel1 else ScopeColors.Channel2,
                     modifier = Modifier.weight(1f),
-                ) { selected = number }
+                ) { onSelect(number) }
             }
         }
         StepperRow(
@@ -132,14 +94,14 @@ fun ControlsPanel(state: RemoteState, client: RemoteClient, modifier: Modifier =
                 client.command(
                     "channel.set",
                     JSONObject().put("channel", selected)
-                        .put("vdiv", step(channel?.vdiv ?: 0.5, -1, VdivLadder)),
+                        .put("vdiv", ladderStep(channel?.vdiv ?: 0.5, -1, VdivLadder)),
                 )
             },
             onUp = {
                 client.command(
                     "channel.set",
                     JSONObject().put("channel", selected)
-                        .put("vdiv", step(channel?.vdiv ?: 0.5, 1, VdivLadder)),
+                        .put("vdiv", ladderStep(channel?.vdiv ?: 0.5, 1, VdivLadder)),
                 )
             },
         )
@@ -161,7 +123,7 @@ fun ControlsPanel(state: RemoteState, client: RemoteClient, modifier: Modifier =
             },
         )
 
-        SectionTitle("Trigger")
+        SectionBar("TRIGGER")
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             for (number in 1..2) {
                 Chip(
@@ -181,7 +143,6 @@ fun ControlsPanel(state: RemoteState, client: RemoteClient, modifier: Modifier =
                 ) { client.command("trigger.set", JSONObject().put("sweep", sweep)) }
             }
         }
-        // Level and slope share one row, so the whole column fits on screen.
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -247,15 +208,22 @@ fun ControlsPanel(state: RemoteState, client: RemoteClient, modifier: Modifier =
 private fun triggerStep(channel: ChannelSettings?): Double =
     ((channel?.vdiv ?: 0.5) / 5.0).coerceAtLeast(0.001)
 
+/** A short bar and a small label: less height than a heading. */
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text.uppercase(),
-        color = ScopeColors.TextDim,
-        fontSize = 9.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(top = 2.dp),
-    )
+private fun SectionBar(text: String) {
+    Row(
+        Modifier.padding(top = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(14.dp).height(2.dp).background(ScopeColors.PanelEdge))
+        Text(
+            text,
+            color = ScopeColors.TextDim,
+            fontSize = 8.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 5.dp),
+        )
+    }
 }
 
 @Composable
@@ -278,7 +246,7 @@ private fun StepperRow(label: String, onDown: () -> Unit, onUp: () -> Unit) {
                 .clip(RoundedCornerShape(4.dp))
                 .background(ScopeColors.Button)
                 .border(1.dp, ScopeColors.ButtonEdge, RoundedCornerShape(4.dp))
-                .padding(vertical = 7.dp),
+                .padding(vertical = 5.dp),
         )
         StepButton("+", onUp, Modifier.width(44.dp))
     }
@@ -321,32 +289,6 @@ private fun StepButton(text: String, onStep: () -> Unit, modifier: Modifier = Mo
         contentAlignment = Alignment.Center,
     ) {
         Text(text, color = ScopeColors.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun PanelButton(
-    text: String,
-    modifier: Modifier = Modifier,
-    active: Boolean = false,
-    activeColor: Color = ScopeColors.Active,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier
-            .height(26.dp)
-            .clip(RoundedCornerShape(4.dp))
-            .background(if (active) activeColor else ScopeColors.Button)
-            .border(1.dp, ScopeColors.ButtonEdge, RoundedCornerShape(4.dp))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text,
-            color = if (active) ScopeColors.ActiveText else ScopeColors.Text,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-        )
     }
 }
 

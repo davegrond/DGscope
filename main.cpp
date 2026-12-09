@@ -6,6 +6,7 @@
 
 #include <QAbstractButton>
 #include <QApplication>
+#include <QIcon>
 #include <QDataStream>
 #include <QDateTime>
 #include <QDir>
@@ -246,6 +247,7 @@ int main(int argc, char **argv)
     QApplication::setAttribute(Qt::AA_UseHighDpiPixmaps);
 #endif
     QApplication app(argc, argv);
+    app.setWindowIcon(QIcon(QStringLiteral(":/displays/app-icon.png")));
     QApplication::setApplicationDisplayName(QLatin1String(DGSCOPE_APP_NAME));
     QApplication::setApplicationName(QStringLiteral("zt703s")); // settings key, kept from the old name
     QApplication::setApplicationVersion(QStringLiteral("%1.0.%2")

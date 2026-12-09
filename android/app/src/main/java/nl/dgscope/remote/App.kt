@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,6 +51,7 @@ fun RemoteApp(context: Context) {
     var host by remember { mutableStateOf(prefs.getString("host", "").orEmpty()) }
     var code by remember { mutableStateOf("") }
     var showConnect by remember { mutableStateOf(host.isEmpty()) }
+    var selectedChannel by remember { mutableStateOf(1) }
     val state = remember { RemoteState() }
 
     val client = remember {
@@ -95,7 +97,6 @@ fun RemoteApp(context: Context) {
         }
     }
 
-    // A refused op shows for a few seconds, then the strip goes back to normal.
     LaunchedEffect(state.message) {
         if (state.message != null) {
             delay(4000)
@@ -105,12 +106,23 @@ fun RemoteApp(context: Context) {
 
     Box(Modifier.fillMaxSize().background(ScopeColors.Background)) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(state, onSettings = { showConnect = true })
+            TopBar(
+                state = state,
+                client = client,
+                onSettings = { showConnect = true },
+            )
             Row(Modifier.fillMaxWidth().weight(1f)) {
-                ScopeScreen(state, Modifier.weight(1f).fillMaxHeight())
+                ScopeScreen(
+                    state = state,
+                    client = client,
+                    selectedChannel = selectedChannel,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
                 ControlsPanel(
                     state = state,
                     client = client,
+                    selected = selectedChannel,
+                    onSelect = { selectedChannel = it },
                     modifier = Modifier
                         .width(268.dp)
                         .fillMaxHeight()
@@ -153,22 +165,23 @@ fun RemoteApp(context: Context) {
 }
 
 @Composable
-private fun TopBar(state: RemoteState, onSettings: () -> Unit) {
+private fun TopBar(state: RemoteState, client: RemoteClient, onSettings: () -> Unit) {
     val settings = state.settings
     val frame = state.frame
+    val running = settings?.running == true
     Row(
         Modifier
             .fillMaxWidth()
             .height(30.dp)
             .background(ScopeColors.Panel)
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
             (if (state.connected) "● " else "○ ") + state.status,
             color = if (state.connected) ScopeColors.Run else ScopeColors.TextDim,
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
         )
         HeaderValue(formatSampleRate(frame?.sampleRate ?: 0.0))
@@ -177,12 +190,19 @@ private fun TopBar(state: RemoteState, onSettings: () -> Unit) {
         HeaderValue(settings?.let { formatSweep(it.trigger.sweep) + " CH" + it.trigger.source } ?: "–")
         Box(Modifier.weight(1f))
         Text(
-            if (settings?.running == true) "RUNNING" else "STOPPED",
-            color = if (settings?.running == true) ScopeColors.Run else ScopeColors.TextDim,
-            fontSize = 12.sp,
+            if (running) "RUNNING" else "STOPPED",
+            color = if (running) ScopeColors.Run else ScopeColors.TextDim,
+            fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(end = 6.dp),
         )
+        ModeButton(
+            if (running) "STOP" else "RUN",
+            active = running,
+            activeColor = if (running) ScopeColors.Warning else ScopeColors.Run,
+        ) { client.command(if (running) "stop" else "run") }
+        ModeButton("SINGLE") { client.command("single") }
+        ModeButton("AUTO") { client.command("autoscale") }
+        ModeButton("MID") { client.command("center") }
         SmallButton("Verbinden", onSettings)
     }
 }
@@ -194,6 +214,27 @@ private fun HeaderValue(text: String) {
         color = ScopeColors.Text,
         fontSize = 11.sp,
         fontFamily = FontFamily.Monospace,
+    )
+}
+
+@Composable
+private fun ModeButton(
+    text: String,
+    active: Boolean = false,
+    activeColor: Color = ScopeColors.Active,
+    onClick: () -> Unit,
+) {
+    Text(
+        text,
+        color = if (active) ScopeColors.ActiveText else ScopeColors.Text,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(if (active) activeColor else ScopeColors.Button)
+            .border(1.dp, ScopeColors.ButtonEdge, RoundedCornerShape(4.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
     )
 }
 
@@ -231,7 +272,7 @@ private fun StatusStrip(state: RemoteState) {
 }
 
 @Composable
-private fun StatusChip(text: String, color: androidx.compose.ui.graphics.Color) {
+private fun StatusChip(text: String, color: Color) {
     Text(
         text,
         color = color,

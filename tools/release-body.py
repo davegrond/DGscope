@@ -2,9 +2,10 @@
 """Compose the GitHub release body for a DGscope release.
 
 Used by the tag workflow in .github/workflows/build.yml. The highlights live
-in release/<version>.md; this script adds the standard intro, a two-column
-block (highlights on the left, screenshot on the right), build link, download
-text and the checksum of each asset. A release carries two packages: the
+in release/<version>.md; this script adds the standard intro, the Windows
+screenshot, the highlights, the phone screenshot, the build link, the
+download text and the checksum of each asset. Everything is one column, so
+the page also reads well on a phone. A release carries two packages: the
 standalone 64-bit executable for Windows 10 and 11, and the Android APK.
 
 GitHub renders release bodies with hard line breaks, so the wrapped lines of
@@ -65,23 +66,22 @@ def inline(text: str) -> str:
     return text
 
 
-def notes_html(notes: str) -> str:
-    """Turn the notes into HTML, because markdown is not parsed inside a table."""
+def notes_markdown(notes: str) -> str:
+    """Join the wrapped notes into markdown, one blank line between blocks."""
     out = []
     in_list = False
     for block in unwrap(notes):
         if block.startswith("- "):
-            if not in_list:
-                out.append("<ul>")
-                in_list = True
-            out.append(f"<li>{inline(block[2:])}</li>")
+            out.append(block)
+            in_list = True
         else:
             if in_list:
-                out.append("</ul>")
+                out.append("")
                 in_list = False
-            out.append(f"<p>{inline(block)}</p>")
-    if in_list:
-        out.append("</ul>")
+            out.append(block)
+            out.append("")
+    while out and out[-1] == "":
+        out.pop()
     return "\n".join(out)
 
 
@@ -105,23 +105,17 @@ def main() -> int:
         print(f"release-body: {notes_path} is empty", file=sys.stderr)
         return 2
 
-    image = (
+    base = (
         "https://raw.githubusercontent.com/davegrond/DGscope/"
-        f"{args.sha}/docs/beta/oscilloscope.png"
+        f"{args.sha}/docs/beta/"
     )
+    # One column: a phone shows a two-column table as a narrow strip of text.
     body = (
         f"{INTRO}\n\n"
         f"### New in DGscope {args.release}\n\n"
-        "<table>\n"
-        "<tr>\n"
-        '<td valign="top" width="55%">\n'
-        f"{notes_html(notes)}\n"
-        "</td>\n"
-        '<td valign="top" width="45%">\n'
-        f'<img src="{image}" alt="The complete DGscope window" width="100%">\n'
-        "</td>\n"
-        "</tr>\n"
-        "</table>\n\n"
+        f'<img src="{base}oscilloscope.png" alt="The complete DGscope window" width="100%">\n\n'
+        f"{notes_markdown(notes)}\n\n"
+        f'<img src="{base}android.png" alt="The phone app on Android" width="100%">\n\n'
         f"[Build and package checks]({args.run})\n\n"
         "### Download\n\n"
         f"{DOWNLOAD}\n\n"

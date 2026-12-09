@@ -3,57 +3,199 @@ package nl.dgscope.remote
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import org.json.JSONObject
 
 private const val GRID_COLUMNS = 10
 private const val GRID_ROWS = 8
 
-/** The scope face: a black grid, the traces, and the measurement box. */
+/** The share of the plot that acts as a tap zone. */
+private const val ZONE = 0.22f
+
+private const val ZONE_NONE = 0
+private const val ZONE_LEFT = 1
+private const val ZONE_RIGHT = 2
+private const val ZONE_TOP = 3
+private const val ZONE_BOTTOM = 4
+
+private class MeasureField(val key: String, val label: String, val unit: String)
+
+private val MeasureFields = listOf(
+    MeasureField("min", "Vmin", "V"),
+    MeasureField("max", "Vmax", "V"),
+    MeasureField("vpp", "Vpp", "V"),
+    MeasureField("frequency", "Freq", "Hz"),
+    MeasureField("period", "Tijd", "s"),
+    MeasureField("duty", "Duty", "%"),
+)
+
+private fun channelColor(channel: Int): Color =
+    if (channel == 1) ScopeColors.Channel1 else ScopeColors.Channel2
+
+private fun fieldText(values: Map<String, Double>?, field: MeasureField): String {
+    val value = values?.get(field.key)
+    return if (field.unit == "%") formatPercent(value) else formatValue(value, field.unit)
+}
+
+/**
+ * The scope face: a black grid, the traces, a thin measurement strip along the
+ * bottom, and four tap zones. A tap near an edge steps a value; a tap in the
+ * middle opens the full measurement box for a few seconds.
+ */
 @Composable
-fun ScopeScreen(state: RemoteState, modifier: Modifier = Modifier) {
+fun ScopeScreen(
+    state: RemoteState,
+    client: RemoteClient,
+    selectedChannel: Int,
+    modifier: Modifier = Modifier,
+) {
+    val settings = state.settings
+    val haptic = LocalHapticFeedback.current
+    var boxOpen by remember { mutableStateOf(false) }
+    var measureIndex by remember { mutableStateOf(0) }
+    var flash by remember { mutableStateOf(ZONE_NONE) }
+
+    LaunchedEffect(boxOpen) {
+        if (boxOpen) {
+            delay(6000)
+            boxOpen = false
+        }
+    }
+    LaunchedEffect(flash) {
+        if (flash != ZONE_NONE) {
+            delay(150)
+            flash = ZONE_NONE
+        }
+    }
+
+    val channel = settings?.channels?.firstOrNull { it.channel == selectedChannel }
+
     Box(modifier.background(ScopeColors.Background)) {
-        ScopePlot(state, Modifier.fillMaxSize())
-        MeasureBox(
-            state,
-            Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 8.dp, bottom = 8.dp),
+        ScopePlot(
+            state = state,
+            selectedChannel = selectedChannel,
+            flash = flash,
+            onZone = { zone ->
+                flash = zone
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                when (zone) {
+                    ZONE_LEFT -> measureIndex = (measureIndex + 1) % (MeasureFields.size + 1)
+                    ZONE_RIGHT -> client.command(
+                        "timebase.set",
+                        JSONObject().put(
+                            "s_div",
+                            ladderStep(settings?.timebase ?: 1e-3, -1, TimeLadder),
+                        ),
+                    )
+                    ZONE_TOP -> client.command(
+                        "channel.set",
+                        JSONObject().put("channel", selectedChannel)
+                            .put("vdiv", ladderStep(channel?.vdiv ?: 0.5, 1, VdivLadder)),
+                    )
+                    ZONE_BOTTOM -> client.command(
+                        "channel.set",
+                        JSONObject().put("channel", selectedChannel)
+                            .put("vdiv", ladderStep(channel?.vdiv ?: 0.5, -1, VdivLadder)),
+                    )
+                    else -> boxOpen = !boxOpen
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
         )
+
+        if (boxOpen) {
+            MeasureBox(
+                state,
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 8.dp, bottom = 8.dp),
+            )
+        } else {
+            MeasureStrip(
+                state = state,
+                selectedChannel = selectedChannel,
+                index = measureIndex,
+                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(),
+            )
+        }
     }
 }
 
 @Composable
-fun ScopePlot(state: RemoteState, modifier: Modifier = Modifier) {
+fun ScopePlot(
+    state: RemoteState,
+    selectedChannel: Int,
+    flash: Int,
+    onZone: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val frame = state.frame
     val settings = state.settings
+    // The tap handler must read the newest settings, not the ones from the
+    // composition that created it.
+    val currentOnZone = rememberUpdatedState(onZone)
 
-    Canvas(modifier) {
+    Canvas(
+        modifier.pointerInput(Unit) {
+            detectTapGestures { offset ->
+                val width = size.width.toFloat()
+                val height = size.height.toFloat()
+                if (width <= 0f || height <= 0f) return@detectTapGestures
+                val left = offset.x
+                val right = width - offset.x
+                val top = offset.y
+                val bottom = height - offset.y
+                val nearest = minOf(left, right, top, bottom)
+                val band = minOf(width, height) * ZONE
+                val zone = when {
+                    nearest > band -> ZONE_NONE
+                    nearest == left -> ZONE_LEFT
+                    nearest == right -> ZONE_RIGHT
+                    nearest == top -> ZONE_TOP
+                    else -> ZONE_BOTTOM
+                }
+                currentOnZone.value(zone)
+            }
+        },
+    ) {
         val width = size.width
         val height = size.height
         if (width <= 0f || height <= 0f) return@Canvas
         val heightPerDiv = height / GRID_ROWS
 
-        // Grid, with brighter centre lines like the meter.
         for (i in 0..GRID_COLUMNS) {
             val x = i * width / GRID_COLUMNS
             drawLine(
@@ -72,7 +214,6 @@ fun ScopePlot(state: RemoteState, modifier: Modifier = Modifier) {
                 strokeWidth = 1f,
             )
         }
-        // Small ticks along the centre lines, every fifth of a division.
         for (i in 0..GRID_COLUMNS * 5) {
             val x = i * width / (GRID_COLUMNS * 5)
             drawLine(ScopeColors.GridAxis, Offset(x, height / 2f - 3f), Offset(x, height / 2f + 3f))
@@ -82,11 +223,9 @@ fun ScopePlot(state: RemoteState, modifier: Modifier = Modifier) {
             drawLine(ScopeColors.GridAxis, Offset(width / 2f - 3f, y), Offset(width / 2f + 3f, y))
         }
 
-        // A line through the middle of every column keeps the trace whole,
-        // and a segment per column shows the min/max spread of that column.
         frame?.channels?.forEach { trace ->
             if (!trace.available || trace.points < 1) return@forEach
-            val color = if (trace.channel == 1) ScopeColors.Channel1 else ScopeColors.Channel2
+            val color = channelColor(trace.channel)
             val vdiv = if (trace.vdiv > 0.0) trace.vdiv.toFloat() else 0.5f
             val scale = heightPerDiv / vdiv
             val count = trace.points
@@ -104,7 +243,6 @@ fun ScopePlot(state: RemoteState, modifier: Modifier = Modifier) {
             drawPath(line, color, style = Stroke(width = 2f))
         }
 
-        // Trigger markers: a small arrow on both edges at the trigger level.
         if (settings != null) {
             val source = settings.trigger.source
             val trace = frame?.channels?.firstOrNull { it.channel == source }
@@ -115,7 +253,7 @@ fun ScopePlot(state: RemoteState, modifier: Modifier = Modifier) {
                 val scale = heightPerDiv / vdiv
                 val y = (height / 2f - (settings.trigger.level.toFloat() + offset) * scale)
                     .coerceIn(7f, height - 7f)
-                val color = if (source == 1) ScopeColors.Channel1 else ScopeColors.Channel2
+                val color = channelColor(source)
                 val left = Path().apply {
                     moveTo(2f, y - 6f)
                     lineTo(10f, y)
@@ -132,10 +270,78 @@ fun ScopePlot(state: RemoteState, modifier: Modifier = Modifier) {
                 drawPath(right, color)
             }
         }
+
+        // A thin edge in the colour of the chosen channel: the top and bottom
+        // taps change that channel.
+        drawRect(
+            color = channelColor(selectedChannel).copy(alpha = 0.45f),
+            style = Stroke(width = 2f),
+        )
+
+        // The zone that just acted lights up for a moment.
+        if (flash != ZONE_NONE) {
+            val bandWidth = width * ZONE
+            val bandHeight = height * ZONE
+            val (topLeft, bandSize) = when (flash) {
+                ZONE_LEFT -> Offset(0f, 0f) to Size(bandWidth, height)
+                ZONE_RIGHT -> Offset(width - bandWidth, 0f) to Size(bandWidth, height)
+                ZONE_TOP -> Offset(0f, 0f) to Size(width, bandHeight)
+                else -> Offset(0f, height - bandHeight) to Size(width, bandHeight)
+            }
+            drawRect(
+                color = channelColor(selectedChannel).copy(alpha = 0.12f),
+                topLeft = topLeft,
+                size = bandSize,
+            )
+        }
     }
 }
 
-/** The measurement box: min, max, Vpp, frequency, period and duty per channel. */
+/** Two thin lines along the bottom: every value, one channel per line. */
+@Composable
+private fun MeasureStrip(
+    state: RemoteState,
+    selectedChannel: Int,
+    index: Int,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier
+            .background(Color(0x99000000))
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+    ) {
+        for (channel in 1..2) {
+            val values = state.measures[channel]
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    "CH$channel",
+                    color = channelColor(channel),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.width(26.dp),
+                )
+                for ((i, field) in MeasureFields.withIndex()) {
+                    val active = index == 0 || index == i + 1
+                    Text(
+                        field.label + " " + fieldText(values, field),
+                        color = if (active) ScopeColors.Text else ScopeColors.TextDim.copy(alpha = 0.45f),
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The full box, shown on a tap in the middle of the plot. */
 @Composable
 private fun MeasureBox(state: RemoteState, modifier: Modifier = Modifier) {
     Row(
@@ -157,29 +363,21 @@ private fun MeasureColumn(channel: Int, values: Map<String, Double>?) {
     Column(Modifier.width(132.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
         Text(
             "CH$channel",
-            color = if (channel == 1) ScopeColors.Channel1 else ScopeColors.Channel2,
+            color = channelColor(channel),
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
         )
-        MeasureLine("Vmin", formatValue(values?.get("min"), "V"))
-        MeasureLine("Vmax", formatValue(values?.get("max"), "V"))
-        MeasureLine("Vpp", formatValue(values?.get("vpp"), "V"))
-        MeasureLine("Freq", formatValue(values?.get("frequency"), "Hz"))
-        MeasureLine("Tijd", formatValue(values?.get("period"), "s"))
-        MeasureLine("Duty", formatPercent(values?.get("duty")))
-    }
-}
-
-@Composable
-private fun MeasureLine(label: String, value: String) {
-    Row(Modifier.width(132.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = ScopeColors.TextDim, fontSize = 9.sp)
-        Text(
-            value,
-            color = ScopeColors.Text,
-            fontSize = 9.sp,
-            fontFamily = FontFamily.Monospace,
-        )
+        for (field in MeasureFields) {
+            Row(Modifier.width(132.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(field.label, color = ScopeColors.TextDim, fontSize = 9.sp)
+                Text(
+                    fieldText(values, field),
+                    color = ScopeColors.Text,
+                    fontSize = 9.sp,
+                    fontFamily = FontFamily.Monospace,
+                )
+            }
+        }
     }
 }
