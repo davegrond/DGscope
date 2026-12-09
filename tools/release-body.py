@@ -30,7 +30,7 @@ INTRO = (
 DOWNLOAD = (
     "**Windows 10 and 11 (64-bit):** download the standalone executable and "
     "run it directly. Qt is built into the executable.\n\n"
-    "**Android 7.0 and later:** download the APK, open it on the phone, and "
+    "**Android 8.0 and later:** download the APK, open it on the phone, and "
     "allow installs from this app when the phone asks. The phone and the PC "
     "must be on the same network."
 )
