@@ -1,5 +1,17 @@
 # Changelog
 
+## DGscope 1.19 – 2026-12-09
+
+DGscope 1.19 fixes the readouts of the second channel in the phone app.
+
+- **CH2 values on the phone**: the phone API sent the measurements of one
+  channel only. The pump asks for CH1 and CH2 in the same cycle, and a single
+  4 Hz clock per client dropped the second reply every time, so the strip and
+  the measurement box showed dashes for channel 2. Each channel now has its own
+  clock, and a regression test waits for both.
+
+Everything else is unchanged from 1.18.
+
 ## DGscope 1.18 – 2026-12-09
 
 DGscope 1.18 fixes the phone app after the first test on a real phone.
