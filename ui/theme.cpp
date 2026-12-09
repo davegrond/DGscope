@@ -355,25 +355,22 @@ QLabel#scopeBrand {
     font-size: 11px;
 }
 QWidget#topbar QPushButton {
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #495a65,stop:0.26 #374852,stop:0.68 #303f49,stop:1 #17222b);
-    border: 1px solid #495a65;
-    border-top-color: #637681;
-    border-bottom: 2px solid #111a22;
-    border-radius: 5px;
+    background: #222d36;
+    border: 1px solid #334651;
+    border-top-color: #4b5a64;
+    border-radius: 7px;
     padding: 2px;
     color: #eef5fa;
     font-size: 11px;
 }
-QWidget#topbar QPushButton:hover { background: #4a6374; border-color: #7a929f; }
+QWidget#topbar QPushButton:hover { background: #2a3943; border-color: #4e6879; }
 QWidget#topbar QPushButton:pressed {
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #182630,stop:1 #435463);
-    border-top: 2px solid #111a22;
-    border-bottom: 1px solid #708590;
+    background: #162631;
+    border-color: #4b5a64;
 }
 QWidget#topbar QPushButton:checked {
-    background: #355a6b;
-    border-color: #63899c;
-    border-bottom: 2px solid #1e3644;
+    background: #19485c;
+    border-color: #60b4ce;
 }
 QWidget#topbar QPushButton[cls="primary"] { background: #15583f; color: #aaf2c9; }
 QWidget#topbar QPushButton:disabled {
@@ -486,9 +483,10 @@ QWidget#analysisPanel QPushButton,
 QWidget#decoderDock QPushButton,
 QPushButton#overviewTraceMode,
 QPushButton#measurementBarButton {
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #637681,stop:0.23 #536775,stop:0.60 #374852,stop:1 #222d36);
-    border-top: 1px solid #6b7981;
-    border-bottom: 3px solid #111b22;
+    background: #222d36;
+    border: 1px solid #334651;
+    border-top-color: #4b5a64;
+    border-radius: 7px;
     padding: 2px 6px;
     font-size: 11px;
 }
@@ -497,9 +495,8 @@ QWidget#decoderDock QPushButton:pressed,
 QPushButton#overviewTraceMode:pressed,
 QPushButton#measurementBarButton:pressed,
 QWidget#controlDock[frontPanel="true"] QPushButton:pressed {
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #182630,stop:1 #435463);
-    border-top: 3px solid #111b22;
-    border-bottom: 1px solid #6b7981;
+    background: #162631;
+    border-color: #4b5a64;
 }
 QWidget#analysisPanel QPushButton:checked,
 QWidget#decoderDock QPushButton:checked,
@@ -508,9 +505,14 @@ QPushButton#measurementBarButton:checked { background: #16634b; color: #e7fff0; 
 QWidget#controlDock[frontPanel="true"] QPushButton {
     padding: 4px 5px;
     font-size: 11px;
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #637681,stop:0.23 #536775,stop:0.60 #374852,stop:1 #222d36);
-    border-top: 1px solid #6b7981;
-    border-bottom: 3px solid #111b22;
+    background: #222d36;
+    border: 1px solid #334651;
+    border-top-color: #4b5a64;
+    border-radius: 7px;
+}
+QWidget#controlDock[frontPanel="true"] QPushButton:hover {
+    background: #2a3943;
+    border-color: #4e6879;
 }
 QWidget#controlDock[frontPanel="true"] QPushButton[cls="arrow"],
 QWidget#controlDock[frontPanel="true"] QPushButton[cls="iconbtn"] {
@@ -619,7 +621,7 @@ QWidget#controlDock[frontPanel="true"] QPushButton[pageSelector="true"]:checked 
 }
 QWidget#controlDock[frontPanel="true"] QPushButton:disabled { color: #8c9aa8; }
 QWidget#controlDock[frontPanel="true"] QPushButton[cls="switch"] {
-    border-radius: 4px;
+    border-radius: 7px;
     min-width: 31px;
     padding: 2px 3px;
     color: #dce8ee;
@@ -629,9 +631,8 @@ QWidget#controlDock[frontPanel="true"] QPushButton[cls="switch"]:checked {
     color: #e7fff0;
 }
 QFrame#scopeAcquisition QPushButton[instrumentShortcut="true"]:enabled {
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #355a6b,stop:1 #245b80);
+    background: #245b80;
     border-color: #487da2;
-    border-bottom-color: #182630;
 }
 QFrame#scopeAcquisition QPushButton[instrumentShortcut="true"]:enabled:hover { background: #355a6b; }
 QFrame#scopeAcquisition QPushButton[instrumentShortcut="true"]:checked:enabled {
@@ -641,16 +642,15 @@ QFrame#scopeAcquisition QPushButton[instrumentShortcut="true"]:checked:enabled {
 QFrame#scopeAcquisition QPushButton[instrumentShortcut="true"]:enabled:pressed { background: #172a39; }
 QFrame#scopeAcquisition QPushButton#scopeAutoscale {
     border: 1px solid #ff7581;
-    border-bottom: 2px solid #5c1c28;
-    border-radius: 5px;
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #9c333b,stop:1 #6f222c);
+    border-radius: 7px;
+    background: #9c333b;
     color: #fff1f1;
     font-size: 10px;
     font-weight: bold;
     padding: 0;
 }
 QFrame#scopeAcquisition QPushButton#scopeAutoscale:hover { border-color: #fff1f1; }
-QFrame#scopeAcquisition QPushButton#scopeAutoscale:pressed { background: #6f222c; border-bottom-width: 1px; }
+QFrame#scopeAcquisition QPushButton#scopeAutoscale:pressed { background: #6f222c; }
 QFrame#scopeAcquisition QPushButton#scopeAutoscale:disabled {
     background: #512e36;
     border-color: #5c1c28;
@@ -702,11 +702,10 @@ QPushButton[cls]:disabled {
    of reading as two dark form fields. */
 QComboBox#portCombo,
 QComboBox#bufferCombo {
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #495a65,stop:0.26 #374852,stop:0.68 #303f49,stop:1 #17222b);
-    border: 1px solid #495a65;
-    border-top-color: #637681;
-    border-bottom: 2px solid #111a22;
-    border-radius: 5px;
+    background: #222d36;
+    border: 1px solid #334651;
+    border-top-color: #4b5a64;
+    border-radius: 7px;
     padding: 2px 2px 2px 7px;
     color: #eef5fa;
     font-family: "%MONO%";
@@ -714,8 +713,8 @@ QComboBox#bufferCombo {
 }
 QComboBox#portCombo:hover,
 QComboBox#bufferCombo:hover {
-    background: #4a6374;
-    border-color: #7a929f;
+    background: #2a3943;
+    border-color: #4e6879;
 }
 QComboBox#portCombo:focus,
 QComboBox#bufferCombo:focus {
@@ -985,17 +984,16 @@ QFrame[instrumentCard="true"] QComboBox {
 QFrame[instrumentCard="true"] QComboBox:disabled { color: #8c9aa8; }
 QFrame[instrumentCard="true"] QPushButton,
 QFrame#instrumentScreenHeader QPushButton {
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #637681,stop:0.67 #394d5a,stop:1 #2a3a46);
-    border: 1px solid #536775;
-    border-top-color: #708590;
-    border-bottom: 2px solid #182630;
-    border-radius: 4px;
+    background: #222d36;
+    border: 1px solid #334651;
+    border-top-color: #4b5a64;
+    border-radius: 7px;
     padding: 3px 8px;
     color: #eef5fa;
     font-size: 12px;
 }
 QFrame[instrumentCard="true"] QPushButton:hover,
-QFrame#instrumentScreenHeader QPushButton:hover { border-color: #7a929f; }
+QFrame#instrumentScreenHeader QPushButton:hover { background: #2a3943; border-color: #4e6879; }
 QFrame[instrumentCard="true"] QPushButton:checked {
     background: #16634b;
     color: #e7fff0;
@@ -1011,9 +1009,8 @@ QFrame[instrumentCard="true"] QPushButton[cls="primary"] {
 }
 QFrame[instrumentCard="true"] QPushButton:pressed,
 QFrame#instrumentScreenHeader QPushButton:pressed {
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #182630,stop:1 #435463);
-    border-top: 2px solid #111a22;
-    border-bottom: 1px solid #708590;
+    background: #162631;
+    border-color: #4b5a64;
 }
 QFrame[instrumentCard="true"] QPushButton:disabled,
 QFrame#instrumentScreenHeader QPushButton:disabled {
@@ -1240,13 +1237,13 @@ QWidget#controlDock[frontPanel="true"] QPushButton[pageSelector="true"]:disabled
 QWidget#controlDock[frontPanel="true"] QPushButton[pageSelector="true"]:pressed,
 QWidget#decoderDock QPushButton[mainAction="true"]:pressed,
 QWidget#analysisPanel QPushButton[mainAction="true"]:pressed {
-    border-top: 3px solid #111b22;
-    border-bottom: 1px solid #6b7981;
+    background: #162631;
+    border-color: #4b5a64;
 }
 QFrame[instrumentCard="true"] QPushButton[pageSelector="true"]:pressed,
 QFrame[instrumentCard="true"] QPushButton[mainAction="true"]:pressed {
-    border-top: 2px solid #111a22;
-    border-bottom: 1px solid #708590;
+    background: #162631;
+    border-color: #4b5a64;
 }
 QToolTip {
     background: #0d1726;

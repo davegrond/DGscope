@@ -14,7 +14,7 @@ public:
     explicit InstrumentLed(QWidget *parent, Accent accent = Accent::Active)
         : QWidget(parent), m_accent(accent)
     {
-        setFixedSize(10, 10);
+        setFixedSize(7, 7);
         setAttribute(Qt::WA_TransparentForMouseEvents);
         setProperty("lit", false);
     }
@@ -63,22 +63,23 @@ protected:
                                           : m_accent == Accent::Autoscale ? "#ff7581" : "#56cceb");
         if (m_lit) {
             QColor glow = accent;
-            glow.setAlpha(110);
-            QRadialGradient halo(center, 5);
+            glow.setAlpha(120);
+            QRadialGradient halo(center, 4.5);
             halo.setColorAt(0, glow);
             glow.setAlpha(0);
             halo.setColorAt(1, glow);
             painter.setPen(Qt::NoPen);
             painter.setBrush(halo);
-            painter.drawEllipse(center, 5, 5);
+            painter.drawEllipse(center, 4.5, 4.5);
         }
-        painter.setPen(QPen(theme::color("#182630"), 0.8));
+        // A dark ring keeps the 5 px lamp readable on the flat key face.
+        painter.setPen(QPen(theme::color("#060d1b"), 1.0));
         painter.setBrush(m_lit ? accent : theme::color("#475569"));
-        painter.drawEllipse(center, 2.8, 2.8);
+        painter.drawEllipse(center, 2.4, 2.4);
     }
 
 private:
-    void moveToCorner() { move(m_button->width() - width() - 3, 1); }
+    void moveToCorner() { move(m_button->width() - width() - 3, 3); }
     void syncButton()
     {
         if (m_followsCheck)

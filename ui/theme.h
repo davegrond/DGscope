@@ -20,8 +20,8 @@ inline constexpr QMargins kScopeCardMargins(8, 6, 8, 6);
 inline constexpr int kScopeCardSpacing = 5;
 inline constexpr int kScopeControlLabelWidth = 42;
 inline constexpr int kScopeButtonWidth = 34;
-inline constexpr int kScopeButtonHeight = 25;
-inline constexpr int kScopeButtonIconSize = 14;
+inline constexpr int kScopeButtonHeight = 28;
+inline constexpr int kScopeButtonIconSize = 15;
 inline constexpr int kScopeButtonGroupGap = 2; // between the buttons of one group
 inline constexpr int kScopeDisplayGap = 8;     // between a display and a button group
 inline constexpr int kScopePanelGap = 4;
