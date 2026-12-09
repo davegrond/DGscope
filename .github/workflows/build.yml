@@ -113,7 +113,8 @@ jobs:
           printf '%s' "$KEY" | base64 -d > android/release/dgscope-upload.jks
       - name: Build the signed APK
         env:
-          ANDROID_KEYSTORE_FILE: android/release/dgscope-upload.jks
+          # Relative to the android/ root project, not to the repo root.
+          ANDROID_KEYSTORE_FILE: release/dgscope-upload.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
