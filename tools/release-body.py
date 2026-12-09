@@ -2,13 +2,20 @@
 """Compose the GitHub release body for a DGscope release.
 
 Used by the tag workflow in .github/workflows/build.yml. The highlights live
-in release/<version>.md; this script adds the standard intro, screenshot, build
-link, download text and asset checksum. DGscope ships one Windows package:
-the standalone 64-bit executable for Windows 10 and 11.
+in release/<version>.md; this script adds the standard intro, a two-column
+block (highlights on the left, screenshot on the right), build link, download
+text and asset checksum. DGscope ships one Windows package: the standalone
+64-bit executable for Windows 10 and 11.
+
+GitHub renders release bodies with hard line breaks, so the wrapped lines of
+the notes file would each become a <br> and leave a ragged, half-empty
+column. unwrap() joins them again before the HTML is built.
 """
 
 import argparse
+import html
 import pathlib
+import re
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -24,6 +31,55 @@ DOWNLOAD = (
     "Download the standalone 64-bit executable for Windows 10 and 11 and run "
     "it directly. Qt is built into the executable."
 )
+
+
+def unwrap(notes: str) -> list:
+    """Join the wrapped lines of the notes into one line per paragraph or item."""
+    blocks = []
+    current = ""
+    for raw in notes.splitlines():
+        line = raw.strip()
+        if not line:
+            if current:
+                blocks.append(current)
+                current = ""
+            continue
+        if line.startswith("- ") or not current:
+            if current:
+                blocks.append(current)
+            current = line
+        else:
+            current = f"{current} {line}"
+    if current:
+        blocks.append(current)
+    return blocks
+
+
+def inline(text: str) -> str:
+    text = html.escape(text, quote=False)
+    text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
+    text = re.sub(r"`(.+?)`", r"<code>\1</code>", text)
+    return text
+
+
+def notes_html(notes: str) -> str:
+    """Turn the notes into HTML, because markdown is not parsed inside a table."""
+    out = []
+    in_list = False
+    for block in unwrap(notes):
+        if block.startswith("- "):
+            if not in_list:
+                out.append("<ul>")
+                in_list = True
+            out.append(f"<li>{inline(block[2:])}</li>")
+        else:
+            if in_list:
+                out.append("</ul>")
+                in_list = False
+            out.append(f"<p>{inline(block)}</p>")
+    if in_list:
+        out.append("</ul>")
+    return "\n".join(out)
 
 
 def main() -> int:
@@ -45,14 +101,25 @@ def main() -> int:
         print(f"release-body: {notes_path} is empty", file=sys.stderr)
         return 2
 
+    image = (
+        "https://raw.githubusercontent.com/davegrond/DGscope/"
+        f"{args.sha}/docs/beta/oscilloscope.png"
+    )
     body = (
         f"{INTRO}\n\n"
         f"### New in DGscope {args.release}\n\n"
-        f"{notes}\n\n"
-        f"![The complete DGscope window](https://raw.githubusercontent.com/davegrond/DGscope/"
-        f"{args.sha}/docs/beta/oscilloscope.png)\n\n"
+        "<table>\n"
+        "<tr>\n"
+        '<td valign="top" width="55%">\n'
+        f"{notes_html(notes)}\n"
+        "</td>\n"
+        '<td valign="top" width="45%">\n'
+        f'<img src="{image}" alt="The complete DGscope window" width="100%">\n'
+        "</td>\n"
+        "</tr>\n"
+        "</table>\n\n"
         f"[Build and package checks]({args.run})\n\n"
-        f"### Download\n\n"
+        "### Download\n\n"
         f"{DOWNLOAD}\n\n"
         f"Build: `{args.version}`  \n"
         f"SHA-256: `{args.asset_sha}`\n"
