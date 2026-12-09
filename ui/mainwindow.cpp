@@ -518,7 +518,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         button->setObjectName(QString::fromLatin1(name));
         button->setAccessibleName(label);
         button->setToolTip(label);
-        button->setIconSize(QSize(15, 15));
+        button->setIconSize(QSize(theme::kScopeButtonIconSize, theme::kScopeButtonIconSize));
         button->setFixedSize(theme::kScopeButtonWidth, theme::kScopeButtonHeight);
         row->addWidget(button);
         return button;
@@ -1265,13 +1265,18 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     };
     auto *acquisition = section(tr("SYSTEEM"));
     acquisition->setObjectName(QStringLiteral("scopeAcquisition"));
+    // The same rhythm as the channel cards: 2 px inside a group of
+    // buttons, 8 px between groups. The colours stay in the stylesheet.
     auto *acqRow = new QHBoxLayout;
-    acqRow->setSpacing(4);
+    acqRow->setSpacing(theme::kScopeDisplayGap);
+    auto *runGroup = new QHBoxLayout;
+    runGroup->setSpacing(theme::kScopeButtonGroupGap);
     for (auto *button : {m_run, m_arm})
-        acqRow->addWidget(button);
+        runGroup->addWidget(button);
+    acqRow->addLayout(runGroup);
     acqRow->addStretch(1);
     auto *instrumentRow = new QHBoxLayout;
-    instrumentRow->setSpacing(4);
+    instrumentRow->setSpacing(theme::kScopeButtonGroupGap);
     acqRow->addLayout(instrumentRow);
     acqRow->addStretch(1);
     acqRow->addWidget(m_autoscale);
@@ -1889,7 +1894,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         button->setText(QString());
         button->setProperty("functionIcon", true);
         button->setFixedSize(theme::kScopeButtonWidth, theme::kScopeButtonHeight);
-        button->setIconSize(QSize(16, 16));
+        button->setIconSize(QSize(theme::kScopeButtonIconSize, theme::kScopeButtonIconSize));
         button->setIcon(icon);
         InstrumentLed::onButton(button);
         grid->addWidget(button, 0, i);

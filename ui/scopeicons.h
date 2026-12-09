@@ -56,7 +56,7 @@ inline void setScopeIconButton(QPushButton *button, const QString &name, const Q
     button->setAccessibleName(name);
     button->setToolTip(help.isEmpty() ? name : name + QLatin1Char('\n') + help);
     button->setIcon(icon);
-    button->setIconSize(QSize(16, 16));
+    button->setIconSize(QSize(theme::kScopeButtonIconSize, theme::kScopeButtonIconSize));
     button->setFixedSize(theme::kScopeButtonWidth, theme::kScopeButtonHeight);
     button->setProperty("functionIcon", true);
 }

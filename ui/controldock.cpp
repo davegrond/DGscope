@@ -580,12 +580,16 @@ QWidget *ControlDock::buildCard(int c)
     connect(pd, &QPushButton::clicked, this, [this, c] { stepPos(c, -0.2); });
     connect(pz, &QPushButton::clicked, this,
             [this, ch] { emit channelValue(ch, DeviceState::Offs, 0.0); });
+    // A wide gap to the value, a tight gap inside the group: the three
+    // step buttons read as one block instead of a crowded row.
     auto *position = new QHBoxLayout;
-    position->setSpacing(theme::kScopeCardSpacing);
+    position->setSpacing(theme::kScopeDisplayGap);
     position->addWidget(k.pos);
-    position->addWidget(pd);
-    position->addWidget(pu);
-    position->addWidget(pz);
+    auto *posSteps = new QHBoxLayout;
+    posSteps->setSpacing(theme::kScopeButtonGroupGap);
+    for (auto *button : {pd, pu, pz})
+        posSteps->addWidget(button);
+    position->addLayout(posSteps);
     position->addStretch();
     controls->addLayout(position, 1, 2);
     v->addLayout(controls);
