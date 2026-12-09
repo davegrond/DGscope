@@ -1,5 +1,21 @@
 # Changelog
 
+## DGscope 1.10 – 2026-12-09
+
+DGscope 1.10 finds the meter's port by itself; no firmware update is needed:
+
+- The app scans the serial ports and always starts on the last port in the
+  list, so a meter that gets a new number is found without picking it.
+- A port that stays silent is dropped after four seconds and the next one is
+  tried, instead of waiting minutes on the wrong link. The port that answered
+  is remembered and tried first on the next connect.
+- The port picker stays usable while connected: pick another port and the app
+  closes the old link and opens the new one.
+- The rescan button is gone. A click on the picker, or Down, Up, Space or F4 on
+  it, refreshes the list before it opens.
+
+Everything else is unchanged from 1.9.
+
 ## DGscope 1.9 – 2026-12-08
 
 DGscope 1.9 is a small spacing fix on top of 1.8; no firmware update is
