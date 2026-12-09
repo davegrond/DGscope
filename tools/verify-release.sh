@@ -6,9 +6,9 @@
 #
 # This is an optional, on-demand check; `make publish` does not run it.
 # It waits at most two minutes for <version>-windows to leave draft, then
-# checks the target commit, asset name, state, size, build number and SHA-256.
-# It downloads the executable once so the published digest is checked against
-# real bytes. Set GH_TOKEN (or GITHUB_TOKEN) to avoid GitHub's anonymous rate
+# checks the target commit, the asset names, state, size, build number and the
+# SHA-256 of the Windows executable and, from 1.15, the Android APK. It
+# downloads both so the published digests are checked against real bytes. Set GH_TOKEN (or GITHUB_TOKEN) to avoid GitHub's anonymous rate
 # limit. Requires curl, python 3 and sha256sum.
 set -euo pipefail
 
@@ -138,27 +138,64 @@ if [ "$TARGET" != "$TAG_SHA" ]; then
     [ "$TARGET_SHA" = "$TAG_SHA" ] || die "release targets $TARGET, expected $TAG_SHA"
 fi
 
-STATE=$(json_asset "$TMP/release.json" "$ASSET" state)
-[ -n "$STATE" ] || die "release has no asset $ASSET"
-[ "$STATE" = uploaded ] || die "$ASSET is in state $STATE"
-SIZE=$(json_asset "$TMP/release.json" "$ASSET" size)
-URL=$(json_asset "$TMP/release.json" "$ASSET" browser_download_url)
-DIGEST=$(json_asset "$TMP/release.json" "$ASSET" digest)
-DIGEST=${DIGEST#sha256:}
-printf '%s\n' "$DIGEST" | grep -qE '^[0-9a-f]{64}$' || die "release has no SHA-256 digest for $ASSET"
+# version_ge A B: true when A is the same as or newer than B.
+version_ge() {
+    [ "$1" = "$2" ] && return 0
+    [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -1)" = "$2" ]
+}
 
 BODY=$(json_field "$TMP/release.json" body)
 printf '%s\n' "$BODY" | grep -Fq "Build: \`$VERSION\`" || die "release body does not name build $VERSION"
-printf '%s\n' "$BODY" | grep -Fq "SHA-256: \`$DIGEST\`" || die "release body does not name the asset SHA-256"
 
-echo "verify-release: downloading $ASSET"
-curl -fsSL --retry 2 --connect-timeout 20 -o "$TMP/$ASSET" "$URL" || die "cannot download $URL"
-ACTUAL=$(sha256sum "$TMP/$ASSET" | awk '{print $1}')
-[ "$ACTUAL" = "$DIGEST" ] || die "downloaded SHA-256 $ACTUAL does not match $DIGEST"
-BYTES=$(wc -c < "$TMP/$ASSET" | tr -d '[:space:]')
-[ "$BYTES" = "$SIZE" ] || die "downloaded size $BYTES does not match $SIZE"
+# check_asset NAME DOWNLOAD: the asset is uploaded, its digest matches the
+# body, and (when DOWNLOAD is 1) the downloaded bytes match size and digest.
+check_asset() {
+    asset=$1
+    download=$2
+    state=$(json_asset "$TMP/release.json" "$asset" state)
+    [ -n "$state" ] || die "release has no asset $asset"
+    [ "$state" = uploaded ] || die "$asset is in state $state"
+    size=$(json_asset "$TMP/release.json" "$asset" size)
+    url=$(json_asset "$TMP/release.json" "$asset" browser_download_url)
+    digest=$(json_asset "$TMP/release.json" "$asset" digest)
+    digest=${digest#sha256:}
+    printf '%s\n' "$digest" | grep -qE '^[0-9a-f]{64}$' || die "release has no SHA-256 digest for $asset"
+    printf '%s\n' "$BODY" | grep -Fq "SHA-256: \`$digest\`" \
+        || die "release body does not name the SHA-256 of $asset"
+    if [ "$download" = 1 ]; then
+        echo "verify-release: downloading $asset"
+        curl -fsSL --retry 2 --connect-timeout 20 -o "$TMP/$asset" "$url" || die "cannot download $url"
+        actual=$(sha256sum "$TMP/$asset" | awk '{print $1}')
+        [ "$actual" = "$digest" ] || die "downloaded SHA-256 $actual does not match $digest"
+        bytes=$(wc -c < "$TMP/$asset" | tr -d '[:space:]')
+        [ "$bytes" = "$size" ] || die "downloaded size $bytes does not match $size"
+    fi
+    ASSET_URL=$url
+    ASSET_SHA=$digest
+}
+
+check_asset "$ASSET" 1
+exe_url=$ASSET_URL
+exe_sha=$ASSET_SHA
+
+apk="DGscope-$RELEASE-android.apk"
+apk_url=
+apk_sha=
+if version_ge "$RELEASE" 1.15; then
+    check_asset "$apk" 1
+    apk_url=$ASSET_URL
+    apk_sha=$ASSET_SHA
+else
+    echo "verify-release: $RELEASE has no Android app yet; the APK is not checked"
+fi
 
 echo "release: $RELEASE_URL"
-echo "exe:     $URL"
+echo "exe:     $exe_url"
+if [ -n "$apk_url" ]; then
+    echo "apk:     $apk_url"
+fi
 echo "version: $VERSION"
-echo "sha256:  $DIGEST"
+echo "sha256:  $exe_sha"
+if [ -n "$apk_sha" ]; then
+    echo "apk sha: $apk_sha"
+fi

@@ -228,9 +228,10 @@ V/div and the timebase, and reconnects with a saved token. That page covers
 the v1 goal in any phone browser. `android/` holds the first native
 Kotlin/Compose app: connect with address and code, the plot with its readouts,
 and the control screen; the protocol code follows the served page. It builds
-(`gradle assembleDebug`, debug APK), but it has not run on a phone or an
-emulator yet. Next: the DMM page, a reconnect with backoff, and a phone pass
-against `make mcp-stand`.
+(`gradle assembleDebug`, debug APK) and ran on an Android 36 emulator against
+`make mcp-stand`. The tag workflow now builds a signed release APK and puts it
+in the same GitHub release as the Windows executable. Next: the DMM page, a
+reconnect with backoff, and a pass on a real phone.
 
 **Phase 4 — hardening and docs (partly done).** Rate limits (20 writes/s,
 4 clients, 10 fps default, 2000 columns), the lease in every write result,

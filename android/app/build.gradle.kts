@@ -1,7 +1,24 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// The upload key comes from release/keystore.properties on this machine and
+// from the environment in CI. Without a key there is no signed release build.
+val keystoreValues = Properties().apply {
+    val file = rootProject.file("release/keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun keystoreValue(env: String, key: String): String? =
+    System.getenv(env) ?: keystoreValues.getProperty(key)
+
+val keystoreFile = System.getenv("ANDROID_KEYSTORE_FILE")?.let { rootProject.file(it) }
+    ?: rootProject.file("release/" + keystoreValues.getProperty("storeFile", "dgscope-upload.jks"))
+val hasUploadKey = keystoreFile.exists() &&
+    keystoreValue("ANDROID_KEYSTORE_PASSWORD", "storePassword") != null
 
 android {
     namespace = "nl.dgscope.remote"
@@ -11,8 +28,9 @@ android {
         applicationId = "nl.dgscope.remote"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        // The release run passes the DGscope version and build number.
+        versionCode = (providers.gradleProperty("dgscopeBuild").orNull ?: "1").toInt()
+        versionName = providers.gradleProperty("dgscopeVersion").orNull ?: "1.0"
     }
 
     buildFeatures {
@@ -22,6 +40,26 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    signingConfigs {
+        if (hasUploadKey) {
+            create("release") {
+                storeFile = keystoreFile
+                storePassword = keystoreValue("ANDROID_KEYSTORE_PASSWORD", "storePassword")
+                keyAlias = keystoreValue("ANDROID_KEY_ALIAS", "keyAlias") ?: "dgscope"
+                keyPassword = keystoreValue("ANDROID_KEY_PASSWORD", "keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            if (hasUploadKey) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
     }
 }
 

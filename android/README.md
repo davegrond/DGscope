@@ -32,6 +32,25 @@ Android SDK and a JDK 17 in place:
 
 The debug APK lands in `app/build/outputs/apk/debug/app-debug.apk`.
 
+## Release
+
+A `release-<version>` tag builds the signed APK and attaches it to the same
+GitHub release as the Windows executable, as `DGscope-<version>-android.apk`.
+
+A signed build by hand:
+
+    cd android
+    ./gradlew assembleRelease -PdgscopeVersion=1.15 -PdgscopeBuild=177
+
+The key and its passwords come from `release/keystore.properties`, or from the
+variables `ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASSWORD`,
+`ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. The `release/` folder stays out
+of git; keep a backup of it.
+
+The workflow reads the same values from the repo secrets with those names, plus
+`ANDROID_KEYSTORE_BASE64` for the key file itself. See
+`release/LEESMIJ.txt` on this machine for the current values.
+
 The build uses AGP 9.2.0, Kotlin 2.2.10, Compose BOM 2026.02.01 and OkHttp.
 `compileSdk` is 36, `minSdk` is 26. The app allows plain HTTP because the
 desktop app has no TLS in v1; use it on your own network only.

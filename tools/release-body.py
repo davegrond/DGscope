@@ -4,8 +4,8 @@
 Used by the tag workflow in .github/workflows/build.yml. The highlights live
 in release/<version>.md; this script adds the standard intro, a two-column
 block (highlights on the left, screenshot on the right), build link, download
-text and asset checksum. DGscope ships one Windows package: the standalone
-64-bit executable for Windows 10 and 11.
+text and the checksum of each asset. A release carries two packages: the
+standalone 64-bit executable for Windows 10 and 11, and the Android APK.
 
 GitHub renders release bodies with hard line breaks, so the wrapped lines of
 the notes file would each become a <br> and leave a ragged, half-empty
@@ -28,8 +28,11 @@ INTRO = (
 )
 
 DOWNLOAD = (
-    "Download the standalone 64-bit executable for Windows 10 and 11 and run "
-    "it directly. Qt is built into the executable."
+    "**Windows 10 and 11 (64-bit):** download the standalone executable and "
+    "run it directly. Qt is built into the executable.\n\n"
+    "**Android 7.0 and later:** download the APK, open it on the phone, and "
+    "allow installs from this app when the phone asks. The phone and the PC "
+    "must be on the same network."
 )
 
 
@@ -88,7 +91,8 @@ def main() -> int:
     parser.add_argument("--sha", required=True, help="commit the screenshots come from")
     parser.add_argument("--run", required=True, help="URL of the build and package run")
     parser.add_argument("--version", required=True, help="app version, such as 0.1.8+smooth.nl.139")
-    parser.add_argument("--asset-sha", required=True, help="SHA-256 of the attached asset")
+    parser.add_argument("--asset-sha", required=True, help="SHA-256 of the Windows executable")
+    parser.add_argument("--apk-sha", required=True, help="SHA-256 of the Android APK")
     parser.add_argument("--notes", required=True, help="release highlights file")
     args = parser.parse_args()
 
@@ -122,7 +126,8 @@ def main() -> int:
         "### Download\n\n"
         f"{DOWNLOAD}\n\n"
         f"Build: `{args.version}`  \n"
-        f"SHA-256: `{args.asset_sha}`\n"
+        f"Windows SHA-256: `{args.asset_sha}`  \n"
+        f"Android SHA-256: `{args.apk_sha}`\n"
     )
     sys.stdout.write(body)
     return 0
