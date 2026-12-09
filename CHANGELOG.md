@@ -1,5 +1,26 @@
 # Changelog
 
+## DGscope 1.20 – 2026-12-09
+
+DGscope 1.20 makes the mode buttons of the phone app say what they do.
+
+- **The mode buttons answer the tap**: ENKEL, AUTO and MIDDEN on the phone were
+  silent. Each one now lights up for a moment and leaves a short line in the
+  banner, for example "Eenmalige opname gestart: wacht op de trigger" or
+  "Triggerpunt naar het midden". Without a link to the PC the phone says so
+  instead of sending a command nobody hears.
+- **You can see the mode**: ENKEL stays lit while the meter holds single sweep,
+  and AUTO stays lit while the meter runs Auto Setup. The PC now sends that
+  Auto Setup state with the settings.
+- **MIDDEN explains itself**: centring the trigger point needs a running
+  acquisition. When the meter is stopped, the phone says so instead of sending
+  a command the meter ignores.
+- **The test stand follows a release**: `make` and `make publish` now also build
+  `build/win/mcpstand.exe`, so a release never leaves an old stand next to a
+  new program.
+
+Everything else is unchanged from 1.19.
+
 ## DGscope 1.19 – 2026-12-09
 
 DGscope 1.19 fixes the readouts of the second channel in the phone app.
