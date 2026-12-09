@@ -2,7 +2,7 @@
 #
 # Needs MSYS2 with the UCRT64 packages listed in setup_msys2.sh. From a
 # UCRT64 shell:
-#     make                 builds build/win/DGscope.exe
+#     make                 builds build/win/DGscope.exe and build/win/mcpstand.exe
 #     make BUILD=<dir>     puts objects and the exe somewhere else
 # qmake is not used: the static kit's qmake6 -query reports wrong paths,
 # so the real ones are set below.
@@ -25,6 +25,10 @@ CXX_INCS  := $(patsubst -I%,-isystem %,$(QT_INCS)) -I.
 
 BUILD  ?= build/win
 TARGET := $(BUILD)/DGscope.exe
+# The MCP development stand is part of the default build. A stale stand left
+# over from an earlier build once hid a fixed bug, so every build makes both.
+MCPSTAND_TARGET := $(BUILD)/mcpstand.exe
+MCPSTAND_OBJ := $(BUILD)/tools/mcpstand.o
 
 CXX      := g++
 WINDRES  := windres
@@ -70,7 +74,7 @@ QT_LIBS := $(QT_PLUGINS)/platforms/libqwindows.a $(QT_PLUGINS)/tls/libqschannelb
 # -lbcrypt: MSYS2's static libcrypto calls BCryptGenRandom and its .prl
 # does not name bcrypt.
 
-all: $(TARGET)
+all: $(TARGET) $(MCPSTAND_TARGET)
 
 $(TARGET): $(OBJS) $(MOC_OBJS) $(RES_OBJ)
 	@mkdir -p $(dir $@)
@@ -109,7 +113,7 @@ release:
 # Full publication: release, then leave the tag workflow to verify the draft
 # asset and publish. A fresh-download check is optional afterwards:
 #   make verify-release VERSION=1.0
-publish:
+publish: $(MCPSTAND_TARGET)
 	@if [ -z "$(VERSION)" ]; then echo "usage: make publish VERSION=1.0"; exit 2; fi
 	bash tools/release.sh "$(VERSION)" --notes "release/$(VERSION).md" --yes
 
@@ -169,9 +173,6 @@ gallery-shot: $(GALLERYSHOT_TARGET)
 
 # Development stand for the MCP endpoint: virtual meter, hub, dispatcher and
 # HTTP server without the GUI, so MCP Inspector or an AI client can connect.
-MCPSTAND_TARGET := $(BUILD)/mcpstand.exe
-MCPSTAND_OBJ := $(BUILD)/tools/mcpstand.o
-
 $(MCPSTAND_TARGET): $(MCPSTAND_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) $(MOC_OBJS)
 	$(CXX) -static -mconsole -o $@ $^ $(QT_LIBS)
 

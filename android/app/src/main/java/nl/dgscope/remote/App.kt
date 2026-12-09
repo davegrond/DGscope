@@ -41,6 +41,7 @@ class RemoteState {
     var frame by mutableStateOf<Frame?>(null)
     var measures by mutableStateOf<Map<Int, Map<String, Double>>>(emptyMap())
     var message by mutableStateOf<String?>(null)
+    var notice by mutableStateOf<String?>(null) // short "done" line for a button
 }
 
 @Composable
@@ -104,6 +105,13 @@ fun RemoteApp(context: Context) {
         }
     }
 
+    LaunchedEffect(state.notice) {
+        if (state.notice != null) {
+            delay(4000)
+            state.notice = null
+        }
+    }
+
     Box(Modifier.fillMaxSize().background(ScopeColors.Background)) {
         Column(Modifier.fillMaxSize()) {
             TopBar(
@@ -148,7 +156,8 @@ fun RemoteApp(context: Context) {
             )
         }
 
-        state.message?.let { text ->
+        // An error from the PC wins over the "done" line of a button.
+        (state.message ?: state.notice)?.let { text ->
             Text(
                 text,
                 color = ScopeColors.Text,
@@ -157,7 +166,7 @@ fun RemoteApp(context: Context) {
                     .align(Alignment.TopCenter)
                     .padding(top = 8.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(ScopeColors.Warning)
+                    .background(if (state.message != null) ScopeColors.Warning else ScopeColors.Run)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
@@ -169,6 +178,12 @@ private fun TopBar(state: RemoteState, client: RemoteClient, onSettings: () -> U
     val settings = state.settings
     val frame = state.frame
     val running = settings?.running == true
+    var enkelTaps by remember { mutableStateOf(0) }
+    var autoTaps by remember { mutableStateOf(0) }
+    var middenTaps by remember { mutableStateOf(0) }
+    val enkelFlash = litAfterTap(enkelTaps)
+    val autoFlash = litAfterTap(autoTaps)
+    val middenFlash = litAfterTap(middenTaps)
     Row(
         Modifier
             .fillMaxWidth()
@@ -200,11 +215,60 @@ private fun TopBar(state: RemoteState, client: RemoteClient, onSettings: () -> U
             active = running,
             activeColor = if (running) ScopeColors.Warning else ScopeColors.Run,
         ) { client.command(if (running) "stop" else "run") }
-        ModeButton("ENKEL") { client.command("single") }
-        ModeButton("AUTO") { client.command("autoscale") }
-        ModeButton("MIDDEN") { client.command("center") }
+        // Each mode button answers the tap at once: it lights up and leaves
+        // a line in the banner. ENKEL stays lit while the meter holds single
+        // sweep, AUTO while Auto Setup runs.
+        ModeButton(
+            "ENKEL",
+            active = enkelFlash || settings?.trigger?.sweep == "single",
+        ) {
+            enkelTaps++
+            if (!state.connected) {
+                state.notice = "Geen verbinding met de PC."
+            } else {
+                client.command("single")
+                state.notice = "Eenmalige opname gestart: wacht op de trigger."
+            }
+        }
+        ModeButton(
+            "AUTO",
+            active = autoFlash || settings?.autoscaling == true,
+        ) {
+            autoTaps++
+            if (!state.connected) {
+                state.notice = "Geen verbinding met de PC."
+            } else {
+                client.command("autoscale")
+                state.notice = "Auto schalen gestart. Dit kan even duren."
+            }
+        }
+        ModeButton("MIDDEN", active = middenFlash) {
+            middenTaps++
+            if (!state.connected) {
+                state.notice = "Geen verbinding met de PC."
+            } else if (!running) {
+                state.notice = "MIDDEN werkt alleen als de meting loopt."
+            } else {
+                client.command("center")
+                state.notice = "Triggerpunt naar het midden."
+            }
+        }
         SmallButton("Verbinden", onSettings)
     }
+}
+
+/** True for a moment after a tap, so a one-shot button shows it heard you. */
+@Composable
+private fun litAfterTap(taps: Int): Boolean {
+    var lit by remember { mutableStateOf(false) }
+    LaunchedEffect(taps) {
+        if (taps > 0) {
+            lit = true
+            delay(1200)
+            lit = false
+        }
+    }
+    return lit
 }
 
 @Composable

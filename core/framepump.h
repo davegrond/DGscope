@@ -97,6 +97,7 @@ public:
     // Read-only view of the model, for the remote hub (same thread only).
     double timeScale() const { return m_scal; }   // s/div
     bool deviceRunning() const { return m_running; }
+    bool autoScaling() const { return m_autoScaling; } // Auto Setup is busy
     bool idle() const { return m_idle; }
     const DeviceState &deviceState() const { return m_state; }
     const DeviceCaps &deviceCaps() const { return m_caps; }

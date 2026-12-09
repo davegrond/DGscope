@@ -50,6 +50,7 @@ class Settings(
     val trigger: TriggerSettings,
     val timebase: Double,
     val running: Boolean,
+    val autoscaling: Boolean,
 )
 
 private fun floats(array: JSONArray?): FloatArray {
@@ -61,7 +62,7 @@ private fun floats(array: JSONArray?): FloatArray {
 
 fun parseSettings(json: JSONObject?): Settings {
     if (json == null) {
-        return Settings(emptyList(), TriggerSettings(1, "rising", 0.0, "auto"), 0.0, false)
+        return Settings(emptyList(), TriggerSettings(1, "rising", 0.0, "auto"), 0.0, false, false)
     }
     val channels = mutableListOf<ChannelSettings>()
     val list = json.optJSONArray("channels")
@@ -90,6 +91,7 @@ fun parseSettings(json: JSONObject?): Settings {
         ),
         timebase = json.optDouble("timebase", 0.0),
         running = json.optBoolean("running", false),
+        autoscaling = json.optBoolean("autoscaling", false),
     )
 }
 

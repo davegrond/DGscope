@@ -166,6 +166,7 @@ QJsonObject RemoteHub::status() const
     r.insert(QStringLiteral("model"), caps.model);
     r.insert(QStringLiteral("firmware"), caps.fw);
     r.insert(QStringLiteral("running"), m_pump ? m_pump->deviceRunning() : false);
+    r.insert(QStringLiteral("autoscaling"), m_pump ? m_pump->autoScaling() : false);
     r.insert(QStringLiteral("timebase"), clean(m_pump ? m_pump->timeScale() : 0.0));
     r.insert(QStringLiteral("sample_rate"), clean(m_state.tele.srat));
     r.insert(QStringLiteral("memory_depth"), m_state.tele.mdep);
@@ -206,6 +207,7 @@ QJsonObject RemoteHub::settings() const
     r.insert(QStringLiteral("trigger"), trig);
     r.insert(QStringLiteral("timebase"), clean(m_pump ? m_pump->timeScale() : 0.0));
     r.insert(QStringLiteral("running"), m_pump ? m_pump->deviceRunning() : false);
+    r.insert(QStringLiteral("autoscaling"), m_pump ? m_pump->autoScaling() : false);
     return r;
 }
 
