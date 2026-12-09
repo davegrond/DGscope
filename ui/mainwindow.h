@@ -3,6 +3,8 @@
 #include <QElapsedTimer>
 #include <QMainWindow>
 #include <QPointer>
+#include <QSet>
+#include <QStringList>
 
 #include <memory>
 #include <optional>
@@ -129,7 +131,6 @@ private:
     QComboBox *m_ports = nullptr;
     RecordDepthBox *m_bufferDepth = nullptr; // ACQ:MDEP picker, left of the port
     QPushButton *m_connect = nullptr;
-    QPushButton *m_refresh = nullptr;
     QPushButton *m_run = nullptr;    // Run / Stopped toggle (RUN / STOP)
     QPushButton *m_arm = nullptr;    // SING
     QPushButton *m_center = nullptr; // TIM:OFFS 0
@@ -164,8 +165,17 @@ private:
     QString m_modeWant;       // requested mode, including across a USB reconnect
     QElapsedTimer m_modeWantClock;
     QTimer *m_reTimer = nullptr;
+    QTimer *m_probeTimer = nullptr; // first contact: drop a port that stays silent
     bool m_userClose = false;  // Disconnect pressed: no auto reconnect
     QString m_lastPort;        // port of the last good link
+    QString m_portWant;        // port picked while online: opened after the old link closes
+    QString m_goodPort;        // last port the meter answered on (saved, retried first)
+    QSet<QString> m_deadPorts; // opened, but the meter never answered on them
+    bool m_linkAnswered = false; // the meter answered a query on this link
+    QString m_openPort;          // port handed to the client for opening
+    QStringList m_portNames;     // ports shown in the picker
+    QSet<QString> m_wirelessPorts; // Bluetooth links: never the meter
+    QString nextRetryPort() const;
     void saveScreenshot(const QByteArray &bmp);
     // CSV save of the shown frame (whole = false) or the whole record.
     void saveCsv(bool whole);

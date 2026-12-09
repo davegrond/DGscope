@@ -1,5 +1,6 @@
 #include "language.h"
 #include "mainwindow.h"
+#include "settle.h"
 #include "theme.h"
 
 #include "core/framepump.h"
@@ -75,6 +76,7 @@
 #include <QTextStream>
 #include <QGuiApplication>
 #include <QImage>
+#include <QKeyEvent>
 #include <QKeySequence>
 #include <QShortcut>
 #include <QSlider>
@@ -433,6 +435,52 @@ QIcon languageFlag(bool english)
     return QIcon(flag);
 }
 
+// Both release notices ask GitHub the same way: same agent, same headers,
+// same redirect rule and timeout.
+QNetworkRequest githubRequest(const QString &url)
+{
+    QNetworkRequest request{QUrl(url)};
+    request.setRawHeader("User-Agent", QByteArray("DGscope/") + QByteArray(DGSCOPE_VERSION));
+    request.setRawHeader("Accept", "application/vnd.github+json");
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::UserVerifiedRedirectPolicy);
+    request.setTransferTimeout(15000);
+    return request;
+}
+
+// The status-bar notices share their look and their right-click menu; only the
+// colour, the labels and what each choice remembers differ.
+QPushButton *addStatusChip(QMainWindow *window, const QString &objectName, const QString &color,
+                           const QString &hideText, const QString &stopText,
+                           const std::function<void()> &hideForever,
+                           const std::function<void()> &stopChecking)
+{
+    auto *chip = new QPushButton(window);
+    chip->setObjectName(objectName);
+    chip->setFlat(true);
+    chip->setCursor(Qt::PointingHandCursor);
+    chip->setContextMenuPolicy(Qt::CustomContextMenu);
+    theme::setInlineStyle(
+        chip, QStringLiteral("color:%1; background:transparent; border:none; padding:0 6px;")
+                  .arg(color));
+    QObject::connect(chip, &QWidget::customContextMenuRequested, window,
+                     [window, chip, hideText, stopText, hideForever, stopChecking](const QPoint &pos) {
+                         QMenu menu(window);
+                         auto *hide = menu.addAction(hideText);
+                         auto *stop = menu.addAction(stopText);
+                         auto *chosen = menu.exec(chip->mapToGlobal(pos));
+                         if (chosen == stop)
+                             stopChecking();
+                         else if (chosen == hide)
+                             hideForever();
+                         else
+                             return;
+                         chip->hide();
+                     });
+    window->statusBar()->addPermanentWidget(chip);
+    return chip;
+}
+
 }
 
 MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, bool connectOnStartup)
@@ -697,6 +745,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_ports->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     m_ports->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     m_ports->setMinimumContentsLength(5);
+    m_ports->installEventFilter(this); // a press on the picker looks for ports first
     // Record depth next to the link, so it is reachable without the front
     // panel; the presets follow the active channel count (ACQ:MDEP).
     m_bufferDepth = new RecordDepthBox(topbar);
@@ -713,11 +762,27 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(m_ports, &QComboBox::currentTextChanged, this, [this](const QString &text) {
         m_ports->setToolTip(text.isEmpty() ? tr("Seriële poort van de meter") : text);
     });
+    // The picker stays usable while linked: another port starts a new link, and
+    // an explicit pick takes over from the auto retry of a port that fails.
+    connect(m_ports, &QComboBox::activated, this, [this](int index) {
+        const QString port = m_ports->itemData(index).toString();
+        if (port.isEmpty())
+            return;
+        m_reTimer->stop();
+        if (m_online) {
+            if (port == m_port)
+                return;
+            m_portWant = port; // opened once the old link is closed
+            toggleConnect();
+            return;
+        }
+        m_userClose = false;
+        m_portWant.clear();
+        m_deadPorts.remove(port);
+        m_openPort = port;
+        emit wantOpen(port);
+    });
 
-    m_refresh = iconButton(linkRow, "refreshPorts", tr("Vernieuwen"),
-        scopeIcon({{{3,5},{5,3},{8,2},{11,3},{13,5},{14,7}}, {{10,7},{14,7},{14,3}},
-                   {{13,11},{11,13},{8,14},{5,13},{3,11},{2,9}}, {{6,9},{2,9},{2,13}}}));
-    connect(m_refresh, &QPushButton::clicked, this, &MainWindow::refreshPorts);
     m_connect = iconButton(linkRow, "linkConnect", tr("Verbinden"), connectionIcon(false));
     connect(m_connect, &QPushButton::clicked, this, &MainWindow::toggleConnect);
 
@@ -730,17 +795,32 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
             showInstrumentPanel();
             updateLowerPanels();
         }
-        if (m_online || m_userClose || (m_modeWant.isEmpty() && !m_autoReAct->isChecked() && !m_firmwareDialog->restarting() && !m_firmwareDialog->waitingForFirmwareVersion())
-            || m_lastPort.isEmpty()) {
+        if (m_online || m_userClose || (m_modeWant.isEmpty() && !m_autoReAct->isChecked() && !m_firmwareDialog->restarting() && !m_firmwareDialog->waitingForFirmwareVersion())) {
             m_reTimer->stop();
             return;
         }
-        // Only when the port is back in the system list.
-        for (const auto &p : QSerialPortInfo::availablePorts())
-            if (p.portName() == m_lastPort) {
-                emit wantOpen(m_lastPort);
-                return;
-            }
+        // Keep the picker current while offline: a meter that is plugged in shows
+        // up and is tried. Then try the port that answered first, else the others.
+        refreshPorts();
+        const QString port = nextRetryPort();
+        if (!port.isEmpty()) {
+            m_openPort = port;
+            emit wantOpen(port);
+        }
+    });
+
+    // A port that stays silent is not the meter. The link would otherwise sit on
+    // it for minutes (kSilentMs), so the first contact tries the next port.
+    m_probeTimer = new QTimer(this);
+    m_probeTimer->setSingleShot(true);
+    m_probeTimer->setInterval(4000);
+    connect(m_probeTimer, &QTimer::timeout, this, [this] {
+        if (!m_online || m_linkAnswered || m_port.isEmpty() || m_connectionSession
+            || m_firmwareDialog->restarting() || m_firmwareDialog->waitingForFirmwareVersion())
+            return;
+        m_deadPorts.insert(m_port);
+        m_openPort.clear();
+        emit wantClose();
     });
 
     m_link = new QLabel(topbar);
@@ -2430,12 +2510,10 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         m_parAct->setChecked(s.value(QStringLiteral("link/parallel"), false).toBool());
     }
     refreshPorts();
-    {
-        const QString last = QSettings().value(QStringLiteral("link/port")).toString();
-        const int idx = last.isEmpty() ? -1 : m_ports->findData(last);
-        if (idx >= 0)
-            m_ports->setCurrentIndex(idx);
-    }
+    // Always start with the last port in the list: the meter gets the newest
+    // number. The scan moves on when that port does not answer.
+    if (m_ports->count() > 0)
+        m_ports->setCurrentIndex(m_ports->count() - 1);
     if (!connectOnStartup)
         return;
     if (!autoPort.isEmpty()) {
@@ -2516,6 +2594,16 @@ void MainWindow::toggleFullScreen()
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
+    if (watched == m_ports) { // looking for the meter: show every port there is
+        bool opens = event->type() == QEvent::MouseButtonPress;
+        if (event->type() == QEvent::KeyPress) {
+            const int key = static_cast<QKeyEvent *>(event)->key();
+            opens = key == Qt::Key_Down || key == Qt::Key_Up || key == Qt::Key_Space
+                    || key == Qt::Key_F4;
+        }
+        if (opens)
+            refreshPorts();
+    }
     if (watched == menuWidget() || watched->objectName() == QLatin1String("scopeBrand")) {
         if (event->type() == QEvent::MouseButtonDblClick
             && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton) {
@@ -2651,9 +2739,6 @@ void MainWindow::closeEvent(QCloseEvent *event)
         s.setValue(QStringLiteral("window/state"), m_normalState);
     s.setValue(QStringLiteral("link/reconnect"), m_autoReAct->isChecked());
     s.setValue(QStringLiteral("link/parallel"), m_parAct->isChecked());
-    const QString selectedPort = m_ports->currentData().toString();
-    if (!selectedPort.isEmpty())
-        s.setValue(QStringLiteral("link/port"), selectedPort);
     if (m_languageSwitch.has_value())
         s.setValue(QStringLiteral("appearance/language"), *m_languageSwitch ? QStringLiteral("en")
                                                                            : QStringLiteral("nl"));
@@ -2903,47 +2988,27 @@ void MainWindow::checkForUpdates()
             }
         });
     }
-    QNetworkRequest request(QUrl(QStringLiteral(
+    m_updateNetwork->get(githubRequest(QStringLiteral(
         "https://api.github.com/repos/davegrond/DGscope/releases?per_page=10")));
-    request.setRawHeader("User-Agent", QByteArray("DGscope/") + QByteArray(DGSCOPE_VERSION));
-    request.setRawHeader("Accept", "application/vnd.github+json");
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::UserVerifiedRedirectPolicy);
-    request.setTransferTimeout(15000);
-    m_updateNetwork->get(request);
 }
 
 void MainWindow::showUpdateChip(const QString &version, const QString &url)
 {
     if (url.isEmpty() || m_updateChip)
         return;
-    m_updateChip = new QPushButton(tr("DGscope %1 beschikbaar").arg(version), this);
-    m_updateChip->setObjectName(QStringLiteral("updateChip"));
-    m_updateChip->setFlat(true);
-    m_updateChip->setCursor(Qt::PointingHandCursor);
+    m_updateChip = addStatusChip(
+        this, QStringLiteral("updateChip"), QStringLiteral("#7dd3fc"),
+        tr("Deze melding verbergen"), tr("Niet meer controleren"),
+        [version] { QSettings().setValue(QStringLiteral("update/skip"), version); },
+        [] { QSettings().setValue(QStringLiteral("update/check"), false); });
+    m_updateChip->setText(tr("DGscope %1 beschikbaar").arg(version));
     m_updateChip->setToolTip(tr("Klik om de releasepagina te openen.") + QLatin1Char('\n')
                              + tr("Rechtsklik om deze melding uit te zetten."));
-    theme::setInlineStyle(m_updateChip, QStringLiteral(
-        "color:#7dd3fc; background:transparent; border:none; padding:0 6px;"));
     connect(m_updateChip, &QPushButton::clicked, this, [this, version, url] {
         QDesktopServices::openUrl(QUrl(url));
         QSettings().setValue(QStringLiteral("update/skip"), version);
         m_updateChip->hide();
     });
-    m_updateChip->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(m_updateChip, &QWidget::customContextMenuRequested, this, [this, version](const QPoint &pos) {
-        QMenu menu(this);
-        auto *hide = menu.addAction(tr("Deze melding verbergen"));
-        auto *stop = menu.addAction(tr("Niet meer controleren"));
-        auto *chosen = menu.exec(m_updateChip->mapToGlobal(pos));
-        if (chosen == stop)
-            QSettings().setValue(QStringLiteral("update/check"), false);
-        else if (chosen == hide)
-            QSettings().setValue(QStringLiteral("update/skip"), version);
-        else
-            return;
-        m_updateChip->hide();
-    });
-    statusBar()->addPermanentWidget(m_updateChip);
 }
 
 void MainWindow::checkFirmwareUpdates()
@@ -2980,13 +3045,8 @@ void MainWindow::checkFirmwareUpdates()
         m_firmwareUpdateNetwork = new QNetworkAccessManager(this);
     }
     m_firmwareUpdateFetching = true;
-    QNetworkRequest request(QUrl(QStringLiteral(
+    auto *reply = m_firmwareUpdateNetwork->get(githubRequest(QStringLiteral(
         "https://api.github.com/repos/bve/OpenOSC/releases?per_page=20")));
-    request.setRawHeader("User-Agent", QByteArray("DGscope/") + QByteArray(DGSCOPE_VERSION));
-    request.setRawHeader("Accept", "application/vnd.github+json");
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::UserVerifiedRedirectPolicy);
-    request.setTransferTimeout(15000);
-    auto *reply = m_firmwareUpdateNetwork->get(request);
     connect(reply, &QNetworkReply::finished, this, [this, reply, model, version] {
         reply->deleteLater();
         m_firmwareUpdateFetching = false;
@@ -3017,12 +3077,15 @@ void MainWindow::showFirmwareUpdateChip(const QString &model, const QString &ver
     m_firmwareUpdateModel = model;
     m_firmwareUpdateVersion = version;
     if (!m_firmwareUpdateChip) {
-        m_firmwareUpdateChip = new QPushButton(this);
-        m_firmwareUpdateChip->setObjectName(QStringLiteral("firmwareUpdateChip"));
-        m_firmwareUpdateChip->setFlat(true);
-        m_firmwareUpdateChip->setCursor(Qt::PointingHandCursor);
-        theme::setInlineStyle(m_firmwareUpdateChip, QStringLiteral(
-            "color:#fbbf24; background:transparent; border:none; padding:0 6px;"));
+        m_firmwareUpdateChip = addStatusChip(
+            this, QStringLiteral("firmwareUpdateChip"), QStringLiteral("#fbbf24"),
+            tr("Deze melding verbergen"), tr("Niet meer controleren"),
+            [this] {
+                QSettings().setValue(QStringLiteral("firmwareUpdate/skip"),
+                                     m_firmwareUpdateModel + QLatin1Char(' ')
+                                         + m_firmwareUpdateVersion);
+            },
+            [] { QSettings().setValue(QStringLiteral("firmwareUpdate/check"), false); });
         connect(m_firmwareUpdateChip, &QPushButton::clicked, this, [this] {
             if (m_firmwareUpdateModel == QLatin1String("ZT703S") && m_firmwareDialog) {
                 m_firmwareDialog->show();
@@ -3033,27 +3096,11 @@ void MainWindow::showFirmwareUpdateChip(const QString &model, const QString &ver
                     "https://github.com/bve/OpenOSC/releases")));
             }
         });
-        m_firmwareUpdateChip->setContextMenuPolicy(Qt::CustomContextMenu);
-        connect(m_firmwareUpdateChip, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
-            QMenu menu(this);
-            auto *hide = menu.addAction(tr("Deze melding verbergen"));
-            auto *stop = menu.addAction(tr("Niet meer controleren"));
-            auto *chosen = menu.exec(m_firmwareUpdateChip->mapToGlobal(pos));
-            if (chosen == stop)
-                QSettings().setValue(QStringLiteral("firmwareUpdate/check"), false);
-            else if (chosen == hide)
-                QSettings().setValue(QStringLiteral("firmwareUpdate/skip"),
-                                     m_firmwareUpdateModel + QLatin1Char(' ') + m_firmwareUpdateVersion);
-            else
-                return;
-            m_firmwareUpdateChip->hide();
-        });
-        statusBar()->addPermanentWidget(m_firmwareUpdateChip);
     }
     m_firmwareUpdateChip->setText(tr("OpenOSC %1 beschikbaar").arg(version));
     m_firmwareUpdateChip->setToolTip(
         (model == QLatin1String("ZT703S") ? tr("Klik om firmwareonderhoud te openen.")
-                                           : tr("Klik om de releasepagina te openen."))
+                                          : tr("Klik om de releasepagina te openen."))
         + QLatin1Char('\n') + tr("Rechtsklik om deze melding uit te zetten."));
     m_firmwareUpdateChip->show();
 }
@@ -3084,22 +3131,53 @@ void MainWindow::showVirtualDialog()
     m_virtualDialog->activateWindow();
 }
 
+QString MainWindow::nextRetryPort() const
+{
+    // The retry timer refreshes the picker first, so its list is current.
+    if (!m_goodPort.isEmpty()) {
+        if (m_ports->findData(m_goodPort) < 0)
+            return QString(); // the port that worked is unplugged: keep waiting
+        return m_goodPort;
+    }
+    // The picker's order, but a Bluetooth link last: that is never the meter.
+    QString last;
+    for (int i = 0; i < m_ports->count(); ++i) {
+        const QString port = m_ports->itemData(i).toString();
+        if (m_deadPorts.contains(port))
+            continue;
+        if (!m_wirelessPorts.contains(port))
+            return port;
+        if (last.isEmpty())
+            last = port;
+    }
+    return last;
+}
+
 void MainWindow::refreshPorts()
 {
-    const QString selected = m_ports->currentData().toString();
-    m_ports->clear();
-    // ZOYI CDC ports first, everything else after, in system order.
+    // ZOYI CDC ports first, everything else after, in system order. Bluetooth
+    // links are marked: they are never the meter.
     const auto ports = QSerialPortInfo::availablePorts();
-    for (const auto &p : ports) {
-        if (p.vendorIdentifier() == kZoyiVid && p.productIdentifier() == kZoyiPid) {
-            m_ports->insertItem(0, p.portName(), p.portName());
-        }
-    }
+    QStringList names;
+    QSet<QString> wireless;
+    for (const auto &p : ports)
+        if (p.vendorIdentifier() == kZoyiVid && p.productIdentifier() == kZoyiPid)
+            names << p.portName();
     for (const auto &p : ports) {
         if (p.vendorIdentifier() == kZoyiVid && p.productIdentifier() == kZoyiPid)
             continue;
-        m_ports->addItem(p.portName(), p.portName());
+        names << p.portName();
+        if (p.description().contains(QLatin1String("Bluetooth"), Qt::CaseInsensitive))
+            wireless.insert(p.portName());
     }
+    if (names == m_portNames && wireless == m_wirelessPorts)
+        return; // the same list: leave the picker (and an open popup) alone
+    const QString selected = m_ports->currentData().toString();
+    m_portNames = names;
+    m_wirelessPorts = wireless;
+    m_ports->clear();
+    for (const QString &name : names)
+        m_ports->addItem(name, name);
     const int index = selected.isEmpty() ? -1 : m_ports->findData(selected);
     if (index >= 0)
         m_ports->setCurrentIndex(index);
@@ -3123,6 +3201,9 @@ void MainWindow::toggleConnect()
     if (port.isEmpty())
         return;
     m_userClose = false;
+    m_portWant.clear();
+    m_deadPorts.remove(port); // an explicit connect always tries this port
+    m_openPort = port;
     m_reTimer->stop();
     emit wantOpen(port);
 }
@@ -3131,6 +3212,7 @@ void MainWindow::onOpened(const QString &port)
 {
     const bool virtualLink = port == QLatin1String("virtual");
     m_online = true;
+    m_linkAnswered = false; // set when the meter answers a query
     m_virtual = virtualLink;
     m_virtualPending = false;
     m_view->setSimulated(virtualLink);
@@ -3144,7 +3226,16 @@ void MainWindow::onOpened(const QString &port)
     m_connect->setAccessibleName(tr("Verbreken"));
     m_connect->setIcon(connectionIcon(true));
     m_connect->setToolTip(tr("Verbreken") + QLatin1Char('\n') + tr("Verbreek de verbinding met de meter"));
-    m_ports->setEnabled(false);
+    m_openPort.clear();
+    if (!virtualLink && port != m_goodPort)
+        m_probeTimer->start(); // no answer soon: not the meter, try the next port
+    if (!virtualLink) {
+        if (m_ports->findData(port) < 0)
+            refreshPorts(); // the port came in after the last list
+        const int index = m_ports->findData(port);
+        if (index >= 0 && index != m_ports->currentIndex())
+            m_ports->setCurrentIndex(index);
+    }
     setChipState(QStringLiteral("ok"), virtualLink ? tr("VIRTUEEL") : tr("ONLINE"));
     setLinkChip(virtualLink ? QStringLiteral("#fbbf24") : QStringLiteral("#4ade80"),
                 virtualLink ? tr("Virtuele meter") : port);
@@ -3154,8 +3245,6 @@ void MainWindow::onOpened(const QString &port)
         m_lastPort = port;
     m_userClose = false;
     m_reTimer->stop();
-    if (!virtualLink)
-        QSettings().setValue(QStringLiteral("link/port"), port);
     emit wantQuery(QStringLiteral("*IDN?"), ++m_cookie);
     emit wantRequest(2, QStringLiteral("SYST:REM?"), false);
     // 5: the mode picks the page and whether the scope pump runs. Firmware
@@ -3210,26 +3299,8 @@ void MainWindow::updateLogicLevels(const WaveFrame &frame)
         }
 
         const logiclevel::Result r = logiclevel::classify(ch.v, ch.xinc);
-        // The same verdict twice: a noisy edge must not make the badge flicker.
-        if (r.state == m_logicShown[c]) {
-            m_logicCandidate[c] = logiclevel::State::Unknown;
-            m_logicFrames[c] = 0;
-        } else if (m_logicShown[c] == logiclevel::State::Unknown) {
-            // The first verdict after enabling (or after the channel came
-            // back) is shown at once; later changes need two matching frames.
-            m_logicShown[c] = r.state;
-            m_logicCandidate[c] = logiclevel::State::Unknown;
-            m_logicFrames[c] = 0;
-        } else if (r.state == m_logicCandidate[c]) {
-            if (++m_logicFrames[c] >= 2) {
-                m_logicShown[c] = r.state;
-                m_logicCandidate[c] = logiclevel::State::Unknown;
-                m_logicFrames[c] = 0;
-            }
-        } else {
-            m_logicCandidate[c] = r.state;
-            m_logicFrames[c] = 1;
-        }
+        m_logicShown[c] = settle(m_logicShown[c], r.state, m_logicCandidate[c],
+                                 m_logicFrames[c], logiclevel::State::Unknown);
 
         // While a new verdict settles, do not label plateaus this frame does
         // not have: the old 1/0 would sit on an analog or floating trace.
@@ -3326,26 +3397,13 @@ void MainWindow::updateRipple(const WaveFrame &frame)
             result = ripple::analyze(ch.v, ch.vHi, ch.xinc, limits);
         }
 
-        // The first verdict is immediate; later status changes need two
-        // matching frames so a noisy edge cannot flicker the overlay.
-        if (result.status == m_rippleShown[c].status) {
-            m_rippleShown[c] = result;
-            m_rippleCandidate[c] = ripple::Status::Unknown;
-            m_rippleFrames[c] = 0;
-        } else if (m_rippleShown[c].status == ripple::Status::Unknown) {
-            m_rippleShown[c] = result;
-            m_rippleCandidate[c] = ripple::Status::Unknown;
-            m_rippleFrames[c] = 0;
-        } else if (result.status == m_rippleCandidate[c]) {
-            if (++m_rippleFrames[c] >= 2) {
-                m_rippleShown[c] = result;
-                m_rippleCandidate[c] = ripple::Status::Unknown;
-                m_rippleFrames[c] = 0;
-            }
-        } else {
-            m_rippleCandidate[c] = result.status;
-            m_rippleFrames[c] = 1;
-        }
+        // The first verdict is immediate; a later status needs two matching
+        // frames so a noisy edge cannot flicker the overlay.
+        const ripple::Status status = settle(m_rippleShown[c].status, result.status,
+                                             m_rippleCandidate[c], m_rippleFrames[c],
+                                             ripple::Status::Unknown);
+        if (status == result.status)
+            m_rippleShown[c] = result; // the markers stay current while it holds
 
         const ripple::Result &shown = m_rippleShown[c];
         overlay.ch[c].shown = shown.status != ripple::Status::Unknown;
@@ -3399,6 +3457,8 @@ void MainWindow::clearRipple()
 
 void MainWindow::onClosed()
 {
+    const QString closedPort = m_port; // m_port is cleared below
+    m_probeTimer->stop();
     if (m_connectionOpening) {
         m_connectionOpening = false;
         if (m_connectionSession && !m_connectionSession->done()) {
@@ -3435,7 +3495,6 @@ void MainWindow::onClosed()
     m_connect->setIcon(connectionIcon(false));
     m_connect->setToolTip(tr("Verbinden") + QLatin1Char('\n') + tr("Verbind met de geselecteerde poort"));
     m_ports->setEnabled(true);
-    m_refresh->setEnabled(true);
     setChipState(QStringLiteral("stop"), tr("OFFLINE"));
     setLinkChip(QStringLiteral("#64748b"), tr("niet verbonden"));
     m_remoteAct->setChecked(false);
@@ -3468,8 +3527,23 @@ void MainWindow::onClosed()
     m_eyeAct->setEnabled(false);
     updateLowerPanels();
     m_capsShown.clear();
-    if (!m_userClose && (m_autoReAct->isChecked() || !m_modeWant.isEmpty() || m_firmwareDialog->restarting() || m_firmwareDialog->waitingForFirmwareVersion()) && !m_lastPort.isEmpty())
+    m_openPort.clear();
+    if (!closedPort.isEmpty() && !m_linkAnswered)
+        m_deadPorts.insert(closedPort); // opened, but no meter answered on it
+    if (!m_userClose && (m_autoReAct->isChecked() || !m_modeWant.isEmpty() || m_firmwareDialog->restarting() || m_firmwareDialog->waitingForFirmwareVersion()))
         m_reTimer->start();
+    if (!m_portWant.isEmpty()) { // another port was picked while connected
+        const QString next = m_portWant;
+        m_portWant.clear();
+        m_reTimer->stop();
+        m_userClose = false;
+        m_lastPort = next;
+        const int index = m_ports->findData(next);
+        if (index >= 0)
+            m_ports->setCurrentIndex(index);
+        m_openPort = next;
+        emit wantOpen(next);
+    }
     if (m_quitting)
         QTimer::singleShot(0, this, &QWidget::close);
     m_controls->setOnline(false);
@@ -3568,7 +3642,11 @@ void MainWindow::onFailed(const QString &what)
     const bool busy = w.contains(QLatin1String("denied")) || w.contains(QLatin1String("busy"))
                       || w.contains(QLatin1String("in use"));
     statusBar()->showMessage(busy ? tr("Poort in gebruik door een ander programma") : what, 8000);
-    if (!m_userClose && (m_autoReAct->isChecked() || m_firmwareDialog->restarting() || m_firmwareDialog->waitingForFirmwareVersion()) && !m_lastPort.isEmpty())
+    if (!m_online && !m_openPort.isEmpty()) {
+        m_deadPorts.insert(m_openPort); // the port could not be opened at all
+        m_openPort.clear();
+    }
+    if (!m_userClose && (m_autoReAct->isChecked() || m_firmwareDialog->restarting() || m_firmwareDialog->waitingForFirmwareVersion()))
         m_reTimer->start();
 }
 
@@ -4126,6 +4204,13 @@ void MainWindow::onTraffic(const QString &line)
 
 void MainWindow::onResponse(qint64 cookie, const QString &cmd, const QString &answer)
 {
+    if (!linkdiagnostics::ownsCookie(cookie) && m_online && !m_virtual && !m_port.isEmpty()
+        && !m_linkAnswered) {
+        m_linkAnswered = true; // the meter answers here: this is the port to keep
+        m_probeTimer->stop();
+        m_goodPort = m_port;
+        m_deadPorts.clear();
+    }
     if (linkdiagnostics::ownsCookie(cookie)) {
         if (m_connectionSession) {
             m_connectionSession->onResponse(cookie, cmd, answer);

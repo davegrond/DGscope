@@ -21,6 +21,7 @@
 #include "ui/mainwindow.h"
 #include "ui/measbar.h"
 #include "ui/overview.h"
+#include "ui/settle.h"
 #include "ui/theme.h"
 #include "ui/virtualdialog.h"
 #include "ui/waveview.h"
@@ -2424,6 +2425,38 @@ void checkAudio()
     std::puts("PASS: audio resampler and ring");
 }
 
+void checkSettle()
+{
+    using logiclevel::State;
+    State candidate = State::Unknown;
+    int frames = 0;
+    auto shown = State::Unknown;
+    shown = settle(State::Unknown, State::High, candidate, frames, State::Unknown);
+    require(shown == State::High, "the first verdict after enabling is shown at once");
+    shown = settle(shown, State::Low, candidate, frames, State::Unknown);
+    require(shown == State::High, "one new verdict does not replace the shown state");
+    shown = settle(shown, State::Low, candidate, frames, State::Unknown);
+    require(shown == State::Low, "two matching verdicts replace the shown state");
+
+    // Alternating verdicts never settle, so a noisy edge cannot flicker.
+    for (int i = 0; i < 4; ++i) {
+        shown = settle(shown, State::High, candidate, frames, State::Unknown);
+        require(shown == State::Low, "an alternating verdict does not replace the shown state");
+        shown = settle(shown, State::Low, candidate, frames, State::Unknown);
+        require(shown == State::Low, "a repeating verdict keeps the shown state");
+    }
+
+    // The same rule settles the ripple status, which is compared by status
+    // while the whole result stays on screen.
+    ripple::Status rippleCandidate = ripple::Status::Unknown;
+    int rippleFrames = 0;
+    require(settle(ripple::Status::Valid, ripple::Status::NoRipple, rippleCandidate,
+                   rippleFrames, ripple::Status::Unknown) == ripple::Status::Valid,
+            "the settle rule is generic over the verdict type");
+
+    std::puts("PASS: steady verdicts settle without flicker");
+}
+
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
@@ -2456,6 +2489,7 @@ int main(int argc, char **argv)
     checkTraceGlow();
     checkRipple();
     checkLogicLevels();
+    checkSettle();
     checkOverviewDrag();
     checkMeterSave();
     checkResizableAnalysis();
