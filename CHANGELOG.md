@@ -1,5 +1,32 @@
 # Changelog
 
+## DGscope 1.16 – 2026-12-09
+
+DGscope 1.16 makes the phone app look and work like the meter itself. The meter
+stays on USB and DGscope stays the only program that talks to it.
+
+- **A black scope face on the phone**: a 10 by 8 grid with brighter centre
+  lines, a thin trace per channel (yellow and teal), trigger arrows on both
+  edges, and the measurement box with Vmin, Vmax, Vpp, frequency, period and
+  duty per channel.
+- **All controls on one screen**: run and stop, single, autoscale, centre,
+  time per division, channel choice with V/div and position, and the trigger
+  source, sweep, level and slope. Press and hold a step button to repeat.
+- **Full screen, landscape**: no system bars, the screen stays on, and the
+  header shows the sample rate, the points, the time base and RUNNING.
+- **No pairing code on your own network**: turn **Koppelcode vereisen** off in
+  Systeem, Server. The phone then asks for the address only and fetches the
+  token itself. The code still works when the switch is on.
+- **A lost connection comes back**: the app retries with a growing wait, and
+  the phone sees its own writes at once, also when the meter is stopped.
+- **The APK is in this release**: `DGscope-1.16-android.apk`, beside the
+  Windows executable, with its own SHA-256. It needs Android 8.0 or later.
+- The app ran on an Android emulator against the virtual meter. It has not run
+  on a real phone with a real meter yet. The horizontal position has no op in
+  the protocol, so the app has no knob for it.
+
+Everything else is unchanged from 1.15.
+
 ## DGscope 1.15 – 2026-12-09
 
 DGscope 1.15 comes with a phone app. The meter stays on USB and DGscope stays
