@@ -1,5 +1,27 @@
 # Changelog
 
+## DGscope 1.17 – 2026-12-09
+
+DGscope 1.17 gives both apps a new icon and makes the phone app easier to use.
+
+- **A new icon on every screen**: a dark scope screen with a teal square wave and
+  a yellow sine. It sits on the Windows window and taskbar, on the executable
+  file, and on the Android launcher.
+- **A thin measurement strip on the phone**: Vmin, Vmax, Vpp, frequency, period
+  and duty for both channels in two lines along the bottom of the plot. The wave
+  in the middle stays free. A tap in the middle opens the full box for six
+  seconds.
+- **No scrolling on the phone**: run, stop, single, autoscale and centre moved to
+  the header, and the three section headings became short bars. The trigger row
+  now fits on one screen.
+- **Tap zones on the plot**: left steps through the measurements, right makes the
+  time base finer, top and bottom change the volts per division of the chosen
+  channel. A swipe changes nothing.
+- **Screenshots of both apps**: this page shows the Windows window and the phone
+  app, one above the other, so it also reads well on a phone.
+
+Everything else is unchanged from 1.16.
+
 ## DGscope 1.16 – 2026-12-09
 
 DGscope 1.16 makes the phone app look and work like the meter itself. The meter
