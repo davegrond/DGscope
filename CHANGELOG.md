@@ -1,5 +1,18 @@
 # Changelog
 
+## DGscope 1.31 – 2026-12-10
+
+DGscope 1.31 gives the phone keys their margin back.
+
+- **The rows breathe again**: 1.29 squeezed the space between the rows to one
+  pixel to make the column fit. That looked cramped. The rows are back to three
+  pixels apart and the section labels keep their three pixels above. The keys
+  stay two pixels lower, which is what won the room.
+- **Still no scrolling**: the column ends above the measurement strip on a
+  phone screen, and the trigger row stays visible.
+- **Nothing else changed**: the desktop app is as it was in 1.30, with the link
+  mark in the bottom-left corner of the plot.
+
 ## DGscope 1.30 – 2026-12-10
 
 DGscope 1.30 moves the link mark out of the readouts.
