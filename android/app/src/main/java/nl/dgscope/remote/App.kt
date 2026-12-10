@@ -119,14 +119,14 @@ fun RemoteApp(context: Context) {
         }
     }
 
-    // One white line around the whole screen, like the case of the meter. It is
-    // drawn after the content, because the top bar and the panels reach the
-    // edges and would cover a border that the layout draws first.
+    // One dark grey line around the whole screen, like the case of the meter.
+    // It is drawn after the content, because the top bar and the panels reach
+    // the edges and would cover a border that the layout draws first.
     Box(Modifier.fillMaxSize().background(ScopeColors.Background).drawWithContent {
         drawContent()
         val line = 1.dp.toPx()
         drawRect(
-            color = Color.White,
+            color = ScopeColors.Frame,
             topLeft = Offset(line / 2f, line / 2f),
             size = Size(size.width - line, size.height - line),
             style = Stroke(line),

@@ -10,6 +10,9 @@ object ScopeColors {
     val Background = Color(0xFF000000)
     val Panel = Color(0xFF0E1216)
     val PanelEdge = Color(0xFF2A323D)
+    // The line around the screen: close to the black screen, so it shows the
+    // edge without drawing the eye away from the traces.
+    val Frame = Color(0xFF26303B)
     val Grid = Color(0xFF1B2431)
     val GridAxis = Color(0xFF37475C)
     val Text = Color(0xFFE5E7EB)
