@@ -3134,7 +3134,10 @@ void WaveView::drawLinkMark(QPainter &p, const Grid &g) const
     p.save();
     p.setFont(font);
     const QFontMetrics metrics(font);
-    const QRect chip(g.x + 10, g.y + 8, metrics.horizontalAdvance(text) + 16, 20);
+    // Bottom left, on the same line as the SIMULATION tag: the top left of the
+    // plot belongs to the scope readouts.
+    const QRect chip(g.x + 10, g.y + g.h - 29,
+                     metrics.horizontalAdvance(text) + 16, 20);
     const QColor colour = m_linkText.startsWith(QLatin1String("LIVE"))
         ? QColor(0x22, 0xc5, 0x5e)
         : m_linkText == QLatin1String("NO LINK") ? QColor(0xef, 0x44, 0x44)

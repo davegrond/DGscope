@@ -3224,14 +3224,19 @@ static void checkLinkMark()
     const QImage live = scope.grab().toImage();
     require(plain != live, "the link mark draws on the plot");
     int green = 0;
-    for (int x = 40; x < 240; ++x) {
-        for (int y = 12; y < 64; ++y) {
+    int greenUp = 0;
+    for (int x = 60; x < 400; ++x) {
+        for (int y = 12; y < live.height() - 8; ++y) {
             const QColor pixel = live.pixelColor(x, y);
-            if (pixel.green() > 140 && pixel.red() < 120 && pixel.blue() < 140)
+            if (pixel.green() > 140 && pixel.red() < 120 && pixel.blue() < 140) {
                 ++green;
+                if (y < 120)
+                    ++greenUp;
+            }
         }
     }
     require(green > 20, "the live mark is green");
+    require(greenUp == 0, "the live mark stays out of the readouts at the top left");
     scope.clearLinkState();
     QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
     require(scope.grab().toImage() == plain, "clearing the mark restores the plot");
