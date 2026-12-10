@@ -112,7 +112,8 @@ fun RemoteApp(context: Context) {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(ScopeColors.Background)) {
+    // One white line around the whole screen, like the case of the meter.
+    Box(Modifier.fillMaxSize().background(ScopeColors.Background).border(1.dp, Color.White)) {
         Column(Modifier.fillMaxSize()) {
             TopBar(
                 state = state,
