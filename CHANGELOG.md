@@ -1,5 +1,22 @@
 # Changelog
 
+## DGscope 1.23 – 2026-12-10
+
+DGscope 1.23 makes the white frame of the phone app visible and keeps the phone
+picture current.
+
+- **The frame is on top now**: 1.22 drew the white line under the top bar and
+  the panels, which reach the screen edges, so the line stayed hidden. The line
+  is now drawn after them and all four edges show the white frame.
+- **The phone picture follows the app**: `make screenshots`, and with it
+  `make publish`, now refreshes `docs/beta/android.png` from an emulator or a
+  phone with the app open. When nothing answers on port 8731, the step starts
+  the virtual stand for the shot and stops it again, so the phone shows live
+  traces. A capture without a link is thrown away and the old picture stays.
+  The README and the release page then show the same screen as the APK.
+
+The desktop app is unchanged.
+
 ## DGscope 1.22 – 2026-12-10
 
 DGscope 1.22 puts a white frame around the phone app.
