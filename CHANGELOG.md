@@ -1,5 +1,35 @@
 # Changelog
 
+## DGscope 1.28 – 2026-12-10
+
+DGscope 1.28 opens the server, scans the code and writes a report.
+
+- **No password any more**: the server had a bearer token and a six-digit
+  pairing code. Both are gone, with the two buttons that went with them. Every
+  device that can reach the port may now watch and drive the scope. That is on
+  purpose: the data is not secret, and the code only got in the way of the
+  engineer holding the probe. *Ook op het netwerk* (LAN access) still starts
+  off, and it is the only switch left. From another network you still need a
+  port forward in your router.
+- **Scan the code instead of typing**: the server page shows a QR code with the
+  address and the port. The DGscope Android app has a **Scan QR** button, reads
+  it and connects at once, then remembers the address for the next start.
+  Typing the address by hand still works the same way.
+- **Is this picture live?** A small tag in the top-left corner of the plot says
+  **LIVE** in green, **OLD 2.4 s** in amber once frames stop arriving, or
+  **NO LINK** in red when the link closes. **BUF** joins the tag when the plot
+  shows the fetched record instead of the meter screen. An empty plot shows no
+  tag.
+- **Bench report as a PDF**: **Rapport (PDF)** on the Capture page, or
+  **Ctrl+Shift+E**, writes a two-page A4 file. Page one has the plot with the
+  meter model, the firmware and the DGscope version. Page two has the time/div,
+  the window, the channel settings, the trigger level and the measurements on
+  screen. That is the note you keep, or paste into a bug report.
+
+The phone app is English and has no code field. The desktop app keeps its
+English and Dutch interface. The QR code is made with the MIT-licensed library
+by Project Nayuki; its licence stays in `core/qrcodegen.h`.
+
 ## DGscope 1.27 – 2026-12-10
 
 DGscope 1.27 puts the phone app in English.
