@@ -283,3 +283,13 @@ Decided 2026-12-09:
    the native Kotlin app after.
 4. **TLS in v1?** No. Plain LAN traffic, a clear warning and tunnel advice;
    TLS is a later phase.
+
+## Update 1.28: the token and the pairing code are gone
+
+The plan below still describes the bearer token and the six-digit pairing code.
+Both were removed in 1.28: the server has no password at all, because the data
+is not secret and the code only got in the way of measuring. `/api/v1/pair`,
+`RemoteAuth` and the token checks no longer exist. A LAN bind accepts any
+client that can reach the port, and LAN access stays off by default. The phone
+scans a QR code (`dgscope://connect?host=<ip>&port=<port>`) from the server
+dialog, or you type the address by hand.

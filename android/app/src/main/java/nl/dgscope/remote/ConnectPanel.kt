@@ -26,15 +26,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * The only dialog: the address of the PC. The code is optional, because a
- * server on the user's own network hands out the token without one.
+ * The only dialog: the address of the PC. The server has no password, so the
+ * address is all it needs. Scan QR reads the code on the PC server page and
+ * fills the address itself.
  */
 @Composable
 fun ConnectPanel(
     host: String,
     onHostChange: (String) -> Unit,
-    code: String,
-    onCodeChange: (String) -> Unit,
+    onScan: () -> Unit,
     onConnect: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -58,10 +58,20 @@ fun ConnectPanel(
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                "Turn on the server on the PC: System, then Server. Fill in the address. " +
-                    "A pairing code is only needed when the PC asks for it.",
+                "Turn on the server on the PC: System, then Server. Scan the code on " +
+                    "that page, or type the address of the PC.",
                 color = ScopeColors.TextDim,
                 fontSize = 11.sp,
+            )
+            ScopeKey(
+                "Scan QR",
+                onClick = onScan,
+                active = true,
+                activeColor = ScopeColors.Accent,
+                activeText = ScopeColors.ActiveText,
+                activeEdge = ScopeColors.Accent,
+                height = 40.dp,
+                modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
                 value = host,
@@ -70,15 +80,6 @@ fun ConnectPanel(
                 placeholder = { Text("192.168.1.142:8731") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                colors = fieldColors(),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = code,
-                onValueChange = { text -> onCodeChange(text.filter { it.isDigit() }.take(6)) },
-                label = { Text("Pairing code (if the PC asks)") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 colors = fieldColors(),
                 modifier = Modifier.fillMaxWidth(),
             )

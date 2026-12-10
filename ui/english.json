@@ -1009,5 +1009,19 @@
   "Aan: %1": "On: %1",
   "Uit. Klik om de server en de telefoonpagina aan te zetten.": "Off. Click to turn the server and the phone page on.",
   "Nieuw token. Gekoppelde telefoons moeten opnieuw koppelen.": "New token. Paired phones must pair again.",
-  "De server kan niet luisteren op poort %1.": "The server cannot listen on port %1."
+  "De server kan niet luisteren op poort %1.": "The server cannot listen on port %1.",
+  "Rapport opslaan…": "Save report…",
+  "Rapport opslaan": "Save report",
+  "Rapport (PDF)": "Report (PDF)",
+  "Schrijf een PDF met de golfvorm, de instellingen en de metingen (Ctrl+Shift+E)": "Write a PDF with the waveform, the settings and the measurements (Ctrl+Shift+E)",
+  "Het rapport kon niet worden geschreven: %1": "The report could not be written: %1",
+  "Rapport opgeslagen: %1": "Report saved: %1",
+  "Zet de server aan om de code te tonen.": "Turn the server on to show the code.",
+  "Zet 'Ook op het netwerk' aan en de code verschijnt.": "Turn on 'Also on the network' and the code appears.",
+  "Scan deze code met de telefoon-app. De app verbindt meteen en onthoudt het adres.": "Scan this code with the phone app. The app connects at once and remembers the address.",
+  "Geen wachtwoord: elke telefoon op dit netwerk kan verbinden. Zet dit alleen aan op een netwerk dat je vertrouwt.": "No password: every phone on this network can connect. Turn this on only on a network you trust.",
+  "Tijd/div: %1": "Time/div: %1",
+  "Venster: %1": "Window: %1",
+  "CH%1: %2 V/div, offset %3 V, %4 punten": "CH%1: %2 V/div, offset %3 V, %4 points",
+  "Triggerniveau: %1 V": "Trigger level: %1 V"
 }

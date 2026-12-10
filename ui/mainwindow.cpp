@@ -7,7 +7,7 @@
 #include "core/diagnosticreport.h"
 #include "core/mcpserver.h"
 #include "core/remoteapi.h"
-#include "core/remoteauth.h"
+#include "core/benchreport.h"
 #include "core/remotehub.h"
 #include "core/remoteserver.h"
 #include "core/firmwarerelease.h"
@@ -710,6 +710,10 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_copyWaveAct = new QAction(tr("Golfvorm kopiëren"), this);
     m_copyWaveAct->setToolTip(tr("Kopieer de golfvorm als PNG naar het klembord (Ctrl+Shift+C)"));
     connect(m_copyWaveAct, &QAction::triggered, this, &MainWindow::copyWaveform);
+    m_reportAct = new QAction(tr("Rapport opslaan…"), this);
+    m_reportAct->setToolTip(
+        tr("Schrijf een PDF met de golfvorm, de instellingen en de metingen (Ctrl+Shift+E)"));
+    connect(m_reportAct, &QAction::triggered, this, &MainWindow::saveBenchReport);
     m_deviceAct = new QAction(tr("Apparaatinformatie"), this);
     connect(m_deviceAct, &QAction::triggered, this, &MainWindow::showDeviceInfo);
     m_spectrumAct = new QAction(tr("Spectrum"), this);
@@ -1619,6 +1623,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     captureGrid->addWidget(actionButton(capturePage, m_saveRecordAct, tr("Buffer (CSV)")), 0, 1);
     captureGrid->addWidget(screenshotButton, 1, 0);
     captureGrid->addWidget(actionButton(capturePage, m_copyWaveAct, tr("Golfvorm kopiëren")), 1, 1);
+    captureGrid->addWidget(actionButton(capturePage, m_reportAct, tr("Rapport (PDF)")), 2, 0, 1, 2);
 
     systemPage->setProperty("systemSettings", true);
     auto *systemGrid = buttonGrid(systemPage, 3, 0);
@@ -2096,7 +2101,6 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     QMetaObject::invokeMethod(m_hub, [hub = m_hub, pump = m_pump] { hub->attachPump(pump); },
                              Qt::QueuedConnection);
 
-    m_auth = new RemoteAuth(this);
     m_mcp = new McpServer(m_hub);
     m_mcp->setScreenshotCache(&m_shots);
     m_mcp->moveToThread(m_thread);
@@ -2114,7 +2118,6 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_server = new RemoteServer(this);
     m_server->setMcp(m_mcp);
     m_server->setApi(m_api);
-    m_server->setAuth(m_auth);
     m_server->setScreenshots(&m_shots);
     m_server->setInfoProvider([this] {
         QJsonObject device;
@@ -2130,6 +2133,23 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_serverUi->setInterval(1000);
     connect(m_serverUi, &QTimer::timeout, this, &MainWindow::updateServerDialog);
 
+    // The link mark asks the view every half second, so a lost link shows up
+    // even when no frame arrives to repaint the plot.
+    m_liveTimer = new QTimer(this);
+    m_liveTimer->setInterval(500);
+    connect(m_liveTimer, &QTimer::timeout, this, [this] {
+        if (!m_view)
+            return;
+        // No frame ever arrived and no link: nothing to mark on an empty plot.
+        if (!m_frameClock.isValid() && !m_online) {
+            m_view->clearLinkState();
+            return;
+        }
+        m_view->setLinkState(m_online && m_frameClock.isValid(),
+                            m_frameClock.isValid() ? int(m_frameClock.elapsed()) : -1);
+    });
+    m_liveTimer->start();
+
     // The server stays on across starts; the switch is on the Server page.
     if (QSettings().value(QStringLiteral("server/enabled"), false).toBool()) {
         QTimer::singleShot(0, this, [this] {
@@ -2141,8 +2161,11 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
 
     // Frames and console notes cross back to the UI thread (queued).
     connect(m_pump, &FramePump::frame, m_view, [this](const WaveFrame &frame) {
-        if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty())
+        m_frameClock.start();
+        if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty()) {
             m_view->setFrame(frame);
+            m_view->setLinkState(true, 0); // the picture on screen is live now
+        }
     });
     connect(m_pump, &FramePump::frame, this, [this](const WaveFrame &frame) {
         if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty()
@@ -2360,6 +2383,11 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
             m_shotAct->trigger();
     });
     auto *copyWaveKey = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+C")), this);
+    auto *reportKey = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+E")), this);
+    connect(reportKey, &QShortcut::activated, this, [this] {
+        if (m_reportAct->isEnabled())
+            m_reportAct->trigger();
+    });
     connect(copyWaveKey, &QShortcut::activated, this, [this] {
         if (m_copyWaveAct->isEnabled())
             m_copyWaveAct->trigger();
@@ -3983,6 +4011,7 @@ void MainWindow::setMeterMode(const QString &mode, bool refresh)
     m_saveViewAct->setEnabled(scope);
     m_saveRecordAct->setEnabled(scope);
     m_copyWaveAct->setEnabled(scope);
+    m_reportAct->setEnabled(scope);
     m_controls->setOnline(scope);
     m_horiz->setOnline(scope);
     m_meas->setOnline(scope);
@@ -4012,6 +4041,39 @@ void MainWindow::copyWaveform()
         return;
     QGuiApplication::clipboard()->setImage(shot.toImage());
     statusBar()->showMessage(tr("Golfvorm naar het klembord gekopieerd (PNG)"), 5000);
+}
+
+void MainWindow::saveBenchReport()
+{
+    if (!m_view)
+        return;
+    const QString folder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    const QString name = QStringLiteral("dgscope-%1.pdf")
+                             .arg(QDateTime::currentDateTime().toString(
+                                 QStringLiteral("yyyyMMdd-HHmm")));
+    const QString path = QFileDialog::getSaveFileName(
+        this, tr("Rapport opslaan"), QDir(folder).filePath(name), tr("PDF (*.pdf)"));
+    if (path.isEmpty())
+        return;
+
+    BenchReport report;
+    report.plot = m_view->grab().toImage();
+    report.model = m_firmwareModel;
+    report.firmware = m_firmwareVersion;
+    report.appVersion = QLatin1String(DGSCOPE_VERSION);
+    report.mode = m_meterMode;
+    report.port = m_port;
+    report.madeAt = QLocale().toString(QDateTime::currentDateTime(), QLocale::ShortFormat);
+    report.settings = m_view->reportSettings();
+    report.measurements = m_view->reportMeasurements();
+
+    QString error;
+    if (!writeBenchReport(path, report, &error)) {
+        QMessageBox::warning(this, tr("Rapport opslaan"),
+                             tr("Het rapport kon niet worden geschreven: %1").arg(error));
+        return;
+    }
+    statusBar()->showMessage(tr("Rapport opgeslagen: %1").arg(path), 8000);
 }
 
 void MainWindow::saveCsv(bool whole)
@@ -4460,23 +4522,10 @@ void MainWindow::showServerDialog()
         m_serverDialog = new ServerDialog(this);
         connect(m_serverDialog, &ServerDialog::startRequested, this, &MainWindow::startServer);
         connect(m_serverDialog, &ServerDialog::stopRequested, this, &MainWindow::stopServer);
-        connect(m_serverDialog, &ServerDialog::newCodeRequested, this, [this] {
-            m_auth->startPairing();
-            updateServerDialog();
-        });
-        connect(m_serverDialog, &ServerDialog::newTokenRequested, this, [this] {
-            m_auth->regenerate();
-            statusBar()->showMessage(
-                tr("Nieuw token. Gekoppelde telefoons moeten opnieuw koppelen."), 6000);
-        });
-        connect(m_serverDialog, &ServerDialog::pairingChanged, this, [this](bool required) {
-            m_auth->setPairingRequired(required);
-            updateServerDialog();
-        });
     }
-    updateServerDialog();
     m_serverDialog->show();
     m_serverDialog->raise();
+    updateServerDialog(); // the dialog must be visible for this to fill it
 }
 
 void MainWindow::startServer(bool lan, quint16 port)
@@ -4492,8 +4541,6 @@ void MainWindow::startServer(bool lan, quint16 port)
     QSettings().setValue(QStringLiteral("server/port"), port);
     QSettings().setValue(QStringLiteral("server/lan"), lan);
     QSettings().setValue(QStringLiteral("server/enabled"), true);
-    if (m_auth->pairingCode().isEmpty())
-        m_auth->startPairing();
     m_serverShot->start();
     m_serverUi->start();
     refreshServerScreenshot();
@@ -4521,10 +4568,16 @@ void MainWindow::updateServerDialog()
         return;
     const bool running = m_server && m_server->isListening();
     m_serverDialog->setRunning(running, running ? serverPageUrl() : QString());
-    // With pairing off there is no code to show; the phone only needs the
-    // address, so the dialog shows a blank code field.
-    m_serverDialog->setPairingCode(m_auth->pairingRequired() ? m_auth->pairingCode() : QString(),
-                                   m_auth->pairingRequired() ? m_auth->pairingSecondsLeft() : 0);
+    // The phone scans this code to learn where the server listens. Loopback
+    // has no address a phone can reach, so the code waits for LAN access.
+    if (!running) {
+        m_serverDialog->setConnectInfo(QString(), false);
+    } else {
+        const QUrl url(serverPageUrl());
+        const QString uri = QStringLiteral("dgscope://connect?host=%1&port=%2")
+                                .arg(url.host(), QString::number(url.port()));
+        m_serverDialog->setConnectInfo(uri, !m_server->address().isLoopback());
+    }
     m_serverDialog->setClients(m_serverClients);
 }
 

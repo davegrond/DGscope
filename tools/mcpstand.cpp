@@ -12,7 +12,6 @@
 #include "core/framepump.h"
 #include "core/mcpserver.h"
 #include "core/remoteapi.h"
-#include "core/remoteauth.h"
 #include "core/remotehub.h"
 #include "core/remoteserver.h"
 #include "core/screenshotcache.h"
@@ -43,13 +42,9 @@ int main(int argc, char **argv)
     parser.addOption(portOption);
     const QCommandLineOption lanOption(QStringLiteral("lan"),
                                        QStringLiteral("Listen on every address so a phone on the "
-                                                      "same network can connect. The phone API then "
-                                                      "needs the token and MCP needs it too."));
+                                                      "same network can connect. There is no "
+                                                      "password."));
     parser.addOption(lanOption);
-    const QCommandLineOption openOption(QStringLiteral("open"),
-                                        QStringLiteral("Do not ask for a pairing code; the phone "
-                                                       "gets the token on its own network."));
-    parser.addOption(openOption);
     parser.process(app);
 
     bool ok = false;
@@ -86,14 +81,10 @@ int main(int argc, char **argv)
         client->openVirtual();
     }, Qt::BlockingQueuedConnection);
 
-    RemoteAuth auth;
-    const bool open = parser.isSet(openOption);
-    auth.setPairingRequired(!open);
     ScreenshotCache shots;
     RemoteServer server;
     server.setMcp(mcp);
     server.setApi(api);
-    server.setAuth(&auth);
     server.setScreenshots(&shots);
     server.setInfoProvider([] {
         QJsonObject device;
@@ -111,45 +102,14 @@ int main(int argc, char **argv)
     }
     std::printf("mcpstand: MCP on %s (virtual meter, Ctrl+C to stop)\n",
                 qPrintable(server.url()));
-    if (open) {
-        std::printf("mcpstand: phone page on %s, no pairing code (open mode)\n",
-                    qPrintable(server.pageUrl()));
-    } else {
-        std::printf("mcpstand: phone page on %s, pairing code %s\n",
-                    qPrintable(server.pageUrl()), qPrintable(auth.startPairing()));
-    }
-    // A pairing code lives two minutes and dies after one use, which is too
-    // short to copy from the log by hand. Keep a fresh one in the log, but
-    // respect a lockout so a brute-force run still stops the stand.
-    auto *renew = new QTimer(&app);
-    renew->setInterval(1000);
-    QObject::connect(renew, &QTimer::timeout, [&auth, open] {
-        static bool lockReported = false;
-        if (open)
-            return;
-        if (!auth.pairingCode().isEmpty())
-            return;
-        if (auth.pairingLocked()) {
-            if (!lockReported) {
-                lockReported = true;
-                std::printf("mcpstand: pairing locked after %d wrong codes, restart to pair\n",
-                            auth.kMaxPairAttempts);
-                std::fflush(stdout);
-            }
-            return;
-        }
-        lockReported = false;
-        std::printf("mcpstand: pairing code %s (two minutes, one use)\n",
-                    qPrintable(auth.startPairing()));
-        std::fflush(stdout);
-    });
-    renew->start();
+    std::printf("mcpstand: phone page on %s, no password\n",
+                qPrintable(server.pageUrl()));
     if (lan) {
         const auto addresses = QNetworkInterface::allAddresses();
         for (const QHostAddress &address : addresses) {
             if (address.protocol() != QAbstractSocket::IPv4Protocol || address.isLoopback())
                 continue;
-            std::printf("mcpstand: on the LAN: %s:%u (pairing code works once, 2 minutes)\n",
+            std::printf("mcpstand: on the LAN: %s:%u\n",
                         qPrintable(address.toString()), unsigned(port));
         }
     }

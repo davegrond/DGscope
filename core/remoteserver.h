@@ -13,13 +13,12 @@
 
 class McpServer;
 class RemoteApi;
-class RemoteAuth;
 class ScreenshotCache;
 
 // The network front door: MCP over HTTP at /mcp, the phone API at /api/v1/*
 // and one HTML page at /. It binds to 127.0.0.1 only unless LAN access is
-// asked for, and the Host header is checked so a web page cannot reach a
-// loopback server through DNS rebinding.
+// asked for. There is no password: every device that can reach the port may
+// read the scope and drive it, because the data is not secret.
 //
 // McpServer and RemoteApi live in the pump thread next to RemoteHub, so each
 // call is forwarded with a blocking invoke (MCP) or a queued call (a new
@@ -35,7 +34,6 @@ public:
 
     void setMcp(McpServer *mcp) { m_mcp = mcp; }
     void setApi(RemoteApi *api) { m_api = api; }
-    void setAuth(RemoteAuth *auth) { m_auth = auth; }
     void setScreenshots(const ScreenshotCache *shots) { m_shots = shots; }
     // Device model and firmware for /api/v1/info; called on this thread.
     void setInfoProvider(std::function<QJsonObject()> provider) { m_info = std::move(provider); }
@@ -56,15 +54,11 @@ public:
 private:
     QHttpServerResponse handleMcp(const QHttpServerRequest &request);
     QHttpServerResponse handleInfo(const QHttpServerRequest &request);
-    QHttpServerResponse handlePair(const QHttpServerRequest &request);
     QHttpServerResponse handleScreenshot(const QHttpServerRequest &request);
     QHttpServerResponse handlePage(const QHttpServerRequest &request);
     QHttpServerWebSocketUpgradeResponse verifyUpgrade(const QHttpServerRequest &request);
     void takeWebSockets();
 
-    bool hostAllowed(const QHttpServerRequest &request) const;
-    bool tokenOk(const QHttpServerRequest &request) const;
-    static QString bearer(const QHttpServerRequest &request);
     static QHttpServerResponse jsonError(QHttpServerResponse::StatusCode status,
                                          const QString &message);
     static QHttpServerResponse jsonReply(const QJsonObject &object,
@@ -75,7 +69,6 @@ private:
     QTcpServer m_tcp;
     McpServer *m_mcp = nullptr;
     RemoteApi *m_api = nullptr;
-    RemoteAuth *m_auth = nullptr;
     const ScreenshotCache *m_shots = nullptr;
     std::function<QJsonObject()> m_info;
     QHostAddress m_address = QHostAddress(QHostAddress::LocalHost);

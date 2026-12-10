@@ -56,18 +56,14 @@ fun RemoteApp(context: Context) {
         context.getSharedPreferences("dgscope", Context.MODE_PRIVATE)
     }
     var host by remember { mutableStateOf(prefs.getString("host", "").orEmpty()) }
-    var code by remember { mutableStateOf("") }
     var showConnect by remember { mutableStateOf(host.isEmpty()) }
+    var showScan by remember { mutableStateOf(false) }
     var selectedChannel by remember { mutableStateOf(1) }
     val activity = LocalContext.current as? Activity
     val state = remember { RemoteState() }
 
     val client = remember {
         RemoteClient(object : RemoteClient.Listener {
-            override fun onPaired(token: String) {
-                prefs.edit().putString("token", token).apply()
-            }
-
             override fun onWelcome(settings: Settings) {
                 state.settings = settings
             }
@@ -101,7 +97,7 @@ fun RemoteApp(context: Context) {
 
     LaunchedEffect(Unit) {
         if (host.isNotEmpty()) {
-            client.start(host, "", prefs.getString("token", "").orEmpty())
+            client.start(host)
         }
     }
 
@@ -169,14 +165,28 @@ fun RemoteApp(context: Context) {
             ConnectPanel(
                 host = host,
                 onHostChange = { host = it },
-                code = code,
-                onCodeChange = { code = it },
+                onScan = { showScan = true },
                 onConnect = {
                     prefs.edit().putString("host", host).apply()
                     showConnect = false
-                    client.start(host, code, prefs.getString("token", "").orEmpty())
+                    client.start(host)
                 },
                 onClose = { if (host.isNotEmpty()) showConnect = false },
+            )
+        }
+
+        // The scanner sits over the connect dialog. A good code fills the
+        // address, saves it and connects at once, so there is nothing to type.
+        if (showScan) {
+            ScanPanel(
+                onCode = { scanned ->
+                    host = scanned
+                    prefs.edit().putString("host", scanned).apply()
+                    showScan = false
+                    showConnect = false
+                    client.start(scanned)
+                },
+                onClose = { showScan = false },
             )
         }
 

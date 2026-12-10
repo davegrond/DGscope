@@ -18,6 +18,13 @@ The scope, overview and analysis plots share a recessed display. The channel, ti
 - **Signal analysis.** View a frequency spectrum alongside the waveform. Follow a spectral peak and adjust the frequency span. Drag the divider to resize Spectrum, Bode or Decoder, or double-click it to reset the panel height. DGscope remembers each panel's height. Serial decoding and Bode sweeps depend on the features advertised by the connected OpenOSC firmware.
 - **Device maintenance.** Browse supported files on the meter and preview recordings in the app. A step-by-step firmware wizard for the ZT703S displays the installed and downloaded versions and guides you through the F1 and F2 update stages.
 - **Virtual meter.** With no instrument connected, the empty plot offers **Start virtual meter** and the **Virtual** button in the toolbar opens the same simulator. Each channel gets a sine, square, triangle or sawtooth wave with its own amplitude, frequency, phase, DC level and AC/DC coupling; the display carries a **SIMULATION** tag and the meter's readouts and frequency counter follow the simulated signal. The virtual settings page can also couple CH1, CH2 or both to the generator output, after which that probe follows the generator's waveform, frequency, level and output state; the generator page itself is unchanged and uncoupling restores the channel's manual settings. The same virtual link opens the **Multimeter** and **Generator** pages: V DC, V AC and the frequency readout follow CH1, the other DMM functions have fixed values, and the generator output only reaches the simulated scope through an explicit virtual coupling. A connected hardware meter always takes priority and disables the virtual coupling.
+- **Bench report.** **Rapport (PDF)** on the Capture page writes a two-page PDF
+  of the bench: page one has the plot with the meter, firmware and app versions,
+  page two has the time/div, the channel settings, the trigger level and the
+  measurements on screen. **Ctrl+Shift+E** opens the same dialog.
+- **Live mark.** A small tag in the top-left corner of the plot says **LIVE**,
+  **OLD 2.4 s** or **NO LINK**, and **BUF** when the plot shows the fetched
+  record instead of the meter screen. It updates every half second.
 - **Connection check.** On the system page, **Check connection** verifies the selected port, IDN, firmware, mode, 200 MHz clock and live frames with read-only queries. It reuses an online link or opens the selected port; the result can be copied from the dialog.
 
 ## Screenshots
@@ -117,14 +124,19 @@ Open **Systeem → Server**. The server is off by default.
   }
   ```
 
-- **Phone page.** Turn on *Ook op het netwerk*, open the address shown in the
-  dialog on the phone, and enter the six-digit pairing code. The code is valid
-  for two minutes and works once; the phone keeps a bearer token.
+- **Phone.** Turn on *Ook op het netwerk* (LAN access) and scan the QR code in
+  the server dialog with the DGscope Android app. The code carries the address
+  and the port, so the app connects at once and remembers it for next time.
+  Typing the address by hand works too. The server has **no password**: every
+  device that can reach the port may watch and drive the scope. That is on
+  purpose, because the data is not secret; leave LAN access off if you do not
+  want that.
 
 When two clients write, the newest writer holds control for three seconds and
 the others stay read-only. Writes are capped at 20 per second per client.
-There is no TLS in this version: use the phone page only on your own, trusted
-network.
+There is no password and no TLS: every device that reaches the port can read
+and drive the scope, so turn LAN access on only on a network you trust. From
+another network you also need a port forward in your router.
 
 Without the GUI, `make mcp-stand` starts the same endpoints on the internal
 virtual meter for testing with MCP Inspector or a phone.

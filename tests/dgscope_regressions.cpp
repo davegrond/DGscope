@@ -8,7 +8,9 @@
 #include "core/mcpserver.h"
 #include "core/metertheme.h"
 #include "core/remoteapi.h"
-#include "core/remoteauth.h"
+#include "core/benchreport.h"
+#include "core/livemark.h"
+#include "core/qrimage.h"
 #include "core/remotehub.h"
 #include "core/remoteserver.h"
 #include "core/screenshotcache.h"
@@ -35,6 +37,7 @@
 #include "ui/waveview.h"
 
 #include <QAction>
+#include <QStandardPaths>
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
@@ -2230,12 +2233,10 @@ void checkPhoneApi()
         client->openVirtual();
     }, Qt::BlockingQueuedConnection);
 
-    RemoteAuth auth;
     ScreenshotCache shots;
     shots.set(QByteArrayLiteral("VIEW-PNG"), QByteArrayLiteral("WINDOW-PNG"));
     RemoteServer server;
     server.setApi(api);
-    server.setAuth(&auth);
     server.setScreenshots(&shots);
     server.setInfoProvider([] {
         QJsonObject device;
@@ -2293,7 +2294,7 @@ void checkPhoneApi()
     };
 
     const Result info = request(QUrl(base + QStringLiteral("api/v1/info")), false, {}, {});
-    require(info.status == 200, "api/v1/info needs no token");
+    require(info.status == 200, "api/v1/info answers without a token");
     require(QJsonDocument::fromJson(info.body)
                     .object()
                     .value(QStringLiteral("device"))
@@ -2307,58 +2308,18 @@ void checkPhoneApi()
     require(page.status == 200 && page.body.contains("DGscope telefoon"),
             "the phone page is served");
 
-    QJsonObject wrongCode;
-    wrongCode.insert(QStringLiteral("code"), QStringLiteral("000000"));
-    const Result refused = request(QUrl(base + QStringLiteral("api/v1/pair")), true,
-                                   QJsonDocument(wrongCode).toJson(QJsonDocument::Compact), {});
-    require(refused.status == 401, "a wrong pairing code is refused");
-
-    const QString code = auth.startPairing();
-    require(code.size() == 6, "the pairing code has six digits");
-    QJsonObject pairBody;
-    pairBody.insert(QStringLiteral("code"), code);
-    const Result paired = request(QUrl(base + QStringLiteral("api/v1/pair")), true,
-                                  QJsonDocument(pairBody).toJson(QJsonDocument::Compact), {});
-    require(paired.status == 200, "the pairing code is accepted");
-    const QString token = QJsonDocument::fromJson(paired.body)
-                              .object()
-                              .value(QStringLiteral("token"))
-                              .toString();
-    require(auth.checkToken(token), "the paired token is the server token");
-    require(!auth.pair(code), "a pairing code works only once");
-
-    // A fresh code dies after a few wrong guesses, and the server says so.
-    const QString lockedCode = auth.startPairing();
-    require(lockedCode.size() == 6, "a second code is made");
-    QJsonObject wrongBody;
-    wrongBody.insert(QStringLiteral("code"), QStringLiteral("111111"));
-    int lastStatus = 0;
-    const QByteArray wrongJson = QJsonDocument(wrongBody).toJson(QJsonDocument::Compact);
-    for (int i = 0; i < RemoteAuth::kMaxPairAttempts; ++i)
-        lastStatus = request(QUrl(base + QStringLiteral("api/v1/pair")), true, wrongJson,
-                             {}).status;
-    require(lastStatus == 429, "too many pairing attempts are refused with 429");
-    QJsonObject lockedBody;
-    lockedBody.insert(QStringLiteral("code"), lockedCode);
-    require(request(QUrl(base + QStringLiteral("api/v1/pair")), true,
-                    QJsonDocument(lockedBody).toJson(QJsonDocument::Compact), {}).status
-                == 429,
-            "a locked code stays refused");
-    require(auth.pairingCode().isEmpty(), "the code is dead after too many guesses");
 
     const Result shot =
-        request(QUrl(base + QStringLiteral("api/v1/screenshot.png")), false, {}, token.toLatin1());
+        request(QUrl(base + QStringLiteral("api/v1/screenshot.png")), false, {}, {});
     require(shot.status == 200 && shot.body == QByteArrayLiteral("VIEW-PNG"),
-            "api/v1/screenshot.png returns the cached view");
+            "api/v1/screenshot.png answers without a token");
 
     // The WebSocket: welcome, subscribe, five frames, one command.
     QWebSocket socket;
     QStringList messages;
     QObject::connect(&socket, &QWebSocket::textMessageReceived,
                      [&messages](const QString &text) { messages.append(text); });
-    const QUrl wsUrl(QStringLiteral("ws://127.0.0.1:%1/api/v1/ws?token=%2")
-                         .arg(server.port())
-                         .arg(token));
+    const QUrl wsUrl(QStringLiteral("ws://127.0.0.1:%1/api/v1/ws").arg(server.port()));
     socket.open(wsUrl);
     require(waitFor([&socket] {
                 return socket.state() == QAbstractSocket::ConnectedState;
@@ -2463,9 +2424,10 @@ void checkServerPage()
     button->click();
     auto *dialog = window.findChild<ServerDialog *>();
     require(dialog && !dialog->isHidden(), "the Server page opens");
-    auto *code = dialog->findChild<QLabel *>(QStringLiteral("serverPairingCode"));
-    require(code && code->text() == QStringLiteral("------"),
-            "the Server page shows no code while the server is off");
+    require(!dialog->findChild<QLabel *>(QStringLiteral("serverPairingCode")),
+            "the Server page has no pairing code field");
+    auto *qr = dialog->findChild<QLabel *>(QStringLiteral("serverQr"));
+    require(qr && qr->isHidden(), "the Server page shows no code while the server is off");
     auto *toggle = dialog->findChild<QCheckBox *>(QStringLiteral("serverEnabled"));
     require(toggle && !toggle->isChecked(), "the server starts off");
     auto *toolbarToggle = window.findChild<QPushButton *>(QStringLiteral("serverToggleButton"));
@@ -2475,9 +2437,15 @@ void checkServerPage()
     toolbarToggle->click();
     require(toolbarToggle->isChecked(), "the toolbar button turns the server on");
     require(toggle->isChecked(), "the Server window follows the toolbar button");
+    require(qr->isHidden(), "a loopback server shows no code a phone could scan");
     toolbarToggle->click();
     require(!toolbarToggle->isChecked(), "the toolbar button turns the server off");
     require(!toggle->isChecked(), "the Server window follows the button off again");
+    const QImage code =
+        qrImage(QStringLiteral("dgscope://connect?host=127.0.0.1&port=8731"), 216);
+    require(!code.isNull() && code.width() == 216 && code.height() == 216,
+            "the server page can make a QR code");
+    require(code.pixelColor(0, 0) == QColor(Qt::white), "the QR code has a white quiet zone");
     std::puts("PASS: the Server page opens from the system page");
 }
 
@@ -3236,6 +3204,94 @@ void checkSettle()
     std::puts("PASS: steady verdicts settle without flicker");
 }
 
+static void checkLinkMark()
+{
+    require(liveMark::text(true, 120) == QStringLiteral("LIVE"),
+            "a new frame says LIVE");
+    require(liveMark::text(true, 2400) == QStringLiteral("OLD 2.4 s"),
+            "an old frame shows its age");
+    require(liveMark::text(false, -1) == QStringLiteral("NO LINK"),
+            "a closed link says NO LINK");
+    WaveView scope;
+    scope.resize(800, 420);
+    scope.setAttribute(Qt::WA_DontShowOnScreen);
+    scope.show();
+    scope.setRecord(sineCapture(false, 1));
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+    const QImage plain = scope.grab().toImage();
+    scope.setLinkState(true, 0);
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+    const QImage live = scope.grab().toImage();
+    require(plain != live, "the link mark draws on the plot");
+    int green = 0;
+    for (int x = 40; x < 240; ++x) {
+        for (int y = 12; y < 64; ++y) {
+            const QColor pixel = live.pixelColor(x, y);
+            if (pixel.green() > 140 && pixel.red() < 120 && pixel.blue() < 140)
+                ++green;
+        }
+    }
+    require(green > 20, "the live mark is green");
+    scope.clearLinkState();
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+    require(scope.grab().toImage() == plain, "clearing the mark restores the plot");
+    std::puts("PASS: the link mark says live, old or no link");
+}
+
+static void checkBenchReport()
+{
+    BenchReport report;
+    report.plot = QImage(640, 400, QImage::Format_RGB32);
+    report.plot.fill(QColor(0x0b, 0x11, 0x20));
+    report.model = QStringLiteral("ZT703S");
+    report.firmware = QStringLiteral("VIRTUAL 1.0");
+    report.appVersion = QStringLiteral("1.28");
+    report.mode = QStringLiteral("SCOP");
+    report.port = QStringLiteral("virtual");
+    report.settings << QStringLiteral("Tijd/div: 500 us")
+                    << QStringLiteral("CH1: 0.500 V/div, offset 0.000 V, 600 punten");
+    report.measurements << QStringLiteral("CH1 Vpp  2.00 V");
+
+    const QString path = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
+                             .filePath(QStringLiteral("dgscope-report-test.pdf"));
+    QString error;
+    require(writeBenchReport(path, report, &error),
+            "the bench report writes a PDF: " + error.toUtf8());
+    QFile file(path);
+    require(file.open(QIODevice::ReadOnly), "the report file opens");
+    const QByteArray body = file.readAll();
+    file.close();
+    require(body.startsWith("%PDF"), "the report starts with the PDF header");
+    require(body.count("/Count 2") == 1, "the report has two pages");
+    require(body.size() > 2000, "the report has content");
+    QFile::remove(path);
+    std::puts("PASS: the bench report is a two-page PDF");
+}
+
+// The server has no password: a network bind answers with no header at all.
+static void checkOpenServer()
+{
+    ScreenshotCache shots;
+    shots.set(QByteArrayLiteral("VIEW-PNG"), QByteArrayLiteral("WINDOW-PNG"));
+    RemoteServer server;
+    server.setScreenshots(&shots);
+    require(server.listen(QHostAddress(QHostAddress::Any), 0),
+            "the server binds to the network");
+    require(!server.address().isLoopback(), "a network bind is not loopback");
+
+    QNetworkAccessManager manager;
+    QNetworkRequest request(
+        QUrl(QStringLiteral("http://127.0.0.1:%1/api/v1/screenshot.png").arg(server.port())));
+    QNetworkReply *reply = manager.get(request);
+    QEventLoop loop;
+    QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+    loop.exec();
+    require(reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200,
+            "a network bind needs no token");
+    reply->deleteLater();
+    std::puts("PASS: the server answers on the network without a token");
+}
+
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
@@ -3278,6 +3334,9 @@ int main(int argc, char **argv)
     checkRemoteHub();
     checkMcpServer();
     checkPhoneApi();
+    checkOpenServer();
+    checkLinkMark();
+    checkBenchReport();
     checkServerPage();
     checkVirtualGeneratorCoupling();
     checkVirtualGeneratorDialog();

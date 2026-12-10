@@ -40,7 +40,6 @@ class VirtualDialog;
 class InstrumentLed;
 class McpServer;
 class RemoteApi;
-class RemoteAuth;
 class RemoteHub;
 class RemoteServer;
 class ServerDialog;
@@ -149,6 +148,7 @@ private:
     class QAction *m_saveViewAct = nullptr;
     class QAction *m_saveRecordAct = nullptr;
     class QAction *m_copyWaveAct = nullptr;
+    class QAction *m_reportAct = nullptr;
     class QAction *m_deviceAct = nullptr;
     class QAction *m_autoReAct = nullptr;
     class QAction *m_parAct = nullptr; // SYST:PAR ON: mode changes keep the link (OpenOSC 0.22.10+)
@@ -170,6 +170,8 @@ private:
     void showInstrumentPanel();
     QString m_modeWant;       // requested mode, including across a USB reconnect
     QElapsedTimer m_modeWantClock;
+    QElapsedTimer m_frameClock; // since the last scope frame, for the link mark
+    class QTimer *m_liveTimer = nullptr; // 500 ms: feed the link mark
     QTimer *m_reTimer = nullptr;
     QTimer *m_probeTimer = nullptr; // first contact: drop a port that stays silent
     bool m_userClose = false;  // Disconnect pressed: no auto reconnect
@@ -187,6 +189,7 @@ private:
     void saveCsv(bool whole);
     // Copy the plot, with grid and markers, to the clipboard as a PNG image.
     void copyWaveform();
+    void saveBenchReport();
     // Device information in the scope settings panel.
     void showDeviceInfo();
     void refreshDeviceInfo();
@@ -294,7 +297,6 @@ private:
     McpServer *m_mcp = nullptr;
     RemoteApi *m_api = nullptr;
     RemoteServer *m_server = nullptr;
-    RemoteAuth *m_auth = nullptr;
     ServerDialog *m_serverDialog = nullptr;
     QTimer *m_serverShot = nullptr;
     QTimer *m_serverUi = nullptr;

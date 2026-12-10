@@ -6,6 +6,7 @@
 #include <QPixmap>
 #include <QPoint>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
 #include <QWidget>
 
@@ -52,6 +53,13 @@ public:
     qreal traceOpacity(int channel) const { return m_traceBrightness[channel] / 100.0; }
 
     void setFrame(const WaveFrame &f); // stores latest; the tick renders it
+    // The link mark: does the plot show the live meter? MainWindow feeds
+    // this every half second, also when no frame arrives.
+    void setLinkState(bool live, int frameAgeMs);
+    void clearLinkState(); // no frame ever arrived: no mark at all
+    // Text for the bench report: what the view is set to and what it shows.
+    QStringList reportSettings() const;
+    QStringList reportMeasurements() const;
     void setSmooth(bool on);
     void setTraceGlow(bool on);
     bool traceGlow() const { return m_traceGlow; }
@@ -243,6 +251,7 @@ private:
 
     void onRenderTick();      // ~60 Hz: decay, draw new frame, update
     void drawTraces(QPainter &p, const Grid &g); // glow+crisp(+dots), clipped
+    void drawLinkMark(QPainter &p, const Grid &g) const;
     void renderLive(bool fresh); // redraw the live layer; fresh = new frame
     bool ensurePhosphor();    // (re)create both layers to fit the widget
     bool phosKeyMatches() const; // view/data mapping unchanged since last frame?
@@ -382,6 +391,7 @@ private:
     void drawComparison(QPainter &p, const Grid &g) const;
     unsigned m_scopeReadoutMask[2] = {};
     QString m_scopeReadouts[2][meas::Count];
+    QString m_linkText; // LIVE, OLD 2.4 s or NO LINK; empty before the first feed
     QList<QPair<QRect, QChar>> m_scopeReadoutTips;
     LogicBadges m_logic;
     RippleOverlay m_ripple;
