@@ -22,9 +22,8 @@ The scope, overview and analysis plots share a recessed display. The channel, ti
   of the bench: page one has the plot with the meter, firmware and app versions,
   page two has the time/div, the channel settings, the trigger level and the
   measurements on screen. **Ctrl+Shift+E** opens the same dialog.
-- **Live mark.** A small tag in the bottom-left corner of the plot says **LIVE**,
-  **OLD 2.4 s** or **NO LINK**, and **BUF** when the plot shows the fetched
-  record instead of the meter screen. It updates every half second.
+- **Link state.** The status bar says **LIVE**, **OLD 2.4 s** or **NO LINK**
+  right after the clock frequency. It updates every half second.
 - **Connection check.** On the system page, **Check connection** verifies the selected port, IDN, firmware, mode, 200 MHz clock and live frames with read-only queries. It reuses an online link or opens the selected port; the result can be copied from the dialog.
 
 ## Screenshots

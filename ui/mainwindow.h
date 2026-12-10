@@ -268,6 +268,7 @@ private:
     QLabel *m_statTrig = nullptr;
     QLabel *m_statAcq = nullptr;
     QLabel *m_statCore = nullptr;
+    QLabel *m_statLink = nullptr; // LIVE / OLD / NO LINK, after the clock
     void setStatusTele(double srat, int mdep, double coreHz, int known);
     QPlainTextEdit *m_console = nullptr;
     QLineEdit *m_input = nullptr;

@@ -1,7 +1,5 @@
 #include "waveview.h"
 
-#include "core/livemark.h"
-
 #include "controldock.h" // fmt::seconds / fmt::volts
 #include "theme.h"
 #include "language.h"
@@ -1861,7 +1859,6 @@ void WaveView::paintEvent(QPaintEvent *event)
         drawReadout(p, g);
     }
 
-    drawLinkMark(p, g);
     drawSimulationTag(p, g);
     drawAdjustment(p, g);
 
@@ -3102,54 +3099,6 @@ void WaveView::leaveEvent(QEvent *event)
         update();
     }
     QWidget::leaveEvent(event);
-}
-
-void WaveView::setLinkState(bool live, int frameAgeMs)
-{
-    const QString text = liveMark::text(live, frameAgeMs);
-    if (text == m_linkText)
-        return;
-    m_linkText = text;
-    update();
-}
-
-void WaveView::clearLinkState()
-{
-    if (m_linkText.isEmpty())
-        return;
-    m_linkText.clear();
-    update();
-}
-
-void WaveView::drawLinkMark(QPainter &p, const Grid &g) const
-{
-    if (m_linkText.isEmpty() || g.w <= 0 || g.h <= 0)
-        return;
-    QString text = m_linkText;
-    if (m_deep)
-        text += QStringLiteral("  BUF");
-    QFont font(theme::monoFamily());
-    font.setPixelSize(11);
-    font.setBold(true);
-    p.save();
-    p.setFont(font);
-    const QFontMetrics metrics(font);
-    // Bottom left, on the same line as the SIMULATION tag: the top left of the
-    // plot belongs to the scope readouts.
-    const QRect chip(g.x + 10, g.y + g.h - 29,
-                     metrics.horizontalAdvance(text) + 16, 20);
-    const QColor colour = m_linkText.startsWith(QLatin1String("LIVE"))
-        ? QColor(0x22, 0xc5, 0x5e)
-        : m_linkText == QLatin1String("NO LINK") ? QColor(0xef, 0x44, 0x44)
-                                                 : QColor(0xf5, 0x9e, 0x0b);
-    QColor fill = colour;
-    fill.setAlpha(44);
-    p.setPen(QPen(colour, 1.0));
-    p.setBrush(fill);
-    p.drawRoundedRect(chip, 4, 4);
-    p.setPen(colour);
-    p.drawText(chip, Qt::AlignCenter, text);
-    p.restore();
 }
 
 namespace {

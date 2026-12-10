@@ -8,6 +8,7 @@
 #include "core/mcpserver.h"
 #include "core/remoteapi.h"
 #include "core/benchreport.h"
+#include "core/livemark.h"
 #include "core/remotehub.h"
 #include "core/remoteserver.h"
 #include "core/firmwarerelease.h"
@@ -1995,10 +1996,13 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_statTrig = new QLabel(sb);
     m_statAcq = new QLabel(sb);
     m_statCore = new QLabel(sb);
+    m_statLink = new QLabel(sb);
+    m_statLink->setObjectName(QStringLiteral("linkMark"));
+    m_statLink->setToolTip(tr("Status van de verbinding"));
     m_statTrig->setToolTip(tr("Huidige triggerstatus"));
     m_statAcq->setToolTip(tr("Bemonsteringsfrequentie en geheugendiepte"));
     m_statCore->setToolTip(tr("Klokfrequentie van de meter. Opnemen via USB vereist het snelle klokprofiel."));
-    for (QLabel *l : {m_statLed, m_statTrig, m_statAcq, m_statCore})
+    for (QLabel *l : {m_statLed, m_statTrig, m_statAcq, m_statCore, m_statLink})
         sb->addWidget(l);
     auto *appVersion = new QLabel(QStringLiteral("%1 %2 (%3)")
                                       .arg(QLatin1String(DGSCOPE_APP_NAME), QLatin1String(DGSCOPE_VERSION))
@@ -2138,15 +2142,22 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_liveTimer = new QTimer(this);
     m_liveTimer->setInterval(500);
     connect(m_liveTimer, &QTimer::timeout, this, [this] {
-        if (!m_view)
+        if (!m_statLink)
             return;
-        // No frame ever arrived and no link: nothing to mark on an empty plot.
+        // No frame ever arrived and no link: nothing to say about the link.
         if (!m_frameClock.isValid() && !m_online) {
-            m_view->clearLinkState();
+            m_statLink->clear();
             return;
         }
-        m_view->setLinkState(m_online && m_frameClock.isValid(),
-                            m_frameClock.isValid() ? int(m_frameClock.elapsed()) : -1);
+        const bool live = m_online && m_frameClock.isValid();
+        const QString text = liveMark::text(
+            live, m_frameClock.isValid() ? int(m_frameClock.elapsed()) : -1);
+        const QString colour = !live ? QStringLiteral("#ef4444")
+            : text.startsWith(QLatin1String("OLD")) ? QStringLiteral("#f59e0b")
+                                                    : QStringLiteral("#22c55e");
+        theme::setRichText(m_statLink,
+                           QStringLiteral("&#183; <span style=\"color:%1\">%2</span>")
+                               .arg(colour, text.toHtmlEscaped()));
     });
     m_liveTimer->start();
 
@@ -2162,10 +2173,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     // Frames and console notes cross back to the UI thread (queued).
     connect(m_pump, &FramePump::frame, m_view, [this](const WaveFrame &frame) {
         m_frameClock.start();
-        if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty()) {
+        if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty())
             m_view->setFrame(frame);
-            m_view->setLinkState(true, 0); // the picture on screen is live now
-        }
     });
     connect(m_pump, &FramePump::frame, this, [this](const WaveFrame &frame) {
         if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty()

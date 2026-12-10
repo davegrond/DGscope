@@ -38,6 +38,7 @@
 
 #include <QAction>
 #include <QStandardPaths>
+#include <QStatusBar>
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
@@ -3212,35 +3213,30 @@ static void checkLinkMark()
             "an old frame shows its age");
     require(liveMark::text(false, -1) == QStringLiteral("NO LINK"),
             "a closed link says NO LINK");
-    WaveView scope;
-    scope.resize(800, 420);
-    scope.setAttribute(Qt::WA_DontShowOnScreen);
-    scope.show();
-    scope.setRecord(sineCapture(false, 1));
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-    const QImage plain = scope.grab().toImage();
-    scope.setLinkState(true, 0);
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-    const QImage live = scope.grab().toImage();
-    require(plain != live, "the link mark draws on the plot");
-    int green = 0;
-    int greenUp = 0;
-    for (int x = 60; x < 400; ++x) {
-        for (int y = 12; y < live.height() - 8; ++y) {
-            const QColor pixel = live.pixelColor(x, y);
-            if (pixel.green() > 140 && pixel.red() < 120 && pixel.blue() < 140) {
-                ++green;
-                if (y < 120)
-                    ++greenUp;
-            }
-        }
-    }
-    require(green > 20, "the live mark is green");
-    require(greenUp == 0, "the live mark stays out of the readouts at the top left");
-    scope.clearLinkState();
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-    require(scope.grab().toImage() == plain, "clearing the mark restores the plot");
     std::puts("PASS: the link mark says live, old or no link");
+}
+
+static void checkLinkMarkInStatusBar()
+{
+    MainWindow window(QString(), false, nullptr, false);
+    auto *view = window.findChild<WaveView *>();
+    auto *mark = window.findChild<QLabel *>(QStringLiteral("linkMark"));
+    require(view && mark, "the status bar carries a link mark");
+    require(mark->text().isEmpty(), "the link mark is empty before any frame");
+
+    window.startVirtualMeter();
+    QElapsedTimer clock;
+    clock.start();
+    while (!view->hasFrame() && clock.elapsed() < 8000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    require(view->hasFrame(), "the virtual meter feeds the link mark test");
+    while (!mark->text().contains(QLatin1String("LIVE")) && clock.elapsed() < 10000) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        QThread::msleep(10);
+    }
+    require(mark->text().contains(QLatin1String("LIVE")),
+            "the status bar says LIVE while frames arrive");
+    std::puts("PASS: the link mark sits in the status bar");
 }
 
 static void checkBenchReport()
@@ -3341,6 +3337,7 @@ int main(int argc, char **argv)
     checkPhoneApi();
     checkOpenServer();
     checkLinkMark();
+    checkLinkMarkInStatusBar();
     checkBenchReport();
     checkServerPage();
     checkVirtualGeneratorCoupling();
