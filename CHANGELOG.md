@@ -1,5 +1,23 @@
 # Changelog
 
+## DGscope 1.35 – 2026-12-10
+
+DGscope 1.35 gives the toolbar bigger icons and gives both apps a new icon.
+
+- **Bigger icons**: the icons in the toolbar and the side panel grow from 15 to
+  20 pixels, and the stroke gets bolder. A button is easier to read at a glance.
+- **Fewer lines per icon**: markers, ripple, stable trigger, logic levels,
+  virtual meter, server, spectrum and the tabs are redrawn with two or three
+  lines instead of up to ten.
+- **Sharp in every theme**: the icons are still vectors that take the ink
+  colour of the theme. They stay crisp on the standard, dark, navy and light
+  themes, and at any screen scale.
+- **New app icon**: a dark blue circle with a cyan pulse on a faint grid. The
+  same mark is on the Windows program file, the window and the Android
+  launcher.
+- **CHANGELOG**: the double 1.34 entry is gone.
+- **Nothing else changed**: the phone controls are as they were in 1.34.
+
 ## DGscope 1.34 – 2026-12-10
 
 DGscope 1.34 adds an X-Y view with a phase readout.
