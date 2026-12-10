@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -134,15 +135,24 @@ fun PanelApp() {
     CrtScreen(crt, Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(ScopeColors.Background).padding(bottom = 14.dp)) {
             PanelHeader(state, notesOn, { openNotes() }, quit)
-            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp)) {
-                PanelPlot(state, selectedChannel, Modifier.fillMaxSize())
+            Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                PanelPlot(state, selectedChannel, Modifier.fillMaxWidth().aspectRatio(1.25f))
                 if (notesOn)
-                    ChalkBoard(onDone = { notesOn = false }, modifier = Modifier.fillMaxSize())
+                    ChalkBoard(
+                        onDone = { notesOn = false },
+                        modifier = Modifier.fillMaxWidth().aspectRatio(1.25f),
+                    )
             }
             PanelStrip(state)
-            PanelKnobs(state, client, selectedChannel)
-            PanelKeys(state, client, selectedChannel, notesOn, { selectedChannel = it }, { showConnect = true }, { openNotes() })
-            PanelReadings(state)
+            Column(Modifier.weight(1f).fillMaxWidth().padding(bottom = 8.dp)) {
+                PanelKnobs(state, client, selectedChannel)
+                PanelKeys(
+                    state, client, selectedChannel, notesOn,
+                    { selectedChannel = it }, { showConnect = true }, { openNotes() },
+                    Modifier.weight(1f).padding(top = 10.dp),
+                )
+                PanelReadings(state)
+            }
         }
 
         if (showConnect) {

@@ -1,7 +1,7 @@
 package nl.dgscope.remote.panel
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,10 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -21,8 +18,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import nl.dgscope.remote.RemoteClient
@@ -33,7 +31,10 @@ import nl.dgscope.remote.VdivLadder
 import nl.dgscope.remote.ladderStep
 import org.json.JSONObject
 
-/** The four knobs. Drag up to step up, down to step down. */
+/**
+ * The four knobs. A tap on the left half steps one place down, a tap on the
+ * right half steps one place up, so every tap gives one clear step.
+ */
 @Composable
 fun PanelKnobs(state: RemoteState, client: RemoteClient, selected: Int) {
     val settings = state.settings
@@ -42,7 +43,7 @@ fun PanelKnobs(state: RemoteState, client: RemoteClient, selected: Int) {
     val sourceChannel = settings?.channels?.firstOrNull { it.channel == source }
 
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -80,26 +81,22 @@ fun PanelKnobs(state: RemoteState, client: RemoteClient, selected: Int) {
 
 @Composable
 private fun PanelKnob(label: String, fraction: Float, onStep: (Int) -> Unit) {
-    val stepPx = with(LocalDensity.current) { 14.dp.toPx() }
-    var acc by remember { mutableStateOf(0f) }
+    val haptic = LocalHapticFeedback.current
+    val current = rememberUpdatedState(onStep)
     val angle = -135f + 270f * fraction.coerceIn(0f, 1f)
+
+    fun step(direction: Int) {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        current.value(direction)
+    }
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Canvas(
             Modifier
-                .size(52.dp)
+                .size(96.dp)
                 .pointerInput(Unit) {
-                    detectVerticalDragGestures { change, drag ->
-                        change.consume()
-                        acc += drag
-                        while (acc <= -stepPx) {
-                            acc += stepPx
-                            onStep(1)
-                        }
-                        while (acc >= stepPx) {
-                            acc -= stepPx
-                            onStep(-1)
-                        }
+                    detectTapGestures { offset ->
+                        if (offset.x < size.width / 2f) step(-1) else step(1)
                     }
                 },
         ) {
@@ -111,7 +108,7 @@ private fun PanelKnob(label: String, fraction: Float, onStep: (Int) -> Unit) {
                     drawLine(
                         Color(0xFF4B5D6B),
                         Offset(center.x, 2.dp.toPx()),
-                        Offset(center.x, 6.dp.toPx()),
+                        Offset(center.x, 7.dp.toPx()),
                         strokeWidth = 1.dp.toPx(),
                     )
                 }
@@ -133,7 +130,7 @@ private fun PanelKnob(label: String, fraction: Float, onStep: (Int) -> Unit) {
                 )
             }
         }
-        Text(label, color = ScopeColors.TextDim, fontSize = 8.sp, lineHeight = 10.sp)
+        Text(label, color = ScopeColors.TextDim, fontSize = 10.sp, lineHeight = 12.sp)
     }
 }
 

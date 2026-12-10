@@ -28,7 +28,7 @@ fun PanelStrip(state: RemoteState) {
     Row(
         Modifier
             .fillMaxWidth()
-            .height(26.dp)
+            .height(28.dp)
             .background(ScopeColors.Panel)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -63,8 +63,8 @@ fun PanelReadings(state: RemoteState) {
     Row(
         Modifier
             .fillMaxWidth()
-            .height(38.dp)
-            .padding(horizontal = 12.dp, vertical = 1.dp),
+            .height(60.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Reading("Vpp", formatValue(values?.get("vpp"), "V"), Modifier.weight(1f))
@@ -76,12 +76,12 @@ fun PanelReadings(state: RemoteState) {
 @Composable
 private fun Reading(label: String, value: String, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, color = ScopeColors.TextDim, fontSize = 8.sp, lineHeight = 10.sp, textAlign = TextAlign.Center)
+        Text(label, color = ScopeColors.TextDim, fontSize = 9.sp, lineHeight = 11.sp, textAlign = TextAlign.Center)
         Text(
             value,
             color = Color(0xFF63D8FF),
-            fontSize = 13.sp,
-            lineHeight = 15.sp,
+            fontSize = 16.sp,
+            lineHeight = 18.sp,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
             textAlign = TextAlign.Center,

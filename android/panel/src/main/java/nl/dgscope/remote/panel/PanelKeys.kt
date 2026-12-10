@@ -2,6 +2,7 @@ package nl.dgscope.remote.panel
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,22 +26,23 @@ fun PanelKeys(
     onSelect: (Int) -> Unit,
     onMenu: () -> Unit,
     onNotes: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val settings = state.settings
     val running = settings?.running == true
     val trigger = settings?.trigger
 
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        KeyRow {
+        KeyRow(Modifier.weight(1f)) {
             Key("MENU", Modifier.weight(1f), onClick = onMenu)
             Key("CH1", Modifier.weight(1f), active = selected == 1, onClick = { onSelect(1) })
             Key("CH2", Modifier.weight(1f), active = selected == 2, onClick = { onSelect(2) })
             Key("AUTO", Modifier.weight(1f)) { client.command("autoscale") }
         }
-        KeyRow {
+        KeyRow(Modifier.weight(1f)) {
             Key("ENKEL", Modifier.weight(1f)) { client.command("single") }
             Key("NORM", Modifier.weight(1f), active = trigger?.sweep == "normal") {
                 client.command("trigger.set", JSONObject().put("sweep", "normal"))
@@ -52,7 +54,7 @@ fun PanelKeys(
                 client.command("trigger.set", JSONObject().put("source", 2))
             }
         }
-        KeyRow {
+        KeyRow(Modifier.weight(1f)) {
             Key(
                 if (running) "STOP" else "START",
                 Modifier.weight(1f),
@@ -79,8 +81,8 @@ fun PanelKeys(
 }
 
 @Composable
-private fun KeyRow(content: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) { content() }
+private fun KeyRow(modifier: Modifier, content: @Composable () -> Unit) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 }
 
 @Composable
@@ -90,7 +92,7 @@ private fun Key(
     active: Boolean = false,
     activeColor: androidx.compose.ui.graphics.Color = ScopeColors.KeyOn,
     textColor: androidx.compose.ui.graphics.Color? = null,
-    fontSize: androidx.compose.ui.unit.TextUnit = 10.sp,
+    fontSize: androidx.compose.ui.unit.TextUnit = 12.sp,
     onClick: () -> Unit,
 ) {
     ScopeKey(
@@ -99,7 +101,7 @@ private fun Key(
         modifier = modifier,
         active = active,
         activeColor = activeColor,
-        height = 40.dp,
+        fillHeight = true,
         fontSize = fontSize,
         textColor = textColor,
     )
