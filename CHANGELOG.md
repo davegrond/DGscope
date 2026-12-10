@@ -1,5 +1,18 @@
 # Changelog
 
+## DGscope 1.33 – 2026-12-10
+
+DGscope 1.33 gives the phone column a little more room.
+
+- **Every key is two pixels shorter**: the step keys, the CH and sweep keys and
+  the readout fields lose one pixel at the top and one at the bottom. The gap
+  between the keys stays as it was, so the column reads the same.
+- **The bottom bar follows**: the CH1, CH2 and no link chips lose a pixel at the
+  top and at the bottom, and no link also sits one pixel higher.
+- **No scrolling**: the whole column, down to the trigger row, stays visible
+  above the bottom bar. A phone in landscape shows it all at once.
+- **Nothing else changed**: the desktop app is as it was in 1.32.
+
 ## DGscope 1.32 – 2026-12-10
 
 DGscope 1.32 moves the link state off the plot and into the status bar.
