@@ -73,7 +73,7 @@ PY
 
 if ! stand_up; then
     if [ -x build/win/mcpstand.exe ]; then
-        build/win/mcpstand.exe --lan --open --port "$PORT" >/dev/null 2>&1 &
+        build/win/mcpstand.exe --lan --port "$PORT" >/dev/null 2>&1 &
         STAND=$!
         echo "phone-shot: started the stand on port $PORT for the shot" >&2
         sleep 15 # the app retries with a growing delay
