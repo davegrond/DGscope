@@ -1,5 +1,21 @@
 # Changelog
 
+## DGscope 1.24 – 2026-12-10
+
+DGscope 1.24 gives the phone app its own keys and a key to close the app.
+
+- **Keys in the desktop look**: the scope keys, the step keys and the choices
+  use one design now: a dark plate, a light edge, a bright line on top and a
+  small LED. A key that is on has a teal face. The step keys repeat while you
+  hold them down.
+- **Close key**: the top bar has a ✕ key. It closes the link to the computer
+  and then closes the app, so the phone does not keep a session open.
+- **More room in the top bar**: the bar is higher and the running/stopped text
+  is gone. The ✕ key fits at the right. The connect window uses the same keys,
+  so the whole app looks alike.
+
+The desktop app is unchanged.
+
 ## DGscope 1.23 – 2026-12-10
 
 DGscope 1.23 makes the white frame of the phone app visible and keeps the phone
