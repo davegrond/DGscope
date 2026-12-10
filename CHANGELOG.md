@@ -1,5 +1,29 @@
 # Changelog
 
+## DGscope 1.37 – 2026-12-10
+
+DGscope 1.37 adds a second phone app with the look of the meter itself, a tube
+effect on start and close, and chalk notes on the plot.
+
+- **Paneel**: a new Android app in portrait that turns the phone into the front
+  of the meter. A screen with both traces, four knobs you drag (V/DIV, POSITIE,
+  TIJD, TRIGGER), twelve keys and the Vpp, RMS and FREQ readouts. It carries
+  every function of the wide app: connect, scan, run, single, autoscale,
+  centre, channel, time base, trigger, the measurement box and the notes. The
+  package is `nl.dgscope.remote.panel`, so it installs next to the wide app.
+- **Tube**: both apps play a short CRT effect when they open and when they
+  close. A dot becomes a line, the line opens into the picture, and on the way
+  out the picture falls back to a line and a dot. The whole screen is scaled,
+  with a glow, a flash and fine scanlines; about 0.7 s on and 0.55 s off.
+- **Chalk**: the new ✎ key stops the meter and opens a white chalk layer over
+  the plot. Draw with a finger, switch to the eraser to cut strokes away, clear
+  the layer or tap KLAAR. The scope stays stopped so the trace under the notes
+  no longer moves; press START to run again.
+- **Shared code**: the protocol, socket, connect dialog, scanner, keys, tube
+  and chalk now live in one module, used by both apps.
+- **Downloads**: the release carries `DGscope-1.37-android.apk` (wide) and
+  `DGscope-1.37-android-panel.apk` (panel), next to the Windows executable.
+
 ## DGscope 1.36 – 2026-12-10
 
 DGscope 1.36 puts the toolbar icons and the app icon back as they were in 1.34.
