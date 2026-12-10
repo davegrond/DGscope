@@ -1,5 +1,21 @@
 # Changelog
 
+## DGscope 1.21 – 2026-12-10
+
+DGscope 1.21 puts the MCP server switch in the top bar.
+
+- **One click on the server**: a new button with a small LED sits next to the
+  simulator button in the top bar. It turns the MCP server on and off, and with
+  it the phone page on the network. The button uses the same switch as
+  **Systeem → Server**, so the checkbox in the Server window and the top bar
+  button always show the same state.
+- **The LED shows the state**: the button lights while the server listens, and
+  the tooltip shows the MCP address on the local machine. When the port is
+  busy, the button stays off and the status bar says why.
+
+The Server window is unchanged. The port, the network access and the pairing
+code still live there.
+
 ## DGscope 1.20 – 2026-12-09
 
 DGscope 1.20 makes the mode buttons of the phone app say what they do.
