@@ -1,5 +1,22 @@
 # Changelog
 
+## DGscope 1.38 – 2026-12-10
+
+DGscope 1.38 gives the panel app a balanced front: a screen that keeps the true
+shape of the trace, more room for the keys, and knobs that step on every tap.
+
+- **Paneel**: the screen is now 10 by 8 divisions with square cells, so a sine
+  looks like a sine and not like a stretched wave. It takes about a third of
+  the height; the rest is the control panel. The knobs are larger, the keys
+  fill the space down to the readouts, and a later row of keys still fits.
+- **Knoppen**: a tap on the left half of a knob steps one place back, a tap on
+  the right half steps one place forward. Dragging is gone: it made the first
+  tap fall away and the knob stepped from an old value. Each tap now counts
+  once and reads the value that is on the meter.
+- **Docs**: a new screenshot of the panel app in `docs/beta/android-panel.png`.
+
+The wide app is unchanged.
+
 ## DGscope 1.37 – 2026-12-10
 
 DGscope 1.37 adds a second phone app with the look of the meter itself, a tube
