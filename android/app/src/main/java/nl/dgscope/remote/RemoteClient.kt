@@ -80,10 +80,10 @@ class RemoteClient(private val listener: Listener) {
             .url(baseUrl(host) + "/api/v1/pair")
             .post(body)
             .build()
-        report("koppelen…", false)
+        report("pairing…", false)
         http.newCall(request).enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
-                report("Geen verbinding met $host.", false)
+                report("No connection to $host.", false)
                 scheduleReconnect()
             }
 
@@ -93,9 +93,9 @@ class RemoteClient(private val listener: Listener) {
                     if (!it.isSuccessful) {
                         report(
                             when (it.code) {
-                                401 -> "Code nodig of verlopen. Vraag een code op de PC."
-                                429 -> "Te veel pogingen. Vraag een nieuwe code."
-                                else -> "Server gaf HTTP ${it.code}."
+                                401 -> "Code needed or expired. Ask for a code on the PC."
+                                429 -> "Too many attempts. Ask for a new code."
+                                else -> "Server answered HTTP ${it.code}."
                             },
                             false,
                         )
@@ -104,7 +104,7 @@ class RemoteClient(private val listener: Listener) {
                     val supplied = runCatching { JSONObject(text).optString("token") }
                         .getOrDefault("")
                     if (supplied.isEmpty()) {
-                        report("De server gaf geen token.", false)
+                        report("The server sent no token.", false)
                         return
                     }
                     token = supplied
@@ -120,7 +120,7 @@ class RemoteClient(private val listener: Listener) {
         val base = baseUrl(host).replaceFirst("http", "ws")
         val query = if (token.isEmpty()) "" else "?token=" + URLEncoder.encode(token, "UTF-8")
         val request = Request.Builder().url("$base/api/v1/ws$query").build()
-        report("verbinden…", false)
+        report("connecting…", false)
         socket = streaming.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 attempt = 0
@@ -138,7 +138,7 @@ class RemoteClient(private val listener: Listener) {
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 socket = null
                 val refused = response?.code == 401
-                report("Verbinding weg.", false)
+                report("Connection lost.", false)
                 if (refused && token.isNotEmpty()) {
                     // The PC made a new token; ask for a fresh one.
                     token = ""
@@ -150,7 +150,7 @@ class RemoteClient(private val listener: Listener) {
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 socket = null
-                report("los", false)
+                report("idle", false)
                 scheduleReconnect()
             }
         })
@@ -213,7 +213,7 @@ class RemoteClient(private val listener: Listener) {
             "welcome" -> {
                 val settings = parseSettings(message.optJSONObject("settings"))
                 main.post { listener.onWelcome(settings) }
-                report("verbonden", true)
+                report("connected", true)
                 val streams = JSONArray().put("frame").put("state").put("meas")
                 val sub = JSONObject()
                     .put("type", "sub")
@@ -246,7 +246,7 @@ class RemoteClient(private val listener: Listener) {
                 main.post { listener.onAck(ok, text) }
             }
 
-            "error" -> report("Server: " + message.optString("code", "fout"), false)
+            "error" -> report("Server: " + message.optString("code", "error"), false)
         }
     }
 

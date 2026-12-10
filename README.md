@@ -2,7 +2,7 @@
 
 **A bilingual desktop oscilloscope, signal generator and multimeter for the ZOYI ZT703S and ZT706S.**
 
-Connect your OpenOSC-equipped scopemeter over USB and work on a larger screen. DGscope puts the controls where you would expect them on a bench oscilloscope, with dedicated channel, timebase and trigger controls next to the waveform. The app supports **English and Dutch**. Use the flag button in the toolbar to switch languages.
+Connect your OpenOSC-equipped scopemeter over USB and work on a larger screen. DGscope puts the controls where you would expect them on a bench oscilloscope, with dedicated channel, timebase and trigger controls next to the waveform. The desktop app supports **English and Dutch**. Use the flag button in the toolbar to switch languages.
 
 **[DGscope 1.26 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/1.26-windows/DGscope-1.26-windows-x64.exe)** · [Release notes](https://github.com/davegrond/DGscope/releases)
 
@@ -24,7 +24,7 @@ The scope, overview and analysis plots share a recessed display. The channel, ti
 
 These screenshots show the English interface with example measurements. The app also includes a Dutch interface. [Browse the Dutch screenshots](docs/beta/nl)
 
-**Phone app** · The Android app puts the same face on a phone: a black grid, both traces, a thin measurement strip along the bottom and all controls in one column, in Dutch. Tap the left or right third of the plot to make the time base slower or faster; tap the top or bottom third for the volts per division of the chosen channel; tap in the middle for the full measurement box.
+**Phone app** · The Android app puts the same face on a phone: a black grid, both traces, a thin measurement strip along the bottom and all controls in one column, in English. Tap the left or right third of the plot to make the time base slower or faster; tap the top or bottom third for the volts per division of the chosen channel; tap in the middle for the full measurement box.
 
 [![The phone app with two traces, a measurement strip and the controls](docs/beta/android.png)](docs/beta/android.png)
 

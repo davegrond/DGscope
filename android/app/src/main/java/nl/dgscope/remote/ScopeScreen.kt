@@ -62,7 +62,7 @@ private val MeasureFields = listOf(
     MeasureField("max", "Vmax", "V"),
     MeasureField("vpp", "Vpp", "V"),
     MeasureField("frequency", "Freq", "Hz"),
-    MeasureField("period", "Tijd", "s"),
+    MeasureField("period", "Time", "s"),
     MeasureField("duty", "Duty", "%"),
 )
 
@@ -123,11 +123,11 @@ fun ScopeScreen(
                     ZONE_LEFT -> if (running) client.command(
                         "timebase.set",
                         JSONObject().put("s_div", ladderStep(timebase, 1, TimeLadder)),
-                    ) else state.message = "Druk op START om de tijd/div te wijzigen."
+                    ) else state.message = "Press START to change the time/div."
                     ZONE_RIGHT -> if (running) client.command(
                         "timebase.set",
                         JSONObject().put("s_div", ladderStep(timebase, -1, TimeLadder)),
-                    ) else state.message = "Druk op START om de tijd/div te wijzigen."
+                    ) else state.message = "Press START to change the time/div."
                     ZONE_TOP -> client.command(
                         "channel.set",
                         JSONObject().put("channel", selectedChannel)

@@ -52,21 +52,21 @@ fun ConnectPanel(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                "Verbind met DGscope",
+                "Connect to DGscope",
                 color = ScopeColors.Text,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                "Zet de server aan op de PC: Systeem, dan Server. Vul het adres in. " +
-                    "Een koppelcode is alleen nodig als de PC erom vraagt.",
+                "Turn on the server on the PC: System, then Server. Fill in the address. " +
+                    "A pairing code is only needed when the PC asks for it.",
                 color = ScopeColors.TextDim,
                 fontSize = 11.sp,
             )
             OutlinedTextField(
                 value = host,
                 onValueChange = onHostChange,
-                label = { Text("Adres") },
+                label = { Text("Address") },
                 placeholder = { Text("192.168.1.142:8731") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
@@ -76,7 +76,7 @@ fun ConnectPanel(
             OutlinedTextField(
                 value = code,
                 onValueChange = { text -> onCodeChange(text.filter { it.isDigit() }.take(6)) },
-                label = { Text("Koppelcode (als de PC erom vraagt)") },
+                label = { Text("Pairing code (if the PC asks)") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 colors = fieldColors(),
@@ -84,7 +84,7 @@ fun ConnectPanel(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ScopeKey(
-                    "Verbinden",
+                    "Connect",
                     onClick = onConnect,
                     enabled = host.isNotBlank(),
                     active = host.isNotBlank(),
@@ -95,7 +95,7 @@ fun ConnectPanel(
                     modifier = Modifier.weight(1f),
                 )
                 ScopeKey(
-                    "Sluiten",
+                    "Close",
                     onClick = onClose,
                     height = 40.dp,
                     modifier = Modifier.width(108.dp),

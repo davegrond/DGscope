@@ -41,7 +41,7 @@ import kotlinx.coroutines.delay
 
 /** What the screens show. The client writes it on the main thread. */
 class RemoteState {
-    var status by mutableStateOf("los")
+    var status by mutableStateOf("idle")
     var connected by mutableStateOf(false)
     var settings by mutableStateOf<Settings?>(null)
     var frame by mutableStateOf<Frame?>(null)
@@ -85,7 +85,7 @@ fun RemoteApp(context: Context) {
             }
 
             override fun onAck(ok: Boolean, message: String?) {
-                state.message = if (ok) null else (message ?: "Opdracht geweigerd.")
+                state.message = if (ok) null else (message ?: "Command refused.")
             }
 
             override fun onStatus(text: String, connected: Boolean) {
@@ -250,14 +250,14 @@ private fun TopBar(
         // line in the banner. ENKEL stays lit while the meter holds single
         // sweep, AUTO while Auto Setup runs.
         ScopeKey(
-            "ENKEL",
+            "SINGLE",
             onClick = {
                 enkelTaps++
                 if (!state.connected) {
-                    state.notice = "Geen verbinding met de PC."
+                    state.notice = "No link to the PC."
                 } else {
                     client.command("single")
-                    state.notice = "Eenmalige opname gestart: wacht op de trigger."
+                    state.notice = "Single capture started: waiting for the trigger."
                 }
             },
             active = enkelFlash || settings?.trigger?.sweep == "single",
@@ -270,10 +270,10 @@ private fun TopBar(
             onClick = {
                 autoTaps++
                 if (!state.connected) {
-                    state.notice = "Geen verbinding met de PC."
+                    state.notice = "No link to the PC."
                 } else {
                     client.command("autoscale")
-                    state.notice = "Auto schalen gestart. Dit kan even duren."
+                    state.notice = "Autoscale started. This can take a while."
                 }
             },
             active = autoFlash || settings?.autoscaling == true,
@@ -282,16 +282,16 @@ private fun TopBar(
             modifier = Modifier.width(62.dp),
         )
         ScopeKey(
-            "MIDDEN",
+            "CENTER",
             onClick = {
                 middenTaps++
                 if (!state.connected) {
-                    state.notice = "Geen verbinding met de PC."
+                    state.notice = "No link to the PC."
                 } else if (!running) {
-                    state.notice = "MIDDEN werkt alleen als de meting loopt."
+                    state.notice = "CENTER works only while the meter is running."
                 } else {
                     client.command("center")
-                    state.notice = "Triggerpunt naar het midden."
+                    state.notice = "Trigger point moved to the center."
                 }
             },
             active = middenFlash,
@@ -300,7 +300,7 @@ private fun TopBar(
             modifier = Modifier.width(78.dp),
         )
         ScopeKey(
-            "Verbinden",
+            "Connect",
             onClick = onSettings,
             height = 32.dp,
             modifier = Modifier.width(86.dp),
@@ -371,7 +371,7 @@ private fun StatusStrip(state: RemoteState) {
         }
         Box(Modifier.weight(1f))
         if (!state.connected) {
-            StatusChip("geen verbinding", ScopeColors.Warning)
+            StatusChip("no link", ScopeColors.Warning)
         }
     }
 }

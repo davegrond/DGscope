@@ -222,6 +222,6 @@ fun ladderStep(current: Double, direction: Int, ladder: List<Double>): Double {
 /** The trigger sweep as the meter shows it. */
 fun formatSweep(sweep: String): String = when (sweep.lowercase()) {
     "normal" -> "NORM"
-    "single" -> "ENKEL"
+    "single" -> "SINGLE"
     else -> "AUTO"
 }
