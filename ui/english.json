@@ -1006,6 +1006,9 @@
   "Adres: ": "Address: ",
   "Clients: ": "Clients: ",
   "MCP voor een AI-client en de telefoonpagina op het netwerk.": "MCP for an AI client and the phone page on the network.",
+  "MCP-server": "MCP server",
+  "Aan: %1": "On: %1",
+  "Uit. Klik om de server en de telefoonpagina aan te zetten.": "Off. Click to turn the server and the phone page on.",
   "Nieuw token. Gekoppelde telefoons moeten opnieuw koppelen.": "New token. Paired phones must pair again.",
   "De server kan niet luisteren op poort %1.": "The server cannot listen on port %1."
 }

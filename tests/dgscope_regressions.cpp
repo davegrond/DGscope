@@ -2468,6 +2468,16 @@ void checkServerPage()
             "the Server page shows no code while the server is off");
     auto *toggle = dialog->findChild<QCheckBox *>(QStringLiteral("serverEnabled"));
     require(toggle && !toggle->isChecked(), "the server starts off");
+    auto *toolbarToggle = window.findChild<QPushButton *>(QStringLiteral("serverToggleButton"));
+    require(toolbarToggle && toolbarToggle->isCheckable(),
+            "the toolbar offers the MCP server button");
+    require(!toolbarToggle->isChecked(), "the toolbar button starts off");
+    toolbarToggle->click();
+    require(toolbarToggle->isChecked(), "the toolbar button turns the server on");
+    require(toggle->isChecked(), "the Server window follows the toolbar button");
+    toolbarToggle->click();
+    require(!toolbarToggle->isChecked(), "the toolbar button turns the server off");
+    require(!toggle->isChecked(), "the Server window follows the button off again");
     std::puts("PASS: the Server page opens from the system page");
 }
 

@@ -854,6 +854,23 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
                                 + tr("Simuleer signalen op kanaal 1 en 2 en stel ze in."));
     m_virtualLed = InstrumentLed::onButton(m_virtualButton, InstrumentLed::Accent::Active, false);
     connect(m_virtualButton, &QPushButton::clicked, this, &MainWindow::showVirtualDialog);
+    // The MCP server has its own switch next to the simulator, with an LED
+    // that shows whether it listens. It calls the same start and stop as the
+    // Server page, so the checkbox there and this button always agree.
+    m_serverToggle = iconButton(linkRow, "serverToggleButton", tr("MCP-server"),
+        scopeIcon({{{3,2},{13,2},{13,7},{3,7},{3,2}}, {{3,9},{13,9},{13,14},{3,14},{3,9}},
+                   {{5.2,4.5},{5.9,4.5}}, {{5.2,11.5},{5.9,11.5}}}));
+    m_serverToggle->setCheckable(true);
+    m_serverLed = InstrumentLed::onButton(m_serverToggle);
+    connect(m_serverToggle, &QPushButton::toggled, this, [this](bool on) {
+        if (on)
+            startServer(QSettings().value(QStringLiteral("server/lan"), false).toBool(),
+                        quint16(QSettings().value(QStringLiteral("server/port"),
+                                                  RemoteServer::kDefaultPort).toInt()));
+        else
+            stopServer();
+    });
+    updateServerToggle();
     m_meterSettingsButton = iconButton(linkRow, "meterSettingsButton", tr("Apparaatmenu’s"),
         scopeIcon({{{2,4},{14,4}}, {{2,8},{14,8}}, {{2,12},{14,12}}, {{5,2},{5,6}}, {{11,6},{11,10}}, {{7,10},{7,14}}}));
     m_meterSettingsButton->setCheckable(true);
@@ -4442,6 +4459,19 @@ QString MainWindow::serverPageUrl() const
         .arg(m_server->port());
 }
 
+void MainWindow::updateServerToggle()
+{
+    if (!m_serverToggle)
+        return;
+    const bool running = m_server && m_server->isListening();
+    const QSignalBlocker block(m_serverToggle);
+    m_serverToggle->setChecked(running);
+    m_serverToggle->setToolTip(
+        tr("MCP-server") + QLatin1Char('\n')
+        + (running ? tr("Aan: %1").arg(serverPageUrl() + QStringLiteral("mcp"))
+                   : tr("Uit. Klik om de server en de telefoonpagina aan te zetten.")));
+}
+
 void MainWindow::showServerDialog()
 {
     if (!m_serverDialog) {
@@ -4474,6 +4504,7 @@ void MainWindow::startServer(bool lan, quint16 port)
     if (!m_server->listen(address, port)) {
         statusBar()->showMessage(tr("De server kan niet luisteren op poort %1.").arg(port), 6000);
         updateServerDialog();
+        updateServerToggle();
         return;
     }
     QSettings().setValue(QStringLiteral("server/port"), port);
@@ -4485,6 +4516,7 @@ void MainWindow::startServer(bool lan, quint16 port)
     m_serverUi->start();
     refreshServerScreenshot();
     updateServerDialog();
+    updateServerToggle();
 }
 
 void MainWindow::stopServer()
@@ -4498,6 +4530,7 @@ void MainWindow::stopServer()
     m_shots.clear();
     QSettings().setValue(QStringLiteral("server/enabled"), false);
     updateServerDialog();
+    updateServerToggle();
 }
 
 void MainWindow::updateServerDialog()

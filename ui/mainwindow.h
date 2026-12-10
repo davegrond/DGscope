@@ -308,6 +308,10 @@ private:
     VirtualDialog *m_virtualDialog = nullptr;
     QPushButton *m_virtualButton = nullptr;
     InstrumentLed *m_virtualLed = nullptr;
+    // MCP server on/off in the toolbar: the same switch as the Server page.
+    QPushButton *m_serverToggle = nullptr;
+    InstrumentLed *m_serverLed = nullptr;
+    void updateServerToggle();
     VirtualSource m_virtualSource[2];
     DeviceState m_lastState;
     bool m_virtual = false;        // the link is the internal meter
