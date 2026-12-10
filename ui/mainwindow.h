@@ -280,6 +280,8 @@ private:
     void updateLogicLevels(const WaveFrame &frame);
     void clearLogicLevels();
     QPushButton *m_ripple = nullptr;
+    QPushButton *m_xyButton = nullptr;
+    class XyDialog *m_xy = nullptr;
     ripple::Result m_rippleShown[2];
     ripple::Status m_rippleCandidate[2] = {ripple::Status::Unknown, ripple::Status::Unknown};
     int m_rippleFrames[2] = {0, 0};

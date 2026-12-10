@@ -9,6 +9,7 @@
 #include "core/metertheme.h"
 #include "core/remoteapi.h"
 #include "core/benchreport.h"
+#include "core/lissajous.h"
 #include "core/livemark.h"
 #include "core/qrimage.h"
 #include "core/remotehub.h"
@@ -19,6 +20,7 @@
 #include "core/firmwarerelease.h"
 #include "core/updatecheck.h"
 #include "core/waterfall.h"
+#include "ui/xydialog.h"
 #include "core/mask.h"
 #include "core/eyediagram.h"
 #include "core/audiotracer.h"
@@ -3239,6 +3241,71 @@ static void checkLinkMarkInStatusBar()
     std::puts("PASS: the link mark sits in the status bar");
 }
 
+static void checkLissajous()
+{
+    constexpr double kPi = 3.14159265358979323846;
+    const double dt = 1e-6;
+    const int n = 4096;
+    const double hz = 2500.0;
+    QVector<float> a(n);
+    QVector<float> b(n);
+    for (int i = 0; i < n; ++i) {
+        const double t = i * dt;
+        a[i] = float(std::sin(2.0 * kPi * hz * t));
+        b[i] = float(2.0 * std::sin(2.0 * kPi * hz * t + kPi / 2.0));
+    }
+    const lissajous::Result result = lissajous::measure(a.constData(), b.constData(), n, dt);
+    require(result.ok, "two sines give a phase and a gain");
+    require(std::fabs(result.phaseDeg - 90.0) < 2.0,
+            "CH2 a quarter period ahead reads +90 degrees");
+    require(std::fabs(result.gainDb - 6.02) < 0.2, "twice the amplitude reads +6 dB");
+    require(std::fabs(result.freqHz - hz) < hz * 0.01, "the crossings give the frequency");
+
+    QVector<float> flat(n, 0.0f);
+    require(!lissajous::measure(flat.constData(), b.constData(), n, dt).ok,
+            "a flat channel cannot be compared");
+    std::puts("PASS: the X-Y view measures phase and gain");
+}
+
+static void checkXyDialog()
+{
+    XyDialog dialog;
+    dialog.setAttribute(Qt::WA_DontShowOnScreen);
+    dialog.show();
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+    const QImage empty = dialog.grab().toImage();
+    require(!empty.isNull(), "the X-Y window paints before data");
+
+    WaveFrame frame;
+    const int n = 1024;
+    for (int c = 0; c < 2; ++c) {
+        ChannelFrame &channel = frame.ch[c];
+        channel.valid = true;
+        channel.count = n;
+        channel.vdiv = 0.5;
+        channel.xinc = 1e-6;
+        channel.v.resize(n);
+        for (int i = 0; i < n; ++i) {
+            const double phase = c == 1 ? 3.14159265358979323846 / 2.0 : 0.0;
+            channel.v[i] = float(std::sin(2.0 * 3.14159265358979323846 * 2500.0 * i * 1e-6
+                                          + phase));
+        }
+    }
+    dialog.setFrame(frame);
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+    require(dialog.grab().toImage() != empty, "the X-Y window draws CH1 against CH2");
+
+    dialog.clear();
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+    require(dialog.grab().toImage() == empty, "clearing the X-Y window empties the plot");
+    MainWindow window(QString(), false, nullptr, false);
+    auto *button = window.findChild<QPushButton *>(QStringLiteral("xyButton"));
+    require(button && button->isCheckable(), "the toolbar offers an X-Y button");
+    require(!window.findChild<QWidget *>(QStringLiteral("xyDialog")),
+            "the X-Y window opens only when asked");
+    std::puts("PASS: the X-Y window draws CH1 against CH2");
+}
+
 static void checkBenchReport()
 {
     BenchReport report;
@@ -3338,6 +3405,8 @@ int main(int argc, char **argv)
     checkOpenServer();
     checkLinkMark();
     checkLinkMarkInStatusBar();
+    checkLissajous();
+    checkXyDialog();
     checkBenchReport();
     checkServerPage();
     checkVirtualGeneratorCoupling();

@@ -1023,5 +1023,12 @@
   "Tijd/div: %1": "Time/div: %1",
   "Venster: %1": "Window: %1",
   "CH%1: %2 V/div, offset %3 V, %4 punten": "CH%1: %2 V/div, offset %3 V, %4 points",
-  "Triggerniveau: %1 V": "Trigger level: %1 V"
+  "Triggerniveau: %1 V": "Trigger level: %1 V",
+  "X-Y (Lissajous)": "X-Y (Lissajous)",
+  "Zet CH1 op de X-as en CH2 op de Y-as en toon het faseverschil en de versterking tussen de kanalen.": "Put CH1 on the X axis and CH2 on the Y axis, and show the phase and the gain between the channels.",
+  "Wacht op CH1 en CH2": "Waiting for CH1 and CH2",
+  "Nog geen opname.": "No capture yet.",
+  "Geen periodiek signaal: alleen de vorm.": "No periodic signal: the shape only.",
+  "Fase %1° · versterking %2 dB · %3": "Phase %1° · gain %2 dB · %3",
+  "CH1 %1 V/div · CH2 %2 V/div": "CH1 %1 V/div · CH2 %2 V/div"
 }

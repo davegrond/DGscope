@@ -38,6 +38,7 @@
 #include "instrumentled.h"
 #include "scopedial.h"
 #include "waveview.h"
+#include "xydialog.h"
 
 #include <QAbstractItemView>
 #include <QCheckBox>
@@ -654,6 +655,34 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
             clearRipple();
         else if (m_view && m_view->hasFrame())
             updateRipple(m_view->frame());
+    });
+
+    auto *xyButton = iconButton(tlay, "xyButton", tr("X-Y (Lissajous)"),
+        scopeIcon({{{8,3},{11,5},{12,9},{10,12},{6,12},{4,9},{5,5},{8,3}}, {{8,6},{8,10}}}));
+    xyButton->setCheckable(true);
+    InstrumentLed::onButton(xyButton);
+    xyButton->setToolTip(tr("X-Y (Lissajous)") + QChar(10)
+        + tr("Zet CH1 op de X-as en CH2 op de Y-as en toon het faseverschil en de versterking tussen de kanalen."));
+    m_xyButton = xyButton;
+    connect(xyButton, &QPushButton::toggled, this, [this](bool on) {
+        if (on) {
+            if (!m_xy) {
+                m_xy = new XyDialog(this);
+                connect(m_xy, &QDialog::finished, this, [this] {
+                    if (m_xyButton) {
+                        const QSignalBlocker block(m_xyButton);
+                        m_xyButton->setChecked(false);
+                    }
+                });
+            }
+            if (m_view && m_view->hasFrame())
+                m_xy->setFrame(m_view->frame());
+            m_xy->show();
+            m_xy->raise();
+            m_xy->activateWindow();
+        } else if (m_xy) {
+            m_xy->hide();
+        }
     });
 
     auto *eyeButton = iconButton(tlay, "eyeButton", tr("Eye"),
@@ -2183,6 +2212,9 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty()
             && m_ripple && m_ripple->isChecked())
             updateRipple(frame);
+        if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty()
+            && m_xy && m_xy->isVisible())
+            m_xy->setFrame(frame);
     });
     connect(m_pump, &FramePump::record, m_view, [this](const WaveFrame &record) {
         if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty())
@@ -3695,6 +3727,8 @@ void MainWindow::onClosed()
     showInstrumentPanel();
     m_analysis->reset();
     m_decoder->setActive(false);
+    if (m_xy)
+        m_xy->clear();
     m_spectrumAct->setEnabled(false);
     m_bodeAct->setEnabled(false);
     m_eyeAct->setEnabled(false);
