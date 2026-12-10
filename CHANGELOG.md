@@ -1,5 +1,16 @@
 # Changelog
 
+## DGscope 1.30 – 2026-12-10
+
+DGscope 1.30 moves the link mark out of the readouts.
+
+- **The mark no longer covers a measurement**: the **LIVE**, **OLD** and
+  **NO LINK** tag sat in the top-left corner of the plot, where the scope
+  readouts are. It now sits in the bottom-left corner, on the same line as the
+  **SIMULATION** tag, above the time labels.
+- **Nothing else changed**: the keys, the server, the QR code and the PDF
+  report are as they were in 1.29.
+
 ## DGscope 1.29 – 2026-12-10
 
 DGscope 1.29 makes the phone control column fit the screen.
