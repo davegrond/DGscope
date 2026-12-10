@@ -1,5 +1,17 @@
 # Changelog
 
+## DGscope 1.29 – 2026-12-10
+
+DGscope 1.29 makes the phone control column fit the screen.
+
+- **No more scrolling in the column**: every key in the side column is two
+  pixels lower, and every row gives one pixel above and one below. The trigger
+  row now ends above the measurement strip, so the whole column is on screen at
+  once. The keys in the top bar keep their size.
+- **Nothing else changed**: the desktop app and the phone face are as they were
+  in 1.28, including the open server, the QR code, the live mark and the PDF
+  report.
+
 ## DGscope 1.28 – 2026-12-10
 
 DGscope 1.28 opens the server, scans the code and writes a report.
