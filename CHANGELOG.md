@@ -1,5 +1,17 @@
 # Changelog
 
+## DGscope 1.22 – 2026-12-10
+
+DGscope 1.22 puts a white frame around the phone app.
+
+- **The screen has an edge**: the phone app now draws a thin white line around
+  the whole screen. It runs over the top bar and the side panels, so the app
+  has a clear outer edge on every phone.
+- **Same line as the rest**: the frame is 1 dp, the width of the other borders
+  in the app.
+
+The desktop app is unchanged.
+
 ## DGscope 1.21 – 2026-12-10
 
 DGscope 1.21 puts the MCP server switch in the top bar.
