@@ -31,9 +31,13 @@ The scope, overview and analysis plots share a recessed display. The channel, ti
 
 These screenshots show the English interface with example measurements. The app also includes a Dutch interface. [Browse the Dutch screenshots](docs/beta/nl)
 
-**Phone app** · The Android app puts the same face on a phone: a black grid, both traces, a thin measurement strip along the bottom and all controls in one column, in English. Tap the left or right third of the plot to make the time base slower or faster; tap the top or bottom third for the volts per division of the chosen channel; tap in the middle for the full measurement box.
+**Phone apps** · Two Android apps carry the same face. The wide app puts the scope in landscape: a black grid, both traces, a thin measurement strip and all controls in one column. Tap the left or right third of the plot to make the time base slower or faster; tap the top or bottom third for the volts per division of the chosen channel; tap in the middle for the full measurement box. The panel app turns the phone into the front of the meter in portrait: the screen, four knobs you drag, twelve keys and the Vpp, RMS and FREQ readouts. Both remember the PC, scan the QR code, and install side by side.
+
+Both play a short tube effect when they start and when they close: a dot becomes a line, the line opens into the picture, and on the way out it falls back to a line and a dot. The chalk key (✎) stops the meter and opens a white chalk layer over the plot, with an eraser, a clear key and a done key.
 
 [![The phone app with two traces, a measurement strip and the controls](docs/beta/android.png)](docs/beta/android.png)
+
+[![The panel app: a screen, four knobs, twelve keys and the readouts](docs/beta/android-panel.png)](docs/beta/android-panel.png)
 
 | Signal generator | Multimeter |
 | --- | --- |
@@ -125,7 +129,7 @@ Open **Systeem → Server**. The server is off by default.
   ```
 
 - **Phone.** Turn on *Ook op het netwerk* (LAN access) and scan the QR code in
-  the server dialog with the DGscope Android app. The code carries the address
+  the server dialog with either DGscope Android app. The code carries the address
   and the port, so the app connects at once and remembers it for next time.
   Typing the address by hand works too. The server has **no password**: every
   device that can reach the port may watch and drive the scope. That is on

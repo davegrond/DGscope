@@ -39,18 +39,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
-
-/** What the screens show. The client writes it on the main thread. */
-class RemoteState {
-    var status by mutableStateOf("idle")
-    var connected by mutableStateOf(false)
-    var settings by mutableStateOf<Settings?>(null)
-    var frame by mutableStateOf<Frame?>(null)
-    var measures by mutableStateOf<Map<Int, Map<String, Double>>>(emptyMap())
-    var message by mutableStateOf<String?>(null)
-    var notice by mutableStateOf<String?>(null) // short "done" line for a button
-}
 
 @Composable
 fun RemoteApp(context: Context) {
@@ -63,6 +55,9 @@ fun RemoteApp(context: Context) {
     var selectedChannel by remember { mutableStateOf(1) }
     val activity = LocalContext.current as? Activity
     val state = remember { RemoteState() }
+    val scope = rememberCoroutineScope()
+    val crt = rememberCrtPower()
+    var notesOn by remember { mutableStateOf(false) }
 
     val client = remember {
         RemoteClient(object : RemoteClient.Listener {
@@ -117,6 +112,17 @@ fun RemoteApp(context: Context) {
         }
     }
 
+    val quit: () -> Unit = {
+        scope.launch {
+            client.stop()
+            crt.powerOff()
+            activity?.finish()
+        }
+    }
+
+    BackHandler { if (!notesOn) quit() else notesOn = false }
+
+    CrtScreen(crt) {
     // One dark grey line around the whole screen, like the case of the meter.
     // It is drawn after the content, because the top bar and the panels reach
     // the edges and would cover a border that the layout draws first.
@@ -135,10 +141,14 @@ fun RemoteApp(context: Context) {
                 state = state,
                 client = client,
                 onSettings = { showConnect = true },
-                onQuit = {
-                    // Drop the link first, so the PC sees the phone go at once.
-                    client.stop()
-                    activity?.finish()
+                onQuit = quit,
+                notes = notesOn,
+                onNotes = {
+                    if (!notesOn) {
+                        client.command("stop")
+                        state.notice = "Scope gestopt voor de notitie."
+                    }
+                    notesOn = !notesOn
                 },
             )
             Row(Modifier.fillMaxWidth().weight(1f)) {
@@ -146,6 +156,8 @@ fun RemoteApp(context: Context) {
                     state = state,
                     client = client,
                     selectedChannel = selectedChannel,
+                    notesOn = notesOn,
+                    onNotesDone = { notesOn = false },
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
                 ControlsPanel(
@@ -207,6 +219,7 @@ fun RemoteApp(context: Context) {
             )
         }
     }
+    }
 }
 
 @Composable
@@ -215,6 +228,8 @@ private fun TopBar(
     client: RemoteClient,
     onSettings: () -> Unit,
     onQuit: () -> Unit,
+    notes: Boolean,
+    onNotes: () -> Unit,
 ) {
     val settings = state.settings
     val frame = state.frame
@@ -310,6 +325,18 @@ private fun TopBar(
             led = true,
             height = 32.dp,
             modifier = Modifier.width(78.dp),
+        )
+        // The chalk: stops the meter and opens the notes on the plot.
+        ScopeKey(
+            "✎",
+            onClick = onNotes,
+            active = notes,
+            activeColor = ScopeColors.Accent,
+            activeText = ScopeColors.ActiveText,
+            activeEdge = ScopeColors.Accent,
+            height = 32.dp,
+            fontSize = 15.sp,
+            modifier = Modifier.width(34.dp),
         )
         ScopeKey(
             "Connect",

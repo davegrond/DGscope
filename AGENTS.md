@@ -55,10 +55,20 @@ project.
 
 This section is the handover for the follow-up thread **dgscope followup**.
 
-- **Source**: `android/app/src/main/java/nl/dgscope/remote/`. Interface text is
-  Dutch; code and comments are English. Build with
-  `cd android && ./gradlew assembleDebug` (JDK 17, `JAVA_HOME` to the Android
-  Studio JBR, SDK in `C:/Android/Sdk`).
+- **Source**: three Gradle modules under `android/`. `app` is the wide
+  landscape app, `panel` the portrait front panel (`nl.dgscope.remote.panel`),
+  and `shared` the protocol, socket, connect dialog, scanner, keys, CRT effect
+  and chalk layer. Interface text is Dutch; code and comments are English.
+  Build with `cd android && ./gradlew assembleDebug` (JDK 17, `JAVA_HOME` to
+  the Android Studio JBR, SDK in `C:/Android/Sdk`). The APKs land in
+  `app/build/outputs/apk/debug/app-debug.apk` and
+  `panel/build/outputs/apk/debug/panel-debug.apk`.
+- **Tube and chalk** (`shared/.../CrtEffect.kt`, `NotesOverlay.kt`):
+  `CrtScreen` scales the whole picture from a dot to a line to the open image
+  (720 ms) and back on close (560 ms). Keep the timing near that; a long effect
+  feels broken. The chalk key sends `stop` before it opens, so the trace under
+  the strokes does not move; the eraser cuts points out of the strokes and
+  keeps the rest. Both apps use the same two files.
 - **Tap zones** (`ScopeScreen.kt`): `ZONE = 0.30` of each side, measured as a
   share of that side, so a tap counts for the edge it is nearest to. Left is one
   time/div step slower, right one step faster, top and bottom change the V/div
@@ -85,8 +95,10 @@ This section is the handover for the follow-up thread **dgscope followup**.
   `run-as nl.dgscope.remote`. Drive the app with `adb shell input tap` and
   `exec-out screencap`. The MCP endpoint on the same port (`set_channel`,
   `set_timebase`) prepares a screenshot with both traces.
-- **Release screenshot**: `docs/beta/android.png`, 2400x1080 from the emulator,
-  both traces, the strip and the Dutch labels.
+- **Release screenshots**: `docs/beta/android.png` (2400x1080, the wide app)
+  and `docs/beta/android-panel.png` (1080x2400, the panel app) from the
+  emulator, both with live traces. `make phone-shot` starts both apps itself and
+  writes the two files.
 
 ## Release trap
 

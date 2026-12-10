@@ -181,10 +181,18 @@ exe_sha=$ASSET_SHA
 apk="DGscope-$RELEASE-android.apk"
 apk_url=
 apk_sha=
+panel="DGscope-$RELEASE-android-panel.apk"
+panel_url=
+panel_sha=
 if version_ge "$RELEASE" 1.15; then
     check_asset "$apk" 1
     apk_url=$ASSET_URL
     apk_sha=$ASSET_SHA
+    if version_ge "$RELEASE" 1.37; then
+        check_asset "$panel" 1
+        panel_url=$ASSET_URL
+        panel_sha=$ASSET_SHA
+    fi
 else
     echo "verify-release: $RELEASE has no Android app yet; the APK is not checked"
 fi
@@ -194,8 +202,14 @@ echo "exe:     $exe_url"
 if [ -n "$apk_url" ]; then
     echo "apk:     $apk_url"
 fi
+if [ -n "$panel_url" ]; then
+    echo "panel:   $panel_url"
+fi
 echo "version: $VERSION"
 echo "sha256:  $exe_sha"
 if [ -n "$apk_sha" ]; then
     echo "apk sha: $apk_sha"
+fi
+if [ -n "$panel_sha" ]; then
+    echo "panel sha: $panel_sha"
 fi

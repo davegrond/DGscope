@@ -1,14 +1,21 @@
 # DGscope remote (Android)
 
-The phone app for DGscope's remote API. It pairs with the desktop app, plots
-both channels and drives the main controls. The served page at `/` in the app
-does the same in a browser; this app adds a faster plot and it remembers the
+Two phone apps for DGscope's remote API. Both pair with the desktop app, plot
+both channels and drive the main controls. The served page at `/` in the app
+does the same in a browser; these apps add a faster plot and they remember the
 PC and the token.
+
+- **`app`** — the wide app in landscape, built around the plot and one column
+  of controls.
+- **`panel`** — the front of the meter in portrait: a screen on top, four
+  knobs, twelve keys and the Vpp, RMS and FREQ readouts.
+- **`shared`** — the protocol, the socket, the connect dialog, the scanner, the
+  keys, the tube effect and the chalk layer. Both apps use it.
 
 ## What it does
 
-The app is one landscape screen, like the meter face: no tabs, no system bars,
-the screen stays on.
+Both apps hide the system bars and keep the screen on. The wide app is one
+landscape screen, like the meter face: no tabs.
 
 - **Kopregel** — connection state, sample rate, points, time per division,
   trigger sweep and source, RUNNING or STOPPED, then STOP/RUN, SINGLE, AUTO,
@@ -33,6 +40,22 @@ the screen stays on.
   the token on its own network without a code. The address and the token are
   kept, and a lost socket comes back with a growing wait.
 
+**Tekenen** — the chalk key (✎) sends `stop`, then opens a white chalk layer
+over the plot. Drag to draw, pick the eraser (⌫) to cut strokes away, × clears
+the layer and **KLAAR** closes it. The meter stays stopped after a note; press
+START to run again.
+
+**Paneel** — the second app uses the same functions in another shape. Drag a
+knob up or down to step its value: V/DIV, POSITIE, TIJD and TRIGGER. The keys
+cover the menu, channel choice, AUTO, ENKEL, NORM, the trigger source and
+slope, MID, START/STOP and the chalk. It listens on the same prefs and the same
+protocol.
+
+**Buis** — both apps play a short CRT effect on launch and on close: a dot, a
+line, then the picture; on the way out the picture falls back to a line and a
+dot. The whole screen is scaled, so the line is the picture itself. It lasts
+about 0.7 s on and 0.55 s off, once.
+
 Protocol: WebSocket at `/api/v1/ws` with `hello` → `welcome`, then
 `sub`, `frame`, `state`, `meas` and `cmd`/`ack`. Pairing is a `POST` to
 `/api/v1/pair`. The desktop side lives in `core/remoteserver.cpp`,
@@ -45,19 +68,26 @@ Android SDK and a JDK 17 in place:
 
     cd android
     echo 'sdk.dir=C:/Android/Sdk' > local.properties
-    gradle assembleDebug
+    ./gradlew assembleDebug
 
-The debug APK lands in `app/build/outputs/apk/debug/app-debug.apk`.
+The debug APKs land in `app/build/outputs/apk/debug/app-debug.apk` and
+`panel/build/outputs/apk/debug/panel-debug.apk`. The package of the panel app
+is `nl.dgscope.remote.panel`, so both install side by side.
 
 ## Release
 
-A `release-<version>` tag builds the signed APK and attaches it to the same
-GitHub release as the Windows executable, as `DGscope-<version>-android.apk`.
+A `release-<version>` tag builds both signed APKs and attaches them to the same
+GitHub release as the Windows executable:
+
+- `DGscope-<version>-android.apk` — the wide app;
+- `DGscope-<version>-android-panel.apk` — the panel app.
 
 A signed build by hand:
 
     cd android
     ./gradlew assembleRelease -PdgscopeVersion=1.15 -PdgscopeBuild=177
+
+That signs both `app-release.apk` and `panel-release.apk`.
 
 The key and its passwords come from `release/keystore.properties`, or from the
 variables `ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASSWORD`,

@@ -1,0 +1,189 @@
+package nl.dgscope.remote.panel
+
+import android.app.Activity
+import android.content.Context
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import nl.dgscope.remote.ChalkBoard
+import nl.dgscope.remote.ConnectPanel
+import nl.dgscope.remote.CrtScreen
+import nl.dgscope.remote.RemoteClient
+import nl.dgscope.remote.RemoteState
+import nl.dgscope.remote.ScanPanel
+import nl.dgscope.remote.ScopeColors
+import nl.dgscope.remote.ScopeKey
+import nl.dgscope.remote.rememberCrtPower
+
+/**
+ * The panel app: the same client and functions as the wide app, laid out as
+ * the front of the meter. Portrait, a screen on top, four knobs and twelve
+ * keys under it, and the readouts at the bottom.
+ */
+@Composable
+fun PanelApp() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("dgscope", Context.MODE_PRIVATE) }
+    var host by remember { mutableStateOf(prefs.getString("host", "").orEmpty()) }
+    var showConnect by remember { mutableStateOf(host.isEmpty()) }
+    var showScan by remember { mutableStateOf(false) }
+    var selectedChannel by remember { mutableStateOf(1) }
+    var notesOn by remember { mutableStateOf(false) }
+    val state = remember { RemoteState() }
+    val activity = LocalContext.current as? Activity
+    val scope = rememberCoroutineScope()
+    val crt = rememberCrtPower()
+
+    val client = remember {
+        RemoteClient(object : RemoteClient.Listener {
+            override fun onWelcome(settings: nl.dgscope.remote.Settings) {
+                state.settings = settings
+            }
+
+            override fun onFrame(frame: nl.dgscope.remote.Frame) {
+                state.frame = frame
+            }
+
+            override fun onSettings(settings: nl.dgscope.remote.Settings) {
+                state.settings = settings
+            }
+
+            override fun onMeasurements(channel: Int, values: Map<String, Double>) {
+                state.measures = state.measures.toMutableMap().apply { put(channel, values) }
+            }
+
+            override fun onAck(ok: Boolean, message: String?) {
+                state.message = if (ok) null else (message ?: "Command refused.")
+            }
+
+            override fun onStatus(text: String, connected: Boolean) {
+                state.status = text
+                state.connected = connected
+            }
+        })
+    }
+
+    DisposableEffect(Unit) { onDispose { client.stop() } }
+
+    LaunchedEffect(Unit) { if (host.isNotEmpty()) client.start(host) }
+
+    LaunchedEffect(state.message) {
+        if (state.message != null) {
+            delay(4000)
+            state.message = null
+        }
+    }
+
+    LaunchedEffect(state.notice) {
+        if (state.notice != null) {
+            delay(4000)
+            state.notice = null
+        }
+    }
+
+    val quit: () -> Unit = {
+        scope.launch {
+            client.stop()
+            crt.powerOff()
+            activity?.finish()
+        }
+    }
+
+    BackHandler { if (notesOn) notesOn = false else quit() }
+
+    fun openNotes() {
+        if (!notesOn) {
+            // A moving trace under the chalk is useless: stop the meter first.
+            client.command("stop")
+            state.notice = "Scope gestopt voor de notitie."
+        }
+        notesOn = !notesOn
+    }
+
+    CrtScreen(crt, Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().background(ScopeColors.Background).padding(bottom = 14.dp)) {
+            PanelHeader(state, notesOn, { openNotes() }, quit)
+            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp)) {
+                PanelPlot(state, selectedChannel, Modifier.fillMaxSize())
+                if (notesOn)
+                    ChalkBoard(onDone = { notesOn = false }, modifier = Modifier.fillMaxSize())
+            }
+            PanelStrip(state)
+            PanelKnobs(state, client, selectedChannel)
+            PanelKeys(state, client, selectedChannel, notesOn, { selectedChannel = it }, { showConnect = true }, { openNotes() })
+            PanelReadings(state)
+        }
+
+        if (showConnect) {
+            ConnectPanel(
+                host = host,
+                onHostChange = { host = it },
+                onScan = { showScan = true },
+                onConnect = {
+                    prefs.edit().putString("host", host).apply()
+                    showConnect = false
+                    client.start(host)
+                },
+                onClose = { if (host.isNotEmpty()) showConnect = false },
+            )
+        }
+
+        if (showScan) {
+            ScanPanel(
+                onCode = { scanned ->
+                    host = scanned
+                    prefs.edit().putString("host", scanned).apply()
+                    showScan = false
+                    showConnect = false
+                    client.start(scanned)
+                },
+                onClose = { showScan = false },
+            )
+        }
+
+        (state.message ?: state.notice)?.let { text ->
+            Box(Modifier.fillMaxSize().padding(top = 48.dp), contentAlignment = Alignment.TopCenter) {
+                Text(
+                    text,
+                    color = ScopeColors.Text,
+                    fontSize = 11.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (state.message != null) ScopeColors.Warning else ScopeColors.Run)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+            }
+        }
+    }
+}

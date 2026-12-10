@@ -85,6 +85,8 @@ fun ScopeScreen(
     client: RemoteClient,
     selectedChannel: Int,
     modifier: Modifier = Modifier,
+    notesOn: Boolean = false,
+    onNotesDone: () -> Unit = {},
 ) {
     val settings = state.settings
     val haptic = LocalHapticFeedback.current
@@ -144,14 +146,17 @@ fun ScopeScreen(
             modifier = Modifier.fillMaxSize(),
         )
 
-        if (boxOpen) {
+        if (notesOn)
+            ChalkBoard(onDone = onNotesDone, modifier = Modifier.fillMaxSize())
+
+        if (boxOpen && !notesOn) {
             MeasureBox(
                 state,
                 Modifier
                     .align(Alignment.BottomStart)
                     .padding(start = 8.dp, bottom = 8.dp),
             )
-        } else {
+        } else if (!notesOn) {
             MeasureStrip(
                 state = state,
                 modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(),

@@ -111,7 +111,7 @@ jobs:
           [ -n "$KEY" ] || { echo "android: ANDROID_KEYSTORE_BASE64 is not set" >&2; exit 1; }
           mkdir -p android/release
           printf '%s' "$KEY" | base64 -d > android/release/dgscope-upload.jks
-      - name: Build the signed APK
+      - name: Build the signed APKs
         env:
           # Relative to the android/ root project, not to the repo root.
           ANDROID_KEYSTORE_FILE: release/dgscope-upload.jks
@@ -129,12 +129,16 @@ jobs:
           cd android
           ./gradlew --no-daemon assembleRelease \
             -PdgscopeVersion="$VERSION" -PdgscopeBuild="$BUILD"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify \
-            app/build/outputs/apk/release/app-release.apk
+          SIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$SIGNER" verify app/build/outputs/apk/release/app-release.apk
+          "$SIGNER" verify panel/build/outputs/apk/release/panel-release.apk
+          mkdir -p ../dist-android
+          cp app/build/outputs/apk/release/app-release.apk ../dist-android/dgscope.apk
+          cp panel/build/outputs/apk/release/panel-release.apk ../dist-android/dgscope-panel.apk
       - uses: actions/upload-artifact@v4
         with:
           name: DGscope-android
-          path: android/app/build/outputs/apk/release/app-release.apk
+          path: dist-android
 
   macos:
     # Manual only: the release ships for Windows, and these builds cost minutes
@@ -247,7 +251,8 @@ jobs:
           mkdir -p out
           (cd dist-windows && unzip -q DGscope-windows.zip DGscope.exe)
           mv dist-windows/DGscope.exe "out/DGscope-${RELEASE}-windows-x64.exe"
-          mv dist-android/app-release.apk "out/DGscope-${RELEASE}-android.apk"
+          mv dist-android/dgscope.apk "out/DGscope-${RELEASE}-android.apk"
+          mv dist-android/dgscope-panel.apk "out/DGscope-${RELEASE}-android-panel.apk"
       - name: Compose release notes
         run: |
           set -euo pipefail
@@ -255,10 +260,11 @@ jobs:
           VERSION=$(sed -n 's/^#define ZOYI_GUI_VERSION "\(.*\)"/\1/p' core/version.h)
           EXE_SHA=$(sha256sum "out/DGscope-${RELEASE}-windows-x64.exe" | cut -d' ' -f1)
           APK_SHA=$(sha256sum "out/DGscope-${RELEASE}-android.apk" | cut -d' ' -f1)
+          PANEL_SHA=$(sha256sum "out/DGscope-${RELEASE}-android-panel.apk" | cut -d' ' -f1)
           RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           python3 tools/release-body.py --release "$RELEASE" --sha "$GITHUB_SHA" \
             --run "$RUN_URL" --version "$VERSION" --asset-sha "$EXE_SHA" \
-            --apk-sha "$APK_SHA" \
+            --apk-sha "$APK_SHA" --panel-apk-sha "$PANEL_SHA" \
             --notes "release/${RELEASE}.md" > out/release.md
       - name: Create the draft release
         env:
@@ -290,6 +296,7 @@ jobs:
           gh release create "$TAG" \
             "out/DGscope-${RELEASE}-windows-x64.exe" \
             "out/DGscope-${RELEASE}-android.apk" \
+            "out/DGscope-${RELEASE}-android-panel.apk" \
             --draft --title "DGscope ${RELEASE} – Windows 10 and 11, and Android"\
             --notes-file out/release.md --target "$GITHUB_SHA"
 
@@ -300,7 +307,7 @@ jobs:
           set -euo pipefail
           RELEASE="${GITHUB_REF_NAME#release-}"
           TAG="${RELEASE}-windows"
-          ASSETS="DGscope-${RELEASE}-windows-x64.exe DGscope-${RELEASE}-android.apk"
+          ASSETS="DGscope-${RELEASE}-windows-x64.exe DGscope-${RELEASE}-android.apk DGscope-${RELEASE}-android-panel.apk"
           # The releases/tags endpoint does not return drafts, so select the
           # newest draft for this tag from the release list instead.
           RELEASE=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100"\
