@@ -196,18 +196,17 @@ protected:
 
 QIcon acquisitionIcon(bool running)
 {
-    static const QIcon play = scopeIcon({{{5,3},{13,8},{5,13},{5,3}}});
+    static const QIcon play = scopeIcon({{{5,2},{13,8},{5,14},{5,2}}});
     static const QIcon stop = scopeIcon({{{4,4},{12,4},{12,12},{4,12},{4,4}}});
     return running ? stop : play;
 }
 
 QIcon connectionIcon(bool connected)
 {
-    static const QIcon plug = scopeIcon({{{5,2},{5,6},{11,6},{11,2}},
-                                         {{4,7},{12,7},{12,9},{10,11},{8,11},{8,14},{6,11},{4,9},{4,7}}});
-    static const QIcon unplug = scopeIcon({{{5,2},{5,4},{11,4},{11,2}},
-                                           {{4,7},{12,7},{12,10},{10,12},{6,12},{4,10},{4,7}},
-                                           {{7,14},{9,14}}});
+    static const QIcon plug = scopeIcon({{{5,2},{5,6}}, {{11,2},{11,6}}, {{3,6},{13,6}},
+                                         {{4,6},{4,9},{6,11},{10,11},{12,9},{12,6}}, {{8,11},{8,14}}});
+    static const QIcon unplug = scopeIcon({{{5,2},{5,4}}, {{11,2},{11,4}}, {{3,7},{13,7}},
+                                           {{4,7},{4,10},{6,12},{10,12},{12,10},{12,7}}, {{8,12},{8,15}}});
     return connected ? unplug : plug;
 }
 
@@ -554,16 +553,16 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     InstrumentLed::onButton(m_run, InstrumentLed::Accent::Running);
     connect(m_run, &QPushButton::clicked, this, [this] { emit wantRunStop(!m_acqRunning); });
     m_arm = new QPushButton(tr("Eenmalig"), this);
-    setScopeIconButton(m_arm, tr("Eenmalige opname"), scopeIcon({{{2,12},{5,12},{5,4},{11,4},{11,12},{14,12}}}),
+    setScopeIconButton(m_arm, tr("Eenmalige opname"), scopeIcon({{{2,11},{5,11},{5,5},{11,5},{11,11},{14,11}}}),
                        tr("Wacht op een trigger en houd daarna één opname vast (A)"));
     connect(m_arm, &QPushButton::clicked, this, [this] { emit wantArm(); });
     m_center = new QPushButton(tr("Centreren"), this);
     setScopeIconButton(m_center, tr("Centreren"),
-        scopeIcon({{{8,3},{8,13}}, {{2,8},{6,8}}, {{10,8},{14,8}}}),
+        scopeIcon({{{8,2},{8,14}}, {{2,8},{6,8},{4,6}}, {{6,8},{4,10}}, {{14,8},{10,8},{12,6}}, {{10,8},{12,10}}}),
         tr("Centreer het triggerpunt horizontaal (C)"));
     m_force = new QPushButton(tr("Forceer trigger"), this);
     setScopeIconButton(m_force, tr("Forceer trigger"),
-        scopeIcon({{{9,2},{4,9},{8,9},{7,14},{13,6},{9,6},{9,2}}}),
+        scopeIcon({{{9,1},{4,9},{8,9},{7,15},{13,6},{9,6},{9,1}}}),
         tr("Forceer direct één trigger"));
     connect(m_force, &QPushButton::clicked, this, [this] { emit wantSet(QStringLiteral("TFOR")); });
     m_autoscale = new QPushButton(QStringLiteral("AUTO"), this);
@@ -583,7 +582,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     smooth->setToolTip(tr("Middelen") + QLatin1Char('\n')
                        + tr("Middel naburige meetpunten tot een dunnere lijn. Korte pieken kunnen wegvallen."));
     auto *stabilize = iconButton(tlay, "stabilizeButton", tr("Stabiliseren"),
-        scopeIcon({{{3,3},{3,13}}, {{13,3},{13,13}}, {{5,9},{7,6},{9,10},{11,7}}}));
+        scopeIcon({{{2,6},{2,2},{6,2}}, {{10,2},{14,2},{14,6}}, {{14,10},{14,14},{10,14}},
+                   {{6,14},{2,14},{2,10}}, {{4,9},{6,6},{9,10},{12,6}}}));
     stabilize->setCheckable(true);
     stabilize->setChecked(preferences.value(QStringLiteral("trace/stabilize"), true).toBool());
     stabilize->setToolTip(tr("Stabiliseren") + QLatin1Char('\n')
@@ -598,9 +598,9 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     auto *markerV = iconButton(tlay, "markerV", tr("Marker-V"),
         scopeIcon({{{4,3},{4,13}}, {{12,3},{12,13}}}));
     auto *autoMarkers = iconButton(tlay, "autoPlaceCursors", tr("Auto-Marker"),
-        scopeIcon({{{3,3},{3,13}}, {{13,3},{13,13}}, {{8,3},{5,12},{11,12},{8,3}}}));
+        scopeIcon({{{3,3},{3,13}}, {{13,3},{13,13}}, {{5.5,11},{8,5},{10.5,11}}, {{6.5,9},{9.5,9}}}));
     auto *markersOff = iconButton(tlay, "markersOff", tr("Marker-Off"),
-        scopeIcon({{{3,3},{3,13}}, {{13,3},{13,13}}, {{5,6},{11,12}}, {{11,6},{5,12}}}));
+        scopeIcon({{{3,3},{3,13}}, {{13,3},{13,13}}, {{5.8,5.8},{10.2,10.2}}, {{10.2,5.8},{5.8,10.2}}}));
     auto *markerChannel = iconButton(tlay, "markerChannel", tr("Marker-kanaal"), QIcon());
     markerH->setCheckable(true);
     markerV->setCheckable(true);
@@ -616,7 +616,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
 
     addToolbarSeparator(tlay);
     m_logicLevels = iconButton(tlay, "logicLevelsButton", tr("Logische niveaus"),
-        scopeIcon({{{2,13},{6,13},{6,4},{11,4},{11,13},{14,13}}}));
+        scopeIcon({{{4,4},{4,12}}, {{4,4},{2,6}}, {{7,12},{9,4}},
+                   {{12,4},{15,5},{15,11},{12,12},{10,10},{10,6},{12,4}}}));
     m_logicLevels->setCheckable(true);
     m_logicLevels->setChecked(preferences.value(QStringLiteral("analysis/logicLevels"), false).toBool());
     InstrumentLed::onButton(m_logicLevels);
@@ -637,8 +638,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     });
 
     m_ripple = iconButton(tlay, "rippleButton", tr("Rimpel"),
-        scopeIcon({{{2,8},{5,8},{6,5},{9,11},{10,8},{14,8}},
-                   {{3,3},{13,3}}, {{3,13},{13,13}}}));
+        scopeIcon({{{2,8},{4,8},{5,6},{7,10},{9,6},{11,10},{13,8},{15,8}},
+                   {{3,4},{13,4}}, {{3,12},{13,12}}}));
     m_ripple->setCheckable(true);
     m_ripple->setChecked(preferences.value(QStringLiteral("analysis/ripple"), false).toBool());
     InstrumentLed::onButton(m_ripple);
@@ -657,8 +658,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     });
 
     auto *xyButton = iconButton(tlay, "xyButton", tr("X-Y (Lissajous)"),
-        scopeIcon({{{8,2},{12,4},{14,8},{12,12},{8,14},{4,12},{2,8},{4,4},{8,2}},
-                   {{8,7},{9,8},{8,9},{7,8},{8,7}}}));
+        scopeIcon({{{8,3},{11,5},{12,9},{10,12},{6,12},{4,9},{5,5},{8,3}}, {{8,6},{8,10}}}));
     xyButton->setCheckable(true);
     InstrumentLed::onButton(xyButton);
     xyButton->setToolTip(tr("X-Y (Lissajous)") + QChar(10)
@@ -686,7 +686,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     });
 
     auto *eyeButton = iconButton(tlay, "eyeButton", tr("Eye"),
-        scopeIcon({{{2,8},{5,4},{11,4},{14,8},{11,12},{5,12},{2,8}}, {{7,6},{9,6},{10,8},{9,10},{7,10},{6,8},{7,6}}}));
+        scopeIcon({{{2,8},{5,5},{9,5},{12,8},{9,11},{5,11},{2,8}}, {{6,8},{8,8}}}));
     InstrumentLed::onButton(eyeButton);
 
     auto *audioToggle = iconButton(tlay, "audioButton", tr("Audio aan/uit"), audioIcon(false));
@@ -719,7 +719,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     stableTrigger->setCheckable(true);
     stableTrigger->setChecked(preferences.value(QStringLiteral("trace/stableTrigger"), false).toBool());
     setScopeIconButton(stableTrigger, tr("Stabiele trigger"),
-        scopeIcon({{{2,11},{5,11},{5,4},{9,4}}, {{9,11},{11,13},{15,7}}}),
+        scopeIcon({{{1,10},{5,10},{5,5},{9,5}}, {{9,10},{11,12},{15,7}}}),
         tr("Vang een korte onderbreking in het spoor op en zoek in Auto bij een gemiste trigger naar de ingestelde flank."));
     InstrumentLed::onButton(stableTrigger);
     m_shotAct = new QAction(tr("Schermopname meter"), this);
@@ -866,8 +866,12 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     // The virtual meter sits with the device settings: both act on the
     // instrument rather than on the link.
     m_virtualButton = iconButton(linkRow, "virtualButton", tr("Virtueel"),
-        scopeIcon({{{4,3},{12,3},{13,5},{13,11},{12,13},{4,13},{3,11},{3,5},{4,3}},
-                   {{7,7},{9,7},{9,9},{7,9},{7,7}}}));
+        scopeIcon({{{4,4},{12,4},{12,12},{4,12},{4,4}},
+                   {{7.75,7.75},{8.25,7.75},{8.25,8.25},{7.75,8.25},{7.75,7.75}},
+                   {{6.4,1.8},{6.4,4}}, {{9.6,1.8},{9.6,4}},
+                   {{6.4,12},{6.4,14.2}}, {{9.6,12},{9.6,14.2}},
+                   {{1.8,6.4},{4,6.4}}, {{1.8,9.6},{4,9.6}},
+                   {{12,6.4},{14.2,6.4}}, {{12,9.6},{14.2,9.6}}}));
     m_virtualButton->setToolTip(tr("Virtuele meter") + QLatin1Char('\n')
                                 + tr("Simuleer signalen op kanaal 1 en 2 en stel ze in."));
     m_virtualLed = InstrumentLed::onButton(m_virtualButton, InstrumentLed::Accent::Active, false);
@@ -877,7 +881,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     // Server page, so the checkbox there and this button always agree.
     m_serverToggle = iconButton(linkRow, "serverToggleButton", tr("MCP-server"),
         scopeIcon({{{3,2},{13,2},{13,7},{3,7},{3,2}}, {{3,9},{13,9},{13,14},{3,14},{3,9}},
-                   {{5,4.5},{7,4.5}}}));
+                   {{5.2,4.5},{5.9,4.5}}, {{5.2,11.5},{5.9,11.5}}}));
     m_serverToggle->setCheckable(true);
     m_serverLed = InstrumentLed::onButton(m_serverToggle);
     connect(m_serverToggle, &QPushButton::toggled, this, [this](bool on) {
@@ -890,7 +894,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     });
     updateServerToggle();
     m_meterSettingsButton = iconButton(linkRow, "meterSettingsButton", tr("Apparaatmenu’s"),
-        scopeIcon({{{3,5},{13,5}}, {{3,11},{13,11}}, {{7,3},{7,8}}, {{10,8},{10,13}}}));
+        scopeIcon({{{2,4},{14,4}}, {{2,8},{14,8}}, {{2,12},{14,12}}, {{5,2},{5,6}}, {{11,6},{11,10}}, {{7,10},{7,14}}}));
     m_meterSettingsButton->setCheckable(true);
     InstrumentLed::onButton(m_meterSettingsButton);
     auto *updateDevice = iconButton(linkRow, "deviceUpdateButton", tr("Apparaat bijwerken"),
@@ -912,7 +916,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     InstrumentLed::onButton(m_meterThemeButton);
     auto *glow = iconButton(linkRow, "traceGlowButton", tr("Gloed"),
         scopeIcon({{{6,6},{10,6},{11,8},{10,10},{6,10},{5,8},{6,6}},
-                   {{1,8},{3,8}}, {{13,8},{15,8}}}));
+                   {{8,1},{8,3}}, {{8,13},{8,15}}, {{1,8},{3,8}}, {{13,8},{15,8}},
+                   {{3,3},{4,4}}, {{12,12},{13,13}}, {{13,3},{12,4}}, {{4,12},{3,13}}}));
     glow->setCheckable(true);
     glow->setChecked(preferences.value(QStringLiteral("trace/glow"), true).toBool());
     glow->setToolTip(tr("Gloed") + QLatin1Char('\n') + tr("Schakel de zachte gloed rond de scherpe trace."));
@@ -1330,7 +1335,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_multimeterButton = iconButton(instrumentRow, "multimeterButton", tr("Multimeter"),
         scopeIcon({{{3,1},{13,1},{13,15},{3,15},{3,1}}, {{5,4},{11,4},{11,7},{5,7},{5,4}}, {{7,11},{9,11}}}));
     auto *spectrumButton = iconButton(instrumentRow, "spectrumButton", tr("Spectrum"),
-        scopeIcon({{{3,13},{13,13}}, {{5,13},{5,7}}, {{9,13},{9,3}}, {{12,13},{12,9}}}));
+        scopeIcon({{{2,14},{14,14}}, {{3,11},{3,10}}, {{6,11},{6,5}}, {{9,11},{9,2}}, {{12,11},{12,7}}}));
     spectrumButton->setToolTip(tr("Spectrum (spectrumanalysator)") + QLatin1Char('\n') + m_spectrumAct->toolTip());
     spectrumButton->setCheckable(true);
     spectrumButton->setEnabled(m_spectrumAct->isEnabled());
@@ -1939,9 +1944,9 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         {viewButton, scopeIcon({{{2,3},{14,3},{14,12},{2,12},{2,3}}, {{5,15},{11,15}}})},
         {measureButton, scopeIcon({{{3,13},{3,8}}, {{8,13},{8,4}}, {{13,13},{13,2}}})},
         {comparisonButton, scopeIcon({{{13,3},{4,3},{9,8},{4,13},{13,13}}})},
-        {captureButton, scopeIcon({{{3,2},{13,2},{14,4},{14,14},{2,14},{2,2},{3,2}}, {{5,6},{11,6}}, {{5,10},{11,10}}})},
-        {decoderButton, scopeIcon({{{2,7},{4,7},{4,3},{8,3},{8,7},{11,7},{11,3},{14,3}},
-                                  {{3,12},{13,12}}})},
+        {captureButton, scopeIcon({{{2,2},{12,2},{14,4},{14,14},{2,14},{2,2}}, {{5,2},{5,6},{11,6},{11,2}}, {{5,14},{5,9},{11,9},{11,14}}})},
+        {decoderButton, scopeIcon({{{1,8},{3,8},{3,4},{7,4},{7,8},{10,8},{10,4},{14,4},{14,8},{15,8}},
+                                  {{2,12},{5,12}}, {{7,12},{9,12}}, {{11,12},{14,12}}})},
         {systemButton, scopeIcon({{{3,4},{13,4}}, {{3,8},{13,8}}, {{3,12},{13,12}}, {{6,2},{6,6}}, {{10,6},{10,10}}, {{5,10},{5,14}}})}
     };
     for (int i = 0; i < int(std::size(buttons)); ++i) {

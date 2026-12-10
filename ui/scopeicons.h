@@ -21,7 +21,7 @@ public:
         painter->scale(rect.width() / 16.0, rect.height() / 16.0);
         painter->setRenderHint(QPainter::Antialiasing);
         const QColor ink = mode == QIcon::Disabled ? theme::color("#94a3b8") : theme::color("#ffffff");
-        painter->setPen(QPen(ink, 1.9, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter->setPen(QPen(ink, 1.45, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         for (const auto &line : m_lines)
             painter->drawPolyline(line);
         painter->restore();
