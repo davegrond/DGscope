@@ -1,5 +1,22 @@
 # Changelog
 
+## DGscope 1.27 – 2026-12-10
+
+DGscope 1.27 puts the phone app in English.
+
+- **The phone app speaks English**: the app did not follow the language of the
+  phone. The text was Dutch and fixed in the code, so a phone set to English
+  still showed Dutch. All text is English now: the keys (`START`, `SINGLE`,
+  `AUTO`, `CENTER`, `Connect`, `Close`), the sections (`TIME/DIV`,
+  `VERTICAL`, `TRIGGER`), the status line, the notices and the connect window.
+- **Same face, same keys**: only the words changed. The layout, the colours,
+  the tap zones and the control column are as they were.
+- **The desktop app is unchanged**: it still has English and Dutch, and the
+  flag button still switches between them.
+
+The phone app has one language now, English, in every country. The README says
+so, and the picture of the phone app shows the English face.
+
 ## DGscope 1.26 – 2026-12-10
 
 DGscope 1.26 cleans up the time/div card and the top bar of the phone app.
