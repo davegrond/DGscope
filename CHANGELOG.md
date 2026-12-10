@@ -1,5 +1,17 @@
 # Changelog
 
+## DGscope 1.25 – 2026-12-10
+
+DGscope 1.25 makes the edge of the phone screen quieter.
+
+- **A dark grey edge**: the line around the screen was white and took the eye
+  away from the traces. It is dark grey now, close to the black screen. You
+  still see where the display ends, but the line no longer stands out.
+- **The same line all round**: the line keeps its width of one dot and is still
+  drawn over the top bar and the panels, so the edge has no gaps.
+
+The desktop app is unchanged.
+
 ## DGscope 1.24 – 2026-12-10
 
 DGscope 1.24 gives the phone app its own keys and a key to close the app.
