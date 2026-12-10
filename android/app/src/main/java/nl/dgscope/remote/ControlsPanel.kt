@@ -58,7 +58,9 @@ fun ControlsPanel(
 
     Column(
         modifier.verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+        // One pixel above and one below every row: the column fits a phone
+        // screen without scrolling.
+        verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
         SectionBar("TIME/DIV")
         StepperRow(
@@ -199,7 +201,7 @@ private fun triggerStep(channel: ChannelSettings?): Double =
 @Composable
 private fun SectionBar(text: String) {
     Row(
-        Modifier.padding(top = 3.dp),
+        Modifier.padding(top = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(14.dp).height(2.dp).background(ScopeColors.PanelEdge))

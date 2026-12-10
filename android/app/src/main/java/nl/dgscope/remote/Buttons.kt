@@ -125,7 +125,7 @@ fun StepKey(
     text: String,
     onStep: () -> Unit,
     modifier: Modifier = Modifier,
-    height: Dp = 32.dp,
+    height: Dp = 30.dp,
 ) {
     val haptic = LocalHapticFeedback.current
     val current = rememberUpdatedState(onStep)
@@ -171,7 +171,7 @@ fun SelectKey(
     selected: Boolean,
     modifier: Modifier = Modifier,
     color: Color = ScopeColors.Active,
-    height: Dp = 30.dp,
+    height: Dp = 28.dp,
     onClick: () -> Unit,
 ) {
     ScopeKey(
@@ -188,7 +188,7 @@ fun SelectKey(
 
 /** A readout between two step keys: the same key shape, without a tap. */
 @Composable
-fun ValueField(text: String, modifier: Modifier = Modifier, height: Dp = 32.dp) {
+fun ValueField(text: String, modifier: Modifier = Modifier, height: Dp = 30.dp) {
     Box(
         modifier
             .height(height)
