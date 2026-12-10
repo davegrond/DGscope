@@ -80,11 +80,11 @@ fun ControlsPanel(
         SectionBar("VERTICAAL")
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             for (number in 1..2) {
-                Chip(
+                SelectKey(
                     "CH$number",
-                    selected = selected == number,
-                    color = if (number == 1) ScopeColors.Channel1 else ScopeColors.Channel2,
+                    selected == number,
                     modifier = Modifier.weight(1f),
+                    color = if (number == 1) ScopeColors.Channel1 else ScopeColors.Channel2,
                 ) { onSelect(number) }
             }
         }
@@ -126,19 +126,19 @@ fun ControlsPanel(
         SectionBar("TRIGGER")
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             for (number in 1..2) {
-                Chip(
+                SelectKey(
                     "CH$number",
-                    selected = trigger?.source == number,
-                    color = if (number == 1) ScopeColors.Channel1 else ScopeColors.Channel2,
+                    trigger?.source == number,
                     modifier = Modifier.weight(1f),
+                    color = if (number == 1) ScopeColors.Channel1 else ScopeColors.Channel2,
                 ) { client.command("trigger.set", JSONObject().put("source", number)) }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             for (sweep in listOf("auto", "normal", "single")) {
-                Chip(
+                SelectKey(
                     formatSweep(sweep),
-                    selected = trigger?.sweep == sweep,
+                    trigger?.sweep == sweep,
                     modifier = Modifier.weight(1f),
                 ) { client.command("trigger.set", JSONObject().put("sweep", sweep)) }
             }
@@ -148,7 +148,7 @@ fun ControlsPanel(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            StepButton(
+            StepKey(
                 "−",
                 {
                     client.command(
@@ -159,23 +159,10 @@ fun ControlsPanel(
                         ),
                     )
                 },
-                Modifier.width(44.dp),
+                Modifier.width(46.dp),
             )
-            Text(
-                formatValue(trigger?.level, "V"),
-                color = ScopeColors.Text,
-                fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(ScopeColors.Button)
-                    .border(1.dp, ScopeColors.ButtonEdge, RoundedCornerShape(4.dp))
-                    .padding(vertical = 5.dp),
-            )
-            StepButton(
+            ValueField(formatValue(trigger?.level, "V"), Modifier.weight(1f))
+            StepKey(
                 "+",
                 {
                     client.command(
@@ -186,12 +173,12 @@ fun ControlsPanel(
                         ),
                     )
                 },
-                Modifier.width(44.dp),
+                Modifier.width(46.dp),
             )
-            Chip(
+            SelectKey(
                 if (trigger?.slope == "falling") "↘" else "↗",
-                selected = false,
-                modifier = Modifier.width(44.dp),
+                false,
+                modifier = Modifier.width(46.dp),
             ) {
                 client.command(
                     "trigger.set",
@@ -233,87 +220,8 @@ private fun StepperRow(label: String, onDown: () -> Unit, onUp: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        StepButton("−", onDown, Modifier.width(44.dp))
-        Text(
-            label,
-            color = ScopeColors.Text,
-            fontSize = 11.sp,
-            fontFamily = FontFamily.Monospace,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            modifier = Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(4.dp))
-                .background(ScopeColors.Button)
-                .border(1.dp, ScopeColors.ButtonEdge, RoundedCornerShape(4.dp))
-                .padding(vertical = 5.dp),
-        )
-        StepButton("+", onUp, Modifier.width(44.dp))
-    }
-}
-
-/** A button that repeats while it is held, with a short tick of feedback. */
-@Composable
-private fun StepButton(text: String, onStep: () -> Unit, modifier: Modifier = Modifier) {
-    val haptic = LocalHapticFeedback.current
-    val current = rememberUpdatedState(onStep)
-    var held by remember { mutableStateOf(false) }
-
-    LaunchedEffect(held) {
-        if (!held)
-            return@LaunchedEffect
-        delay(450)
-        while (true) {
-            current.value()
-            delay(140)
-        }
-    }
-
-    Box(
-        modifier
-            .height(26.dp)
-            .clip(RoundedCornerShape(4.dp))
-            .background(ScopeColors.Button)
-            .border(1.dp, ScopeColors.ButtonEdge, RoundedCornerShape(4.dp))
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onPress = {
-                        held = true
-                        current.value()
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        tryAwaitRelease()
-                        held = false
-                    },
-                )
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, color = ScopeColors.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun Chip(
-    text: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    color: Color = ScopeColors.Active,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier
-            .height(22.dp)
-            .clip(RoundedCornerShape(4.dp))
-            .background(if (selected) color else ScopeColors.Button)
-            .border(1.dp, ScopeColors.ButtonEdge, RoundedCornerShape(4.dp))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text,
-            color = if (selected) ScopeColors.ActiveText else ScopeColors.Text,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-        )
+        StepKey("−", onDown, Modifier.width(46.dp))
+        ValueField(label, Modifier.weight(1f))
+        StepKey("+", onUp, Modifier.width(46.dp))
     }
 }

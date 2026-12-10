@@ -21,6 +21,15 @@ object ScopeColors {
     val Accent = Color(0xFFC4B5FD)
     val Button = Color(0xFF1B222B)
     val ButtonEdge = Color(0xFF2C3642)
+    // Keys follow the desktop toolbar: a flat plate, one edge, a light
+    // line on top, and a teal face with a cyan LED when the key is on.
+    val Key = Color(0xFF22303C)
+    val KeyEdge = Color(0xFF33475A)
+    val KeyPressed = Color(0xFF1B2836)
+    val KeyOn = Color(0xFF17566E)
+    val KeyOnEdge = Color(0xFF4AA8C6)
+    val KeyOnText = Color(0xFFEAFAFF)
+    val Led = Color(0xFF5AD0EF)
     val Active = Color(0xFFC4B5FD)
     val ActiveText = Color(0xFF16121F)
 }

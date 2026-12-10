@@ -1,5 +1,6 @@
 package nl.dgscope.remote
 
+import android.app.Activity
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,6 +59,7 @@ fun RemoteApp(context: Context) {
     var code by remember { mutableStateOf("") }
     var showConnect by remember { mutableStateOf(host.isEmpty()) }
     var selectedChannel by remember { mutableStateOf(1) }
+    val activity = LocalContext.current as? Activity
     val state = remember { RemoteState() }
 
     val client = remember {
@@ -134,6 +137,11 @@ fun RemoteApp(context: Context) {
                 state = state,
                 client = client,
                 onSettings = { showConnect = true },
+                onQuit = {
+                    // Drop the link first, so the PC sees the phone go at once.
+                    client.stop()
+                    activity?.finish()
+                },
             )
             Row(Modifier.fillMaxWidth().weight(1f)) {
                 ScopeScreen(
@@ -190,7 +198,12 @@ fun RemoteApp(context: Context) {
 }
 
 @Composable
-private fun TopBar(state: RemoteState, client: RemoteClient, onSettings: () -> Unit) {
+private fun TopBar(
+    state: RemoteState,
+    client: RemoteClient,
+    onSettings: () -> Unit,
+    onQuit: () -> Unit,
+) {
     val settings = state.settings
     val frame = state.frame
     val running = settings?.running == true
@@ -203,73 +216,105 @@ private fun TopBar(state: RemoteState, client: RemoteClient, onSettings: () -> U
     Row(
         Modifier
             .fillMaxWidth()
-            .height(30.dp)
+            .height(42.dp)
             .background(ScopeColors.Panel)
             .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Text(
             (if (state.connected) "● " else "○ ") + state.status,
             color = if (state.connected) ScopeColors.Run else ScopeColors.TextDim,
-            fontSize = 11.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.Medium,
+            maxLines = 1,
         )
         HeaderValue(formatSampleRate(frame?.sampleRate ?: 0.0))
         HeaderValue(formatPoints(frame?.points ?: 0))
         HeaderValue(formatTime(settings?.timebase))
         HeaderValue(settings?.let { formatSweep(it.trigger.sweep) + " CH" + it.trigger.source } ?: "–")
         Box(Modifier.weight(1f))
-        Text(
-            if (running) "LOOPT" else "GESTOPT",
-            color = if (running) ScopeColors.Run else ScopeColors.TextDim,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        ModeButton(
+        // The run key carries the state: STOP while the meter runs, START when
+        // it is still. Its LED shows the same thing at a glance.
+        ScopeKey(
             if (running) "STOP" else "START",
+            onClick = { client.command(if (running) "stop" else "run") },
             active = running,
             activeColor = if (running) ScopeColors.Warning else ScopeColors.Run,
-        ) { client.command(if (running) "stop" else "run") }
-        // Each mode button answers the tap at once: it lights up and leaves
-        // a line in the banner. ENKEL stays lit while the meter holds single
+            activeText = ScopeColors.ActiveText,
+            activeEdge = if (running) ScopeColors.Warning else ScopeColors.Run,
+            height = 32.dp,
+            modifier = Modifier.width(72.dp),
+        )
+        // Each mode key answers the tap at once: it lights up and leaves a
+        // line in the banner. ENKEL stays lit while the meter holds single
         // sweep, AUTO while Auto Setup runs.
-        ModeButton(
+        ScopeKey(
             "ENKEL",
+            onClick = {
+                enkelTaps++
+                if (!state.connected) {
+                    state.notice = "Geen verbinding met de PC."
+                } else {
+                    client.command("single")
+                    state.notice = "Eenmalige opname gestart: wacht op de trigger."
+                }
+            },
             active = enkelFlash || settings?.trigger?.sweep == "single",
-        ) {
-            enkelTaps++
-            if (!state.connected) {
-                state.notice = "Geen verbinding met de PC."
-            } else {
-                client.command("single")
-                state.notice = "Eenmalige opname gestart: wacht op de trigger."
-            }
-        }
-        ModeButton(
+            led = true,
+            height = 32.dp,
+            modifier = Modifier.width(70.dp),
+        )
+        ScopeKey(
             "AUTO",
+            onClick = {
+                autoTaps++
+                if (!state.connected) {
+                    state.notice = "Geen verbinding met de PC."
+                } else {
+                    client.command("autoscale")
+                    state.notice = "Auto schalen gestart. Dit kan even duren."
+                }
+            },
             active = autoFlash || settings?.autoscaling == true,
-        ) {
-            autoTaps++
-            if (!state.connected) {
-                state.notice = "Geen verbinding met de PC."
-            } else {
-                client.command("autoscale")
-                state.notice = "Auto schalen gestart. Dit kan even duren."
-            }
-        }
-        ModeButton("MIDDEN", active = middenFlash) {
-            middenTaps++
-            if (!state.connected) {
-                state.notice = "Geen verbinding met de PC."
-            } else if (!running) {
-                state.notice = "MIDDEN werkt alleen als de meting loopt."
-            } else {
-                client.command("center")
-                state.notice = "Triggerpunt naar het midden."
-            }
-        }
-        SmallButton("Verbinden", onSettings)
+            led = true,
+            height = 32.dp,
+            modifier = Modifier.width(62.dp),
+        )
+        ScopeKey(
+            "MIDDEN",
+            onClick = {
+                middenTaps++
+                if (!state.connected) {
+                    state.notice = "Geen verbinding met de PC."
+                } else if (!running) {
+                    state.notice = "MIDDEN werkt alleen als de meting loopt."
+                } else {
+                    client.command("center")
+                    state.notice = "Triggerpunt naar het midden."
+                }
+            },
+            active = middenFlash,
+            led = true,
+            height = 32.dp,
+            modifier = Modifier.width(78.dp),
+        )
+        ScopeKey(
+            "Verbinden",
+            onClick = onSettings,
+            height = 32.dp,
+            modifier = Modifier.width(86.dp),
+        )
+        // Closing the phone app is this key: Android has no close button of
+        // its own, and a swipe away often leaves the link open.
+        ScopeKey(
+            "✕",
+            onClick = onQuit,
+            height = 32.dp,
+            fontSize = 13.sp,
+            textColor = ScopeColors.Warning,
+            modifier = Modifier.width(34.dp),
+        )
     }
 }
 
@@ -292,29 +337,9 @@ private fun HeaderValue(text: String) {
     Text(
         text,
         color = ScopeColors.Text,
-        fontSize = 11.sp,
-        fontFamily = FontFamily.Monospace,
-    )
-}
-
-@Composable
-private fun ModeButton(
-    text: String,
-    active: Boolean = false,
-    activeColor: Color = ScopeColors.Active,
-    onClick: () -> Unit,
-) {
-    Text(
-        text,
-        color = if (active) ScopeColors.ActiveText else ScopeColors.Text,
         fontSize = 10.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(if (active) activeColor else ScopeColors.Button)
-            .border(1.dp, ScopeColors.ButtonEdge, RoundedCornerShape(4.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+        fontFamily = FontFamily.Monospace,
+        maxLines = 1,
     )
 }
 
@@ -324,7 +349,7 @@ private fun StatusStrip(state: RemoteState) {
     Row(
         Modifier
             .fillMaxWidth()
-            .height(26.dp)
+            .height(28.dp)
             .background(ScopeColors.Panel)
             .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -359,24 +384,9 @@ private fun StatusChip(text: String, color: Color) {
         fontSize = 10.sp,
         fontFamily = FontFamily.Monospace,
         modifier = Modifier
-            .clip(RoundedCornerShape(3.dp))
-            .background(ScopeColors.Background)
-            .border(1.dp, ScopeColors.PanelEdge, RoundedCornerShape(3.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-    )
-}
-
-@Composable
-fun SmallButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        color = ScopeColors.Text,
-        fontSize = 11.sp,
-        modifier = modifier
             .clip(RoundedCornerShape(4.dp))
-            .background(ScopeColors.Button)
-            .border(1.dp, ScopeColors.ButtonEdge, RoundedCornerShape(4.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .background(ScopeColors.Background)
+            .border(1.dp, ScopeColors.PanelEdge, RoundedCornerShape(4.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }
