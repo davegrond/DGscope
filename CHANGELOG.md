@@ -17,6 +17,23 @@ DGscope 1.34 adds an X-Y view with a phase readout.
   link closes.
 - **Nothing else changed**: the phone app is as it was in 1.33.
 
+## DGscope 1.34 – 2026-12-10
+
+DGscope 1.34 adds an X-Y view with a phase readout.
+
+- **X-Y (Lissajous)**: the new button in the toolbar opens a window that puts CH1
+  on the X axis and CH2 on the Y axis, both from the same capture instants. A
+  90 degree phase shift shows a circle, in phase shows a straight line.
+- **Phase and gain**: under the plot it reads the phase of CH2 against CH1 in
+  degrees, the amplitude ratio in dB and the frequency found in CH1. The reading
+  uses one Fourier term at that frequency, so a DC offset or a different
+  vertical position does not move it.
+- **Nothing periodic**: a signal without two crossings only shows its shape, and
+  the line says so.
+- **Live**: the window follows the meter while it runs, and it empties when the
+  link closes.
+- **Nothing else changed**: the phone app is as it was in 1.33.
+
 ## DGscope 1.33 – 2026-12-10
 
 DGscope 1.33 gives the phone column a little more room.
