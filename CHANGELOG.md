@@ -1,5 +1,19 @@
 # Changelog
 
+## DGscope 1.36 – 2026-12-10
+
+DGscope 1.36 puts the toolbar icons and the app icon back as they were in 1.34.
+
+- **Toolbar icons**: back to 15 pixels with the earlier stroke width. The fuller
+  drawings of markers, ripple, stable trigger, logic levels, virtual meter,
+  server, spectrum and the tabs are restored.
+- **App icon**: the Windows program file, the window and the Android launcher
+  use the earlier mark again.
+- **Why**: the 20 pixel icons and the new mark from 1.35 did not read better on
+  the small buttons.
+- **Nothing else changed**: the meter, the phone controls and the X-Y view are
+  as they were in 1.35.
+
 ## DGscope 1.35 – 2026-12-10
 
 DGscope 1.35 gives the toolbar bigger icons and gives both apps a new icon.
