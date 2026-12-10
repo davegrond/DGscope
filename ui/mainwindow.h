@@ -136,7 +136,6 @@ private:
     void setLinkChip(const QString &ledColor, const QString &text);
 
     QComboBox *m_ports = nullptr;
-    RecordDepthBox *m_bufferDepth = nullptr; // ACQ:MDEP picker, left of the port
     QPushButton *m_connect = nullptr;
     QPushButton *m_run = nullptr;    // Run / Stopped toggle (RUN / STOP)
     QPushButton *m_arm = nullptr;    // SING

@@ -135,7 +135,7 @@ private:
 
 // Record-depth picker: the presets the firmware offers for the active
 // channel count (64K-512K for one channel, 32K-256K for two) plus the
-// value the meter reports. Used by the toolbar and the HORIZONTAL card.
+// value the meter reports. Used by the TIME/DIV card.
 class RecordDepthBox : public QComboBox {
     Q_OBJECT
 public:
@@ -154,7 +154,7 @@ private:
     bool m_online = false;
 };
 
-// Horizontal card: timebase, position, roll and record depth.
+// Time/Div card: timebase, position, roll and record depth.
 class HorizBar : public QFrame {
     Q_OBJECT
 public:

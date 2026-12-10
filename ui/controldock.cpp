@@ -983,7 +983,7 @@ HorizBar::HorizBar(ScopeDial *timeDial, QPushButton *center, QWidget *parent)
     column->setSpacing(theme::kScopeCardSpacing);
     auto *heading = new QLabel(this);
     theme::setRichText(heading, QStringLiteral("<span style=\"color:#eef8ff\">&#9632;</span> %1")
-                                  .arg(tr("HORIZONTAAL")));
+                                  .arg(tr("TIJD/DIV")));
     heading->setProperty("cls", QStringLiteral("cardTitle"));
     heading->setFixedHeight(theme::kScopeButtonHeight);
     column->addWidget(heading);
@@ -992,7 +992,7 @@ HorizBar::HorizBar(ScopeDial *timeDial, QPushButton *center, QWidget *parent)
     settings->setSpacing(theme::kScopeCardSpacing);
     settings->setColumnStretch(2, 1);
     settings->addWidget(timeDial, 0, 0, 2, 1, Qt::AlignTop);
-    auto *timeLabel = new QLabel(tr("Tijd/div"), this);
+    auto *timeLabel = new QLabel(tr("Tijd"), this);
     timeLabel->setObjectName(QStringLiteral("scopeTimeDialLabel"));
     timeLabel->setFixedSize(theme::kScopeControlLabelWidth, theme::kScopeDisplayHeight);
     settings->addWidget(timeLabel, 0, 1);
