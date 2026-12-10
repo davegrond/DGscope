@@ -26,7 +26,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -112,8 +116,19 @@ fun RemoteApp(context: Context) {
         }
     }
 
-    // One white line around the whole screen, like the case of the meter.
-    Box(Modifier.fillMaxSize().background(ScopeColors.Background).border(1.dp, Color.White)) {
+    // One white line around the whole screen, like the case of the meter. It is
+    // drawn after the content, because the top bar and the panels reach the
+    // edges and would cover a border that the layout draws first.
+    Box(Modifier.fillMaxSize().background(ScopeColors.Background).drawWithContent {
+        drawContent()
+        val line = 1.dp.toPx()
+        drawRect(
+            color = Color.White,
+            topLeft = Offset(line / 2f, line / 2f),
+            size = Size(size.width - line, size.height - line),
+            style = Stroke(line),
+        )
+    }) {
         Column(Modifier.fillMaxSize()) {
             TopBar(
                 state = state,
