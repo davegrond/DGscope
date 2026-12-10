@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -35,6 +36,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -371,6 +373,7 @@ private fun StatusStrip(state: RemoteState) {
                 "CH$channel " + formatValue(current?.vdiv, "V/div") + " " +
                     formatValue(current?.offset, "V"),
                 if (channel == 1) ScopeColors.Channel1 else ScopeColors.Channel2,
+                vertical = 1.dp,
             )
         }
         settings?.trigger?.let { trigger ->
@@ -381,22 +384,32 @@ private fun StatusStrip(state: RemoteState) {
         }
         Box(Modifier.weight(1f))
         if (!state.connected) {
-            StatusChip("no link", ScopeColors.Warning)
+            StatusChip(
+                "no link",
+                ScopeColors.Warning,
+                vertical = 1.dp,
+                modifier = Modifier.offset(y = (-1).dp),
+            )
         }
     }
 }
 
 @Composable
-private fun StatusChip(text: String, color: Color) {
+private fun StatusChip(
+    text: String,
+    color: Color,
+    vertical: Dp = 2.dp,
+    modifier: Modifier = Modifier,
+) {
     Text(
         text,
         color = color,
         fontSize = 10.sp,
         fontFamily = FontFamily.Monospace,
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(4.dp))
             .background(ScopeColors.Background)
             .border(1.dp, ScopeColors.PanelEdge, RoundedCornerShape(4.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .padding(horizontal = 6.dp, vertical = vertical),
     )
 }
