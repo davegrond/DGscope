@@ -190,8 +190,14 @@ dialog-shot: $(DIALOGSHOT_TARGET)
 	./$(DIALOGSHOT_TARGET) --out docs/beta/virtual-meter.png --lang en
 	./$(DIALOGSHOT_TARGET) --out docs/beta/nl/virtual-meter.png --lang nl
 
-# Everything the release preparation regenerates from a simulated meter.
-screenshots: panel-shot app-shot gallery-shot dialog-shot
+# The phone picture in the README and the release body: captured from an
+# attached emulator or phone when there is one (see tools/phone-shot.sh).
+phone-shot:
+	bash tools/phone-shot.sh
+
+# Everything the release preparation regenerates from a simulated meter,
+# plus the phone picture when a device is attached.
+screenshots: panel-shot app-shot gallery-shot dialog-shot phone-shot
 
 $(BUILD)/%.o: %.cpp
 	@mkdir -p $(dir $@)
