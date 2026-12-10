@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -25,7 +26,7 @@ import androidx.compose.ui.util.lerp
  * turn-on: about 0.7 s on, about 0.55 s off.
  */
 class CrtPower internal constructor() {
-    internal val open = Animatable(1f)
+    internal val open = Animatable(0f)
     internal val off = Animatable(0f)
 
     /** Dot, line, raster: one short warm-up. */
@@ -54,7 +55,13 @@ fun CrtScreen(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    LaunchedEffect(power) { power.powerOn() }
+    LaunchedEffect(power) {
+        // Wait for the first frames: the launcher splash hides the app until
+        // then, and a tube that opens behind it is a tube nobody sees.
+        withFrameNanos { }
+        withFrameNanos { }
+        power.powerOn()
+    }
 
     val open = power.open.value
     val off = power.off.value
