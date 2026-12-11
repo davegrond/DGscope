@@ -62,6 +62,17 @@ fun traceValueAt(trace: ChannelTrace?, fraction: Float): Double? {
     return valueAt(trace, (fraction.coerceIn(0f, 1f) * (trace.points - 1)).roundToInt())
 }
 
+/**
+ * A finger is coarser than a sample column: a dragged marker snaps to the
+ * nearest column of the chosen trace, so A and B sit on real samples.
+ */
+fun snapMarker(fraction: Float, trace: ChannelTrace?): Float {
+    val clamped = fraction.coerceIn(0f, 1f)
+    if (trace == null || trace.points < 2) return clamped
+    val index = (clamped * (trace.points - 1)).roundToInt()
+    return index.toFloat() / (trace.points - 1)
+}
+
 /** How far one channel moves between the two markers, in volts. */
 fun markerDelta(frame: Frame?, channel: Int, markers: MarkerPlace): Double? {
     val trace = frame?.channels?.firstOrNull { it.channel == channel && it.available } ?: return null

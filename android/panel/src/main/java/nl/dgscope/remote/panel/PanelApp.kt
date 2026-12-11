@@ -46,6 +46,7 @@ import nl.dgscope.remote.ChalkBoard
 import nl.dgscope.remote.ConnectPanel
 import nl.dgscope.remote.CrtScreen
 import nl.dgscope.remote.FrameRate
+import nl.dgscope.remote.MeterMode
 import nl.dgscope.remote.RemoteClient
 import nl.dgscope.remote.RemoteState
 import nl.dgscope.remote.ScanPanel
@@ -75,6 +76,9 @@ fun PanelApp() {
     var notesOn by remember { mutableStateOf(false) }
     var markersOn by remember { mutableStateOf(false) }
     var markers by remember { mutableStateOf<MarkerPlace?>(null) }
+    var plotView by remember { mutableStateOf(PlotView.Time) }
+    var mathKind by remember { mutableStateOf(MathKind.Sum) }
+    var fftDb by remember { mutableStateOf(true) }
     var testOn by remember { mutableStateOf(false) }
     val state = remember { RemoteState() }
     val rate = remember { FrameRate() }
@@ -96,6 +100,10 @@ fun PanelApp() {
 
             override fun onSettings(settings: nl.dgscope.remote.Settings) {
                 state.settings = settings
+            }
+
+            override fun onInstrument(instrument: nl.dgscope.remote.Instrument) {
+                state.instrument = instrument
             }
 
             override fun onMeasurements(channel: Int, values: Map<String, Double>) {
@@ -255,7 +263,7 @@ fun PanelApp() {
 
     val markerText = when {
         place != null -> "ΔT " + formatValue(markerTime, "s") +
-            " · " + formatValue(markerTime?.takeIf { it > 0.0 }?.let { 1.0 / it }, "Hz") +
+            " · " + formatValue(markerTime?.takeIf { it != 0.0 }?.let { 1.0 / kotlin.math.abs(it) }, "Hz") +
             " · ΔV CH1 " + formatValue(deltaByChannel[1], "V") +
             " · CH2 " + formatValue(deltaByChannel[2], "V")
         markersOn -> "geen periode gevonden"
@@ -263,6 +271,10 @@ fun PanelApp() {
     }
     val statusText = state.message ?: state.notice
         ?: if (testOn) "TEST · $markerText" else markerText
+
+    // The meter picks scope, multimeter or generator. The phone follows it and
+    // shows the screen that belongs to the mode; only a live scope has knobs.
+    val mode = if (testOn) MeterMode.Scope else state.instrument?.mode ?: MeterMode.Scope
 
     val quit: () -> Unit = {
         scope.launch {
@@ -285,40 +297,62 @@ fun PanelApp() {
 
     CrtScreen(crt, Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(ScopeColors.Background).padding(bottom = 14.dp)) {
-            PanelHeader(state, testOn, notesOn, { openNotes() }, quit)
-            Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                PanelPlot(
-                    state, selectedChannel, place, markerTime,
-                    onTimeStep = stepTime,
-                    onVdivStep = stepVdiv,
-                    onOffset = stepOffset,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(1.25f),
+            PanelHeader(
+                state, testOn, mode, notesOn, mode == MeterMode.Scope,
+                { openNotes() }, quit,
+            )
+            when (mode) {
+                MeterMode.Dmm -> PanelDmm(
+                    state.instrument, commands,
+                    state.message ?: state.notice,
+                    Modifier.weight(1f),
                 )
-                if (notesOn)
-                    ChalkBoard(
-                        onDone = { notesOn = false },
-                        modifier = Modifier.fillMaxWidth().aspectRatio(1.25f),
-                    )
-            }
-            PanelStrip(state, statusText, rate)
-            Column(Modifier.weight(1f).fillMaxWidth().padding(bottom = 8.dp)) {
-                PanelKnobs(state, commands, selectedChannel, stepVdiv, stepTime)
-                PanelKeys(
-                    state, commands, selectedChannel, notesOn,
-                    { selectedChannel = it }, { showConnect = true }, { openNotes() },
-                    Modifier.padding(top = 10.dp),
+                MeterMode.Gen -> PanelGen(
+                    state.instrument, commands,
+                    state.message ?: state.notice,
+                    Modifier.weight(1f),
                 )
-                PanelMarkers(
-                    markersOn, testOn,
-                    { markersOn = !markersOn },
-                    {
-                        markersOn = true
-                        markers = autoPlaceMarkers(state.frame, selectedChannel, triggerLevel, rising, markerPeriod, span)
-                    },
-                    { testOn = !testOn },
-                )
-                PanelReadings(state, selectedChannel)
-                Spacer(Modifier.weight(1f))
+                MeterMode.Scope -> {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                        PanelPlot(
+                            state, selectedChannel, plotView, mathKind, fftDb, place, markerTime,
+                            onMarkers = { markers = it },
+                            onToggleFftScale = { fftDb = !fftDb },
+                            onNextMath = { mathKind = MathKind.values()[(mathKind.ordinal + 1) % MathKind.values().size] },
+                            onTimeStep = stepTime,
+                            onVdivStep = stepVdiv,
+                            onOffset = stepOffset,
+                            modifier = Modifier.fillMaxWidth().aspectRatio(1.25f),
+                        )
+                        if (notesOn)
+                            ChalkBoard(
+                                onDone = { notesOn = false },
+                                modifier = Modifier.fillMaxWidth().aspectRatio(1.25f),
+                            )
+                    }
+                    PanelStrip(state, statusText, rate)
+                    Column(Modifier.weight(1f).fillMaxWidth().padding(bottom = 8.dp)) {
+                        PanelKnobs(state, commands, selectedChannel, stepVdiv, stepTime)
+                        PanelKeys(
+                            state, commands, selectedChannel, notesOn,
+                            { selectedChannel = it }, { showConnect = true }, { openNotes() },
+                            Modifier.padding(top = 10.dp),
+                        )
+                        PanelMarkers(
+                            markersOn, testOn, plotView,
+                            { markersOn = !markersOn },
+                            {
+                                markersOn = true
+                                markers = autoPlaceMarkers(state.frame, selectedChannel, triggerLevel, rising, markerPeriod, span)
+                            },
+                            { plotView = if (plotView == PlotView.Spectrum) PlotView.Time else PlotView.Spectrum },
+                            { plotView = if (plotView == PlotView.Math) PlotView.Time else PlotView.Math },
+                            { testOn = !testOn },
+                        )
+                        PanelReadings(state, selectedChannel)
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
             }
         }
 

@@ -1,6 +1,7 @@
 #include "remotehub.h"
 
 #include <QJsonArray>
+#include <QTimer>
 #include <cmath>
 
 namespace {
@@ -68,6 +69,15 @@ bool onLadder(double s)
 
 const char *const kSweepNames[3] = {"auto", "normal", "single"};
 
+// UI-lane tags for the instrument poll. Tags below 70 belong to the desktop
+// panels, so a reply can be routed by tag alone.
+constexpr int kModeTag = 70;
+constexpr int kDmmTag = 71;
+constexpr int kGenShapeTag = 72;
+constexpr int kGenFreqTag = 73;
+constexpr int kGenDutyTag = 74;
+constexpr int kGenOutTag = 75;
+
 } // namespace
 
 RemoteHub::RemoteHub(QObject *parent)
@@ -85,7 +95,138 @@ void RemoteHub::attachPump(FramePump *pump)
     connect(pump, &FramePump::frame, this, &RemoteHub::onFrame);
     connect(pump, &FramePump::stateChanged, this, &RemoteHub::onState);
     connect(pump, &FramePump::measReady, this, &RemoteHub::measReady);
+    connect(pump, &FramePump::reply, this, &RemoteHub::onPumpReply);
     m_state = pump->deviceState();
+
+    // One poll clock for all three modes. In scope mode it costs one question
+    // every two seconds; in DMM or generator mode the pump is stopped and the
+    // lane is otherwise free.
+    m_instrumentTimer = new QTimer(this);
+    m_instrumentTimer->setInterval(250);
+    connect(m_instrumentTimer, &QTimer::timeout, this, &RemoteHub::pollInstrument);
+    m_instrumentTimer->start();
+    // The first answer of the meter decides the first screen of the phone, so
+    // ask once at once instead of waiting for the two-second mode tick.
+    m_pump->requestLatest(kModeTag, QStringLiteral("SYST:MODE?"), false,
+                          QStringLiteral("hub-mode"));
+}
+
+void RemoteHub::pollInstrument()
+{
+    if (!m_pump)
+        return;
+    ++m_pollTick;
+    // A mode change on the meter is the slow signal; a reading or a generator
+    // field is what the phone shows.
+    if (m_pollTick % 8 == 0)
+        m_pump->requestLatest(kModeTag, QStringLiteral("SYST:MODE?"), false,
+                              QStringLiteral("hub-mode"));
+    if (m_mode == QLatin1String("DMM")) {
+        m_pump->requestLatest(kDmmTag, QStringLiteral("SYST:DMM:RES?"), false,
+                              QStringLiteral("hub-dmm"));
+    } else if (m_mode == QLatin1String("GEN")) {
+        switch (m_pollTick % 4) {
+        case 0:
+            m_pump->requestLatest(kGenShapeTag, QStringLiteral("SOUR:FUNC?"), false,
+                                  QStringLiteral("hub-shape"));
+            break;
+        case 1:
+            m_pump->requestLatest(kGenFreqTag, QStringLiteral("SOUR:FREQ?"), false,
+                                  QStringLiteral("hub-freq"));
+            break;
+        case 2:
+            m_pump->requestLatest(kGenDutyTag, QStringLiteral("SOUR:PULS:DCYC?"), false,
+                                  QStringLiteral("hub-duty"));
+            break;
+        default:
+            m_pump->requestLatest(kGenOutTag, QStringLiteral("OUTP?"), false,
+                                  QStringLiteral("hub-out"));
+            break;
+        }
+    }
+}
+
+void RemoteHub::onPumpReply(int tag, const QString &text, const QByteArray &raw)
+{
+    Q_UNUSED(raw);
+    const QString value = text.trimmed();
+    switch (tag) {
+    case kModeTag: {
+        const QString mode = value.toUpper();
+        if (mode != QLatin1String("SCOP") && mode != QLatin1String("DMM")
+            && mode != QLatin1String("GEN"))
+            return;
+        if (mode == m_mode)
+            return;
+        m_mode = mode;
+        m_dmm = DmmState();
+        for (bool &known : m_genKnown)
+            known = false;
+        emit instrumentChanged();
+        break;
+    }
+    case kDmmTag: {
+        const QStringList p = value.split(QLatin1Char(','));
+        if (p.size() < 10)
+            return;
+        bool fnOk = false;
+        bool valueOk = false;
+        bool healthOk = false;
+        const int function = p.at(0).toInt(&fnOk);
+        const double primary = p.at(1).toDouble(&valueOk);
+        const int health = p.at(2).toInt(&healthOk);
+        if (!fnOk || !healthOk)
+            return;
+        m_dmm.function = function;
+        m_dmm.value = primary;
+        m_dmm.valid = valueOk && std::isfinite(primary) && health == 0;
+        m_dmm.health = health;
+        m_dmm.secondary = p.at(3).toDouble();
+        m_dmm.quantity = p.at(4).toInt();
+        m_dmm.range = p.at(5).toInt();
+        m_dmm.autoRange = p.at(6).toInt() != 0;
+        m_dmm.hold = p.at(7).toInt() != 0;
+        m_dmm.rel = p.at(8).toInt() != 0;
+        m_dmm.seq = p.at(9).toLongLong();
+        m_dmm.stampMs = m_clock.elapsed();
+        emit instrumentChanged();
+        break;
+    }
+    case kGenShapeTag:
+        m_genShape = value.toUpper();
+        m_genKnown[0] = true;
+        emit instrumentChanged();
+        break;
+    case kGenFreqTag: {
+        bool ok = false;
+        const double hz = value.toDouble(&ok);
+        if (!ok || !std::isfinite(hz) || hz <= 0.0)
+            return;
+        m_genFreq = hz;
+        m_genKnown[1] = true;
+        emit instrumentChanged();
+        break;
+    }
+    case kGenDutyTag: {
+        bool ok = false;
+        const double duty = value.toDouble(&ok);
+        if (!ok || !std::isfinite(duty))
+            return;
+        m_genDuty = duty;
+        m_genKnown[2] = true;
+        emit instrumentChanged();
+        break;
+    }
+    case kGenOutTag:
+        if (value != QLatin1String("0") && value != QLatin1String("1"))
+            return;
+        m_genOutput = value == QLatin1String("1");
+        m_genKnown[3] = true;
+        emit instrumentChanged();
+        break;
+    default:
+        break;
+    }
 }
 
 void RemoteHub::onFrame(const WaveFrame &f)
@@ -123,7 +264,45 @@ QStringList RemoteHub::opNames()
             QStringLiteral("timebase.set"), QStringLiteral("trigger.set"),
             QStringLiteral("run.set"),      QStringLiteral("run"),
             QStringLiteral("stop"),         QStringLiteral("single"),
-            QStringLiteral("autoscale"),    QStringLiteral("center")};
+            QStringLiteral("autoscale"),    QStringLiteral("center"),
+            QStringLiteral("dmm.set"),      QStringLiteral("generator.set")};
+}
+
+QJsonObject RemoteHub::instrument() const
+{
+    QJsonObject r;
+    r.insert(QStringLiteral("mode"),
+             m_mode == QLatin1String("DMM") ? QStringLiteral("dmm")
+             : m_mode == QLatin1String("GEN") ? QStringLiteral("gen")
+                                              : QStringLiteral("scope"));
+    QJsonObject dmm;
+    const bool fresh = m_dmm.stampMs >= 0 && m_clock.elapsed() - m_dmm.stampMs < 1500;
+    dmm.insert(QStringLiteral("valid"), m_dmm.valid && fresh);
+    dmm.insert(QStringLiteral("function"), m_dmm.function);
+    dmm.insert(QStringLiteral("health"), m_dmm.health);
+    dmm.insert(QStringLiteral("auto"), m_dmm.autoRange);
+    dmm.insert(QStringLiteral("hold"), m_dmm.hold);
+    dmm.insert(QStringLiteral("rel"), m_dmm.rel);
+    dmm.insert(QStringLiteral("seq"), double(m_dmm.seq));
+    if (m_dmm.valid && fresh) {
+        dmm.insert(QStringLiteral("value"), clean(m_dmm.value));
+        dmm.insert(QStringLiteral("secondary"), clean(m_dmm.secondary));
+        dmm.insert(QStringLiteral("quantity"), m_dmm.quantity);
+        dmm.insert(QStringLiteral("range"), m_dmm.range);
+    }
+    r.insert(QStringLiteral("dmm"), dmm);
+
+    QJsonObject gen;
+    if (m_genKnown[0])
+        gen.insert(QStringLiteral("shape"), m_genShape);
+    if (m_genKnown[1])
+        gen.insert(QStringLiteral("frequency"), clean(m_genFreq));
+    if (m_genKnown[2])
+        gen.insert(QStringLiteral("duty"), clean(m_genDuty));
+    if (m_genKnown[3])
+        gen.insert(QStringLiteral("output"), m_genOutput);
+    r.insert(QStringLiteral("gen"), gen);
+    return r;
 }
 
 QString RemoteHub::leaseOwner() const
@@ -282,7 +461,80 @@ QJsonObject RemoteHub::execute(const QString &clientId, const QString &op,
         r.insert(QStringLiteral("expires_ms"), kLeaseMs);
         return ok(r);
     }
-    if (op == QLatin1String("measure.get")) {
+    QJsonObject result;
+    if (op == QLatin1String("dmm.set")) {
+        QVector<QString> commands;
+        if (args.contains(QStringLiteral("auto"))) {
+            bool on = false;
+            if (!boolArg(args, QStringLiteral("auto"), &on))
+                return error(BadArgument, QStringLiteral("auto must be true or false"));
+            commands.append(QStringLiteral("AUTO %1").arg(on ? 1 : 0));
+        }
+        if (args.contains(QStringLiteral("hold"))) {
+            bool on = false;
+            if (!boolArg(args, QStringLiteral("hold"), &on))
+                return error(BadArgument, QStringLiteral("hold must be true or false"));
+            commands.append(QStringLiteral("SYST:DMM:HOLD %1").arg(on ? 1 : 0));
+        }
+        if (args.contains(QStringLiteral("rel"))) {
+            bool on = false;
+            if (!boolArg(args, QStringLiteral("rel"), &on))
+                return error(BadArgument, QStringLiteral("rel must be true or false"));
+            commands.append(QStringLiteral("SYST:DMM:REL %1").arg(on ? 1 : 0));
+        }
+        if (commands.isEmpty())
+            return error(BadArgument,
+                         QStringLiteral("give at least one of auto, hold, rel"));
+        QJsonObject refusal;
+        if (!takeWrite(client, &refusal))
+            return refusal;
+        for (const QString &command : commands)
+            m_pump->sendCommand(command);
+        result.insert(QStringLiteral("accepted"), true);
+        emit wrote(client, op);
+        return ok(result);
+    } else if (op == QLatin1String("generator.set")) {
+        QVector<QString> commands;
+        if (args.contains(QStringLiteral("frequency"))) {
+            double hz = 0.0;
+            if (!numberArg(args, QStringLiteral("frequency"), &hz) || hz <= 0.0)
+                return error(BadArgument, QStringLiteral("frequency must be positive"));
+            commands.append(QStringLiteral("SOUR:FREQ %1").arg(hz, 0, 'f', 3));
+        }
+        if (args.contains(QStringLiteral("shape"))) {
+            const QString shape = args.value(QStringLiteral("shape")).toString().trimmed().toUpper();
+            if (!QStringList{QStringLiteral("SIN"), QStringLiteral("SQU"), QStringLiteral("TRI"),
+                             QStringLiteral("HALF"), QStringLiteral("POS"),
+                             QStringLiteral("RAMP")}
+                     .contains(shape))
+                return error(BadArgument,
+                             QStringLiteral("shape is SIN, SQU, TRI, HALF, POS or RAMP"));
+            commands.append(QStringLiteral("SOUR:FUNC %1").arg(shape));
+        }
+        if (args.contains(QStringLiteral("duty"))) {
+            double duty = 0.0;
+            if (!numberArg(args, QStringLiteral("duty"), &duty) || duty < 0.0 || duty > 100.0)
+                return error(BadArgument, QStringLiteral("duty must be 0 to 100"));
+            commands.append(QStringLiteral("SOUR:PULS:DCYC %1").arg(duty, 0, 'f', 1));
+        }
+        if (args.contains(QStringLiteral("output"))) {
+            bool on = false;
+            if (!boolArg(args, QStringLiteral("output"), &on))
+                return error(BadArgument, QStringLiteral("output must be true or false"));
+            commands.append(QStringLiteral("OUTP %1").arg(on ? 1 : 0));
+        }
+        if (commands.isEmpty())
+            return error(BadArgument,
+                         QStringLiteral("give at least one of frequency, shape, duty, output"));
+        QJsonObject refusal;
+        if (!takeWrite(client, &refusal))
+            return refusal;
+        for (const QString &command : commands)
+            m_pump->sendCommand(command);
+        result.insert(QStringLiteral("accepted"), true);
+        emit wrote(client, op);
+        return ok(result);
+    } else if (op == QLatin1String("measure.get")) {
         int only = 0;
         if (args.contains(QStringLiteral("channel"))
             && (!intArg(args, QStringLiteral("channel"), &only) || only < 0 || only > 2))
@@ -317,7 +569,6 @@ QJsonObject RemoteHub::execute(const QString &clientId, const QString &op,
     if (!opNames().contains(op))
         return error(UnknownOp, QStringLiteral("unknown op: %1").arg(op));
 
-    QJsonObject result;
     if (op == QLatin1String("channel.set")) {
         int ch = 0;
         if (!intArg(args, QStringLiteral("channel"), &ch) || ch < 1 || ch > 2)

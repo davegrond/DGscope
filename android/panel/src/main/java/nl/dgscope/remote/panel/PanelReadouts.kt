@@ -168,15 +168,18 @@ private fun Reading(label: String, value: String, selected: Boolean, modifier: M
 }
 
 /**
- * The marker keys and the test key. They are the same size as every other key,
- * so a later row can hold more keys without a new size.
+ * The marker, view and test keys. They are the same size as every other key,
+ * so the row can hold five without a new size.
  */
 @Composable
 fun PanelMarkers(
     markersOn: Boolean,
     testOn: Boolean,
+    view: PlotView,
     onToggle: () -> Unit,
     onPlace: () -> Unit,
+    onFft: () -> Unit,
+    onMath: () -> Unit,
     onTest: () -> Unit,
 ) {
     Row(
@@ -185,9 +188,8 @@ fun PanelMarkers(
             .padding(horizontal = 12.dp)
             .padding(top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Spacer(Modifier.weight(0.5f))
         ScopeKey(
             "MARKER",
             onClick = onToggle,
@@ -196,14 +198,36 @@ fun PanelMarkers(
             activeText = ScopeColors.ActiveText,
             activeEdge = ScopeColors.Accent,
             height = 44.dp,
-            fontSize = 10.sp,
+            fontSize = 9.sp,
             modifier = Modifier.weight(1f),
         )
         ScopeKey(
             "PLAATS",
             onClick = onPlace,
             height = 44.dp,
-            fontSize = 10.sp,
+            fontSize = 9.sp,
+            modifier = Modifier.weight(1f),
+        )
+        ScopeKey(
+            "FFT",
+            onClick = onFft,
+            active = view == PlotView.Spectrum,
+            activeColor = ScopeColors.Accent,
+            activeText = ScopeColors.ActiveText,
+            activeEdge = ScopeColors.Accent,
+            height = 44.dp,
+            fontSize = 9.sp,
+            modifier = Modifier.weight(1f),
+        )
+        ScopeKey(
+            "MATH",
+            onClick = onMath,
+            active = view == PlotView.Math,
+            activeColor = ScopeColors.Run,
+            activeText = ScopeColors.ActiveText,
+            activeEdge = ScopeColors.Run,
+            height = 44.dp,
+            fontSize = 9.sp,
             modifier = Modifier.weight(1f),
         )
         ScopeKey(
@@ -214,9 +238,8 @@ fun PanelMarkers(
             activeText = ScopeColors.ActiveText,
             activeEdge = ScopeColors.Run,
             height = 44.dp,
-            fontSize = 10.sp,
+            fontSize = 9.sp,
             modifier = Modifier.weight(1f),
         )
-        Spacer(Modifier.weight(0.5f))
     }
 }

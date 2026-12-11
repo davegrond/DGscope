@@ -50,6 +50,7 @@ RemoteApi::RemoteApi(RemoteHub *hub, QObject *parent)
     connect(m_hub, &RemoteHub::frameArrived, this, &RemoteApi::onFrame);
     connect(m_hub, &RemoteHub::stateChanged, this, &RemoteApi::onState);
     connect(m_hub, &RemoteHub::measReady, this, &RemoteApi::onMeas);
+    connect(m_hub, &RemoteHub::instrumentChanged, this, &RemoteApi::onInstrument);
 }
 
 QStringList RemoteApi::clientNames() const
@@ -176,6 +177,7 @@ void RemoteApi::onHello(Client *client, const QJsonObject &message)
     welcome.insert(QStringLiteral("proto"), 1);
     welcome.insert(QStringLiteral("device"), deviceInfo());
     welcome.insert(QStringLiteral("settings"), m_hub ? m_hub->settings() : QJsonObject());
+    welcome.insert(QStringLiteral("instrument"), m_hub ? m_hub->instrument() : QJsonObject());
     welcome.insert(QStringLiteral("streams"),
                    QJsonArray{QStringLiteral("frame"), QStringLiteral("state"),
                               QStringLiteral("meas")});
@@ -219,6 +221,7 @@ void RemoteApi::onSubscribe(Client *client, const QJsonObject &message)
         QJsonObject state;
         state.insert(QStringLiteral("type"), QStringLiteral("state"));
         state.insert(QStringLiteral("settings"), m_hub->settings());
+        state.insert(QStringLiteral("instrument"), m_hub->instrument());
         send(client, state);
     }
 }
@@ -253,7 +256,21 @@ void RemoteApi::onCommand(Client *client, const QJsonObject &message)
         QJsonObject state;
         state.insert(QStringLiteral("type"), QStringLiteral("state"));
         state.insert(QStringLiteral("settings"), m_hub->settings());
+        state.insert(QStringLiteral("instrument"), m_hub->instrument());
         send(client, state);
+    }
+}
+
+void RemoteApi::onInstrument()
+{
+    if (!m_hub || m_clients.isEmpty())
+        return;
+    QJsonObject message;
+    message.insert(QStringLiteral("type"), QStringLiteral("instrument"));
+    message.insert(QStringLiteral("instrument"), m_hub->instrument());
+    for (Client *client : m_clients) {
+        if (client->subscribed && client->streams.contains(QStringLiteral("state")))
+            send(client, message);
     }
 }
 
@@ -323,6 +340,7 @@ void RemoteApi::broadcastState()
     QJsonObject message;
     message.insert(QStringLiteral("type"), QStringLiteral("state"));
     message.insert(QStringLiteral("settings"), m_hub->settings());
+    message.insert(QStringLiteral("instrument"), m_hub->instrument());
     for (Client *client : m_clients) {
         if (!client->subscribed || !client->streams.contains(QStringLiteral("state")))
             continue;

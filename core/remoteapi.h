@@ -84,6 +84,7 @@ private:
     void onFrame(const WaveFrame &frame);
     void onState(const DeviceState &state);
     void onMeas(int channel, const meas::Result &result);
+    void onInstrument();
     void drop(Client *client);
     QJsonObject deviceInfo() const;
     static QJsonObject measValues(const meas::Result &result);

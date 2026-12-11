@@ -27,6 +27,7 @@ class RemoteClient(private val listener: Listener) : ScopeCommands {
         fun onWelcome(settings: Settings)
         fun onFrame(frame: Frame)
         fun onSettings(settings: Settings)
+        fun onInstrument(instrument: Instrument) {}
         fun onMeasurements(channel: Int, values: Map<String, Double>)
         fun onAck(ok: Boolean, message: String?)
         fun onStatus(text: String, connected: Boolean)
@@ -143,6 +144,9 @@ class RemoteClient(private val listener: Listener) : ScopeCommands {
         when (message.optString("type")) {
             "welcome" -> {
                 val settings = parseSettings(message.optJSONObject("settings"))
+                parseInstrument(message.optJSONObject("instrument"))?.let { instrument ->
+                    main.post { listener.onInstrument(instrument) }
+                }
                 main.post { listener.onWelcome(settings) }
                 report("connected", true)
                 val streams = JSONArray().put("frame").put("state").put("meas")
@@ -161,7 +165,16 @@ class RemoteClient(private val listener: Listener) : ScopeCommands {
 
             "state" -> {
                 val settings = parseSettings(message.optJSONObject("settings"))
+                parseInstrument(message.optJSONObject("instrument"))?.let { instrument ->
+                    main.post { listener.onInstrument(instrument) }
+                }
                 main.post { listener.onSettings(settings) }
+            }
+
+            "instrument" -> {
+                parseInstrument(message.optJSONObject("instrument"))?.let { instrument ->
+                    main.post { listener.onInstrument(instrument) }
+                }
             }
 
             "meas" -> {

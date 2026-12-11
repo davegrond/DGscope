@@ -132,12 +132,101 @@ fun parseMeasurements(json: JSONObject): Map<String, Double> {
     return out
 }
 
+/** The meter's mode. The phone follows it; it never switches the meter. */
+enum class MeterMode { Scope, Dmm, Gen }
+
+/** One multimeter reading, as SYST:DMM:RES? reports it. */
+class DmmReading(
+    val valid: Boolean,
+    val function: Int,
+    val value: Double,
+    val health: Int,
+    val secondary: Double,
+    val quantity: Int,
+    val range: Int,
+    val autoRange: Boolean,
+    val hold: Boolean,
+    val rel: Boolean,
+    val seq: Long,
+)
+
+/** The generator settings that the meter confirms. A missing field is null. */
+class GeneratorState(
+    val shape: String?,
+    val frequency: Double?,
+    val duty: Double?,
+    val output: Boolean?,
+)
+
+class Instrument(
+    val mode: MeterMode,
+    val dmm: DmmReading,
+    val gen: GeneratorState,
+)
+
+fun parseInstrument(json: JSONObject?): Instrument? {
+    if (json == null) return null
+    val mode = when (json.optString("mode")) {
+        "dmm" -> MeterMode.Dmm
+        "gen" -> MeterMode.Gen
+        else -> MeterMode.Scope
+    }
+    val d = json.optJSONObject("dmm")
+    val dmm = DmmReading(
+        valid = d?.optBoolean("valid", false) ?: false,
+        function = d?.optInt("function", -1) ?: -1,
+        value = d?.optDouble("value", Double.NaN) ?: Double.NaN,
+        health = d?.optInt("health", -1) ?: -1,
+        secondary = d?.optDouble("secondary", Double.NaN) ?: Double.NaN,
+        quantity = d?.optInt("quantity", 0) ?: 0,
+        range = d?.optInt("range", 0) ?: 0,
+        autoRange = d?.optBoolean("auto", false) ?: false,
+        hold = d?.optBoolean("hold", false) ?: false,
+        rel = d?.optBoolean("rel", false) ?: false,
+        seq = d?.optLong("seq", 0L) ?: 0L,
+    )
+    val g = json.optJSONObject("gen")
+    val gen = GeneratorState(
+        shape = g?.optString("shape")?.takeIf { it.isNotEmpty() },
+        frequency = g?.optDouble("frequency", Double.NaN)?.takeIf { !it.isNaN() },
+        duty = g?.optDouble("duty", Double.NaN)?.takeIf { !it.isNaN() },
+        output = if (g != null && g.has("output")) g.optBoolean("output") else null,
+    )
+    return Instrument(mode, dmm, gen)
+}
+
 private fun prefix(abs: Double): Pair<Double, String> = when {
     abs == 0.0 -> 1.0 to ""
     abs >= 1.0 -> 1.0 to ""
     abs >= 1e-3 -> 1e3 to "m"
     abs >= 1e-6 -> 1e6 to "µ"
     else -> 1e9 to "n"
+}
+
+/** A reading with an SI prefix and five digits, like the meter's own display. */
+fun formatReading(value: Double?, unit: String): String {
+    if (value == null || value.isNaN() || value.isInfinite()) return "–"
+    val a = abs(value)
+    val factor: Double
+    val prefix: String
+    when {
+        a >= 1e9 -> { factor = 1e-9; prefix = "G" }
+        a >= 1e6 -> { factor = 1e-6; prefix = "M" }
+        a >= 1e3 -> { factor = 1e-3; prefix = "k" }
+        a >= 1.0 || a == 0.0 -> { factor = 1.0; prefix = "" }
+        a >= 1e-3 -> { factor = 1e3; prefix = "m" }
+        a >= 1e-6 -> { factor = 1e6; prefix = "µ" }
+        a >= 1e-9 -> { factor = 1e9; prefix = "n" }
+        else -> { factor = 1e12; prefix = "p" }
+    }
+    val scaled = value * factor
+    val digits = when {
+        a == 0.0 -> 0
+        abs(scaled) >= 100.0 -> 2
+        abs(scaled) >= 10.0 -> 3
+        else -> 4
+    }
+    return String.format(Locale.US, "%.${digits}f %s%s", scaled, prefix, unit)
 }
 
 /** A value with an SI prefix, like the desktop readouts. */
@@ -202,6 +291,18 @@ val TimeLadder = listOf(
     100e-3, 200e-3, 500e-3,
     1.0, 2.0, 5.0, 10.0, 20.0,
 )
+
+/** Generator frequencies the phone steps through, 0.1 Hz to 1 MHz. */
+val GenLadder = buildList {
+    var decade = 0.1
+    while (decade <= 1e6) {
+        for (step in listOf(1.0, 2.0, 5.0)) {
+            val value = decade * step
+            if (value <= 1e6) add(value)
+        }
+        decade *= 10.0
+    }
+}
 
 /** Steps to the next value on the ladder near [current]. */
 fun ladderStep(current: Double, direction: Int, ladder: List<Double>): Double {

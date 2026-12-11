@@ -21,16 +21,19 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import nl.dgscope.remote.MeterMode
 import nl.dgscope.remote.RemoteState
 import nl.dgscope.remote.ScopeColors
 import nl.dgscope.remote.ScopeKey
 
-/** The name, the link lamp, the chalk key and the power key. */
+/** The name, the link lamp, the mode, the chalk key and the power key. */
 @Composable
 fun PanelHeader(
     state: RemoteState,
     virtual: Boolean,
+    mode: MeterMode,
     notesOn: Boolean,
+    notesEnabled: Boolean,
     onNotes: () -> Unit,
     onPower: () -> Unit,
 ) {
@@ -61,8 +64,10 @@ fun PanelHeader(
             Text(
                 when {
                     virtual -> "VIRTUAL"
-                    state.connected -> "LIVE"
-                    else -> "GEEN LINK"
+                    !state.connected -> "GEEN LINK"
+                    mode == MeterMode.Dmm -> "DMM"
+                    mode == MeterMode.Gen -> "GEN"
+                    else -> "LIVE"
                 },
                 color = if (virtual || state.connected) ScopeColors.Run else ScopeColors.TextDim,
                 fontSize = 9.sp,
@@ -79,17 +84,19 @@ fun PanelHeader(
             maxLines = 1,
             modifier = Modifier.width(64.dp),
         )
-        ScopeKey(
-            "✎",
-            onClick = onNotes,
-            active = notesOn,
-            activeColor = ScopeColors.Accent,
-            activeText = ScopeColors.ActiveText,
-            activeEdge = ScopeColors.Accent,
-            height = 32.dp,
-            fontSize = 15.sp,
-            modifier = Modifier.width(38.dp),
-        )
+        if (notesEnabled) {
+            ScopeKey(
+                "✎",
+                onClick = onNotes,
+                active = notesOn,
+                activeColor = ScopeColors.Accent,
+                activeText = ScopeColors.ActiveText,
+                activeEdge = ScopeColors.Accent,
+                height = 32.dp,
+                fontSize = 15.sp,
+                modifier = Modifier.width(38.dp),
+            )
+        }
         ScopeKey(
             "⏻",
             onClick = onPower,

@@ -23,6 +23,11 @@ Version 1.50 already made the first move: the rate line shows what the meter
 makes and what the app receives, and the stream closes when the app leaves the
 screen.
 
+Version 1.51 puts points 1, 4 and 5 in the app: A and B drag and snap by hand,
+the DMM and generator have their own screens, and the FFT and math views run on
+the phone from the frame that is already there. The remaining points stay as
+written below.
+
 ## 1. Markers by hand
 
 **Today.** MARKER only switches the lines on or off, and PLAATS guesses a pair

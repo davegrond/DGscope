@@ -42,10 +42,27 @@ The app hides the system bars and keeps the screen on.
 - **Markers**: MARKER switches two time markers on or off and PLAATS places
   them again. Auto place puts A and B one period apart on the chosen channel:
   the first two crossings of the trigger level in the trigger direction, or the
-  measured period when the trace has no two crossings. The plot shows the lines
-  with A and B, a shaded band and the time between them; the marker row shows
-  the time, the frequency that belongs to it and the change on both channels.
-  A new channel or time base places them again.
+  measured period when the trace has no two crossings. A drag that starts in
+  the strip under the top edge grabs A or B, snaps it to the nearest sample and
+  gives a short tick; a drag anywhere else still moves the trace. The labels
+  show the time at each line, and the plot shows `ΔT`, `1/ΔT` and `ΔV` for CH1
+  and CH2. A and B stay where the finger puts them while the frames run; a new
+  channel or time base places the pair again.
+- **Spectrum**: the FFT key shows the spectrum of the chosen channel from the
+  frame that is already on screen. It uses a Hann window and a zero-padded
+  power-of-two block, with the peak in Hz and V. A tap switches between dBV and
+  a linear scale. CH1/CH2 picks the source.
+- **Math**: the MATH key draws CH1+CH2, CH1−CH2 or −CH1 with its own V/div that
+  fits the trace. A tap walks through the three traces.
+- **DMM**: when the meter is in DMM mode the phone shows the same mode: one
+  large reading with its unit and function, a short trend, the health warning,
+  the secondary frequency and AUTO, HOLD and REL keys. The phone follows the
+  meter; it does not switch the mode.
+- **Generator**: when the meter is in GEN mode the phone shows the shape, the
+  frequency, the duty of a square wave and the output state, with a preview.
+  GOLF walks the shapes, − and + step the frequency on a 1-2-5 ladder, and the
+  output key switches the output. Every value shown is the one the meter
+  confirms.
 - **Chalk**: the chalk key (✎) sends `stop`, then opens a white layer over the
   plot. Drag to draw, pick the eraser to cut strokes away, × clears the layer
   and KLAAR closes it. The meter stays stopped after a note; press START to run
@@ -57,9 +74,11 @@ The app hides the system bars and keeps the screen on.
   and a lost socket comes back with a growing wait.
 
 Protocol: WebSocket at `/api/v1/ws` with `hello` → `welcome`, then
-`sub`, `frame`, `state`, `meas` and `cmd`/`ack`. Pairing is a `POST` to
-`/api/v1/pair`. The desktop side lives in `core/remoteserver.cpp`,
-`core/remoteapi.cpp` and `core/remotehub.cpp`.
+`sub`, `frame`, `state`, `instrument`, `meas` and `cmd`/`ack`. The
+`instrument` message carries the meter mode and the DMM or generator values
+that belong to it; `dmm.set` and `generator.set` are the matching writes.
+Pairing is a `POST` to `/api/v1/pair`. The desktop side lives in
+`core/remoteserver.cpp`, `core/remoteapi.cpp` and `core/remotehub.cpp`.
 
 ## Build
 
@@ -106,5 +125,10 @@ The app builds and it ran on the Android 36 emulator against
 lines, the markers with auto place on CH1 and CH2, run and stop, V/div,
 offset, time base, trigger source, sweep and level, the chalk layer and the
 connect dialog.
+
+1.51 adds hand-dragged markers, the FFT and math views, and the DMM and
+generator screens. The DMM and generator screens follow the mode of the meter
+and do not switch it, so a link that re-enumerates on a mode change cannot
+surprise the user.
 
 Not checked yet: a real phone and a real meter.

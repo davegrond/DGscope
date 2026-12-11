@@ -11,6 +11,7 @@ class RemoteState {
     var settings by mutableStateOf<Settings?>(null)
     var frame by mutableStateOf<Frame?>(null)
     var measures by mutableStateOf<Map<Int, Map<String, Double>>>(emptyMap())
+    var instrument by mutableStateOf<Instrument?>(null)
     var message by mutableStateOf<String?>(null)
     var notice by mutableStateOf<String?>(null) // short "done" line for a button
 }

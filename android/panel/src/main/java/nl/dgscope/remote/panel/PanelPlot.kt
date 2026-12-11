@@ -10,13 +10,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -24,8 +24,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -38,6 +38,11 @@ import kotlinx.coroutines.delay
 import nl.dgscope.remote.RemoteState
 import nl.dgscope.remote.ScopeColors
 import nl.dgscope.remote.formatValue
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.log10
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 private const val COLUMNS = 10
 private const val ROWS = 8
@@ -47,8 +52,14 @@ private const val ROWS = 8
 fun PanelPlot(
     state: RemoteState,
     selectedChannel: Int,
+    view: PlotView = PlotView.Time,
+    mathKind: MathKind = MathKind.Sum,
+    fftDb: Boolean = true,
     markers: MarkerPlace? = null,
     markerTime: Double? = null,
+    onMarkers: (MarkerPlace) -> Unit = {},
+    onToggleFftScale: () -> Unit = {},
+    onNextMath: () -> Unit = {},
     onTimeStep: (Int) -> Unit = {},
     onVdivStep: (Int) -> Unit = {},
     onOffset: (Double) -> Unit = {},
@@ -62,10 +73,27 @@ fun PanelPlot(
     val trace = frame?.channels?.firstOrNull { it.channel == selectedChannel }
     val haptic = LocalHapticFeedback.current
 
+    val span = (settings?.timebase ?: 0.0) * 10.0
+    val timeView = view == PlotView.Time
+    val fft = if (view == PlotView.Spectrum) {
+        remember(frame?.seq, selectedChannel, span) { spectrum(frame, selectedChannel, span) }
+    } else {
+        null
+    }
+    val math = if (view == PlotView.Math) {
+        remember(frame?.seq, mathKind) { mathTrace(frame, mathKind) }
+    } else {
+        null
+    }
+    val aTime = markers?.let { if (span > 0.0) (frame?.t0 ?: 0.0) + it.a * span else null }
+    val bTime = markers?.let { if (span > 0.0) (frame?.t0 ?: 0.0) + it.b * span else null }
+    val delta1 = markers?.let { markerDelta(frame, 1, it) }
+    val delta2 = markers?.let { markerDelta(frame, 2, it) }
+
     // A hold and drag on the screen moves the chosen trace up or down. The
     // trace follows the finger at once, and the new position goes out once,
-    // when the finger lifts. A hold that does not move sends nothing and does
-    // not step the time base or the V/div.
+    // when the finger lifts. A drag that starts in the strip under the top
+    // edge grabs A or B instead, snaps to a sample and leaves the trace alone.
     var dragVolts by remember { mutableStateOf(0.0) }
     var sent by remember { mutableStateOf<Double?>(null) }
     val offsetNow = rememberUpdatedState(channel?.offset ?: 0.0)
@@ -74,6 +102,11 @@ fun PanelPlot(
     val sendOffset = rememberUpdatedState(onOffset)
     val tapTime = rememberUpdatedState(onTimeStep)
     val tapVdiv = rememberUpdatedState(onVdivStep)
+    val markerNow = rememberUpdatedState(markers)
+    val traceNow = rememberUpdatedState(trace)
+    val moveMarker = rememberUpdatedState(onMarkers)
+    val toggleFft = rememberUpdatedState(onToggleFftScale)
+    val nextMath = rememberUpdatedState(onNextMath)
 
     // Keep the trace where the finger left it until the frames carry the new
     // position, so it does not jump back while the set travels. A set that the
@@ -83,7 +116,7 @@ fun PanelPlot(
         repeat(30) {
             delay(40)
             val seen = frameOffsetNow.value
-            if (seen != null && kotlin.math.abs(seen - want) < 1e-4) {
+            if (seen != null && abs(seen - want) < 1e-4) {
                 sent = null
                 return@LaunchedEffect
             }
@@ -96,13 +129,43 @@ fun PanelPlot(
     Box(
         modifier
             .background(ScopeColors.Background)
-            .pointerInput(Unit) {
+            .pointerInput(view) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
                     val started = System.currentTimeMillis()
                     val holdMs = viewConfiguration.longPressTimeoutMillis
                     val slop = viewConfiguration.touchSlop
+                    val band = 26.dp.toPx()
+                    val place = markerNow.value
+
+                    // A down in the top strip grabs the nearest marker, also
+                    // when the lines are close together.
+                    var grabbed = -1
+                    if (timeView && place != null && down.position.y <= band) {
+                        val width = size.width.toFloat()
+                        grabbed = if (abs(down.position.x - place.a * width)
+                            <= abs(down.position.x - place.b * width)) 0 else 1
+                    }
+                    var markerA = place?.a ?: 0f
+                    var markerB = place?.b ?: 1f
+                    var lastIndex = -1
+
+                    fun placeMarker() {
+                        val width = size.width.toFloat()
+                        if (width <= 0f) return
+                        val fraction = snapMarker(down.position.x / width, traceNow.value)
+                        val points = traceNow.value?.points ?: 0
+                        val index = if (points > 1) (fraction * (points - 1)).roundToInt() else 0
+                        if (index != lastIndex) {
+                            lastIndex = index
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        if (grabbed == 0) markerA = fraction else markerB = fraction
+                        moveMarker.value(MarkerPlace(markerA, markerB))
+                    }
+                    if (grabbed >= 0) placeMarker()
+
                     var travel = Offset.Zero
                     var moved = false
                     var holding = false
@@ -119,6 +182,27 @@ fun PanelPlot(
                         travel += delta
                         if (travel.getDistance() > slop)
                             moved = true
+                        if (grabbed >= 0) {
+                            if (change.position.x != down.position.x) {
+                                val width = size.width.toFloat()
+                                if (width > 0f) {
+                                    val fraction = snapMarker(
+                                        change.position.x / width,
+                                        traceNow.value,
+                                    )
+                                    val points = traceNow.value?.points ?: 0
+                                    val index = if (points > 1)
+                                        (fraction * (points - 1)).roundToInt() else 0
+                                    if (index != lastIndex) {
+                                        lastIndex = index
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    if (grabbed == 0) markerA = fraction else markerB = fraction
+                                    moveMarker.value(MarkerPlace(markerA, markerB))
+                                }
+                            }
+                            continue
+                        }
                         if (!holding && !moved && System.currentTimeMillis() - started >= holdMs) {
                             holding = true
                             sent = null
@@ -133,21 +217,28 @@ fun PanelPlot(
                             }
                         }
                     }
-                    if (holding) {
+                    if (grabbed >= 0) {
+                        // The marker drag ends with the finger; nothing to send.
+                    } else if (holding) {
                         val vdiv = vdivNow.value
-                        if (kotlin.math.abs(volts) > 0.01 * vdiv) {
+                        if (abs(volts) > 0.01 * vdiv) {
                             val want = offsetNow.value + volts
                             sent = want
                             sendOffset.value(want)
                         }
                         dragVolts = 0.0
                     } else if (!moved && System.currentTimeMillis() - started < holdMs) {
-                        val dx = down.position.x - size.width / 2f
-                        val dy = down.position.y - size.height / 2f
-                        if (kotlin.math.abs(dx) >= kotlin.math.abs(dy))
-                            tapTime.value(if (dx < 0f) -1 else 1)
-                        else
-                            tapVdiv.value(if (dy < 0f) 1 else -1)
+                        if (!timeView) {
+                            if (view == PlotView.Spectrum) toggleFft.value()
+                            else nextMath.value()
+                        } else {
+                            val dx = down.position.x - size.width / 2f
+                            val dy = down.position.y - size.height / 2f
+                            if (abs(dx) >= abs(dy))
+                                tapTime.value(if (dx < 0f) -1 else 1)
+                            else
+                                tapVdiv.value(if (dy < 0f) 1 else -1)
+                        }
                     }
                 }
             },
@@ -178,67 +269,133 @@ fun PanelPlot(
                 )
             }
 
-            frame?.channels?.forEach { trace ->
-                if (!trace.available || trace.points < 1) return@forEach
-                val color = if (trace.channel == 1) ScopeColors.Channel1 else ScopeColors.Channel2
-                val slide = if (trace.channel == selectedChannel) shift else 0.0
-                val base = (trace.offset + slide).toFloat()
-                val vdiv = if (trace.vdiv > 0.0) trace.vdiv.toFloat() else 0.5f
-                val scale = heightPerDiv / vdiv
-                val count = trace.points
+            if (timeView) {
+                frame?.channels?.forEach { line ->
+                    if (!line.available || line.points < 1) return@forEach
+                    val color = if (line.channel == 1) ScopeColors.Channel1 else ScopeColors.Channel2
+                    val slide = if (line.channel == selectedChannel) shift else 0.0
+                    val base = (line.offset + slide).toFloat()
+                    val vdiv = if (line.vdiv > 0.0) line.vdiv.toFloat() else 0.5f
+                    val scale = heightPerDiv / vdiv
+                    val count = line.points
+                    val stepX = if (count > 1) width / (count - 1) else width
+                    val path = Path()
+                    for (i in 0 until count) {
+                        val x = i * stepX
+                        val high = height / 2f - (line.high[i] + base) * scale
+                        val low = height / 2f - (line.low[i] + base) * scale
+                        if (high - low > 1.5f)
+                            drawLine(color, Offset(x, high), Offset(x, low), strokeWidth = 1.2f)
+                        val middle = (high + low) / 2f
+                        if (i == 0) path.moveTo(x, middle) else path.lineTo(x, middle)
+                    }
+                    drawPath(path, color, style = Stroke(width = 2f))
+                }
+
+                if (settings != null) {
+                    val source = settings.trigger.source
+                    val sourceTrace = frame?.channels?.firstOrNull { it.channel == source }
+                    val sourceChannel = settings.channels.firstOrNull { it.channel == source }
+                    val vdiv = (sourceTrace?.vdiv ?: sourceChannel?.vdiv ?: 0.5).toFloat()
+                    if (vdiv > 0f) {
+                        val slide = if (settings.trigger.source == selectedChannel) shift else 0.0
+                        val offset = ((sourceTrace?.offset ?: sourceChannel?.offset ?: 0.0) + slide).toFloat()
+                        val y = (height / 2f - (settings.trigger.level.toFloat() + offset) * (heightPerDiv / vdiv))
+                            .coerceIn(7f, height - 7f)
+                        val color = if (source == 1) ScopeColors.Channel1 else ScopeColors.Channel2
+                        val left = Path().apply {
+                            moveTo(2f, y - 6f); lineTo(10f, y); lineTo(2f, y + 6f); close()
+                        }
+                        val right = Path().apply {
+                            moveTo(width - 2f, y - 6f); lineTo(width - 10f, y); lineTo(width - 2f, y + 6f); close()
+                        }
+                        drawPath(left, color)
+                        drawPath(right, color)
+                    }
+                }
+
+                if (markers != null) {
+                    val xa = markers.a.coerceIn(0f, 1f) * width
+                    val xb = markers.b.coerceIn(0f, 1f) * width
+                    drawRect(
+                        color = ScopeColors.Accent.copy(alpha = 0.07f),
+                        topLeft = Offset(minOf(xa, xb), 0f),
+                        size = Size(abs(xb - xa), height),
+                    )
+                    val dash = PathEffect.dashPathEffect(floatArrayOf(7f, 6f), 0f)
+                    drawLine(ScopeColors.Accent, Offset(xa, 0f), Offset(xa, height), 1.2f, pathEffect = dash)
+                    drawLine(ScopeColors.Accent, Offset(xb, 0f), Offset(xb, height), 1.2f, pathEffect = dash)
+                    val label = android.graphics.Paint().apply {
+                        color = 0xFFC4B5FD.toInt()
+                        textSize = 10.sp.toPx()
+                        isAntiAlias = true
+                    }
+                    val background = android.graphics.Paint().apply {
+                        color = 0xE616121F.toInt()
+                        isAntiAlias = true
+                    }
+                    // The two labels grow away from the pair, so they stay
+                    // readable when A and B sit close together.
+                    val labels = listOf(
+                        "A " + formatValue(aTime, "s") to xa,
+                        "B " + formatValue(bTime, "s") to xb,
+                    )
+                    for ((text, x) in labels) {
+                        val textWidth = label.measureText(text) + 6f
+                        val other = if (x == xa) xb else xa
+                        val left = if (x > other)
+                            minOf(x + 4f, width - textWidth - 2f)
+                        else
+                            maxOf(2f, x - textWidth - 4f)
+                        drawContext.canvas.nativeCanvas.drawRect(
+                            left, 2f, left + textWidth, 15.sp.toPx(), background,
+                        )
+                        drawContext.canvas.nativeCanvas.drawText(text, left + 3f, 12.sp.toPx(), label)
+                    }
+                }
+            } else if (fft != null) {
+                val count = fft.amplitude.size
+                val topDb = if (fftDb)
+                    max(0.0, ceil(20.0 * log10(max(fft.peak, 1e-9)) / 20.0) * 20.0)
+                else 0.0
+                val bottomDb = topDb - 100.0
+                val linearTop = max(fft.peak, 1e-9)
+                val path = Path()
+                for (k in 1 until count) {
+                    val x = (k.toDouble() / (count - 1) * width).toFloat()
+                    val level = fft.amplitude[k].toDouble()
+                    val y = if (fftDb) {
+                        val db = 20.0 * log10(max(level, 1e-12))
+                        val share = ((db - bottomDb) / (topDb - bottomDb)).coerceIn(0.0, 1.0)
+                        (height - share * height * 0.96).toFloat()
+                    } else {
+                        (height - (level / linearTop).coerceIn(0.0, 1.0) * height * 0.96).toFloat()
+                    }
+                    if (k == 1) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                drawPath(path, ScopeColors.Accent, style = Stroke(width = 1.8f))
+                if (fft.peakHz > 0.0) {
+                    val x = (fft.peakHz / max(fft.maxHz, 1e-9)).coerceIn(0.0, 1.0) * width
+                    drawLine(
+                        ScopeColors.Run,
+                        Offset(x.toFloat(), 0f),
+                        Offset(x.toFloat(), height),
+                        1.2f,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 5f), 0f),
+                    )
+                }
+            } else if (math != null) {
+                val count = math.values.size
                 val stepX = if (count > 1) width / (count - 1) else width
-                val line = Path()
+                val scale = heightPerDiv / math.vdiv
+                val path = Path()
                 for (i in 0 until count) {
                     val x = i * stepX
-                    val high = height / 2f - (trace.high[i] + base) * scale
-                    val low = height / 2f - (trace.low[i] + base) * scale
-                    if (high - low > 1.5f) drawLine(color, Offset(x, high), Offset(x, low), strokeWidth = 1.2f)
-                    val middle = (high + low) / 2f
-                    if (i == 0) line.moveTo(x, middle) else line.lineTo(x, middle)
+                    val y = (height / 2f - (math.values[i] + math.offset).toFloat() * scale.toFloat())
+                        .coerceIn(0f, height)
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
                 }
-                drawPath(line, color, style = Stroke(width = 2f))
-            }
-
-            if (settings != null) {
-                val source = settings.trigger.source
-                val trace = frame?.channels?.firstOrNull { it.channel == source }
-                val sourceChannel = settings.channels.firstOrNull { it.channel == source }
-                val vdiv = (trace?.vdiv ?: sourceChannel?.vdiv ?: 0.5).toFloat()
-                if (vdiv > 0f) {
-                    val slide = if (settings.trigger.source == selectedChannel) shift else 0.0
-                    val offset = ((trace?.offset ?: sourceChannel?.offset ?: 0.0) + slide).toFloat()
-                    val y = (height / 2f - (settings.trigger.level.toFloat() + offset) * (heightPerDiv / vdiv))
-                        .coerceIn(7f, height - 7f)
-                    val color = if (source == 1) ScopeColors.Channel1 else ScopeColors.Channel2
-                    val left = Path().apply {
-                        moveTo(2f, y - 6f); lineTo(10f, y); lineTo(2f, y + 6f); close()
-                    }
-                    val right = Path().apply {
-                        moveTo(width - 2f, y - 6f); lineTo(width - 10f, y); lineTo(width - 2f, y + 6f); close()
-                    }
-                    drawPath(left, color)
-                    drawPath(right, color)
-                }
-            }
-
-            if (markers != null) {
-                val xa = markers.a.coerceIn(0f, 1f) * width
-                val xb = markers.b.coerceIn(0f, 1f) * width
-                drawRect(
-                    color = ScopeColors.Accent.copy(alpha = 0.07f),
-                    topLeft = Offset(minOf(xa, xb), 0f),
-                    size = Size(kotlin.math.abs(xb - xa), height),
-                )
-                val dash = PathEffect.dashPathEffect(floatArrayOf(7f, 6f), 0f)
-                drawLine(ScopeColors.Accent, Offset(xa, 0f), Offset(xa, height), 1.2f, pathEffect = dash)
-                drawLine(ScopeColors.Accent, Offset(xb, 0f), Offset(xb, height), 1.2f, pathEffect = dash)
-                val label = android.graphics.Paint().apply {
-                    color = 0xFFC4B5FD.toInt()
-                    textSize = 10.sp.toPx()
-                    isAntiAlias = true
-                }
-                drawContext.canvas.nativeCanvas.drawText("A", xa + 3f, 12.sp.toPx(), label)
-                drawContext.canvas.nativeCanvas.drawText("B", xb + 3f, 12.sp.toPx(), label)
+                drawPath(path, ScopeColors.Run, style = Stroke(width = 2f))
             }
 
             drawRect(color = accent.copy(alpha = 0.45f), style = Stroke(width = 2f))
@@ -249,15 +406,70 @@ fun PanelPlot(
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
-            Text("Vpp " + formatValue(values?.get("vpp"), "V"), color = ScopeColors.Text, fontSize = 11.sp, lineHeight = 13.sp, fontFamily = FontFamily.Monospace)
-            Text(formatValue(values?.get("frequency"), "Hz"), color = ScopeColors.Text, fontSize = 11.sp, lineHeight = 13.sp, fontFamily = FontFamily.Monospace)
-            Text(formatValue(channel?.vdiv, "V"), color = ScopeColors.Text, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+            when (view) {
+                PlotView.Time -> {
+                    Text("Vpp " + formatValue(values?.get("vpp"), "V"), color = ScopeColors.Text, fontSize = 11.sp, lineHeight = 13.sp, fontFamily = FontFamily.Monospace)
+                    Text(formatValue(values?.get("frequency"), "Hz"), color = ScopeColors.Text, fontSize = 11.sp, lineHeight = 13.sp, fontFamily = FontFamily.Monospace)
+                    Text(formatValue(channel?.vdiv, "V"), color = ScopeColors.Text, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                }
+                PlotView.Spectrum -> {
+                    Text(
+                        "FFT CH$selectedChannel",
+                        color = ScopeColors.Accent,
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                    Text(
+                        "PIEK " + formatValue(fft?.peakHz, "Hz"),
+                        color = ScopeColors.Text,
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                    Text(
+                        formatValue(fft?.peak, "V") + (if (fftDb) " · dBV" else " · lin"),
+                        color = ScopeColors.TextDim,
+                        fontSize = 9.sp,
+                        lineHeight = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+                PlotView.Math -> {
+                    Text(
+                        "MATH " + mathKind.label,
+                        color = ScopeColors.Run,
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                    Text(
+                        "Vpp " + formatValue(math?.vpp, "V"),
+                        color = ScopeColors.Text,
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                    Text(
+                        formatValue(math?.vdiv, "V/div"),
+                        color = ScopeColors.TextDim,
+                        fontSize = 9.sp,
+                        lineHeight = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+            }
         }
 
-        if (markers != null) {
+        if (view != PlotView.Time) {
             Text(
-                "MARKER A/B · ΔT " + formatValue(markerTime, "s"),
-                color = ScopeColors.Accent,
+                if (view == PlotView.Spectrum)
+                    "Hann · " + formatValue(fft?.maxHz, "Hz") + " · tik: " + (if (fftDb) "lin" else "dB")
+                else
+                    "tik: volgende math · CH1+CH2, CH1−CH2, −CH1",
+                color = ScopeColors.TextDim,
                 fontSize = 9.sp,
                 lineHeight = 11.sp,
                 fontFamily = FontFamily.Monospace,
@@ -265,13 +477,38 @@ fun PanelPlot(
             )
         }
 
-        Text(
-            "CH$selectedChannel " + formatValue(channel?.vdiv, "V/div") + " · " + formatValue(settings?.timebase, "s"),
-            color = ScopeColors.TextDim,
-            fontSize = 9.sp,
-            lineHeight = 11.sp,
-            fontFamily = FontFamily.Monospace,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 8.dp, vertical = 4.dp),
-        )
+        if (view == PlotView.Time && markers != null) {
+            Column(
+                Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                Text(
+                    "ΔT " + formatValue(markerTime, "s") + " · 1/ΔT " +
+                        formatValue(markerTime?.takeIf { it != 0.0 }?.let { 1.0 / abs(it) }, "Hz"),
+                    color = ScopeColors.Accent,
+                    fontSize = 9.sp,
+                    lineHeight = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                )
+                Text(
+                    "ΔV CH1 " + formatValue(delta1, "V") + " · CH2 " + formatValue(delta2, "V"),
+                    color = ScopeColors.Accent,
+                    fontSize = 9.sp,
+                    lineHeight = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                )
+            }
+        }
+
+        if (view == PlotView.Time) {
+            Text(
+                "CH$selectedChannel " + formatValue(channel?.vdiv, "V/div") + " · " + formatValue(settings?.timebase, "s"),
+                color = ScopeColors.TextDim,
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
     }
 }
