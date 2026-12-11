@@ -33,6 +33,12 @@ The app hides the system bars and keeps the screen on.
 - **Readouts**: Vpp, RMS and FREQ for CH1 and CH2, one line each. The tag of
   the chosen channel is bright and the other tag is grey, so it is never a
   guess which channel the knobs work on.
+- **Rate line**: the strip under the screen shows `BRON`, the new frames per
+  second that the meter makes, and `ONTVANGEN`, the frames per second that
+  reach the app. A lower received rate means the link dropped frames.
+- **Background**: when the app is not visible, it closes the stream and clears
+  the rate line. It opens the link again when it comes back, so a phone that
+  lies down does not keep the meter busy.
 - **Markers**: MARKER switches two time markers on or off and PLAATS places
   them again. Auto place puts A and B one period apart on the chosen channel:
   the first two crossings of the trigger level in the trigger direction, or the

@@ -2,6 +2,7 @@ package nl.dgscope.remote.panel
 
 import android.app.Activity
 import android.content.Context
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -36,11 +37,15 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import nl.dgscope.remote.ChalkBoard
 import nl.dgscope.remote.ConnectPanel
 import nl.dgscope.remote.CrtScreen
+import nl.dgscope.remote.FrameRate
 import nl.dgscope.remote.RemoteClient
 import nl.dgscope.remote.RemoteState
 import nl.dgscope.remote.ScanPanel
@@ -72,6 +77,7 @@ fun PanelApp() {
     var markers by remember { mutableStateOf<MarkerPlace?>(null) }
     var testOn by remember { mutableStateOf(false) }
     val state = remember { RemoteState() }
+    val rate = remember { FrameRate() }
     val meter = remember { VirtualMeter() }
     val activity = LocalContext.current as? Activity
     val scope = rememberCoroutineScope()
@@ -85,6 +91,7 @@ fun PanelApp() {
 
             override fun onFrame(frame: nl.dgscope.remote.Frame) {
                 state.frame = frame
+                rate.add(frame.seq, SystemClock.elapsedRealtime())
             }
 
             override fun onSettings(settings: nl.dgscope.remote.Settings) {
@@ -141,6 +148,44 @@ fun PanelApp() {
 
     LaunchedEffect(Unit) { if (host.isNotEmpty()) client.start(host) }
 
+    // The stream belongs to the screen: a phone that lies down must not pull
+    // frames or keep a socket open. The readout clears at once, and the link
+    // comes back when the app shows again.
+    val lifecycle = (activity as? LifecycleOwner)?.lifecycle
+    val testNow = rememberUpdatedState(testOn)
+    val hostNow = rememberUpdatedState(host)
+    val leftApp = remember { mutableStateOf(false) }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    leftApp.value = true
+                    client.stop()
+                    rate.clear()
+                }
+                Lifecycle.Event.ON_START -> if (leftApp.value) {
+                    leftApp.value = false
+                    if (!testNow.value && hostNow.value.isNotEmpty())
+                        client.start(hostNow.value)
+                }
+                else -> Unit
+            }
+        }
+        lifecycle?.addObserver(observer)
+        onDispose { lifecycle?.removeObserver(observer) }
+    }
+    val inBackground = leftApp.value
+
+    // A link that stopped sending must not keep its last good numbers on
+    // screen: the readout falls back to a dash after a short silence.
+    LaunchedEffect(inBackground) {
+        if (inBackground) return@LaunchedEffect
+        while (true) {
+            delay(1000)
+            rate.tick(SystemClock.elapsedRealtime())
+        }
+    }
+
     LaunchedEffect(state.message) {
         if (state.message != null) {
             delay(4000)
@@ -180,18 +225,22 @@ fun PanelApp() {
         if (testOn) {
             client.stop()
             state.frame = null
+            rate.clear()
             state.settings = meter.settings
             state.measures = meter.measures
-        } else if (host.isNotEmpty()) {
-            client.start(host)
+        } else {
+            rate.clear()
+            if (host.isNotEmpty()) client.start(host)
         }
     }
 
-    LaunchedEffect(testOn) {
-        if (!testOn) return@LaunchedEffect
+    LaunchedEffect(testOn, inBackground) {
+        if (!testOn || inBackground) return@LaunchedEffect
         while (true) {
             state.settings = meter.settings
-            state.frame = meter.frame()
+            val frame = meter.frame()
+            state.frame = frame
+            rate.add(frame.seq, SystemClock.elapsedRealtime())
             state.measures = meter.measures
             delay(100)
         }
@@ -251,7 +300,7 @@ fun PanelApp() {
                         modifier = Modifier.fillMaxWidth().aspectRatio(1.25f),
                     )
             }
-            PanelStrip(state, statusText)
+            PanelStrip(state, statusText, rate)
             Column(Modifier.weight(1f).fillMaxWidth().padding(bottom = 8.dp)) {
                 PanelKnobs(state, commands, selectedChannel, stepVdiv, stepTime)
                 PanelKeys(

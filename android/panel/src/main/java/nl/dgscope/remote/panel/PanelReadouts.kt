@@ -21,6 +21,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
+import nl.dgscope.remote.FrameRate
 import nl.dgscope.remote.RemoteState
 import nl.dgscope.remote.ScopeColors
 import nl.dgscope.remote.ScopeKey
@@ -28,16 +30,17 @@ import nl.dgscope.remote.formatValue
 
 /**
  * The status bar under the screen: the V/div of both channels, the trigger
- * level and one line for every message. All text of the app lands here, so the
- * panel itself stays free of loose labels.
+ * level, the frame rate of the meter and of the app, and one line for every
+ * message. All text of the app lands here, so the panel itself stays free of
+ * loose labels.
  */
 @Composable
-fun PanelStrip(state: RemoteState, text: String?) {
+fun PanelStrip(state: RemoteState, text: String?, rate: FrameRate) {
     val settings = state.settings
     Column(
         Modifier
             .fillMaxWidth()
-            .height(40.dp)
+            .height(52.dp)
             .background(ScopeColors.Panel)
             .padding(horizontal = 10.dp, vertical = 3.dp),
         verticalArrangement = Arrangement.Center,
@@ -58,6 +61,16 @@ fun PanelStrip(state: RemoteState, text: String?) {
                 StripValue("TRIG", formatValue(trigger.level, "V"), ScopeColors.TextDim)
             }
         }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            StripLabel("BRON")
+            StripRate(rate.source)
+            Text("·", color = ScopeColors.TextDim, fontSize = 9.sp, lineHeight = 11.sp)
+            StripLabel("ONTVANGEN")
+            StripRate(rate.received)
+        }
         Text(
             text.orEmpty(),
             color = ScopeColors.TextDim,
@@ -67,6 +80,28 @@ fun PanelStrip(state: RemoteState, text: String?) {
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+@Composable
+private fun StripLabel(text: String) {
+    Text(
+        text,
+        color = ScopeColors.TextDim,
+        fontSize = 8.sp,
+        lineHeight = 10.sp,
+        fontWeight = FontWeight.Bold,
+    )
+}
+
+@Composable
+private fun StripRate(value: Double) {
+    Text(
+        if (value.isNaN()) "–" else String.format(Locale.US, "%.1f fps", value),
+        color = ScopeColors.Text,
+        fontSize = 9.sp,
+        lineHeight = 11.sp,
+        fontFamily = FontFamily.Monospace,
+    )
 }
 
 @Composable
