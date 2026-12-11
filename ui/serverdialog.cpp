@@ -18,6 +18,32 @@ ServerDialog::ServerDialog(QWidget *parent)
     contentLayout()->addWidget(
         new QLabel(label("Laat een AI-client of telefoon meekijken en de scope bedienen."), this));
 
+    // The phone code comes first: it is what most people open this panel for.
+    auto *phoneTitle = new QLabel(label("Telefoon"), this);
+    phoneTitle->setProperty("cls", QStringLiteral("cardTitle"));
+    contentLayout()->addWidget(phoneTitle);
+
+    m_qr = new QLabel(this);
+    m_qr->setObjectName(QStringLiteral("serverQr"));
+    m_qr->setAlignment(Qt::AlignCenter);
+    m_qr->setMinimumSize(232, 232);
+    contentLayout()->addWidget(m_qr);
+    m_qrHint = new QLabel(this);
+    m_qrHint->setWordWrap(true);
+    m_qrHint->setProperty("cls", QStringLiteral("note"));
+    contentLayout()->addWidget(m_qrHint);
+    setConnectInfo(QString(), false); // no server yet: no code to scan
+
+    m_url = new QLabel(this);
+    m_url->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_url->setObjectName(QStringLiteral("serverUrl"));
+    m_url->setWordWrap(true);
+    contentLayout()->addWidget(m_url);
+
+    auto *serverTitle = new QLabel(label("Server"), this);
+    serverTitle->setProperty("cls", QStringLiteral("cardTitle"));
+    contentLayout()->addWidget(serverTitle);
+
     m_enabled = new QCheckBox(label("Server aan"), this);
     m_enabled->setObjectName(QStringLiteral("serverEnabled"));
     contentLayout()->addWidget(m_enabled);
@@ -43,23 +69,6 @@ ServerDialog::ServerDialog(QWidget *parent)
     warning->setWordWrap(true);
     warning->setProperty("cls", QStringLiteral("note"));
     contentLayout()->addWidget(warning);
-
-    m_qr = new QLabel(this);
-    m_qr->setObjectName(QStringLiteral("serverQr"));
-    m_qr->setAlignment(Qt::AlignCenter);
-    m_qr->setMinimumSize(232, 232);
-    contentLayout()->addWidget(m_qr);
-    m_qrHint = new QLabel(this);
-    m_qrHint->setWordWrap(true);
-    m_qrHint->setProperty("cls", QStringLiteral("note"));
-    contentLayout()->addWidget(m_qrHint);
-    setConnectInfo(QString(), false); // no server yet: no code to scan
-
-    m_url = new QLabel(this);
-    m_url->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    m_url->setObjectName(QStringLiteral("serverUrl"));
-    m_url->setWordWrap(true);
-    contentLayout()->addWidget(m_url);
 
     m_clients = new QLabel(label("Geen clients."), this);
     m_clients->setWordWrap(true);

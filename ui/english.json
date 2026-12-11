@@ -1030,5 +1030,15 @@
   "Nog geen opname.": "No capture yet.",
   "Geen periodiek signaal: alleen de vorm.": "No periodic signal: the shape only.",
   "Fase %1° · versterking %2 dB · %3": "Phase %1° · gain %2 dB · %3",
-  "CH1 %1 V/div · CH2 %2 V/div": "CH1 %1 V/div · CH2 %2 V/div"
+  "CH1 %1 V/div · CH2 %2 V/div": "CH1 %1 V/div · CH2 %2 V/div",
+  "Verbinding": "Connection",
+  "Telefoon": "Phone",
+  "MATH en metingen": "MATH and measurements",
+  "Kleuren en helderheid…": "Colours and brightness…",
+  "Serverinstellingen en QR-code…": "Server settings and QR code…",
+  "Schermopname, CSV-bestanden en een PDF-rapport.": "Screenshot, CSV files and a PDF report.",
+  "Apparaatinfo, verbinding controleren, auto verbinden en SCPI-verkeer.": "Device info, connection check, auto connect and SCPI traffic.",
+  "Kies CH1 + CH2 of CH1 − CH2 en welke waarden de meter toont.": "Choose CH1 + CH2 or CH1 − CH2 and which values the meter shows.",
+  "Klik om de server aan of uit te zetten. Rechtsklik voor de instellingen en de QR-code.": "Click to switch the server on or off. Right-click for the settings and the QR code.",
+  "Toon de decoder onder de golfvorm.": "Show the decoder below the waveform."
 }

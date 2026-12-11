@@ -25,18 +25,15 @@ class ControlDock : public QWidget {
     Q_OBJECT
 public:
     explicit ControlDock(QWidget *parent = nullptr);
-    void setFrontSections(QWidget *acquisition, QWidget *horizontal, QWidget *functions, QLabel *detailsTitle);
+    void setFrontSections(QWidget *acquisition, QWidget *horizontal);
     void addTriggerControls(QWidget *controls, QHBoxLayout *actions);
-    enum DetailPage { Overview, Measurements };
     void addTriggerSettings(QWidget *page);
     void showTriggerSettings(bool advanced);
     bool triggerSettingsShown() const;
     void setTriggerCardVisible(bool visible);
-    int addDetailsPage(QWidget *page);
-    void showDetails(int page);
-    void selectDetails(int page);
-    int currentDetails() const;
     void stepLevel(int dir);
+    // The readout card lives in a popover now, outside the front panel.
+    QWidget *scopeReadoutCard() const { return m_readoutCard; }
     bool isCollapsed() const { return m_collapsed; }
     unsigned scopeReadoutMask(int ch) const { return m_visibleScopeReadoutMask[ch]; }
 
@@ -55,7 +52,6 @@ signals:
     void channelSummaryChanged(int channel, const QString &value);
     void displayChannelChanged(int channel, const QString &scale);
     void onlineChanged(bool online);
-    void detailsChanged(int page);
     void scopeReadoutMaskChanged(int ch, unsigned mask);
 
 protected:
@@ -71,6 +67,7 @@ private:
     };
     QWidget *buildTrigCard();
     QWidget *buildScopeReadoutCard();
+    QWidget *m_readoutCard = nullptr;
     void refreshScopeReadouts(int ch);
     unsigned m_scopeReadoutMask[2] = {};
     unsigned m_visibleScopeReadoutMask[2] = {};
@@ -113,7 +110,6 @@ private:
     QPushButton *m_triggerAlign = nullptr;
     QStackedWidget *m_triggerCard = nullptr;
     QVBoxLayout *m_frontLayout = nullptr;
-    QStackedWidget *m_details = nullptr;
     QWidget *m_sumBox = nullptr;
     SumCard m_sumCh[2];
     SumTrig m_sumTrig;

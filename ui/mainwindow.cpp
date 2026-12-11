@@ -593,28 +593,6 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     InstrumentLed::onButton(stabilize);
 
     addToolbarSeparator(tlay);
-    auto *markerH = iconButton(tlay, "markerH", tr("Marker-H"),
-        scopeIcon({{{3,4},{13,4}}, {{3,12},{13,12}}}));
-    auto *markerV = iconButton(tlay, "markerV", tr("Marker-V"),
-        scopeIcon({{{4,3},{4,13}}, {{12,3},{12,13}}}));
-    auto *autoMarkers = iconButton(tlay, "autoPlaceCursors", tr("Auto-Marker"),
-        scopeIcon({{{3,3},{3,13}}, {{13,3},{13,13}}, {{5.5,11},{8,5},{10.5,11}}, {{6.5,9},{9.5,9}}}));
-    auto *markersOff = iconButton(tlay, "markersOff", tr("Marker-Off"),
-        scopeIcon({{{3,3},{3,13}}, {{13,3},{13,13}}, {{5.8,5.8},{10.2,10.2}}, {{10.2,5.8},{5.8,10.2}}}));
-    auto *markerChannel = iconButton(tlay, "markerChannel", tr("Marker-kanaal"), QIcon());
-    markerH->setCheckable(true);
-    markerV->setCheckable(true);
-    InstrumentLed::onButton(markerH);
-    InstrumentLed::onButton(markerV);
-    markerH->setToolTip(tr("Marker-H") + QLatin1Char('\n')
-                       + tr("Plaats twee horizontale spanningsmarkers. Klik eerst voor A en daarna voor B."));
-    markerV->setToolTip(tr("Marker-V") + QLatin1Char('\n')
-                       + tr("Plaats twee verticale tijdmarkers. Klik eerst voor A en daarna voor B."));
-    autoMarkers->setToolTip(tr("Auto-Marker") + QLatin1Char('\n')
-                           + tr("Plaats alle markers op één periode van het zichtbare signaal."));
-    markersOff->setToolTip(tr("Marker-Off") + QLatin1Char('\n') + tr("Markers uit"));
-
-    addToolbarSeparator(tlay);
     m_logicLevels = iconButton(tlay, "logicLevelsButton", tr("Logische niveaus"),
         scopeIcon({{{4,4},{4,12}}, {{4,4},{2,6}}, {{7,12},{9,4}},
                    {{12,4},{15,5},{15,11},{12,12},{10,10},{10,6},{12,4}}}));
@@ -817,6 +795,19 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_connect = iconButton(linkRow, "linkConnect", tr("Verbinden"), connectionIcon(false));
     connect(m_connect, &QPushButton::clicked, this, &MainWindow::toggleConnect);
 
+    addToolbarSeparator(linkRow);
+    // The two function pages that stay in the toolbar: save and connection.
+    auto *saveButton = iconButton(linkRow, "saveButton", tr("Opslaan"),
+        scopeIcon({{{2,2},{12,2},{14,4},{14,14},{2,14},{2,2}},
+                   {{5,2},{5,6},{11,6},{11,2}}, {{5,14},{5,9},{11,9},{11,14}}}));
+    saveButton->setToolTip(tr("Opslaan") + QLatin1Char('\n')
+                           + tr("Schermopname, CSV-bestanden en een PDF-rapport."));
+    m_connectionButton = iconButton(linkRow, "connectionButton", tr("Verbinding"),
+        scopeIcon({{{3,4},{13,4}}, {{3,8},{13,8}}, {{3,12},{13,12}},
+                   {{6,2},{6,6}}, {{10,6},{10,10}}, {{5,10},{5,14}}}));
+    m_connectionButton->setToolTip(tr("Verbinding") + QLatin1Char('\n')
+                                   + tr("Apparaatinfo, verbinding controleren, auto verbinden en SCPI-verkeer."));
+
     m_reTimer = new QTimer(this);
     m_reTimer->setInterval(1500);
     connect(m_reTimer, &QTimer::timeout, this, [this] {
@@ -893,6 +884,15 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
             stopServer();
     });
     updateServerToggle();
+    m_serverToggle->setContextMenuPolicy(Qt::CustomContextMenu);
+    m_serverToggle->setToolTip(tr("MCP-server") + QLatin1Char('\n')
+                               + tr("Klik om de server aan of uit te zetten. Rechtsklik voor de instellingen en de QR-code."));
+    connect(m_serverToggle, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
+        QMenu menu(this);
+        auto *settings = menu.addAction(tr("Serverinstellingen en QR-code…"));
+        if (menu.exec(m_serverToggle->mapToGlobal(pos)) == settings)
+            showServerDialog();
+    });
     m_meterSettingsButton = iconButton(linkRow, "meterSettingsButton", tr("Apparaatmenu’s"),
         scopeIcon({{{2,4},{14,4}}, {{2,8},{14,8}}, {{2,12},{14,12}}, {{5,2},{5,6}}, {{11,6},{11,10}}, {{7,10},{7,14}}}));
     m_meterSettingsButton->setCheckable(true);
@@ -1042,20 +1042,53 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         label->setProperty("scopeSummary", true);
         summary->addWidget(label);
     }
+    // MATH and the marker controls sit with the measurement values: each
+    // button is next to the number it changes. The toolbar keeps its room for
+    // the scope functions.
+    auto *mathButton = new QPushButton(tr("MATH"), bottom);
+    mathButton->setObjectName(QStringLiteral("mathButton"));
+    mathButton->setProperty("cls", QStringLiteral("measMath"));
+    mathButton->setAccessibleName(tr("MATH en metingen"));
+    mathButton->setToolTip(tr("MATH en metingen") + QLatin1Char('\n')
+                           + tr("Kies CH1 + CH2 of CH1 − CH2 en welke waarden de meter toont."));
+    summary->addWidget(mathButton);
     summary->addStretch();
-    auto *measurementDetails = new QPushButton(tr("Meetbalk"), bottom);
-    measurementDetails->setObjectName(QStringLiteral("measurementBarButton"));
-    measurementDetails->setCheckable(true);
-    summary->addWidget(measurementDetails);
+    const auto bottomIcon = [bottom](QHBoxLayout *row, const char *name,
+                                     const QString &label, const QIcon &icon) {
+        auto *button = new ToolbarButton(icon, QString(), bottom);
+        button->setObjectName(QString::fromLatin1(name));
+        button->setAccessibleName(label);
+        button->setToolTip(label);
+        button->setProperty("markerButton", true);
+        button->setIconSize(QSize(theme::kScopeButtonIconSize, theme::kScopeButtonIconSize));
+        button->setFixedSize(theme::kScopeButtonWidth, theme::kScopeButtonHeight);
+        row->addWidget(button);
+        return button;
+    };
+    QPushButton *markerH = bottomIcon(summary, "markerH", tr("Marker-H"),
+        scopeIcon({{{3,4},{13,4}}, {{3,12},{13,12}}}));
+    QPushButton *markerV = bottomIcon(summary, "markerV", tr("Marker-V"),
+        scopeIcon({{{4,3},{4,13}}, {{12,3},{12,13}}}));
+    QPushButton *autoMarkers = bottomIcon(summary, "autoPlaceCursors", tr("Auto-Marker"),
+        scopeIcon({{{3,3},{3,13}}, {{13,3},{13,13}}, {{5.5,11},{8,5},{10.5,11}}, {{6.5,9},{9.5,9}}}));
+    QPushButton *markersOff = bottomIcon(summary, "markersOff", tr("Marker-Off"),
+        scopeIcon({{{3,3},{3,13}}, {{13,3},{13,13}}, {{5.8,5.8},{10.2,10.2}}, {{10.2,5.8},{5.8,10.2}}}));
+    QPushButton *markerChannel = bottomIcon(summary, "markerChannel", tr("Marker-kanaal"), QIcon());
+    markerH->setCheckable(true);
+    markerV->setCheckable(true);
+    InstrumentLed::onButton(markerH);
+    InstrumentLed::onButton(markerV);
+    markerH->setToolTip(tr("Marker-H") + QLatin1Char('\n')
+                       + tr("Plaats twee horizontale spanningsmarkers. Klik eerst voor A en daarna voor B."));
+    markerV->setToolTip(tr("Marker-V") + QLatin1Char('\n')
+                       + tr("Plaats twee verticale tijdmarkers. Klik eerst voor A en daarna voor B."));
+    autoMarkers->setToolTip(tr("Auto-Marker") + QLatin1Char('\n')
+                           + tr("Plaats alle markers op één periode van het zichtbare signaal."));
+    markersOff->setToolTip(tr("Marker-Off") + QLatin1Char('\n') + tr("Markers uit"));
     blay->addLayout(summary);
     m_meas = new MeasBar(bottom);
     blay->addWidget(m_meas);
-    m_meas->hide();
-    connect(measurementDetails, &QPushButton::toggled, this, [](bool visible) {
-        QSettings().setValue(QStringLiteral("window/measurementBar"), visible);
-    });
-    connect(measurementDetails, &QPushButton::toggled, m_meas, &QWidget::setVisible);
-    measurementDetails->setChecked(preferences.value(QStringLiteral("window/measurementBar"), false).toBool());
+    m_meas->show();
     scopeLayout->addWidget(bottom);
     setCentralWidget(centerBox);
     const auto instrumentScreen = [this](const QString &title, const QString &name,
@@ -1352,6 +1385,28 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(m_eyeAct, &QAction::changed, eyeButton, [this, eyeButton] {
         eyeButton->setEnabled(m_eyeAct->isEnabled());
     });
+    // Bode and the decoder are view modes like Eye: a toolbar toggle replaces
+    // their page in the function card.
+    auto *bodeButton = iconButton(tlay, "bodeButton", tr("Bode"),
+        scopeIcon({{{2,13},{2,4}}, {{6,13},{6,7}}, {{10,13},{10,9}}, {{14,13},{14,2}}}));
+    bodeButton->setCheckable(true);
+    bodeButton->setEnabled(m_bodeAct->isEnabled());
+    InstrumentLed::onButton(bodeButton);
+    bodeButton->setToolTip(tr("Bode") + QLatin1Char('\n') + m_bodeAct->toolTip());
+    connect(bodeButton, &QPushButton::toggled, m_bodeAct, &QAction::setChecked);
+    connect(m_bodeAct, &QAction::toggled, bodeButton, &QPushButton::setChecked);
+    connect(m_bodeAct, &QAction::changed, bodeButton, [this, bodeButton] {
+        bodeButton->setEnabled(m_bodeAct->isEnabled());
+    });
+    auto *decoderTopButton = iconButton(tlay, "decoderTopButton", tr("Decoder"),
+        scopeIcon({{{1,8},{3,8},{3,4},{7,4},{7,8},{10,8},{10,4},{14,4},{14,8},{15,8}},
+                   {{2,12},{5,12}}, {{7,12},{9,12}}, {{11,12},{14,12}}}));
+    decoderTopButton->setCheckable(true);
+    InstrumentLed::onButton(decoderTopButton);
+    decoderTopButton->setToolTip(tr("Seriële decoder") + QLatin1Char('\n')
+                                 + tr("Toon de decoder onder de golfvorm."));
+    connect(decoderTopButton, &QPushButton::toggled, m_decoderAct, &QAction::setChecked);
+    connect(m_decoderAct, &QAction::toggled, decoderTopButton, &QPushButton::setChecked);
     for (auto *button : {m_generatorButton, m_multimeterButton, spectrumButton}) {
         button->setProperty("instrumentShortcut", true);
         InstrumentLed::onButton(button);
@@ -1475,64 +1530,10 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         }
     });
 
-    auto *functions = section(QString());
-    auto *functionLayout = qobject_cast<QVBoxLayout *>(functions->layout());
-    functionLayout->setContentsMargins(8, 8, 8, 8);
-    functionLayout->setSpacing(6);
-    auto *functionHeader = new QHBoxLayout;
-    auto *functionLabel = new QLabel(tr("FUNCTIES"), functions);
-    functionLabel->setProperty("cls", QStringLiteral("cardTitle"));
-    functionHeader->addWidget(functionLabel);
-    auto *activeFunction = new QLabel(m_controls);
-    activeFunction->setObjectName(QStringLiteral("activeScopeFunction"));
-    activeFunction->setTextFormat(Qt::PlainText);
-    activeFunction->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-    activeFunction->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    activeFunction->setFixedHeight(23);
-    functionHeader->addStretch(1);
-    functionLayout->addLayout(functionHeader);
-    QHash<int, QString> functionNames;
-    auto *grid = new QGridLayout;
-    grid->setSpacing(4);
-    grid->setAlignment(Qt::AlignHCenter);
-    auto *decoderButton = new QPushButton(tr("Decoder"), functions);
-    decoderButton->setObjectName(QStringLiteral("decoderButton"));
-    decoderButton->setCheckable(true);
-    decoderButton->setProperty("pageSelector", true);
-    connect(decoderButton, &QPushButton::toggled, m_decoderAct, &QAction::setChecked);
-    connect(m_decoderAct, &QAction::toggled, decoderButton, &QPushButton::setChecked);
-    auto *decoderDetails = new QWidget(m_controls);
-    auto *decoderDetailsLayout = new QVBoxLayout(decoderDetails);
-    auto *decoderLocation = new QLabel(tr("De decoderinstellingen staan onder de golfvorm."), decoderDetails);
-    decoderLocation->setWordWrap(true);
-    decoderLocation->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    decoderDetailsLayout->addWidget(decoderLocation);
-    decoderDetailsLayout->addStretch();
-    const int decoderPage = m_controls->addDetailsPage(decoderDetails);
-    functionNames.insert(decoderPage, tr("Decoder"));
-    connect(m_decoderAct, &QAction::toggled, m_controls, [this, decoderPage](bool selected) {
-        if (selected)
-            m_controls->selectDetails(decoderPage);
-        else if (m_controls->currentDetails() == decoderPage)
-            m_controls->selectDetails(ControlDock::Overview);
-    });
-    const auto pageButton = [this, functions, &functionNames, decoderPage](const QString &label, int page) {
-        functionNames.insert(page, label);
-        auto *button = new QPushButton(label, functions);
-        button->setCheckable(true);
-        button->setProperty("pageSelector", true);
-        connect(button, &QPushButton::clicked, m_controls, [this, page, decoderPage] {
-            if (m_controls->currentDetails() == page && m_decoderAct->isChecked())
-                m_controls->selectDetails(decoderPage);
-            else
-                m_controls->showDetails(page);
-        });
-        connect(m_controls, &ControlDock::detailsChanged, button, [button, page](int current) {
-            button->setChecked(current == page);
-        });
-        return button;
-    };
+    // The function card is gone: every page opens in its own popover, from
+    // the toolbar or the measurement row.
     auto *comparison = section(QString());
+
     auto *comparisonLayout = qobject_cast<QVBoxLayout *>(comparison->layout());
     auto *mathRow = new QHBoxLayout;
     auto *math = new QComboBox(comparison);
@@ -1602,13 +1603,14 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     });
     m_view->setMaskTolerance(maskTol->value() / 1000.0);
     comparisonLayout->addLayout(refRow);
-    connect(math, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int mode) {
+    connect(math, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, mathButton](int mode) {
         m_view->setMathMode(mode);
         QSettings().setValue(QStringLiteral("trace/math"), mode);
+        mathButton->setText(mode == 0 ? QStringLiteral("MATH")
+                           : mode == 1 ? QStringLiteral("MATH +") : QStringLiteral("MATH −"));
     });
     math->setCurrentIndex(qBound(0, preferences.value(QStringLiteral("trace/math"), 0).toInt(), 2));
 
-    auto *measureButton = pageButton(tr("Metingen"), ControlDock::Measurements);
     auto *capturePage = section(QString());
     auto *systemPage = section(QString());
     const auto buttonGrid = [](QWidget *page, int columns, int columnWidth) {
@@ -1637,13 +1639,6 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         update();
         return button;
     };
-    auto *bodeRow = new QHBoxLayout;
-    auto *bode = actionButton(comparison, m_bodeAct, tr("Bode"));
-    bode->setMinimumWidth(80);
-    bode->setProperty("pageSelector", true);
-    bodeRow->addWidget(bode);
-    bodeRow->addStretch();
-    comparisonLayout->addLayout(bodeRow);
     comparisonLayout->addStretch();
 
     auto *captureGrid = buttonGrid(capturePage, 2, 108);
@@ -1680,13 +1675,6 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     checkConnection->setToolTip(tr("Controleer poort, IDN, firmware, modus, klok en frames."));
     systemGrid->addWidget(checkConnection, 2, 0, 1, 3);
     connect(checkConnection, &QPushButton::clicked, this, &MainWindow::showConnectionCheck);
-    auto *serverButton = new QPushButton(tr("Server"), systemPage);
-    serverButton->setObjectName(QStringLiteral("serverButton"));
-    serverButton->setFixedHeight(theme::kFunctionControlHeight);
-    serverButton->setToolTip(tr("MCP voor een AI-client en de telefoonpagina op het netwerk."));
-    systemGrid->addWidget(serverButton, 3, 0, 1, 3);
-    connect(serverButton, &QPushButton::clicked, this, &MainWindow::showServerDialog);
-
     auto *viewPage = section(QString());
     auto *viewLayout = qobject_cast<QVBoxLayout *>(viewPage->layout());
     auto *viewTabs = new QHBoxLayout;
@@ -1800,6 +1788,11 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         themeOptions->addAction(option);
         option->setChecked(i == int(theme::selected()));
     }
+    themeMenu->addSeparator();
+    auto *viewSettingsAction = themeMenu->addAction(tr("Kleuren en helderheid…"));
+    connect(viewSettingsAction, &QAction::triggered, this, [this, themeCycle] {
+        showPopover(m_viewPopover, themeCycle);
+    });
     const auto nextThemeIndex = [] {
         return (int(theme::selected()) + 1) % int(theme::Mode::Count);
     };
@@ -1874,13 +1867,37 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         QSettings().setValue(QStringLiteral("appearance/theme"), index);
         updateThemeTip();
     });
-    m_controls->setFrontSections(acquisition, m_horiz, functions, activeFunction);
-    auto *comparisonButton = pageButton(tr("MATH en Bode"), m_controls->addDetailsPage(comparison));
-    auto *captureButton = pageButton(tr("Opslaan"), m_controls->addDetailsPage(capturePage));
-    captureButton->setObjectName(QStringLiteral("frontCapturePage"));
-    auto *systemButton = pageButton(tr("Systeem"), m_controls->addDetailsPage(systemPage));
-    systemButton->setObjectName(QStringLiteral("frontSystemPage"));
-    auto *viewButton = pageButton(tr("Weergave"), m_controls->addDetailsPage(viewPage));
+    m_controls->setFrontSections(acquisition, m_horiz);
+
+    // One popover per page. MATH also holds the readout choice, so the old
+    // Metingen page has a home.
+    if (auto *layout = qobject_cast<QVBoxLayout *>(comparison->layout())) {
+        if (auto *readouts = m_controls->scopeReadoutCard()) {
+            readouts->setParent(comparison);
+            readouts->show();
+            layout->insertWidget(qMax(0, layout->count() - 1), readouts);
+        }
+    }
+    m_mathPopover = new InstrumentDialog(tr("MATH en metingen"), QStringLiteral("mathPopover"), this);
+    m_mathPopover->contentLayout()->addWidget(comparison);
+    connect(mathButton, &QPushButton::clicked, this, [this, mathButton] {
+        showPopover(m_mathPopover, mathButton);
+    });
+
+    m_savePopover = new InstrumentDialog(tr("Opslaan"), QStringLiteral("savePopover"), this);
+    m_savePopover->contentLayout()->addWidget(capturePage);
+    connect(saveButton, &QPushButton::clicked, this, [this, saveButton] {
+        showPopover(m_savePopover, saveButton);
+    });
+
+    m_systemPopover = new InstrumentDialog(tr("Verbinding"), QStringLiteral("connectionPopover"), this);
+    m_systemPopover->contentLayout()->addWidget(systemPage);
+    connect(m_connectionButton, &QPushButton::clicked, this, [this] {
+        showPopover(m_systemPopover, m_connectionButton);
+    });
+
+    m_viewPopover = new InstrumentDialog(tr("Weergave"), QStringLiteral("viewPopover"), this);
+    m_viewPopover->contentLayout()->addWidget(viewPage);
     m_info = section(QString());
     m_info->setObjectName(QStringLiteral("deviceInfoPage"));
     auto *deviceField = new QComboBox(m_info);
@@ -1918,7 +1935,10 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     actions->addStretch();
     actions->addWidget(infoFeedback);
     actions->addWidget(infoRefresh);
-    connect(infoBack, &QPushButton::clicked, systemButton, &QPushButton::click);
+    connect(infoBack, &QPushButton::clicked, this, [this] {
+        if (m_infoPopover)
+            m_infoPopover->hide();
+    });
     connect(infoRefresh, &QPushButton::clicked, this, &MainWindow::refreshDeviceInfo);
     connect(infoFeedback, &QPushButton::clicked, this, &MainWindow::showFeedback);
     auto *infoLayout = qobject_cast<QVBoxLayout *>(m_info->layout());
@@ -1935,46 +1955,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     infoLayout->addLayout(actions);
     infoLayout->addWidget(version);
     infoLayout->addStretch();
-    m_infoPage = m_controls->addDetailsPage(m_info);
-    connect(m_controls, &ControlDock::detailsChanged, systemButton, [this, systemButton](int page) {
-        if (page == m_infoPage)
-            systemButton->setChecked(true);
-    });
-    const QPair<QPushButton *, QIcon> buttons[] = {
-        {viewButton, scopeIcon({{{2,3},{14,3},{14,12},{2,12},{2,3}}, {{5,15},{11,15}}})},
-        {measureButton, scopeIcon({{{3,13},{3,8}}, {{8,13},{8,4}}, {{13,13},{13,2}}})},
-        {comparisonButton, scopeIcon({{{13,3},{4,3},{9,8},{4,13},{13,13}}})},
-        {captureButton, scopeIcon({{{2,2},{12,2},{14,4},{14,14},{2,14},{2,2}}, {{5,2},{5,6},{11,6},{11,2}}, {{5,14},{5,9},{11,9},{11,14}}})},
-        {decoderButton, scopeIcon({{{1,8},{3,8},{3,4},{7,4},{7,8},{10,8},{10,4},{14,4},{14,8},{15,8}},
-                                  {{2,12},{5,12}}, {{7,12},{9,12}}, {{11,12},{14,12}}})},
-        {systemButton, scopeIcon({{{3,4},{13,4}}, {{3,8},{13,8}}, {{3,12},{13,12}}, {{6,2},{6,6}}, {{10,6},{10,10}}, {{5,10},{5,14}}})}
-    };
-    for (int i = 0; i < int(std::size(buttons)); ++i) {
-        const auto &[button, icon] = buttons[i];
-        const QString name = button->text();
-        const QString help = button->toolTip();
-        button->setAccessibleName(name);
-        button->setToolTip(help.isEmpty() || help == name ? name : name + QLatin1Char('\n') + help);
-        button->setText(QString());
-        button->setProperty("functionIcon", true);
-        button->setFixedSize(theme::kScopeButtonWidth, theme::kScopeButtonHeight);
-        button->setIconSize(QSize(theme::kScopeButtonIconSize, theme::kScopeButtonIconSize));
-        button->setIcon(icon);
-        InstrumentLed::onButton(button);
-        grid->addWidget(button, 0, i);
-        if (i > 0)
-            QWidget::setTabOrder(buttons[i - 1].first, button);
-    }
-    functionLayout->addLayout(grid);
-    functionNames.insert(m_infoPage, tr("Apparaatinfo"));
-    const auto updateFunctionTitle = [this, activeFunction, functionNames] {
-        const QString title = functionNames.value(m_controls->currentDetails());
-        activeFunction->setText(title);
-        activeFunction->setProperty("hasSelection", !title.isEmpty());
-        repolish(activeFunction);
-    };
-    connect(m_controls, &ControlDock::detailsChanged, activeFunction, updateFunctionTitle);
-    updateFunctionTitle();
+    m_infoPopover = new InstrumentDialog(tr("Apparaatinfo"), QStringLiteral("deviceInfoPopover"), this);
+    m_infoPopover->contentLayout()->addWidget(m_info);
     addDockWidget(Qt::RightDockWidgetArea, left);
 
     // FFT/Bode and the decoder share the space below the scope readouts.
@@ -2461,6 +2443,9 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
             dock->hide();
         else if (!m_normalState.isEmpty())
             restoreState(m_normalState);
+        for (auto *popover : {m_savePopover, m_systemPopover, m_viewPopover, m_mathPopover, m_infoPopover})
+            if (popover)
+                popover->hide();
         showInstrumentPanel();
         updateLowerPanels();
     };
@@ -2835,7 +2820,6 @@ bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, long *r
 void MainWindow::lockMinimumWindowSize()
 {
     const bool showLowerPane = !m_lowerPane->isHidden();
-    const bool showMeasurements = !m_meas->isHidden();
     const bool showDecoder = !m_decoder->isHidden();
     const bool showAnalysis = !m_analysis->isHidden();
     m_meas->show();
@@ -2860,7 +2844,6 @@ void MainWindow::lockMinimumWindowSize()
     minimum.setWidth(qMax(minimum.width(), kMinimumWindowWidth));
     m_decoder->setVisible(showDecoder);
     m_analysis->setVisible(showAnalysis);
-    m_meas->setVisible(showMeasurements);
     m_lowerPane->setVisible(showLowerPane);
     setMinimumSize(minimum);
 }
@@ -3471,7 +3454,7 @@ void MainWindow::onOpened(const QString &port)
     m_capTimer->start();
     m_modePoll->start();
     m_firmwareDialog->onConnect();
-    if (m_controls->currentDetails() == m_infoPage)
+    if (m_infoPopover && m_infoPopover->isVisible())
         refreshDeviceInfo();
     if (m_connectionOpening) {
         m_connectionOpening = false;
@@ -4202,9 +4185,24 @@ void MainWindow::saveCsv(bool whole)
     statusBar()->showMessage(tr("%1 rijen opgeslagen in %2").arg(rows).arg(path), 8000);
 }
 
+void MainWindow::showPopover(InstrumentDialog *popover, QWidget *anchor)
+{
+    if (!popover)
+        return;
+    const bool wasVisible = popover->isVisible();
+    for (auto *other : {m_savePopover, m_systemPopover, m_viewPopover, m_mathPopover, m_infoPopover})
+        if (other && other != popover)
+            other->hide();
+    if (wasVisible) {
+        popover->hide();
+        return;
+    }
+    popover->showAt(anchor);
+}
+
 void MainWindow::showDeviceInfo()
 {
-    m_controls->selectDetails(m_infoPage);
+    showPopover(m_infoPopover, m_connectionButton);
     refreshDeviceInfo();
 }
 

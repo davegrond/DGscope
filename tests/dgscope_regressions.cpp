@@ -1126,7 +1126,7 @@ void checkMeterSave()
     std::puts("PASS: saving on the meter preserves existing PNGs");
 }
 
-void checkFunctionHeading(const QString &displayText)
+void checkFunctionPanels()
 {
     MainWindow window(QString(), false, nullptr, false);
     window.setAttribute(Qt::WA_DontShowOnScreen);
@@ -1147,37 +1147,45 @@ void checkFunctionHeading(const QString &displayText)
         }
     }
 
-    auto *heading = window.findChild<QLabel *>(QStringLiteral("activeScopeFunction"));
-    auto *card = window.findChild<QWidget *>(QStringLiteral("scopeDetails"));
-    auto *decoder = window.findChild<QPushButton *>(QStringLiteral("decoderButton"));
-    require(heading && card && decoder && heading->text().isEmpty(),
-            "the scope starts with an empty function heading");
-    const auto iconButtons = decoder->parentWidget()->findChildren<QPushButton *>(Qt::FindDirectChildrenOnly);
-    QPushButton *display = nullptr;
-    for (auto *button : iconButtons) {
-        require(button->text().isEmpty() && !button->icon().isNull() && !button->toolTip().isEmpty()
-                    && button->y() == decoder->y(), "function buttons remain icon-only in one row");
-        if (button->accessibleName() == displayText)
-            display = button;
+    // The function card and the detail card that reserved its height are gone.
+    require(!window.findChild<QWidget *>(QStringLiteral("scopeDetails"))
+                && !window.findChild<QLabel *>(QStringLiteral("activeScopeFunction")),
+            "the function card and its reserved detail card are gone");
+
+    auto *save = window.findChild<QPushButton *>(QStringLiteral("saveButton"));
+    auto *connection = window.findChild<QPushButton *>(QStringLiteral("connectionButton"));
+    auto *bode = window.findChild<QPushButton *>(QStringLiteral("bodeButton"));
+    auto *decoder = window.findChild<QPushButton *>(QStringLiteral("decoderTopButton"));
+    auto *math = window.findChild<QPushButton *>(QStringLiteral("mathButton"));
+    require(save && connection && bode && decoder && math,
+            "save, connection, Bode, Decoder and MATH keep a button");
+
+    auto *savePanel = window.findChild<QDialog *>(QStringLiteral("savePopover"));
+    require(savePanel && savePanel->isHidden(), "the save panel starts closed");
+    save->click();
+    require(savePanel && !savePanel->isHidden(), "the save button opens its floating panel");
+    save->click();
+    require(savePanel->isHidden(), "the save button closes the panel again");
+
+    auto *mathPanel = window.findChild<QDialog *>(QStringLiteral("mathPopover"));
+    require(mathPanel && mathPanel->isHidden(), "the MATH panel starts closed");
+    math->click();
+    require(!mathPanel->isHidden(), "MATH opens from the measurement row");
+    require(mathPanel->findChild<QWidget *>(QStringLiteral("scopeMathMode")),
+            "the MATH panel holds the mode picker");
+    math->click();
+    require(mathPanel->isHidden(), "MATH closes again");
+
+    auto *bottomRow = window.findChild<QWidget *>(QStringLiteral("bottomRow"));
+    require(bottomRow, "the measurement row exists");
+    for (const QString &name : {QStringLiteral("markerH"), QStringLiteral("markerV"),
+                                QStringLiteral("autoPlaceCursors"), QStringLiteral("markersOff"),
+                                QStringLiteral("markerChannel")}) {
+        auto *button = window.findChild<QPushButton *>(name);
+        require(button && bottomRow->isAncestorOf(button),
+                "the marker buttons sit in the measurement row");
     }
-    require(display, "the display icon is available");
-    const QRect titleGeometry = heading->geometry();
-    display->click();
-    require(heading->text() == displayText && heading->property("hasSelection").toBool(),
-            "the heading identifies the open settings card");
-    decoder->click();
-    require(heading->text() == QStringLiteral("Decoder") && decoder->isChecked() && !display->isChecked()
-                && heading->geometry() == titleGeometry && heading->geometry().bottom() < card->geometry().top(),
-            "Decoder keeps its heading above the settings in the same position");
-    display->click();
-    require(heading->text() == displayText && decoder->isChecked(),
-            "a different settings page has its own heading while decoding stays active");
-    display->click();
-    require(heading->text() == QStringLiteral("Decoder"),
-            "closing another settings page returns to the still-active Decoder heading");
-    decoder->click();
-    require(heading->text().isEmpty() && !heading->property("hasSelection").toBool(),
-            "closing the decoder clears the function heading");
+    std::puts("PASS: the function pages open in floating panels; MATH and the markers sit in the measurement row");
 }
 
 void checkMeasurementHelp(const QString &lowerBound, const QString &uncertain)
@@ -2422,9 +2430,12 @@ void checkPhoneApi()
 void checkServerPage()
 {
     MainWindow window(QString(), false, nullptr, false);
-    auto *button = window.findChild<QPushButton *>(QStringLiteral("serverButton"));
-    require(button, "the system page offers the Server button");
-    button->click();
+    auto *toolbarToggle = window.findChild<QPushButton *>(QStringLiteral("serverToggleButton"));
+    require(toolbarToggle && toolbarToggle->isCheckable(),
+            "the toolbar offers the MCP server button");
+    require(toolbarToggle->contextMenuPolicy() == Qt::CustomContextMenu,
+            "the MCP button opens the server panel on right-click");
+    window.showServerDialog();
     auto *dialog = window.findChild<ServerDialog *>();
     require(dialog && !dialog->isHidden(), "the Server page opens");
     require(!dialog->findChild<QLabel *>(QStringLiteral("serverPairingCode")),
@@ -2433,9 +2444,6 @@ void checkServerPage()
     require(qr && qr->isHidden(), "the Server page shows no code while the server is off");
     auto *toggle = dialog->findChild<QCheckBox *>(QStringLiteral("serverEnabled"));
     require(toggle && !toggle->isChecked(), "the server starts off");
-    auto *toolbarToggle = window.findChild<QPushButton *>(QStringLiteral("serverToggleButton"));
-    require(toolbarToggle && toolbarToggle->isCheckable(),
-            "the toolbar offers the MCP server button");
     require(!toolbarToggle->isChecked(), "the toolbar button starts off");
     toolbarToggle->click();
     require(toolbarToggle->isChecked(), "the toolbar button turns the server on");
@@ -2449,7 +2457,7 @@ void checkServerPage()
     require(!code.isNull() && code.width() == 216 && code.height() == 216,
             "the server page can make a QR code");
     require(code.pixelColor(0, 0) == QColor(Qt::white), "the QR code has a white quiet zone");
-    std::puts("PASS: the Server page opens from the system page");
+    std::puts("PASS: the Server page opens from the MCP button");
 }
 
 void checkVirtualGeneratorCoupling()
@@ -3420,14 +3428,13 @@ int main(int argc, char **argv)
     checkMeasurementOptions();
     checkMeterThemeWrite();
     checkMeasurementHelp(QStringLiteral("> Ondergrens."), QStringLiteral("? Onzekere waarde."));
-    checkFunctionHeading(QStringLiteral("Weergave"));
+    checkFunctionPanels();
     language::EnglishTranslator english;
     require(app.installTranslator(&english), "load the English translations");
     require(english.translate("MainWindow", "Probleem melden") == QStringLiteral("Report a problem"),
             "the English feedback button is translated");
     require(english.translate("FeedbackDialog", "Kopieer rapport") == QStringLiteral("Copy report"),
             "the English feedback actions are translated");
-    checkFunctionHeading(QStringLiteral("Display"));
     checkMeasurementHelp(QStringLiteral("> Lower bound."), QStringLiteral("? Uncertain value."));
     checkConnectionCheckEnglish();
     require(english.translate("MeterThemeEditor", "Thema naar de meter geschreven. Werp de schijf veilig uit en start de meter opnieuw.")

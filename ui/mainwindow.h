@@ -43,6 +43,7 @@ class RemoteApi;
 class RemoteHub;
 class RemoteServer;
 class ServerDialog;
+class InstrumentDialog;
 namespace linkdiagnostics { class Session; }
 
 // Main window: link toolbar (port picker, connect, status chip, IDN),
@@ -60,6 +61,10 @@ public:
 public slots:
     // No hardware: the internal meter answers the real client and pump.
     void startVirtualMeter();
+
+public:
+    // The MCP button's right-click menu opens the server panel.
+    void showServerDialog();
 
 signals:
     void closeAccepted();
@@ -192,12 +197,17 @@ private:
     void saveBenchReport();
     // Device information in the scope settings panel.
     void showDeviceInfo();
+    void showPopover(InstrumentDialog *popover, QWidget *anchor);
+    InstrumentDialog *m_savePopover = nullptr;
+    InstrumentDialog *m_systemPopover = nullptr;
+    InstrumentDialog *m_viewPopover = nullptr;
+    InstrumentDialog *m_mathPopover = nullptr;
+    InstrumentDialog *m_infoPopover = nullptr;
     void refreshDeviceInfo();
     void showFeedback();
     void showConnectionCheck();
     void startConnectionCheck();
     // Server page: MCP on loopback and the phone page/API on the network.
-    void showServerDialog();
     void startServer(bool lan, quint16 port);
     void stopServer();
     void updateServerDialog();
@@ -207,7 +217,6 @@ private:
     void updateConnectionCheck();
     void stopConnectionCheck();
     QWidget *m_info = nullptr;
-    int m_infoPage = -1;
     QList<QLineEdit *> m_infoVals;
     // 5/6: meter mode (SYST:MODE?) picks the page: scope, DMM or generator.
     void setMeterMode(const QString &mode, bool refresh = false);
@@ -313,6 +322,7 @@ private:
     QPushButton *m_virtualButton = nullptr;
     InstrumentLed *m_virtualLed = nullptr;
     // MCP server on/off in the toolbar: the same switch as the Server page.
+    QPushButton *m_connectionButton = nullptr;
     QPushButton *m_serverToggle = nullptr;
     InstrumentLed *m_serverLed = nullptr;
     void updateServerToggle();

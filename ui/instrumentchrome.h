@@ -118,6 +118,29 @@ public:
     QPushButton *closeButton() const { return m_header->closeButton(); }
     QVBoxLayout *contentLayout() const { return m_content; }
 
+    // Show next to the button that opened the panel, inside the main window.
+    // A button in the lower half puts the panel above itself, so the
+    // measurement row keeps its values in sight.
+    void showAt(QWidget *anchor)
+    {
+        adjustSize();
+        const QPoint base = anchor->mapToGlobal(QPoint(0, 0));
+        QPoint pos(base.x(), base.y() + anchor->height() + 6);
+        if (QWidget *areaSource = parentWidget() ? parentWidget()->window() : nullptr) {
+            const QRect area = areaSource->frameGeometry();
+            if (pos.y() + height() > area.bottom() - 8)
+                pos.setY(base.y() - height() - 6);
+            pos.setX(qBound(area.left() + 8, pos.x(),
+                            qMax(area.left() + 8, area.right() - width() - 8)));
+            pos.setY(qBound(area.top() + 8, pos.y(),
+                            qMax(area.top() + 8, area.bottom() - height() - 8)));
+        }
+        move(pos);
+        show();
+        raise();
+        activateWindow();
+    }
+
 private:
     InstrumentHeader *m_header;
     QVBoxLayout *m_content;

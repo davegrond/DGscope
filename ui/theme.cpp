@@ -1093,6 +1093,32 @@ QWidget#bottomRow QLabel[scopeSummary="true"] {
 QWidget#bottomRow QLabel#scopeSummaryCh1 { color: %CH1_HEADER%; }
 QWidget#bottomRow QLabel#scopeSummaryCh2 { color: %CH2_SUMMARY%; }
 QWidget#bottomRow QPushButton { font-size: 11px; padding: 3px 7px; }
+/* Marker buttons sit with the measurement values, not in the toolbar. */
+QWidget#bottomRow QPushButton[markerButton="true"] {
+    background: #222d36;
+    border: 1px solid #334651;
+    border-top-color: #4b5a64;
+    border-radius: 7px;
+    padding: 1px;
+}
+QWidget#bottomRow QPushButton[markerButton="true"]:hover {
+    background: #2a3943;
+    border-color: #4e6879;
+}
+QWidget#bottomRow QPushButton[markerButton="true"]:checked {
+    background: #19485c;
+    border-color: #60b4ce;
+}
+QPushButton[cls="measMath"] {
+    background: #16283b;
+    border: 1px solid #243449;
+    border-radius: 4px;
+    color: #9ec1d8;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 7px;
+}
+QPushButton[cls="measMath"]:hover { color: #e2e8f0; border-color: #3b557f; }
 QFrame#measCard {
     background: #132034;
     border: 1px solid #1d2c44;

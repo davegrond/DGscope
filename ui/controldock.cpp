@@ -75,37 +75,6 @@ QLabel *value(QWidget *parent)
     return l;
 }
 
-// Scope pages share a minimum size. Instrument modes have extra room above the stack.
-class ScopeDetails : public QStackedWidget {
-public:
-    explicit ScopeDetails(QWidget *parent) : QStackedWidget(parent)
-    {
-        connect(this, &QStackedWidget::currentChanged, this, [this] { updateGeometry(); });
-    }
-
-    QSize sizeHint() const override
-    {
-        QWidget *page = currentWidget();
-        return page && page->property("instrumentDetails").toBool() ? page->sizeHint() : minimumSizeHint();
-    }
-
-    bool hasHeightForWidth() const override { return false; }
-
-    QSize minimumSizeHint() const override
-    {
-        QWidget *page = currentWidget();
-        if (!page || page->property("instrumentDetails").toBool())
-            return page ? page->minimumSizeHint() : QSize();
-        QSize minimum(0, theme::kFunctionPanelMinimumHeight);
-        for (int i = 0; i < count(); ++i) {
-            QWidget *scopePage = widget(i);
-            if (!scopePage->property("instrumentDetails").toBool())
-                minimum = minimum.expandedTo(scopePage->minimumSizeHint());
-        }
-        return minimum;
-    }
-};
-
 } // namespace
 
 namespace fmt {
@@ -208,12 +177,10 @@ ControlDock::ControlDock(QWidget *parent)
     m_triggerCard->addWidget(m_triggerPage);
     triggerLayout->addWidget(m_triggerCard);
     m_frontLayout->addWidget(triggerFrame);
-    m_details = new ScopeDetails(m_fullBox);
-    connect(m_details, &QStackedWidget::currentChanged, this, &ControlDock::detailsChanged);
-    m_details->setObjectName(QStringLiteral("scopeDetails"));
-    m_details->addWidget(new QWidget(m_details));
-    addDetailsPage(buildScopeReadoutCard());
-    m_frontLayout->addWidget(m_details, 1);
+    // The readout card now sits in the MATH popover. Build it here so the
+    // state updates keep filling its check boxes.
+    m_readoutCard = buildScopeReadoutCard();
+    m_readoutCard->hide();
     lay->addWidget(m_fullBox, 1);
 
     m_sumBox = buildSummaryBox();
@@ -231,23 +198,13 @@ ControlDock::ControlDock(QWidget *parent)
     setOnline(false);
 }
 
-void ControlDock::setFrontSections(QWidget *acquisition, QWidget *horizontal,
-                                   QWidget *functions, QLabel *detailsTitle)
+void ControlDock::setFrontSections(QWidget *acquisition, QWidget *horizontal)
 {
+    // Order: system buttons, channel cards, time base, trigger. The function
+    // buttons moved to the toolbar and the measurement row.
     m_toggleBtn->hide();
     m_frontLayout->insertWidget(0, acquisition);
     m_frontLayout->insertWidget(2, horizontal);
-    const int detailsIndex = m_frontLayout->indexOf(m_details);
-    m_frontLayout->removeWidget(m_details);
-    auto *detailCard = new QFrame(m_fullBox);
-    detailCard->setObjectName(QStringLiteral("scopeDetailCard"));
-    auto *detailLayout = new QVBoxLayout(detailCard);
-    detailLayout->setContentsMargins(0, 0, 0, 0);
-    detailLayout->setSpacing(0);
-    detailLayout->addWidget(detailsTitle);
-    detailLayout->addWidget(m_details, 1);
-    m_frontLayout->insertWidget(detailsIndex, functions);
-    m_frontLayout->insertWidget(detailsIndex + 1, detailCard, 1);
 }
 
 void ControlDock::addTriggerControls(QWidget *controls, QHBoxLayout *actions)
@@ -292,32 +249,6 @@ bool ControlDock::triggerSettingsShown() const
 void ControlDock::setTriggerCardVisible(bool visible)
 {
     m_triggerCard->parentWidget()->setVisible(visible);
-}
-
-int ControlDock::addDetailsPage(QWidget *page)
-{
-    page->setProperty("functionSettings", true);
-    if (auto *layout = page->layout()) {
-        constexpr int margin = theme::kFunctionPanelMargin;
-        layout->setContentsMargins(margin, margin, margin, margin);
-        layout->setSpacing(theme::kFunctionPanelSpacing);
-    }
-    return m_details->addWidget(page);
-}
-
-void ControlDock::showDetails(int page)
-{
-    m_details->setCurrentIndex(m_details->currentIndex() == page ? Overview : page);
-}
-
-void ControlDock::selectDetails(int page)
-{
-    m_details->setCurrentIndex(page);
-}
-
-int ControlDock::currentDetails() const
-{
-    return m_details->currentIndex();
 }
 
 QWidget *ControlDock::buildScopeReadoutCard()
