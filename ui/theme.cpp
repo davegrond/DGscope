@@ -1119,6 +1119,11 @@ QPushButton[cls="measMath"] {
     padding: 2px 7px;
 }
 QPushButton[cls="measMath"]:hover { color: #e2e8f0; border-color: #3b557f; }
+QPushButton[cls="measMath"]:checked {
+    color: #eaf6ff;
+    border-color: #4f86b0;
+    background: #1b3b52;
+}
 QFrame#measCard {
     background: #132034;
     border: 1px solid #1d2c44;

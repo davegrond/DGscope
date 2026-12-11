@@ -182,9 +182,12 @@ protected:
         const int labelWidth = fontMetrics().horizontalAdvance(label);
         const int spacing = iconWidth > 0 && !label.isEmpty() ? gap : 0;
         const int centerY = height() / 2;
+        // A button can ask for a small shift of its glyph, so the icon
+        // lines up with the text next to it.
+        const int iconShift = property("iconShift").toInt();
         const int left = (width() - iconWidth - spacing - labelWidth) / 2;
         if (!glyph.isNull()) {
-            const QRect iconRect(left, centerY - iconSize().height() / 2,
+            const QRect iconRect(left, centerY - iconSize().height() / 2 + iconShift,
                                  iconWidth, iconSize().height());
             glyph.paint(&painter, iconRect, Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
         }
@@ -615,26 +618,6 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
             updateLogicLevels(m_view->frame());
     });
 
-    m_ripple = iconButton(tlay, "rippleButton", tr("Rimpel"),
-        scopeIcon({{{2,8},{4,8},{5,6},{7,10},{9,6},{11,10},{13,8},{15,8}},
-                   {{3,4},{13,4}}, {{3,12},{13,12}}}));
-    m_ripple->setCheckable(true);
-    m_ripple->setChecked(preferences.value(QStringLiteral("analysis/ripple"), false).toBool());
-    InstrumentLed::onButton(m_ripple);
-    m_ripple->setToolTip(tr("Rimpel") + QLatin1Char('\n')
-        + tr("Zoek een periodieke rimpel en toon de boven- en onderkant met de Vpp. ? bij ruis, clipping of te weinig resolutie."));
-    connect(m_ripple, &QPushButton::toggled, this, [this](bool on) {
-        QSettings().setValue(QStringLiteral("analysis/ripple"), on);
-        m_ripple->style()->unpolish(m_ripple);
-        m_ripple->style()->polish(m_ripple);
-        m_ripple->update();
-        m_rippleClock.invalidate();
-        if (!on)
-            clearRipple();
-        else if (m_view && m_view->hasFrame())
-            updateRipple(m_view->frame());
-    });
-
     auto *xyButton = iconButton(tlay, "xyButton", tr("X-Y (Lissajous)"),
         scopeIcon({{{8,3},{11,5},{12,9},{10,12},{6,12},{4,9},{5,5},{8,3}}, {{8,6},{8,10}}}));
     xyButton->setCheckable(true);
@@ -867,9 +850,10 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
                                 + tr("Simuleer signalen op kanaal 1 en 2 en stel ze in."));
     m_virtualLed = InstrumentLed::onButton(m_virtualButton, InstrumentLed::Accent::Active, false);
     connect(m_virtualButton, &QPushButton::clicked, this, &MainWindow::showVirtualDialog);
-    // The MCP server has its own switch next to the simulator, with an LED
-    // that shows whether it listens. It calls the same start and stop as the
-    // Server page, so the checkbox there and this button always agree.
+    addToolbarSeparator(linkRow);
+    // The server and its settings share one section: the switch starts and
+    // stops it, the gear opens the address and the QR code. It calls the
+    // same start and stop as the Server page, so both always agree.
     m_serverToggle = iconButton(linkRow, "serverToggleButton", tr("MCP-server"),
         scopeIcon({{{3,2},{13,2},{13,7},{3,7},{3,2}}, {{3,9},{13,9},{13,14},{3,14},{3,9}},
                    {{5.2,4.5},{5.9,4.5}}, {{5.2,11.5},{5.9,11.5}}}));
@@ -893,6 +877,16 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         if (menu.exec(m_serverToggle->mapToGlobal(pos)) == settings)
             showServerDialog();
     });
+    auto *serverSettings = iconButton(linkRow, "serverSettingsButton",
+                                     tr("Serverinstellingen en QR-code…"),
+        scopeIcon({{{8,2},{8,4}}, {{8,12},{8,14}}, {{2,8},{4,8}}, {{12,8},{14,8}},
+                   {{3.8,3.8},{5.2,5.2}}, {{10.8,10.8},{12.2,12.2}},
+                   {{12.2,3.8},{10.8,5.2}}, {{5.2,10.8},{3.8,12.2}},
+                   {{8,4.8},{10.2,6.1},{10.2,9.9},{8,11.2},{5.8,9.9},{5.8,6.1},{8,4.8}}}));
+    serverSettings->setToolTip(tr("Serverinstellingen en QR-code…") + QLatin1Char('\n')
+                               + tr("Adres, LAN, poort en de QR-code voor de telefoon."));
+    connect(serverSettings, &QPushButton::clicked, this, [this] { showServerDialog(); });
+    addToolbarSeparator(linkRow);
     m_meterSettingsButton = iconButton(linkRow, "meterSettingsButton", tr("Apparaatmenu’s"),
         scopeIcon({{{2,4},{14,4}}, {{2,8},{14,8}}, {{2,12},{14,12}}, {{5,2},{5,6}}, {{11,6},{11,10}}, {{7,10},{7,14}}}));
     m_meterSettingsButton->setCheckable(true);
@@ -1052,6 +1046,35 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     mathButton->setToolTip(tr("MATH en metingen") + QLatin1Char('\n')
                            + tr("Kies CH1 + CH2 of CH1 − CH2 en welke waarden de meter toont."));
     summary->addWidget(mathButton);
+    // Ripple and the decoder are analysis switches like MATH: text buttons
+    // in the measurement row, next to the values they change.
+    m_ripple = new QPushButton(tr("RIMPEL"), bottom);
+    m_ripple->setObjectName(QStringLiteral("rippleButton"));
+    m_ripple->setProperty("cls", QStringLiteral("measMath"));
+    m_ripple->setAccessibleName(tr("Rimpel"));
+    m_ripple->setCheckable(true);
+    m_ripple->setChecked(preferences.value(QStringLiteral("analysis/ripple"), false).toBool());
+    m_ripple->setToolTip(tr("Rimpel") + QLatin1Char('\n')
+        + tr("Zoek een periodieke rimpel en toon de boven- en onderkant met de Vpp. ? bij ruis, clipping of te weinig resolutie."));
+    connect(m_ripple, &QPushButton::toggled, this, [this](bool on) {
+        QSettings().setValue(QStringLiteral("analysis/ripple"), on);
+        m_rippleClock.invalidate();
+        if (!on)
+            clearRipple();
+        else if (m_view && m_view->hasFrame())
+            updateRipple(m_view->frame());
+    });
+    m_decoderButton = new QPushButton(tr("DECODER"), bottom);
+    m_decoderButton->setObjectName(QStringLiteral("decoderButton"));
+    m_decoderButton->setProperty("cls", QStringLiteral("measMath"));
+    m_decoderButton->setAccessibleName(tr("Seriële decoder"));
+    m_decoderButton->setCheckable(true);
+    m_decoderButton->setToolTip(tr("Seriële decoder") + QLatin1Char('\n')
+                                + tr("Toon de decoder onder de golfvorm."));
+    summary->addSpacing(2);
+    summary->addWidget(m_ripple);
+    summary->addSpacing(2);
+    summary->addWidget(m_decoderButton);
     summary->addStretch();
     const auto bottomIcon = [bottom](QHBoxLayout *row, const char *name,
                                      const QString &label, const QIcon &icon) {
@@ -1060,6 +1083,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         button->setAccessibleName(label);
         button->setToolTip(label);
         button->setProperty("markerButton", true);
+        // The marker glyphs sit one pixel lower, in line with the values.
+        button->setProperty("iconShift", 1);
         button->setIconSize(QSize(theme::kScopeButtonIconSize, theme::kScopeButtonIconSize));
         button->setFixedSize(theme::kScopeButtonWidth, theme::kScopeButtonHeight);
         row->addWidget(button);
@@ -1385,8 +1410,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(m_eyeAct, &QAction::changed, eyeButton, [this, eyeButton] {
         eyeButton->setEnabled(m_eyeAct->isEnabled());
     });
-    // Bode and the decoder are view modes like Eye: a toolbar toggle replaces
-    // their page in the function card.
+    // Bode is a view mode like Eye: a toolbar toggle replaces its page in
+    // the function card. The decoder toggle lives in the measurement row.
     auto *bodeButton = iconButton(tlay, "bodeButton", tr("Bode"),
         scopeIcon({{{2,13},{2,4}}, {{6,13},{6,7}}, {{10,13},{10,9}}, {{14,13},{14,2}}}));
     bodeButton->setCheckable(true);
@@ -1398,15 +1423,9 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(m_bodeAct, &QAction::changed, bodeButton, [this, bodeButton] {
         bodeButton->setEnabled(m_bodeAct->isEnabled());
     });
-    auto *decoderTopButton = iconButton(tlay, "decoderTopButton", tr("Decoder"),
-        scopeIcon({{{1,8},{3,8},{3,4},{7,4},{7,8},{10,8},{10,4},{14,4},{14,8},{15,8}},
-                   {{2,12},{5,12}}, {{7,12},{9,12}}, {{11,12},{14,12}}}));
-    decoderTopButton->setCheckable(true);
-    InstrumentLed::onButton(decoderTopButton);
-    decoderTopButton->setToolTip(tr("Seriële decoder") + QLatin1Char('\n')
-                                 + tr("Toon de decoder onder de golfvorm."));
-    connect(decoderTopButton, &QPushButton::toggled, m_decoderAct, &QAction::setChecked);
-    connect(m_decoderAct, &QAction::toggled, decoderTopButton, &QPushButton::setChecked);
+    // The decoder toggle sits next to MATH, so only the switch is wired here.
+    connect(m_decoderButton, &QPushButton::toggled, m_decoderAct, &QAction::setChecked);
+    connect(m_decoderAct, &QAction::toggled, m_decoderButton, &QPushButton::setChecked);
     for (auto *button : {m_generatorButton, m_multimeterButton, spectrumButton}) {
         button->setProperty("instrumentShortcut", true);
         InstrumentLed::onButton(button);

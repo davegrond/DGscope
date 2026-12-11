@@ -1038,11 +1038,11 @@ void checkRipple()
                 "the ripple button starts off");
         button->click();
         require(QSettings().value(key).toBool(), "the ripple button is remembered");
-        auto *led = button->findChild<QWidget *>(QStringLiteral("functionLed"));
-        require(led && led->property("lit").toBool(), "the ripple LED lights while on");
+        auto *bottomRow = window.findChild<QWidget *>(QStringLiteral("bottomRow"));
+        require(bottomRow && bottomRow->isAncestorOf(button),
+                "the ripple button sits in the measurement row");
         button->click();
         require(!QSettings().value(key).toBool(), "the ripple button clears again");
-        require(led && !led->property("lit").toBool(), "the ripple LED goes dark again");
     }
     std::puts("PASS: robust ripple Vpp, markers and button state");
 }
@@ -1155,7 +1155,7 @@ void checkFunctionPanels()
     auto *save = window.findChild<QPushButton *>(QStringLiteral("saveButton"));
     auto *connection = window.findChild<QPushButton *>(QStringLiteral("connectionButton"));
     auto *bode = window.findChild<QPushButton *>(QStringLiteral("bodeButton"));
-    auto *decoder = window.findChild<QPushButton *>(QStringLiteral("decoderTopButton"));
+    auto *decoder = window.findChild<QPushButton *>(QStringLiteral("decoderButton"));
     auto *math = window.findChild<QPushButton *>(QStringLiteral("mathButton"));
     require(save && connection && bode && decoder && math,
             "save, connection, Bode, Decoder and MATH keep a button");
@@ -1178,6 +1178,8 @@ void checkFunctionPanels()
 
     auto *bottomRow = window.findChild<QWidget *>(QStringLiteral("bottomRow"));
     require(bottomRow, "the measurement row exists");
+    require(bottomRow->isAncestorOf(decoder) && bottomRow->isAncestorOf(math),
+            "Decoder and MATH share the measurement row");
     for (const QString &name : {QStringLiteral("markerH"), QStringLiteral("markerV"),
                                 QStringLiteral("autoPlaceCursors"), QStringLiteral("markersOff"),
                                 QStringLiteral("markerChannel")}) {
