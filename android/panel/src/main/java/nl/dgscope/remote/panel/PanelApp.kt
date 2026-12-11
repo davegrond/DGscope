@@ -45,6 +45,7 @@ import nl.dgscope.remote.RemoteState
 import nl.dgscope.remote.ScanPanel
 import nl.dgscope.remote.ScopeColors
 import nl.dgscope.remote.ScopeKey
+import nl.dgscope.remote.formatValue
 import nl.dgscope.remote.rememberCrtPower
 
 /**
@@ -63,6 +64,7 @@ fun PanelApp() {
     var notesOn by remember { mutableStateOf(false) }
     var markersOn by remember { mutableStateOf(false) }
     var markers by remember { mutableStateOf<MarkerPlace?>(null) }
+    var testOn by remember { mutableStateOf(false) }
     val state = remember { RemoteState() }
     val activity = LocalContext.current as? Activity
     val scope = rememberCoroutineScope()
@@ -134,12 +136,39 @@ fun PanelApp() {
         markers = autoPlaceMarkers(state.frame, selectedChannel, triggerLevel, rising, markerPeriod, span)
     }
 
+    // The test key fills the screen from the app itself, so the panel can be
+    // tried without a meter. A real link always wins over the test frame.
+    LaunchedEffect(testOn, state.connected) {
+        if (!testOn || state.connected) {
+            if (!testOn && !state.connected) state.frame = null
+            return@LaunchedEffect
+        }
+        state.settings = demoSettings()
+        state.measures = demoMeasures()
+        var seq = 0L
+        while (true) {
+            state.frame = demoFrame(seq++)
+            delay(100)
+        }
+    }
+
     val place = markers
     val markerTime = place?.let { if (span > 0.0) (it.b - it.a) * span else null }
     val deltaByChannel: Map<Int, Double?> = if (place == null) emptyMap() else mapOf(
         1 to markerDelta(state.frame, 1, place),
         2 to markerDelta(state.frame, 2, place),
     )
+
+    val markerText = when {
+        place != null -> "ΔT " + formatValue(markerTime, "s") +
+            " · " + formatValue(markerTime?.takeIf { it > 0.0 }?.let { 1.0 / it }, "Hz") +
+            " · ΔV CH1 " + formatValue(deltaByChannel[1], "V") +
+            " · CH2 " + formatValue(deltaByChannel[2], "V")
+        markersOn -> "geen periode gevonden"
+        else -> "markers uit"
+    }
+    val statusText = state.message ?: state.notice
+        ?: if (testOn && !state.connected) "TEST · $markerText" else markerText
 
     val quit: () -> Unit = {
         scope.launch {
@@ -174,7 +203,7 @@ fun PanelApp() {
                         modifier = Modifier.fillMaxWidth().aspectRatio(1.25f),
                     )
             }
-            PanelStrip(state)
+            PanelStrip(state, statusText)
             Column(Modifier.weight(1f).fillMaxWidth().padding(bottom = 8.dp)) {
                 PanelKnobs(state, client, selectedChannel)
                 PanelKeys(
@@ -183,12 +212,13 @@ fun PanelApp() {
                     Modifier.padding(top = 10.dp),
                 )
                 PanelMarkers(
-                    markersOn, place, markerTime, deltaByChannel,
+                    markersOn, testOn,
                     { markersOn = !markersOn },
                     {
                         markersOn = true
                         markers = autoPlaceMarkers(state.frame, selectedChannel, triggerLevel, rising, markerPeriod, span)
                     },
+                    { testOn = !testOn },
                 )
                 PanelReadings(state, selectedChannel)
                 Spacer(Modifier.weight(1f))
@@ -222,18 +252,5 @@ fun PanelApp() {
             )
         }
 
-        (state.message ?: state.notice)?.let { text ->
-            Box(Modifier.fillMaxSize().padding(top = 48.dp), contentAlignment = Alignment.TopCenter) {
-                Text(
-                    text,
-                    color = ScopeColors.Text,
-                    fontSize = 11.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (state.message != null) ScopeColors.Warning else ScopeColors.Run)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                )
-            }
-        }
     }
 }

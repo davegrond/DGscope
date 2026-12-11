@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import nl.dgscope.remote.RemoteState
@@ -24,30 +26,46 @@ import nl.dgscope.remote.ScopeColors
 import nl.dgscope.remote.ScopeKey
 import nl.dgscope.remote.formatValue
 
-/** One thin line under the screen, as on the front of the meter. */
+/**
+ * The status bar under the screen: the V/div of both channels, the trigger
+ * level and one line for every message. All text of the app lands here, so the
+ * panel itself stays free of loose labels.
+ */
 @Composable
-fun PanelStrip(state: RemoteState) {
+fun PanelStrip(state: RemoteState, text: String?) {
     val settings = state.settings
-    Row(
+    Column(
         Modifier
             .fillMaxWidth()
-            .height(28.dp)
+            .height(40.dp)
             .background(ScopeColors.Panel)
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+            .padding(horizontal = 10.dp, vertical = 3.dp),
+        verticalArrangement = Arrangement.Center,
     ) {
-        for (channel in 1..2) {
-            val current = settings?.channels?.firstOrNull { it.channel == channel }
-            StripValue(
-                "CH$channel",
-                formatValue(current?.vdiv, "V"),
-                if (channel == 1) ScopeColors.Channel1 else ScopeColors.Channel2,
-            )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            for (channel in 1..2) {
+                val current = settings?.channels?.firstOrNull { it.channel == channel }
+                StripValue(
+                    "CH$channel",
+                    formatValue(current?.vdiv, "V"),
+                    if (channel == 1) ScopeColors.Channel1 else ScopeColors.Channel2,
+                )
+            }
+            settings?.trigger?.let { trigger ->
+                StripValue("TRIG", formatValue(trigger.level, "V"), ScopeColors.TextDim)
+            }
         }
-        settings?.trigger?.let { trigger ->
-            StripValue("TRIG", formatValue(trigger.level, "V"), ScopeColors.TextDim)
-        }
+        Text(
+            text.orEmpty(),
+            color = ScopeColors.TextDim,
+            fontSize = 9.sp,
+            lineHeight = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -115,25 +133,22 @@ private fun Reading(label: String, value: String, selected: Boolean, modifier: M
 }
 
 /**
- * The marker keys and what the two lines measure: the time between them, the
- * frequency that belongs to it, and the change on each channel.
+ * The marker keys and the test key. They are the same size as every other key,
+ * so a later row can hold more keys without a new size.
  */
 @Composable
 fun PanelMarkers(
     markersOn: Boolean,
-    placed: MarkerPlace?,
-    time: Double?,
-    delta: Map<Int, Double?>,
+    testOn: Boolean,
     onToggle: () -> Unit,
     onPlace: () -> Unit,
+    onTest: () -> Unit,
 ) {
-    val frequency = time?.let { if (it > 0.0) 1.0 / it else null }
     Row(
         Modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .height(44.dp)
             .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         ScopeKey(
@@ -154,38 +169,17 @@ fun PanelMarkers(
             fontSize = 10.sp,
             modifier = Modifier.weight(1f),
         )
-        Column(Modifier.weight(2.2f), verticalArrangement = Arrangement.Center) {
-        
-            Text(
-                when {
-                    placed != null -> "ΔT " + formatValue(time, "s") + " · " + formatValue(frequency, "Hz")
-                    markersOn -> "geen periode gevonden"
-                    else -> "markers uit"
-                },
-                color = ScopeColors.Text,
-                fontSize = 10.sp,
-                lineHeight = 12.sp,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-            )
-            if (placed != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "CH1 ΔV " + formatValue(delta[1], "V"),
-                        color = ScopeColors.Channel1,
-                        fontSize = 9.sp,
-                        lineHeight = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                    )
-                    Text(
-                        "CH2 ΔV " + formatValue(delta[2], "V"),
-                        color = ScopeColors.Channel2,
-                        fontSize = 9.sp,
-                        lineHeight = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                    )
-                }
-            }
-        }
+        ScopeKey(
+            "TEST",
+            onClick = onTest,
+            active = testOn,
+            activeColor = ScopeColors.Run,
+            activeText = ScopeColors.ActiveText,
+            activeEdge = ScopeColors.Run,
+            height = 44.dp,
+            fontSize = 10.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.weight(1f))
     }
 }

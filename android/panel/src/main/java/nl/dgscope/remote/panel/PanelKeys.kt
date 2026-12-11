@@ -101,7 +101,7 @@ private fun Key(
         modifier = modifier,
         active = active,
         activeColor = activeColor,
-        height = 56.dp,
+        height = 44.dp,
         fontSize = fontSize,
         textColor = textColor,
     )
