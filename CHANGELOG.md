@@ -1,5 +1,16 @@
 # Changelog
 
+## DGscope 1.49 – 2026-12-11
+
+DGscope 1.49 adds a hold-and-drag position control to the phone.
+
+- **Phone screen**: hold the plot and drag up or down to move the chosen
+  channel. The trace follows the finger, and the new position is sent when
+  the finger lifts. A long drag costs one command, not a stream of them.
+- **No conflict**: a tap on the left or right half still steps the time base,
+  and a tap above or below the middle still steps the V/div. A hold blocks
+  that tap, even when the finger does not move.
+
 ## DGscope 1.48 – 2026-12-11
 
 DGscope 1.48 raises the frame rate to the phone.
