@@ -43,8 +43,8 @@ fun PanelKnobs(state: RemoteState, client: RemoteClient, selected: Int) {
     val sourceChannel = settings?.channels?.firstOrNull { it.channel == source }
 
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PanelKnob("V/DIV", ladderFraction(VdivLadder, channel?.vdiv)) { step ->
@@ -93,7 +93,7 @@ private fun PanelKnob(label: String, fraction: Float, onStep: (Int) -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Canvas(
             Modifier
-                .size(96.dp)
+                .size(64.dp)
                 .pointerInput(Unit) {
                     detectTapGestures { offset ->
                         if (offset.x < size.width / 2f) step(-1) else step(1)

@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -49,7 +48,6 @@ fun ScopeKey(
     activeText: Color = ScopeColors.KeyOnText,
     activeEdge: Color? = null,
     height: Dp = 34.dp,
-    fillHeight: Boolean = false,
     fontSize: TextUnit = 11.sp,
     mono: Boolean = false,
     led: Boolean = false,
@@ -78,7 +76,7 @@ fun ScopeKey(
     }
     Box(
         modifier
-            .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier.height(height))
+            .height(height)
             .clip(shape)
             .background(fill)
             .border(1.dp, edge, shape)

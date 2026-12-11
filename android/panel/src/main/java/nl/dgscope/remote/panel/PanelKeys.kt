@@ -36,13 +36,13 @@ fun PanelKeys(
         modifier.fillMaxWidth().padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        KeyRow(Modifier.weight(1f)) {
+        KeyRow {
             Key("MENU", Modifier.weight(1f), onClick = onMenu)
             Key("CH1", Modifier.weight(1f), active = selected == 1, onClick = { onSelect(1) })
             Key("CH2", Modifier.weight(1f), active = selected == 2, onClick = { onSelect(2) })
             Key("AUTO", Modifier.weight(1f)) { client.command("autoscale") }
         }
-        KeyRow(Modifier.weight(1f)) {
+        KeyRow {
             Key("ENKEL", Modifier.weight(1f)) { client.command("single") }
             Key("NORM", Modifier.weight(1f), active = trigger?.sweep == "normal") {
                 client.command("trigger.set", JSONObject().put("sweep", "normal"))
@@ -54,7 +54,7 @@ fun PanelKeys(
                 client.command("trigger.set", JSONObject().put("source", 2))
             }
         }
-        KeyRow(Modifier.weight(1f)) {
+        KeyRow {
             Key(
                 if (running) "STOP" else "START",
                 Modifier.weight(1f),
@@ -81,8 +81,8 @@ fun PanelKeys(
 }
 
 @Composable
-private fun KeyRow(modifier: Modifier, content: @Composable () -> Unit) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+private fun KeyRow(content: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 }
 
 @Composable
@@ -101,7 +101,7 @@ private fun Key(
         modifier = modifier,
         active = active,
         activeColor = activeColor,
-        fillHeight = true,
+        height = 56.dp,
         fontSize = fontSize,
         textColor = textColor,
     )

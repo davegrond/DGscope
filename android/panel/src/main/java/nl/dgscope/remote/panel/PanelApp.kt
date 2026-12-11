@@ -149,9 +149,10 @@ fun PanelApp() {
                 PanelKeys(
                     state, client, selectedChannel, notesOn,
                     { selectedChannel = it }, { showConnect = true }, { openNotes() },
-                    Modifier.weight(1f).padding(top = 10.dp),
+                    Modifier.padding(top = 10.dp),
                 )
                 PanelReadings(state)
+                Spacer(Modifier.weight(1f))
             }
         }
 
