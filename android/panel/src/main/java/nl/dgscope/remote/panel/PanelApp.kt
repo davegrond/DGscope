@@ -61,6 +61,8 @@ fun PanelApp() {
     var showScan by remember { mutableStateOf(false) }
     var selectedChannel by remember { mutableStateOf(1) }
     var notesOn by remember { mutableStateOf(false) }
+    var markersOn by remember { mutableStateOf(false) }
+    var markers by remember { mutableStateOf<MarkerPlace?>(null) }
     val state = remember { RemoteState() }
     val activity = LocalContext.current as? Activity
     val scope = rememberCoroutineScope()
@@ -113,6 +115,32 @@ fun PanelApp() {
         }
     }
 
+    val span = (state.settings?.timebase ?: 0.0) * 10.0
+    val triggerLevel = state.settings?.trigger?.level ?: 0.0
+    val rising = state.settings?.trigger?.slope != "falling"
+    val markerMeasures = state.measures[selectedChannel]
+    val markerPeriod = markerMeasures?.get("period")
+        ?: markerMeasures?.get("frequency")?.takeIf { it > 0.0 }?.let { 1.0 / it }
+        ?: 0.0
+
+    // Auto place follows the chosen channel: a new channel or timebase puts the
+    // markers back on one period of the trace that the knobs work on.
+    LaunchedEffect(markersOn, selectedChannel, state.settings?.timebase) {
+        if (!markersOn) {
+            markers = null
+            return@LaunchedEffect
+        }
+        while (state.frame == null) delay(50)
+        markers = autoPlaceMarkers(state.frame, selectedChannel, triggerLevel, rising, markerPeriod, span)
+    }
+
+    val place = markers
+    val markerTime = place?.let { if (span > 0.0) (it.b - it.a) * span else null }
+    val deltaByChannel: Map<Int, Double?> = if (place == null) emptyMap() else mapOf(
+        1 to markerDelta(state.frame, 1, place),
+        2 to markerDelta(state.frame, 2, place),
+    )
+
     val quit: () -> Unit = {
         scope.launch {
             client.stop()
@@ -136,7 +164,10 @@ fun PanelApp() {
         Column(Modifier.fillMaxSize().background(ScopeColors.Background).padding(bottom = 14.dp)) {
             PanelHeader(state, notesOn, { openNotes() }, quit)
             Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                PanelPlot(state, selectedChannel, Modifier.fillMaxWidth().aspectRatio(1.25f))
+                PanelPlot(
+                    state, selectedChannel, place, markerTime,
+                    Modifier.fillMaxWidth().aspectRatio(1.25f),
+                )
                 if (notesOn)
                     ChalkBoard(
                         onDone = { notesOn = false },
@@ -151,7 +182,15 @@ fun PanelApp() {
                     { selectedChannel = it }, { showConnect = true }, { openNotes() },
                     Modifier.padding(top = 10.dp),
                 )
-                PanelReadings(state)
+                PanelMarkers(
+                    markersOn, place, markerTime, deltaByChannel,
+                    { markersOn = !markersOn },
+                    {
+                        markersOn = true
+                        markers = autoPlaceMarkers(state.frame, selectedChannel, triggerLevel, rising, markerPeriod, span)
+                    },
+                )
+                PanelReadings(state, selectedChannel)
                 Spacer(Modifier.weight(1f))
             }
         }

@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# Capture both phone apps into docs/beta/android.png (wide, landscape) and
-# docs/beta/android-panel.png (panel, portrait), the pictures in the README and
-# in the release body.
+# Capture the panel app into docs/beta/android-panel.png (portrait), the picture
+# in the README and in the release body.
 #
-# The script starts each app on the emulator or phone, taps START so the traces
+# The script starts the app on the emulator or phone, taps START so the traces
 # move, and keeps the old picture when no device answers or the shot is wrong.
 #
 #   make phone-shot
@@ -13,7 +12,6 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
-WIDE=docs/beta/android.png
 PANEL=docs/beta/android-panel.png
 PORT=${PHONE_PORT:-8731}
 ADB=${ADB:-${ANDROID_HOME:-C:/Android/Sdk}/platform-tools/adb.exe}
@@ -41,13 +39,13 @@ stand_up() {
     curl -sf -m 1 "http://127.0.0.1:$PORT/api/v1/info" >/dev/null 2>&1
 }
 
-# Landscape for the wide app, portrait for the panel; both must be real PNGs.
+# The panel is portrait; the shot must be a real PNG.
 png_ok() {
-    python - "$1" "$2" <<'PY'
+    python - "$1" <<'PY'
 import struct
 import sys
 
-path, mode = sys.argv[1], sys.argv[2]
+path = sys.argv[1]
 try:
     data = open(path, "rb").read()
 except OSError:
@@ -55,7 +53,7 @@ except OSError:
 if len(data) < 1024 or data[:8] != b"\x89PNG\r\n\x1a\n":
     sys.exit(1)
 width, height = struct.unpack(">II", data[16:24])
-sys.exit(0 if (width > height) == (mode == "wide") else 1)
+sys.exit(0 if height > width else 1)
 PY
 }
 
@@ -86,7 +84,6 @@ capture() {
     package=$1
     activity=$2
     out=$3
-    mode=$4
     "$ADB" shell am force-stop "$package" >/dev/null 2>&1 || true
     "$ADB" shell am start -n "$package/$activity" >/dev/null 2>&1 || true
     sleep 5
@@ -94,7 +91,7 @@ capture() {
     sleep 3
     for try in 1 2 3 4 5; do
         "$ADB" exec-out screencap -p > "$TMP"
-        if png_ok "$TMP" "$mode" && [ "$(wc -c < "$TMP")" -gt 100000 ]; then
+        if png_ok "$TMP" && [ "$(wc -c < "$TMP")" -gt 100000 ]; then
             mv "$TMP" "$out"
             TMP=$(mktemp)
             echo "phone-shot: wrote $out"
@@ -102,7 +99,7 @@ capture() {
         fi
         sleep 3
     done
-    echo "phone-shot: no usable $mode shot for $out; keeping the old one" >&2
+    echo "phone-shot: no usable shot for $out; keeping the old one" >&2
     return 1
 }
 
@@ -117,5 +114,4 @@ if ! stand_up; then
     fi
 fi
 
-capture nl.dgscope.remote .MainActivity "$WIDE" wide || true
-capture nl.dgscope.remote.panel .MainActivity "$PANEL" panel || true
+capture nl.dgscope.remote.panel .MainActivity "$PANEL" || true

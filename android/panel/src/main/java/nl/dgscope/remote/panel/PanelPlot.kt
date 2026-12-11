@@ -12,8 +12,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -28,11 +31,17 @@ private const val ROWS = 8
 
 /** The screen of the meter: grid, both traces, the trigger marks and the readouts. */
 @Composable
-fun PanelPlot(state: RemoteState, selectedChannel: Int, modifier: Modifier = Modifier) {
+fun PanelPlot(
+    state: RemoteState,
+    selectedChannel: Int,
+    markers: MarkerPlace? = null,
+    markerTime: Double? = null,
+    modifier: Modifier = Modifier,
+) {
     val settings = state.settings
     val frame = state.frame
     val channel = settings?.channels?.firstOrNull { it.channel == selectedChannel }
-    val values = state.measures[1]
+    val values = state.measures[selectedChannel]
     val accent = if (selectedChannel == 1) ScopeColors.Channel1 else ScopeColors.Channel2
 
     Box(
@@ -105,6 +114,26 @@ fun PanelPlot(state: RemoteState, selectedChannel: Int, modifier: Modifier = Mod
                 }
             }
 
+            if (markers != null) {
+                val xa = markers.a.coerceIn(0f, 1f) * width
+                val xb = markers.b.coerceIn(0f, 1f) * width
+                drawRect(
+                    color = ScopeColors.Accent.copy(alpha = 0.07f),
+                    topLeft = Offset(minOf(xa, xb), 0f),
+                    size = Size(kotlin.math.abs(xb - xa), height),
+                )
+                val dash = PathEffect.dashPathEffect(floatArrayOf(7f, 6f), 0f)
+                drawLine(ScopeColors.Accent, Offset(xa, 0f), Offset(xa, height), 1.2f, pathEffect = dash)
+                drawLine(ScopeColors.Accent, Offset(xb, 0f), Offset(xb, height), 1.2f, pathEffect = dash)
+                val label = android.graphics.Paint().apply {
+                    color = 0xFFC4B5FD.toInt()
+                    textSize = 10.sp.toPx()
+                    isAntiAlias = true
+                }
+                drawContext.canvas.nativeCanvas.drawText("A", xa + 3f, 12.sp.toPx(), label)
+                drawContext.canvas.nativeCanvas.drawText("B", xb + 3f, 12.sp.toPx(), label)
+            }
+
             drawRect(color = accent.copy(alpha = 0.45f), style = Stroke(width = 2f))
         }
 
@@ -116,6 +145,17 @@ fun PanelPlot(state: RemoteState, selectedChannel: Int, modifier: Modifier = Mod
             Text("Vpp " + formatValue(values?.get("vpp"), "V"), color = ScopeColors.Text, fontSize = 11.sp, lineHeight = 13.sp, fontFamily = FontFamily.Monospace)
             Text(formatValue(values?.get("frequency"), "Hz"), color = ScopeColors.Text, fontSize = 11.sp, lineHeight = 13.sp, fontFamily = FontFamily.Monospace)
             Text(formatValue(channel?.vdiv, "V"), color = ScopeColors.Text, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+        }
+
+        if (markers != null) {
+            Text(
+                "MARKER A/B · ΔT " + formatValue(markerTime, "s"),
+                color = ScopeColors.Accent,
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 4.dp),
+            )
         }
 
         Text(

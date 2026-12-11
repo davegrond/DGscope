@@ -110,12 +110,21 @@ release:
 	@if [ -z "$(VERSION)" ]; then echo "usage: make release VERSION=1.0 [RELEASE_ARGS=--yes]"; exit 2; fi
 	bash tools/release.sh "$(VERSION)" --notes "release/$(VERSION).md" $(RELEASE_ARGS)
 
-# Full publication: release, then leave the tag workflow to verify the draft
-# asset and publish. A fresh-download check is optional afterwards:
-#   make verify-release VERSION=1.0
+# Full publication: release, let the tag workflow verify the draft asset and
+# publish, then copy the published EXE and APKs into $(LOCAL_DIR) so they can
+# be started from this checkout. Waits up to VERIFY_TIMEOUT seconds (default
+# 900) for the workflow.
+LOCAL_DIR ?= build/local
+
 publish: $(MCPSTAND_TARGET)
 	@if [ -z "$(VERSION)" ]; then echo "usage: make publish VERSION=1.0"; exit 2; fi
 	bash tools/release.sh "$(VERSION)" --notes "release/$(VERSION).md" --yes
+	VERIFY_TIMEOUT=$${VERIFY_TIMEOUT:-900} bash tools/verify-release.sh "$(VERSION)" --keep "$(LOCAL_DIR)"
+
+# Download the published EXE and APKs into $(LOCAL_DIR) without a new release.
+sync-local:
+	@if [ -z "$(VERSION)" ]; then echo "usage: make sync-local VERSION=1.0"; exit 2; fi
+	VERIFY_TIMEOUT=$${VERIFY_TIMEOUT:-900} bash tools/verify-release.sh "$(VERSION)" --keep "$(LOCAL_DIR)"
 
 # Check an already published release without preparing a new one.
 verify-release:

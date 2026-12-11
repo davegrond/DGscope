@@ -31,11 +31,10 @@ INTRO = (
 DOWNLOAD = (
     "**Windows 10 and 11 (64-bit):** download the standalone executable and "
     "run it directly. Qt is built into the executable.\n\n"
-    "**Android 8.0 and later:** download one of the two APKs and open it on "
-    "the phone. `android` is the wide app in landscape; `android-panel` is the "
-    "front panel in portrait, with knobs and keys. Allow installs from this "
-    "app when the phone asks. The phone and the PC must be on the same "
-    "network. Both APKs install side by side."
+    "**Android 8.0 and later:** download `android-panel`, the front panel in "
+    "portrait with knobs and keys, and open it on the phone. Allow installs "
+    "from this app when the phone asks. The phone and the PC must be on the "
+    "same network."
 )
 
 
@@ -94,7 +93,6 @@ def main() -> int:
     parser.add_argument("--run", required=True, help="URL of the build and package run")
     parser.add_argument("--version", required=True, help="app version, such as 0.1.8+smooth.nl.139")
     parser.add_argument("--asset-sha", required=True, help="SHA-256 of the Windows executable")
-    parser.add_argument("--apk-sha", required=True, help="SHA-256 of the Android APK")
     parser.add_argument("--panel-apk-sha", required=True, help="SHA-256 of the panel APK")
     parser.add_argument("--notes", required=True, help="release highlights file")
     args = parser.parse_args()
@@ -118,14 +116,12 @@ def main() -> int:
         f"### New in DGscope {args.release}\n\n"
         f'<img src="{base}oscilloscope.png" alt="The complete DGscope window" width="100%">\n\n'
         f"{notes_markdown(notes)}\n\n"
-        f'<img src="{base}android.png" alt="The wide phone app on Android" width="100%">\n\n'
         f'<img src="{base}android-panel.png" alt="The panel phone app on Android" width="100%">\n\n'
         f"[Build and package checks]({args.run})\n\n"
         "### Download\n\n"
         f"{DOWNLOAD}\n\n"
         f"Build: `{args.version}`  \n"
         f"Windows SHA-256: `{args.asset_sha}`  \n"
-        f"Android SHA-256: `{args.apk_sha}`  \n"
         f"Android panel SHA-256: `{args.panel_apk_sha}`\n"
     )
     sys.stdout.write(body)

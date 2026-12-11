@@ -31,11 +31,9 @@ The scope, overview and analysis plots share a recessed display. The channel, ti
 
 These screenshots show the English interface with example measurements. The app also includes a Dutch interface. [Browse the Dutch screenshots](docs/beta/nl)
 
-**Phone apps** · Two Android apps carry the same face. The wide app puts the scope in landscape: a black grid, both traces, a thin measurement strip and all controls in one column. Tap the left or right third of the plot to make the time base slower or faster; tap the top or bottom third for the volts per division of the chosen channel; tap in the middle for the full measurement box. The panel app turns the phone into the front of the meter in portrait: the screen, four knobs you drag, twelve keys and the Vpp, RMS and FREQ readouts. Both remember the PC, scan the QR code, and install side by side.
+**Phone app** · The Android app turns the phone into the front of the meter in portrait: the screen, four knobs that step on a tap, twelve keys and the Vpp, RMS and FREQ readouts of the chosen channel. It remembers the PC and scans the QR code. The wide landscape app was dropped in 1.40, so a release carries one APK.
 
-Both play a short tube effect when they start and when they close: a dot becomes a line, the line opens into the picture, and on the way out it falls back to a line and a dot. The chalk key (✎) stops the meter and opens a white chalk layer over the plot, with an eraser, a clear key and a done key.
-
-[![The phone app with two traces, a measurement strip and the controls](docs/beta/android.png)](docs/beta/android.png)
+The app plays a short tube effect when it starts and when it closes: a dot becomes a line, the line opens into the picture, and on the way out it falls back to a line and a dot. The chalk key (✎) stops the meter and opens a white chalk layer over the plot, with an eraser, a clear key and a done key.
 
 [![The panel app: a screen, four knobs, twelve keys and the readouts](docs/beta/android-panel.png)](docs/beta/android-panel.png)
 
@@ -129,7 +127,7 @@ Open **Systeem → Server**. The server is off by default.
   ```
 
 - **Phone.** Turn on *Ook op het netwerk* (LAN access) and scan the QR code in
-  the server dialog with either DGscope Android app. The code carries the address
+  the server dialog with the DGscope Android app. The code carries the address
   and the port, so the app connects at once and remembers it for next time.
   Typing the address by hand works too. The server has **no password**: every
   device that can reach the port may watch and drive the scope. That is on
@@ -166,7 +164,10 @@ Write the release highlights in `release/1.0.md`, then run this from the UCRT64 
 This preflights the current tree, bumps `core/version.h`, points the download
 links above at the new tags, regenerates the screenshots in `docs/beta`,
 prepends `CHANGELOG.md`, commits, tags and pushes the release. The tag
-workflow builds the Windows package, verifies the draft and publishes it. Use
+workflow builds the Windows package, verifies the draft and publishes it; then
+`make publish` copies the published EXE and the APK into `build/local/`, so
+the release can be started from the checkout. Use `make sync-local
+VERSION=1.0` to fetch those files again without a new release. Use
 `make release` to prepare and push without the workflow check, or
 `make verify-release VERSION=1.0` to check an existing release. Use
 `make screenshots` or `make release-links` for those steps on their own.

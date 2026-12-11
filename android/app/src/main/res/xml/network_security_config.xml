@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- The meter talks to the desktop app only. v1 uses plain HTTP on the same
-     network; TLS is a later phase (see docs/plan-mcp-android.md). -->
-<network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
-</network-security-config>

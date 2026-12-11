@@ -3,24 +3,31 @@
 #
 #   make verify-release VERSION=1.0
 #   bash tools/verify-release.sh 1.29
+#   bash tools/verify-release.sh 1.29 --keep build/local
 #
 # This is an optional, on-demand check; `make publish` does not run it.
 # It waits at most two minutes for <version>-windows to leave draft, then
 # checks the target commit, the asset names, state, size, build number and the
-# SHA-256 of the Windows executable and, from 1.15, the Android APK. It
-# downloads both so the published digests are checked against real bytes. Set GH_TOKEN (or GITHUB_TOKEN) to avoid GitHub's anonymous rate
-# limit. Requires curl, python 3 and sha256sum.
+# SHA-256 of the Windows executable and the Android APK: the wide APK from
+# 1.15, the panel APK from 1.37 and only the panel APK from 1.40. It downloads
+# them so the published digests are checked against real bytes. Set GH_TOKEN
+# (or GITHUB_TOKEN) to avoid GitHub's anonymous rate limit. Requires curl, python 3 and sha256sum.
+#
+# --keep DIR copies the checked files into DIR with their release names,
+# so the EXE can be started from this checkout. The copy happens only
+# after the size and SHA-256 match, so DIR never holds a bad file.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
 RELEASE=${1:-}
+KEEP=
 
 usage() {
     cat <<'EOF'
 usage: make verify-release VERSION=1.0
-       bash tools/verify-release.sh 1.29
+       bash tools/verify-release.sh 1.29 [--keep DIR]
 EOF
 }
 
@@ -33,6 +40,20 @@ die() {
     usage >&2
     exit 2
 }
+shift || true
+while [ $# -gt 0 ]; do
+    case $1 in
+    --keep)
+        KEEP=${2:-}
+        [ -n "$KEEP" ] || die "--keep needs a folder"
+        shift 2
+        ;;
+    *)
+        usage >&2
+        exit 2
+        ;;
+    esac
+done
 printf '%s\n' "$RELEASE" | grep -qE '^[0-9]+\.[0-9]+$' || die "version must look like 1.0"
 
 command -v curl >/dev/null 2>&1 || die "curl is required"
@@ -184,7 +205,12 @@ apk_sha=
 panel="DGscope-$RELEASE-android-panel.apk"
 panel_url=
 panel_sha=
-if version_ge "$RELEASE" 1.15; then
+if version_ge "$RELEASE" 1.40; then
+    # One phone app from 1.40: the panel APK replaced the wide APK.
+    check_asset "$panel" 1
+    panel_url=$ASSET_URL
+    panel_sha=$ASSET_SHA
+elif version_ge "$RELEASE" 1.15; then
     check_asset "$apk" 1
     apk_url=$ASSET_URL
     apk_sha=$ASSET_SHA
@@ -212,4 +238,19 @@ if [ -n "$apk_sha" ]; then
 fi
 if [ -n "$panel_sha" ]; then
     echo "panel sha: $panel_sha"
+fi
+
+if [ -n "$KEEP" ]; then
+    mkdir -p "$KEEP"
+    cp "$TMP/$ASSET" "$KEEP/$ASSET"
+    chmod +x "$KEEP/$ASSET" 2>/dev/null || true
+    echo "local:   $KEEP/$ASSET"
+    if [ -n "$apk_url" ]; then
+        cp "$TMP/$apk" "$KEEP/$apk"
+        echo "local:   $KEEP/$apk"
+    fi
+    if [ -n "$panel_url" ]; then
+        cp "$TMP/$panel" "$KEEP/$panel"
+        echo "local:   $KEEP/$panel"
+    fi
 fi

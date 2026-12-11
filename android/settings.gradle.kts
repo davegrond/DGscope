@@ -14,6 +14,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "DGscopeRemote"
-include(":app")
 include(":shared")
 include(":panel")

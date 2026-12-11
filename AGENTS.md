@@ -3,14 +3,17 @@
 ## Publishing
 
 When the user says **publiceer**, **publish**, **release**, or asks to ship the
-current work, complete the whole release. Do not stop after committing and
-pushing the source.
+current work, do the whole round in one go: commit the work, publish it, and
+sync the local checkout. Do not stop after committing and pushing the source.
 
 Work in the real checkout, not a temporary chat workspace. On this machine that
 is `E:\NAS\Retrocomp\zoyi_gui`, on branch `smooth-nl`, with `fork` pointing at
 `davegrond/DGscope`.
 
-1. Make sure the working tree is clean and `HEAD` matches `fork/smooth-nl`.
+1. Commit the pending work: stage the files of this change, write an English
+   message that says what changed and why, and push it so that `HEAD` matches
+   `fork/smooth-nl`. A publish request includes this commit; do not ask for a
+   separate yes. Leave files you did not touch alone.
 2. Write the highlights for the next release in `release/<version>.md`, using the
    actual changes. Commit and push that note first: `tools/release.sh` refuses
    to run with a dirty tree.
@@ -21,14 +24,17 @@ is `E:\NAS\Retrocomp\zoyi_gui`, on branch `smooth-nl`, with `fork` pointing at
    This preflights the current tree, bumps `core/version.h`, points the README
    download links at the new release, regenerates the screenshots, prepends
    `CHANGELOG.md`, builds, runs the regression tests, commits, tags
-   `release-<version>`, pushes the branch and tag, and returns. The tag workflow
-   publishes in the background. `make release` only prepares and pushes; use
+   `release-<version>`, pushes the branch and tag, waits for the tag workflow to
+   publish, and copies the published EXE and the panel APK into `build/local/` with
+   their release names. `make release` only prepares and pushes; use
    `make publish` for a publish request.
 4. The release gate is the workflow, not a local wait. It creates a private
    draft, checks the target commit and the attached EXE (state, size and
    SHA-256 against the release notes), and only then makes the release public.
-   Do not poll GitHub: `make publish` deliberately does not wait. If the
-   workflow fails, diagnose it from the run log.
+   Do not poll GitHub with a separate loop: `make publish` waits for the
+   workflow itself, up to 15 minutes. If it stops because the workflow is late
+   or failed, run `make sync-local VERSION=<version>` once the release is up,
+   and diagnose from the run log.
 5. A fresh-download check is optional and must never hold up a release. Run it
    only when the user asks for it or when the upload is in doubt:
 
@@ -39,13 +45,22 @@ is `E:\NAS\Retrocomp\zoyi_gui`, on branch `smooth-nl`, with `fork` pointing at
    anonymous rate limit. If it cannot check (rate limit, network), report that
    instead of waiting longer or retrying in a loop.
 
-6. Confirm that `HEAD`, `fork/smooth-nl`, and `release-<version>` all point at the
-   same commit and that the working tree is clean.
-7. Report the release URL, the EXE URL, the version, the SHA-256, and any checks
-   that could not be run.
+6. Sync the local checkout and the local files. Run `git fetch fork --tags`,
+   then confirm that `HEAD`, `fork/smooth-nl`, and `release-<version>` all point
+   at the same commit, that the branch is not ahead of or behind
+   `fork/smooth-nl`, and that the working tree is clean. If the remote is ahead,
+   fast-forward with `git merge --ff-only fork/smooth-nl`; if that fails, stop
+   and report what differs. Confirm that `build/local/` holds
+   `DGscope-<version>-windows-x64.exe` and `DGscope-<version>-android-panel.apk`;
+   if one is missing, run
+   `make sync-local VERSION=<version>`. The user starts the EXE from that
+   folder, so do not move or delete it.
+7. Report the release URL, the EXE URL, the version, the SHA-256, the local
+   files in `build/local/`, and any checks that could not be run.
 
-A publish request authorizes the next version bump, the release tag, and the push
-needed to publish the EXE. Do not bump the version for ordinary changes. If the
+A publish request authorizes the commit of the pending work, the next version
+bump, the release tag, the push needed to publish the EXE, and the sync of the
+local branch with the remote. Do not bump the version for ordinary changes. If the
 tag workflow fails, diagnose and fix it; do not describe the work as published
 until the release and its asset are verified. Interface text stays Dutch; code,
 comments, and commit messages stay English. Code signing is not part of this
@@ -55,32 +70,24 @@ project.
 
 This section is the handover for the follow-up thread **dgscope followup**.
 
-- **Source**: three Gradle modules under `android/`. `app` is the wide
-  landscape app, `panel` the portrait front panel (`nl.dgscope.remote.panel`),
-  and `shared` the protocol, socket, connect dialog, scanner, keys, CRT effect
-  and chalk layer. Interface text is Dutch; code and comments are English.
-  Build with `cd android && ./gradlew assembleDebug` (JDK 17, `JAVA_HOME` to
-  the Android Studio JBR, SDK in `C:/Android/Sdk`). The APKs land in
-  `app/build/outputs/apk/debug/app-debug.apk` and
+- **Source**: two Gradle modules under `android/`. `panel` is the portrait
+  front panel (`nl.dgscope.remote.panel`), and `shared` holds the protocol,
+  socket, connect dialog, scanner, keys, CRT effect and chalk layer. The wide
+  landscape app was removed in 1.40; the panel app is the only phone app.
+  Interface text is Dutch; code and comments are English. Build with
+  `cd android && ./gradlew assembleDebug` (JDK 17, `JAVA_HOME` to the Android
+  Studio JBR, SDK in `C:/Android/Sdk`). The APK lands in
   `panel/build/outputs/apk/debug/panel-debug.apk`.
 - **Tube and chalk** (`shared/.../CrtEffect.kt`, `NotesOverlay.kt`):
   `CrtScreen` scales the whole picture from a dot to a line to the open image
   (720 ms) and back on close (560 ms). Keep the timing near that; a long effect
   feels broken. The chalk key sends `stop` before it opens, so the trace under
   the strokes does not move; the eraser cuts points out of the strokes and
-  keeps the rest. Both apps use the same two files.
-- **Tap zones** (`ScopeScreen.kt`): `ZONE = 0.30` of each side, measured as a
-  share of that side, so a tap counts for the edge it is nearest to. Left is one
-  time/div step slower, right one step faster, top and bottom change the V/div
-  of the chosen channel, the middle opens the full measurement box for six
-  seconds. A tap in the left third used to count as a middle tap and opened the
-  box; keep the bands proportional, not a fixed pixel width.
+  keeps the rest. The panel app uses both files.
 - **Time base while stopped**: `FramePump::stepTimeScale` returns when the meter
   is not running, so the time/div only changes during RUN. The app shows
   "Druk op START om de tijd/div te wijzigen." in that case. Do not remove that
   guard without testing the held record and the window logic.
-- **Measurement strip**: shows every value all the time; the full box is only an
-  overlay on a middle tap.
 - **Launcher icon**: adaptive icon in `mipmap-anydpi-v26` with a colour
   background and a foreground PNG per density. The foreground is made from
   `packaging/DGscope.png`: crop the frame, scale the screen to 264 of 432 (the
@@ -92,13 +99,12 @@ This section is the handover for the follow-up thread **dgscope followup**.
   -no-snapshot -gpu swiftshader_indirect`, then
   `build/win/mcpstand.exe --port 8733 --open`, `adb reverse tcp:8733 tcp:8733`,
   and write `shared_prefs/dgscope.xml` with `host=127.0.0.1:8733` through
-  `run-as nl.dgscope.remote`. Drive the app with `adb shell input tap` and
+  `run-as nl.dgscope.remote.panel`. Drive the app with `adb shell input tap` and
   `exec-out screencap`. The MCP endpoint on the same port (`set_channel`,
   `set_timebase`) prepares a screenshot with both traces.
-- **Release screenshots**: `docs/beta/android.png` (2400x1080, the wide app)
-  and `docs/beta/android-panel.png` (1080x2400, the panel app) from the
-  emulator, both with live traces. `make phone-shot` starts both apps itself and
-  writes the two files.
+- **Release screenshot**: `docs/beta/android-panel.png` (1080x2400, the panel
+  app) from the emulator, with live traces. `make phone-shot` starts the app
+  itself and writes that file.
 
 ## Release trap
 
