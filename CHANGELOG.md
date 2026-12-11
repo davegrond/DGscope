@@ -1,5 +1,23 @@
 # Changelog
 
+## DGscope 1.43 – 2026-12-11
+
+DGscope 1.43 gives the phone knobs a colour, moves the time base and the
+V/div into the screen, and makes the knobs quicker to turn.
+
+- **Colours**: each knob pointer now has the colour of the line that it
+  changes: pink for V/div, yellow for CH1, blue for CH2, white for the time
+  base and orange for the trigger. These are the accents of the desktop front
+  panel.
+- **Screen**: a tap on the left or right half of the screen steps the time base
+  down or up. A tap above or below the middle of the screen steps the V/div of
+  the channel that the knobs work on. The plot and the status bar follow at
+  once.
+- **Knobs**: a knob now answers over its whole width, label included, and a
+  short drag turns it step by step. One step needs 12 dp of travel, so a small
+  movement is enough. A tap still steps one place, and it starts from the value
+  on screen at that moment.
+
 ## DGscope 1.42 – 2026-12-11
 
 DGscope 1.42 makes the phone picture fit the page, lines up the bottom key row
