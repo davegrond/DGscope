@@ -1,5 +1,26 @@
 # Changelog
 
+## DGscope 1.41 – 2026-12-11
+
+DGscope 1.41 gives the panel one key size, moves every message into the status
+bar under the screen and adds a TEST key that works without a meter.
+
+- **Keys**: every key is now 44 dp high, the size of the marker keys, and each
+  row has four equal columns. A later row can hold more keys without a new
+  size. The free space under the keys grows.
+- **Status bar**: the text that stood next to the keys is gone. The bar under
+  the screen has two lines: CH1, CH2 and TRIG on the first line, and all text
+  of the app on the second. That line shows the marker state (`markers uit`,
+  `geen periode gevonden`, `ΔT … · … Hz · ΔV CH1 … · CH2 …`), notices and
+  errors. Before, a loose message floated over the top of the screen.
+- **Test**: a new TEST key draws a block on CH1 and a sine on CH2, with the
+  matching Vpp, RMS and FREQ. The markers work on this frame too, so the app
+  can be tried without a meter or a server. A real link always wins over the
+  test frame.
+- **Metingen**: the status bar keeps CH1, CH2 and TRIG in view, also while a
+  marker or a notice writes its text.
+- **Docs**: a new screenshot of the panel app, in `docs/beta/android-panel.png`.
+
 ## DGscope 1.40 – 2026-12-11
 
 DGscope 1.40 switches to the panel app as the only phone app, shows the
