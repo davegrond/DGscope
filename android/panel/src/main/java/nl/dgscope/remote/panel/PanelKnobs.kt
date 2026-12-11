@@ -1,13 +1,15 @@
 package nl.dgscope.remote.panel
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
@@ -23,54 +25,50 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import nl.dgscope.remote.ScopeCommands
 import nl.dgscope.remote.RemoteState
 import nl.dgscope.remote.ScopeColors
+import nl.dgscope.remote.ScopeCommands
 import nl.dgscope.remote.TimeLadder
 import nl.dgscope.remote.VdivLadder
-import nl.dgscope.remote.ladderStep
 import org.json.JSONObject
 
 /**
- * The four knobs. A tap on the left half steps one place down, a tap on the
- * right half steps one place up, so every tap gives one clear step.
+ * The four knobs. A tap on the left half steps one place down and a tap on the
+ * right half steps one place up; a drag up or down steps again each time the
+ * finger travels a short way, so a slow knob is now quick to turn and the whole
+ * label area answers, not only the middle of the cap. The pointer carries the
+ * colour of what it changes: pink for V/div, yellow for CH1, blue for CH2,
+ * white for the time base and orange for the trigger.
  */
 @Composable
-fun PanelKnobs(state: RemoteState, commands: ScopeCommands, selected: Int) {
+fun PanelKnobs(
+    state: RemoteState,
+    commands: ScopeCommands,
+    selected: Int,
+    onVdiv: (Int) -> Unit,
+    onTime: (Int) -> Unit,
+) {
     val settings = state.settings
     val channel = settings?.channels?.firstOrNull { it.channel == selected }
     val source = settings?.trigger?.source ?: 1
     val sourceChannel = settings?.channels?.firstOrNull { it.channel == source }
+    val channelColor = if (selected == 1) ScopeColors.Channel1 else ScopeColors.Channel2
 
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PanelKnob("V/DIV", ladderFraction(VdivLadder, channel?.vdiv)) { step ->
-            commands.command(
-                "channel.set",
-                JSONObject().put("channel", selected)
-                    .put("vdiv", ladderStep(channel?.vdiv ?: 0.5, step, VdivLadder)),
-            )
-        }
-        PanelKnob("POSITIE", levelFraction(channel?.offset, channel?.vdiv)) { step ->
+        PanelKnob("V/DIV", ladderFraction(VdivLadder, channel?.vdiv), ScopeColors.Vdiv, onVdiv)
+        PanelKnob("POSITIE", levelFraction(channel?.offset, channel?.vdiv), channelColor) { step ->
             commands.command(
                 "channel.set",
                 JSONObject().put("channel", selected)
                     .put("offset", (channel?.offset ?: 0.0) + step * (channel?.vdiv ?: 0.5) / 5.0),
             )
         }
-        PanelKnob("TIJD", ladderFraction(TimeLadder, settings?.timebase)) { step ->
-            if (settings?.running == true)
-                commands.command(
-                    "timebase.set",
-                    JSONObject().put("s_div", ladderStep(settings.timebase, step, TimeLadder)),
-                )
-            else
-                state.message = "Press START to change the time/div."
-        }
-        PanelKnob("TRIGGER", levelFraction(settings?.trigger?.level, sourceChannel?.vdiv ?: 0.5)) { step ->
+        PanelKnob("TIJD", ladderFraction(TimeLadder, settings?.timebase), ScopeColors.Time, onTime)
+        PanelKnob("TRIGGER", levelFraction(settings?.trigger?.level, sourceChannel?.vdiv ?: 0.5), ScopeColors.Trigger) { step ->
             commands.command(
                 "trigger.set",
                 JSONObject().put("level", (settings?.trigger?.level ?: 0.0) + step * (sourceChannel?.vdiv ?: 0.5) / 5.0),
@@ -80,7 +78,7 @@ fun PanelKnobs(state: RemoteState, commands: ScopeCommands, selected: Int) {
 }
 
 @Composable
-private fun PanelKnob(label: String, fraction: Float, onStep: (Int) -> Unit) {
+private fun PanelKnob(label: String, fraction: Float, accent: Color, onStep: (Int) -> Unit) {
     val haptic = LocalHapticFeedback.current
     val current = rememberUpdatedState(onStep)
     val angle = -135f + 270f * fraction.coerceIn(0f, 1f)
@@ -90,16 +88,46 @@ private fun PanelKnob(label: String, fraction: Float, onStep: (Int) -> Unit) {
         current.value(direction)
     }
 
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Canvas(
-            Modifier
-                .size(64.dp)
-                .pointerInput(Unit) {
-                    detectTapGestures { offset ->
-                        if (offset.x < size.width / 2f) step(-1) else step(1)
+    Column(
+        Modifier
+            .width(78.dp)
+            .pointerInput(Unit) {
+                val stepPx = 12.dp.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val start = down.position
+                    var pulled = 0f
+                    var dragged = false
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            change.consume()
+                            if (!dragged) {
+                                if (start.x < size.width / 2f) step(-1) else step(1)
+                            }
+                            break
+                        }
+                        if (!dragged && (change.position - start).getDistance() > viewConfiguration.touchSlop)
+                            dragged = true
+                        if (dragged) {
+                            pulled -= change.position.y - change.previousPosition.y
+                            while (pulled >= stepPx) {
+                                pulled -= stepPx
+                                step(1)
+                            }
+                            while (pulled <= -stepPx) {
+                                pulled += stepPx
+                                step(-1)
+                            }
+                            change.consume()
+                        }
                     }
-                },
-        ) {
+                }
+            },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Canvas(Modifier.size(64.dp)) {
             val radius = size.minDimension / 2f
             drawCircle(Color(0xFF11181F), radius = radius)
             drawCircle(Color(0xFF33475A), radius = radius - 1f, style = Stroke(2.dp.toPx()))
@@ -123,7 +151,7 @@ private fun PanelKnob(label: String, fraction: Float, onStep: (Int) -> Unit) {
             )
             rotate(angle) {
                 drawLine(
-                    Color(0xFFF0F8FD),
+                    accent,
                     Offset(center.x, center.y - radius * 0.62f),
                     Offset(center.x, center.y - radius * 0.22f),
                     strokeWidth = 3.dp.toPx(),

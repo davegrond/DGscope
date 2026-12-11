@@ -19,6 +19,11 @@ object ScopeColors {
     val TextDim = Color(0xFF9AA5B1)
     val Channel1 = Color(0xFFFACC15)
     val Channel2 = Color(0xFF2DD4BF)
+    // Knob pointers: white for time, orange for the trigger and pink for
+    // V/div, the same accents the desktop front panel uses.
+    val Time = Color(0xFFEEF8FF)
+    val Trigger = Color(0xFFFB923C)
+    val Vdiv = Color(0xFFE879C9)
     val Run = Color(0xFF4ADE80)
     val Warning = Color(0xFFF87171)
     val Accent = Color(0xFFC4B5FD)

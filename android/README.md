@@ -18,9 +18,13 @@ The app hides the system bars and keeps the screen on.
 - **Slice**: both traces on a 10 by 8 grid with square cells, a trigger arrow
   on each edge, the Vpp and frequency of the chosen channel in the corner and
   the V/div and time/div along the bottom.
-- **Knobs**: V/DIV, POSITIE, TIJD and TRIGGER step on a tap; the left half of a
-  knob steps back, the right half steps forward. The knobs work on the chosen
-  channel.
+- **Knobs**: V/DIV, POSITIE, TIJD and TRIGGER step on a tap or a short drag;
+  the left half of a knob steps back, the right half steps forward, and the
+  whole label area answers. The pointer carries the colour of the line it
+  changes: pink for V/div, yellow for CH1, blue for CH2, white for time and
+  orange for the trigger. The knobs work on the chosen channel. A tap on the
+  left or right half of the screen steps the time base; a tap above or below
+  the middle steps the V/div of the chosen channel.
 - **Keys**: MENU, CH1, CH2, AUTO, ENKEL, NORM, TRIG CH1, TRIG CH2,
   START/STOP, MID, HELLING and the chalk key.
 - **Readouts**: Vpp, RMS and FREQ for CH1 and CH2, one line each. The tag of

@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,8 +47,12 @@ import nl.dgscope.remote.ScanPanel
 import nl.dgscope.remote.ScopeColors
 import nl.dgscope.remote.ScopeCommands
 import nl.dgscope.remote.ScopeKey
+import nl.dgscope.remote.TimeLadder
+import nl.dgscope.remote.VdivLadder
 import nl.dgscope.remote.formatValue
+import nl.dgscope.remote.ladderStep
 import nl.dgscope.remote.rememberCrtPower
+import org.json.JSONObject
 
 /**
  * The panel app: the same client and functions as the wide app, laid out as
@@ -102,6 +107,27 @@ fun PanelApp() {
     }
 
     val commands: ScopeCommands = if (testOn) meter else client
+
+    // The knobs and a tap on the screen use the same steps, so both feel the
+    // same and the ladders stay in one place. A step reads the value of this
+    // moment, not of the drawing that made the key, so a quick second tap
+    // starts where the first one ended.
+    val liveCommands = rememberUpdatedState(commands)
+    val stepVdiv: (Int) -> Unit = { amount ->
+        val vdiv = state.settings?.channels?.firstOrNull { it.channel == selectedChannel }?.vdiv
+        liveCommands.value.command(
+            "channel.set",
+            JSONObject().put("channel", selectedChannel)
+                .put("vdiv", ladderStep(vdiv ?: 0.5, amount, VdivLadder)),
+        )
+    }
+    val stepTime: (Int) -> Unit = { amount ->
+        val timebase = state.settings?.timebase
+        if (state.settings?.running == true && timebase != null)
+            liveCommands.value.command("timebase.set", JSONObject().put("s_div", ladderStep(timebase, amount, TimeLadder)))
+        else
+            state.message = "Druk START om de tijd/div te wijzigen."
+    }
 
     DisposableEffect(Unit) { onDispose { client.stop() } }
 
@@ -206,7 +232,9 @@ fun PanelApp() {
             Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                 PanelPlot(
                     state, selectedChannel, place, markerTime,
-                    Modifier.fillMaxWidth().aspectRatio(1.25f),
+                    onTimeStep = stepTime,
+                    onVdivStep = stepVdiv,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(1.25f),
                 )
                 if (notesOn)
                     ChalkBoard(
@@ -216,7 +244,7 @@ fun PanelApp() {
             }
             PanelStrip(state, statusText)
             Column(Modifier.weight(1f).fillMaxWidth().padding(bottom = 8.dp)) {
-                PanelKnobs(state, commands, selectedChannel)
+                PanelKnobs(state, commands, selectedChannel, stepVdiv, stepTime)
                 PanelKeys(
                     state, commands, selectedChannel, notesOn,
                     { selectedChannel = it }, { showConnect = true }, { openNotes() },

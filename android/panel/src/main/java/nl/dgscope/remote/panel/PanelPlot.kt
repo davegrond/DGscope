@@ -2,6 +2,7 @@ package nl.dgscope.remote.panel
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -36,6 +38,8 @@ fun PanelPlot(
     selectedChannel: Int,
     markers: MarkerPlace? = null,
     markerTime: Double? = null,
+    onTimeStep: (Int) -> Unit = {},
+    onVdivStep: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val settings = state.settings
@@ -46,7 +50,17 @@ fun PanelPlot(
 
     Box(
         modifier
-            .background(ScopeColors.Background),
+            .background(ScopeColors.Background)
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    val dx = offset.x - size.width / 2f
+                    val dy = offset.y - size.height / 2f
+                    if (kotlin.math.abs(dx) >= kotlin.math.abs(dy))
+                        onTimeStep(if (dx < 0f) -1 else 1)
+                    else
+                        onVdivStep(if (dy < 0f) 1 else -1)
+                }
+            },
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val width = size.width
