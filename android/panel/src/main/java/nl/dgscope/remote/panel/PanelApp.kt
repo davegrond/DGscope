@@ -128,6 +128,14 @@ fun PanelApp() {
         else
             state.message = "Druk START om de tijd/div te wijzigen."
     }
+    // A hold and drag on the screen sends one position for the chosen channel
+    // when the finger lifts; the plot already shows the trace under the finger.
+    val stepOffset: (Double) -> Unit = { want ->
+        liveCommands.value.command(
+            "channel.set",
+            JSONObject().put("channel", selectedChannel).put("offset", want),
+        )
+    }
 
     DisposableEffect(Unit) { onDispose { client.stop() } }
 
@@ -234,6 +242,7 @@ fun PanelApp() {
                     state, selectedChannel, place, markerTime,
                     onTimeStep = stepTime,
                     onVdivStep = stepVdiv,
+                    onOffset = stepOffset,
                     modifier = Modifier.fillMaxWidth().aspectRatio(1.25f),
                 )
                 if (notesOn)

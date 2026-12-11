@@ -2,13 +2,20 @@ package nl.dgscope.remote.panel
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,11 +26,15 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import nl.dgscope.remote.RemoteState
 import nl.dgscope.remote.ScopeColors
 import nl.dgscope.remote.formatValue
@@ -40,6 +51,7 @@ fun PanelPlot(
     markerTime: Double? = null,
     onTimeStep: (Int) -> Unit = {},
     onVdivStep: (Int) -> Unit = {},
+    onOffset: (Double) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val settings = state.settings
@@ -47,18 +59,96 @@ fun PanelPlot(
     val channel = settings?.channels?.firstOrNull { it.channel == selectedChannel }
     val values = state.measures[selectedChannel]
     val accent = if (selectedChannel == 1) ScopeColors.Channel1 else ScopeColors.Channel2
+    val trace = frame?.channels?.firstOrNull { it.channel == selectedChannel }
+    val haptic = LocalHapticFeedback.current
+
+    // A hold and drag on the screen moves the chosen trace up or down. The
+    // trace follows the finger at once, and the new position goes out once,
+    // when the finger lifts. A hold that does not move sends nothing and does
+    // not step the time base or the V/div.
+    var dragVolts by remember { mutableStateOf(0.0) }
+    var sent by remember { mutableStateOf<Double?>(null) }
+    val offsetNow = rememberUpdatedState(channel?.offset ?: 0.0)
+    val vdivNow = rememberUpdatedState(trace?.vdiv ?: channel?.vdiv ?: 0.5)
+    val frameOffsetNow = rememberUpdatedState(trace?.offset)
+    val sendOffset = rememberUpdatedState(onOffset)
+    val tapTime = rememberUpdatedState(onTimeStep)
+    val tapVdiv = rememberUpdatedState(onVdivStep)
+
+    // Keep the trace where the finger left it until the frames carry the new
+    // position, so it does not jump back while the set travels. A set that the
+    // meter clamps away gives up after a second.
+    LaunchedEffect(sent) {
+        val want = sent ?: return@LaunchedEffect
+        repeat(30) {
+            delay(40)
+            val seen = frameOffsetNow.value
+            if (seen != null && kotlin.math.abs(seen - want) < 1e-4) {
+                sent = null
+                return@LaunchedEffect
+            }
+        }
+        sent = null
+    }
+
+    val shift = if (sent != null) sent!! - (trace?.offset ?: 0.0) else dragVolts
 
     Box(
         modifier
             .background(ScopeColors.Background)
             .pointerInput(Unit) {
-                detectTapGestures { offset ->
-                    val dx = offset.x - size.width / 2f
-                    val dy = offset.y - size.height / 2f
-                    if (kotlin.math.abs(dx) >= kotlin.math.abs(dy))
-                        onTimeStep(if (dx < 0f) -1 else 1)
-                    else
-                        onVdivStep(if (dy < 0f) 1 else -1)
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    val started = System.currentTimeMillis()
+                    val holdMs = viewConfiguration.longPressTimeoutMillis
+                    val slop = viewConfiguration.touchSlop
+                    var travel = Offset.Zero
+                    var moved = false
+                    var holding = false
+                    var volts = 0.0
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            change.consume()
+                            break
+                        }
+                        val delta = change.positionChange()
+                        change.consume()
+                        travel += delta
+                        if (travel.getDistance() > slop)
+                            moved = true
+                        if (!holding && !moved && System.currentTimeMillis() - started >= holdMs) {
+                            holding = true
+                            sent = null
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                        if (holding) {
+                            val perDiv = size.height / ROWS.toFloat()
+                            val vdiv = vdivNow.value.toFloat()
+                            if (perDiv > 0f && vdiv > 0f) {
+                                volts -= delta.y * vdiv / perDiv
+                                dragVolts = volts
+                            }
+                        }
+                    }
+                    if (holding) {
+                        val vdiv = vdivNow.value
+                        if (kotlin.math.abs(volts) > 0.01 * vdiv) {
+                            val want = offsetNow.value + volts
+                            sent = want
+                            sendOffset.value(want)
+                        }
+                        dragVolts = 0.0
+                    } else if (!moved && System.currentTimeMillis() - started < holdMs) {
+                        val dx = down.position.x - size.width / 2f
+                        val dy = down.position.y - size.height / 2f
+                        if (kotlin.math.abs(dx) >= kotlin.math.abs(dy))
+                            tapTime.value(if (dx < 0f) -1 else 1)
+                        else
+                            tapVdiv.value(if (dy < 0f) 1 else -1)
+                    }
                 }
             },
     ) {
@@ -91,6 +181,8 @@ fun PanelPlot(
             frame?.channels?.forEach { trace ->
                 if (!trace.available || trace.points < 1) return@forEach
                 val color = if (trace.channel == 1) ScopeColors.Channel1 else ScopeColors.Channel2
+                val slide = if (trace.channel == selectedChannel) shift else 0.0
+                val base = (trace.offset + slide).toFloat()
                 val vdiv = if (trace.vdiv > 0.0) trace.vdiv.toFloat() else 0.5f
                 val scale = heightPerDiv / vdiv
                 val count = trace.points
@@ -98,8 +190,8 @@ fun PanelPlot(
                 val line = Path()
                 for (i in 0 until count) {
                     val x = i * stepX
-                    val high = height / 2f - (trace.high[i] + trace.offset.toFloat()) * scale
-                    val low = height / 2f - (trace.low[i] + trace.offset.toFloat()) * scale
+                    val high = height / 2f - (trace.high[i] + base) * scale
+                    val low = height / 2f - (trace.low[i] + base) * scale
                     if (high - low > 1.5f) drawLine(color, Offset(x, high), Offset(x, low), strokeWidth = 1.2f)
                     val middle = (high + low) / 2f
                     if (i == 0) line.moveTo(x, middle) else line.lineTo(x, middle)
@@ -113,7 +205,8 @@ fun PanelPlot(
                 val sourceChannel = settings.channels.firstOrNull { it.channel == source }
                 val vdiv = (trace?.vdiv ?: sourceChannel?.vdiv ?: 0.5).toFloat()
                 if (vdiv > 0f) {
-                    val offset = (trace?.offset ?: sourceChannel?.offset ?: 0.0).toFloat()
+                    val slide = if (settings.trigger.source == selectedChannel) shift else 0.0
+                    val offset = ((trace?.offset ?: sourceChannel?.offset ?: 0.0) + slide).toFloat()
                     val y = (height / 2f - (settings.trigger.level.toFloat() + offset) * (heightPerDiv / vdiv))
                         .coerceIn(7f, height - 7f)
                     val color = if (source == 1) ScopeColors.Channel1 else ScopeColors.Channel2

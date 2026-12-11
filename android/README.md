@@ -24,7 +24,10 @@ The app hides the system bars and keeps the screen on.
   changes: pink for V/div, yellow for CH1, blue for CH2, white for time and
   orange for the trigger. The knobs work on the chosen channel. A tap on the
   left or right half of the screen steps the time base; a tap above or below
-  the middle steps the V/div of the chosen channel.
+  the middle steps the V/div of the chosen channel. A hold and a drag on the
+  screen move the chosen trace up or down: the trace follows the finger, and
+  the position is sent when the finger lifts. A hold blocks the tap, so the
+  two never fight.
 - **Keys**: MENU, CH1, CH2, AUTO, ENKEL, NORM, TRIG CH1, TRIG CH2,
   START/STOP, MID, HELLING and the chalk key.
 - **Readouts**: Vpp, RMS and FREQ for CH1 and CH2, one line each. The tag of
