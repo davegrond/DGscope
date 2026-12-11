@@ -1,5 +1,27 @@
 # Changelog
 
+## DGscope 1.40 – 2026-12-11
+
+DGscope 1.40 switches to the panel app as the only phone app, shows the
+measurements of both channels and adds time markers with auto place.
+
+- **Paneel**: the panel app is now the only Android app. The wide landscape app
+  is gone, so the download is one APK. The panel keeps every function: connect,
+  scan, run, single, autoscale, centre, channel, time base, trigger, the chalk
+  layer and the tube effect.
+- **Metingen**: Vpp, RMS and FREQ now have one line per channel, CH1 and CH2.
+  The tag of the channel that the knobs work on is bright, the other tag is
+  grey. Before, the bottom always showed channel 1 and never said so.
+- **Markers**: a new MARKER key puts two time markers on the plot; PLAATS
+  places them again. Auto place sets A and B one period apart on the chosen
+  channel, from the first two crossings of the trigger level, or from the
+  measured period when the trace has no two crossings. The plot shows the two
+  lines with A and B, a shaded band and the time between them. Under the keys
+  the panel shows the time, the frequency that belongs to it and the voltage
+  change on CH1 and CH2.
+- **Docs**: a new screenshot of the panel app with the markers on, in
+  `docs/beta/android-panel.png`.
+
 ## DGscope 1.39 – 2026-12-11
 
 DGscope 1.39 makes the panel app calmer to use: smaller knobs with space
