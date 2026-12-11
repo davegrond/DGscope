@@ -6,7 +6,7 @@ The served page at `/` in the app does the same in a browser; this app adds a
 faster plot and it remembers the PC.
 
 - **`panel`** (package `nl.dgscope.remote.panel`) - a screen on top, four
-  knobs, twelve keys, a marker row and the Vpp, RMS and FREQ readouts of both
+  knobs, fifteen keys and a marker row and the Vpp, RMS and FREQ readouts of both
   channels.
 - **`shared`** - the protocol, the socket, the connect dialog, the scanner, the
   keys, the tube effect and the chalk layer.
