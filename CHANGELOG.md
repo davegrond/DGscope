@@ -1,5 +1,27 @@
 # Changelog
 
+## DGscope 1.44 – 2026-12-11
+
+DGscope 1.44 opens the function menus in floating panels and puts MATH, the
+markers and the server one click away from the waveform.
+
+- **Functions**: the FUNCTIES card and the empty card below it are gone. Save
+  and Connection are toolbar buttons. Bode and Decoder are toolbar toggles,
+  like Eye. MATH and the readout choice open from the measurement row. Every
+  settings page opens in a floating panel next to its button, like the virtual
+  meter, so the waveform stays in sight.
+- **Measurement row**: the row under the waveform is always visible. MATH
+  shows the mode it is in (MATH, MATH +, MATH −). The five marker buttons
+  (horizontal, vertical, automatic, off and the channel) sit next to the
+  measured values that they change.
+- **Server**: a right-click on the MCP button opens the server settings. The
+  phone QR code is at the top of that panel, with the address, LAN, port and
+  clients below it. The Server entry in the connection page is gone.
+- **Colours and brightness**: the theme button's menu now holds the colours,
+  the grid and the brightness of the trace.
+- **Space**: the front panel ends with the trigger card. The waveform gains
+  about 200 pixels in height.
+
 ## DGscope 1.43 – 2026-12-11
 
 DGscope 1.43 gives the phone knobs a colour, moves the time base and the
