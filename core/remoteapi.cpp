@@ -206,7 +206,7 @@ void RemoteApi::onSubscribe(Client *client, const QJsonObject &message)
     client->fps = fps;
     client->columns = columns;
     client->subscribed = true;
-    client->lastFrameMs = -1;
+    client->nextFrameMs = -1;
     client->lastStateMs = -1;
     client->lastMeasMs[0] = -1;
     client->lastMeasMs[1] = -1;
@@ -266,10 +266,17 @@ void RemoteApi::onFrame(const WaveFrame &frame)
     for (Client *client : m_clients) {
         if (!client->subscribed || !client->streams.contains(QStringLiteral("frame")))
             continue;
-        const qint64 gap = qMax<qint64>(1, 1000 / qMax(1, client->fps));
-        if (client->lastFrameMs >= 0 && now - client->lastFrameMs < gap)
+        // Anchored deadlines: over a second the client gets the rate it asked
+        // for. A plain "now - last < gap" check skipped two frames when the
+        // meter gave one every 47 ms, so 10 fps landed at 7.
+        const qint64 period = qMax<qint64>(1, 1000 / qMax(1, client->fps));
+        if (client->nextFrameMs < 0)
+            client->nextFrameMs = now;
+        if (now + 5 < client->nextFrameMs)
             continue;
-        client->lastFrameMs = now;
+        client->nextFrameMs += period;
+        if (client->nextFrameMs < now)
+            client->nextFrameMs = now + period; // stalled: restart the grid
         QJsonObject message;
         message.insert(QStringLiteral("type"), QStringLiteral("frame"));
         QJsonArray channels;

@@ -37,7 +37,7 @@ class RemoteApi : public QObject {
     Q_OBJECT
 public:
     static constexpr int kDefaultFps = 10;
-    static constexpr int kMaxFps = 30;
+    static constexpr int kMaxFps = 40;
     static constexpr int kDefaultColumns = 400;
     static constexpr int kMaxColumns = 2000;
     static constexpr int kMaxClients = 4;
@@ -68,7 +68,7 @@ private:
         int fps = kDefaultFps;
         int columns = kDefaultColumns;
         QSet<QString> streams;
-        qint64 lastFrameMs = -1;
+        qint64 nextFrameMs = -1; // deadline for the next frame send
         qint64 lastStateMs = -1;
         // One clock per channel: the pump asks for both channels in the same
         // cycle, so a single clock sent CH1 and dropped CH2 every time.

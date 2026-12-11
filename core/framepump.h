@@ -338,7 +338,7 @@ private:
     bool m_cyclePreOk[2] = {false, false};
     bool m_cyclePeak[2] = {false, false};
     int m_cyclePending = 0; // DATA? answers still due this cycle
-    int m_minCycleMs = 33; // rate cap (~30 f/s) - device + render politeness
+    int m_minCycleMs = 25; // rate cap (~40 f/s) - device + render politeness
     // Roll mode: the record grows (then slides) every SNAP. Each cycle
     // reads the count first, then fetches the newest screen width and the
     // frame is placed with its last sample on the right screen edge.

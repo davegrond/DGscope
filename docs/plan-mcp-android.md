@@ -146,7 +146,7 @@ with a fixed column count:
   - server `error {code}` then close on a bad token
 - Ops in v1: `channel.set`, `timebase.set`, `trigger.set`, `run`, `stop`,
   `single`, `autoscale`, `center`, `measure.get`, `state.get`, `lease.take`.
-- Limits: 4 clients, 20 cmds/s per client, 10 fps default, 400 columns
+- Limits: 4 clients, 20 cmds/s per client, 40 fps max, 10 fps default, 400 columns
   default (≈8 kB per frame, ≈80 kB/s — fine on Wi-Fi).
 
 Android app (Kotlin, minSdk 26, Jetpack Compose, OkHttp WebSocket, Canvas

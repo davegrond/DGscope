@@ -149,7 +149,7 @@ class RemoteClient(private val listener: Listener) : ScopeCommands {
                 val sub = JSONObject()
                     .put("type", "sub")
                     .put("streams", streams)
-                    .put("fps", 10)
+                    .put("fps", 40)
                     .put("columns", 500)
                 socket?.send(sub.toString())
             }

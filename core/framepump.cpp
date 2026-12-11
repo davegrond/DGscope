@@ -99,6 +99,8 @@ FramePump::FramePump(QObject *parent)
     // otherwise cycle at 300+ f/s, hammering the device's SCPI parser and
     // the UI thread alike.
     m_pace.setSingleShot(true);
+    // The OS timer tick is 15.6 ms: a 25 ms wait fired at 31 and gave 31 f/s.
+    m_pace.setTimerType(Qt::PreciseTimer);
     connect(&m_pace, &QTimer::timeout, this, &FramePump::kickCycle);
 }
 
