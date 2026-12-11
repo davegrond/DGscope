@@ -1,5 +1,27 @@
 # Changelog
 
+## DGscope 1.51 – 2026-12-11
+
+DGscope 1.51 puts the manual markers, the multimeter, the generator and a
+spectrum and math view in the phone app.
+
+- **Markers by hand**: a drag that starts in the strip under the top edge grabs
+  A or B. The line snaps to the nearest sample with a short tick, and the trace
+  stays where it is. The labels show the time at A and B; the plot shows `ΔT`,
+  `1/ΔT` and `ΔV` for CH1 and CH2. PLAATS keeps the automatic pair.
+- **Multimeter**: when the meter is in DMM mode the phone shows the reading,
+  its unit and function, a short trend, the health warning and the secondary
+  frequency. AUTO, HOLD and REL are keys on the phone.
+- **Generator**: in GEN mode the phone shows the shape, frequency, duty and
+  output state with a preview. It steps the frequency, walks the shapes and
+  switches the output; every value shown is confirmed by the meter.
+- **Spectrum and math**: the FFT key shows a Hann-windowed spectrum of CH1 or
+  CH2 with the peak in Hz and V, in dBV or linear. The MATH key draws CH1+CH2,
+  CH1−CH2 or −CH1 with its own V/div.
+- **Mode follows the meter**: the phone reads the mode from the meter and
+  shows the matching screen. It does not switch the mode, so a link that
+  re-enumerates on a mode change cannot surprise the user.
+
 ## DGscope 1.50 – 2026-12-11
 
 DGscope 1.50 shows the frame rate on the phone and stops the stream when the
