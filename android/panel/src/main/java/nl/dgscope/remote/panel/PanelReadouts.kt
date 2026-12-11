@@ -180,6 +180,7 @@ fun PanelMarkers(
     onPlace: () -> Unit,
     onFft: () -> Unit,
     onMath: () -> Unit,
+    onDmm: () -> Unit,
     onTest: () -> Unit,
 ) {
     Row(
@@ -228,6 +229,14 @@ fun PanelMarkers(
             activeEdge = ScopeColors.Run,
             height = 44.dp,
             fontSize = 9.sp,
+            modifier = Modifier.weight(1f),
+        )
+        ScopeKey(
+            "DMM",
+            onClick = onDmm,
+            height = 44.dp,
+            fontSize = 9.sp,
+            textColor = ScopeColors.Accent,
             modifier = Modifier.weight(1f),
         )
         ScopeKey(

@@ -80,6 +80,7 @@ fun PanelApp() {
     var mathKind by remember { mutableStateOf(MathKind.Sum) }
     var fftDb by remember { mutableStateOf(true) }
     var testOn by remember { mutableStateOf(false) }
+    var localMode by remember { mutableStateOf<MeterMode?>(null) }
     val state = remember { RemoteState() }
     val rate = remember { FrameRate() }
     val meter = remember { VirtualMeter() }
@@ -223,8 +224,8 @@ fun PanelApp() {
             markers = null
             return@LaunchedEffect
         }
-        while (state.frame == null) delay(50)
         markers = autoPlaceMarkers(state.frame, selectedChannel, triggerLevel, rising, markerPeriod, span)
+            ?: MarkerPlace(0.25f, 0.75f)
     }
 
     // TEST runs a meter made by the app itself: a block on CH1 and a sine on
@@ -236,6 +237,7 @@ fun PanelApp() {
             rate.clear()
             state.settings = meter.settings
             state.measures = meter.measures
+            state.instrument = meter.instrument
         } else {
             rate.clear()
             if (host.isNotEmpty()) client.start(host)
@@ -250,6 +252,7 @@ fun PanelApp() {
             state.frame = frame
             rate.add(frame.seq, SystemClock.elapsedRealtime())
             state.measures = meter.measures
+            state.instrument = meter.instrument
             delay(100)
         }
     }
@@ -266,7 +269,7 @@ fun PanelApp() {
             " · " + formatValue(markerTime?.takeIf { it != 0.0 }?.let { 1.0 / kotlin.math.abs(it) }, "Hz") +
             " · ΔV CH1 " + formatValue(deltaByChannel[1], "V") +
             " · CH2 " + formatValue(deltaByChannel[2], "V")
-        markersOn -> "geen periode gevonden"
+        markersOn -> "A en B op het scherm"
         else -> "markers uit"
     }
     val statusText = state.message ?: state.notice
@@ -274,7 +277,22 @@ fun PanelApp() {
 
     // The meter picks scope, multimeter or generator. The phone follows it and
     // shows the screen that belongs to the mode; only a live scope has knobs.
-    val mode = if (testOn) MeterMode.Scope else state.instrument?.mode ?: MeterMode.Scope
+    // The DMM key also switches the meter; the local pick holds the screen
+    // while the link restarts, and the meter takes over once it confirms.
+    val instrumentMode = state.instrument?.mode ?: MeterMode.Scope
+    val mode = localMode ?: instrumentMode
+    LaunchedEffect(instrumentMode) {
+        if (localMode == instrumentMode) localMode = null
+    }
+    val selectMode: (MeterMode) -> Unit = { target ->
+        localMode = target
+        val name = when (target) {
+            MeterMode.Dmm -> "dmm"
+            MeterMode.Gen -> "gen"
+            MeterMode.Scope -> "scope"
+        }
+        commands.command("mode.set", JSONObject().put("mode", name))
+    }
 
     val quit: () -> Unit = {
         scope.launch {
@@ -305,6 +323,7 @@ fun PanelApp() {
                 MeterMode.Dmm -> PanelDmm(
                     state.instrument, commands,
                     state.message ?: state.notice,
+                    { selectMode(MeterMode.Scope) },
                     Modifier.weight(1f),
                 )
                 MeterMode.Gen -> PanelGen(
@@ -344,9 +363,11 @@ fun PanelApp() {
                             {
                                 markersOn = true
                                 markers = autoPlaceMarkers(state.frame, selectedChannel, triggerLevel, rising, markerPeriod, span)
+                                    ?: MarkerPlace(0.25f, 0.75f)
                             },
                             { plotView = if (plotView == PlotView.Spectrum) PlotView.Time else PlotView.Spectrum },
                             { plotView = if (plotView == PlotView.Math) PlotView.Time else PlotView.Math },
+                            { selectMode(MeterMode.Dmm) },
                             { testOn = !testOn },
                         )
                         PanelReadings(state, selectedChannel)

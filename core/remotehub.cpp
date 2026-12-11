@@ -265,7 +265,8 @@ QStringList RemoteHub::opNames()
             QStringLiteral("run.set"),      QStringLiteral("run"),
             QStringLiteral("stop"),         QStringLiteral("single"),
             QStringLiteral("autoscale"),    QStringLiteral("center"),
-            QStringLiteral("dmm.set"),      QStringLiteral("generator.set")};
+            QStringLiteral("mode.set"),     QStringLiteral("dmm.set"),
+            QStringLiteral("generator.set")};
 }
 
 QJsonObject RemoteHub::instrument() const
@@ -462,8 +463,35 @@ QJsonObject RemoteHub::execute(const QString &clientId, const QString &op,
         return ok(r);
     }
     QJsonObject result;
-    if (op == QLatin1String("dmm.set")) {
+    if (op == QLatin1String("mode.set")) {
+        QString mode = args.value(QStringLiteral("mode")).toString().trimmed().toUpper();
+        if (mode == QLatin1String("SCOPE"))
+            mode = QStringLiteral("SCOP");
+        if (mode != QLatin1String("SCOP") && mode != QLatin1String("DMM")
+            && mode != QLatin1String("GEN"))
+            return error(BadArgument, QStringLiteral("mode is scope, dmm or gen"));
+        QJsonObject refusal;
+        if (!takeWrite(client, &refusal))
+            return refusal;
+        m_pump->sendCommand(QStringLiteral("SYST:MODE %1").arg(mode));
+        result.insert(QStringLiteral("accepted"), true);
+        result.insert(QStringLiteral("mode"), mode.toLower());
+        emit wrote(client, op);
+        return ok(result);
+    } else if (op == QLatin1String("dmm.set")) {
         QVector<QString> commands;
+        if (args.contains(QStringLiteral("function"))) {
+            static const char *const kFunctions[] = {
+                "CONF:VOLT:DC", "CONF:VOLT:AC", "CONF:RES",    "CONF:CONT",
+                "CONF:DIOD",    "CONF:CAP",     "CONF:CURR:DC", "CONF:CURR:AC",
+                "CONF:MVOL:DC", "CONF:MVOL:AC", "CONF:MCUR:DC", "CONF:MCUR:AC",
+                "CONF:TEMP"};
+            int function = -1;
+            if (!intArg(args, QStringLiteral("function"), &function) || function < 0
+                || function >= 13)
+                return error(BadArgument, QStringLiteral("function must be 0 to 12"));
+            commands.append(QLatin1String(kFunctions[function]));
+        }
         if (args.contains(QStringLiteral("auto"))) {
             bool on = false;
             if (!boolArg(args, QStringLiteral("auto"), &on))
@@ -484,7 +512,7 @@ QJsonObject RemoteHub::execute(const QString &clientId, const QString &op,
         }
         if (commands.isEmpty())
             return error(BadArgument,
-                         QStringLiteral("give at least one of auto, hold, rel"));
+                         QStringLiteral("give at least one of function, auto, hold, rel"));
         QJsonObject refusal;
         if (!takeWrite(client, &refusal))
             return refusal;

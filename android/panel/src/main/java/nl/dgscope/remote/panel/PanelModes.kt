@@ -43,22 +43,22 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 /** The thirteen DMM functions, in the order SYST:DMM:RES? reports them. */
-private data class DmmFunction(val label: String, val unit: String)
+private data class DmmFunction(val label: String, val unit: String, val key: String = label)
 
 private val DmmFunctions = listOf(
     DmmFunction("V DC", "V"),
     DmmFunction("V AC", "V"),
-    DmmFunction("Weerstand", "Ω"),
-    DmmFunction("Continuïteit", "Ω"),
-    DmmFunction("Diode", "V"),
-    DmmFunction("Capaciteit", "F"),
+    DmmFunction("Weerstand", "Ω", "Ω"),
+    DmmFunction("Continuïteit", "Ω", "CONT"),
+    DmmFunction("Diode", "V", "DIODE"),
+    DmmFunction("Capaciteit", "F", "CAP"),
     DmmFunction("A DC", "A"),
     DmmFunction("A AC", "A"),
     DmmFunction("mV DC", "V"),
     DmmFunction("mV AC", "V"),
     DmmFunction("mA DC", "A"),
     DmmFunction("mA AC", "A"),
-    DmmFunction("Temperatuur", "°C"),
+    DmmFunction("Temperatuur", "°C", "TEMP"),
 )
 
 private val HealthText = listOf(
@@ -68,13 +68,15 @@ private val HealthText = listOf(
 
 /**
  * The multimeter as its own screen: one large reading, the function, the
- * flags and a short trend. The meter picks the mode; the phone follows it.
+ * flags and a short trend. The meter picks the mode; the phone follows it, and
+ * its own function and range keys switch the meter.
  */
 @Composable
 fun PanelDmm(
     instrument: Instrument?,
     commands: ScopeCommands,
     message: String?,
+    onScope: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val dmm = instrument?.dmm
@@ -153,6 +155,29 @@ fun PanelDmm(
             Trend(history)
         }
 
+        // The meter's own function keys, in the same order as its display.
+        for (row in DmmFunctions.chunked(4)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (function in row) {
+                    val index = DmmFunctions.indexOf(function)
+                    ScopeKey(
+                        function.key,
+                        onClick = {
+                            commands.command("dmm.set", JSONObject().put("function", index))
+                        },
+                        active = dmm?.function == index,
+                        activeColor = ScopeColors.Accent,
+                        activeText = ScopeColors.ActiveText,
+                        activeEdge = ScopeColors.Accent,
+                        height = 38.dp,
+                        fontSize = 8.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ScopeKey(
                 "AUTO",
@@ -179,10 +204,18 @@ fun PanelDmm(
                 height = 46.dp,
                 modifier = Modifier.weight(1f),
             )
+            ScopeKey(
+                "SCOPE",
+                onClick = onScope,
+                height = 46.dp,
+                fontSize = 9.sp,
+                textColor = ScopeColors.Accent,
+                modifier = Modifier.weight(1f),
+            )
         }
 
         Text(
-            message ?: "De meter staat in DMM. Zet hem op de meter in SCOP voor de scoop.",
+            message ?: "DMM op de meter. De functie, AUTO, HOLD en REL werken direct.",
             color = ScopeColors.TextDim,
             fontSize = 9.sp,
             lineHeight = 11.sp,

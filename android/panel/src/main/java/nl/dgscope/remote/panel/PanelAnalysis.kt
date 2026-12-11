@@ -40,19 +40,22 @@ fun spectrum(frame: Frame?, channel: Int, span: Double): Spectrum? {
         ?: return null
     val points = trace.points
     if (points < 32 || span <= 0.0) return null
+    // Never write past the transform block: a long frame uses its first
+    // samples, not more than the block can hold.
+    val count = minOf(points, 4096)
     var size = 1
-    while (size < points) size = size shl 1
+    while (size < count) size = size shl 1
     if (size > 4096) size = 4096
     if (size < 32) return null
 
     val re = DoubleArray(size)
     val im = DoubleArray(size)
     var mean = 0.0
-    for (i in 0 until points) mean += middle(trace, i)
-    mean /= points
+    for (i in 0 until count) mean += middle(trace, i)
+    mean /= count
     var windowSum = 0.0
-    for (i in 0 until points) {
-        val window = 0.5 - 0.5 * cos(2.0 * PI * i / (points - 1))
+    for (i in 0 until count) {
+        val window = 0.5 - 0.5 * cos(2.0 * PI * i / (count - 1))
         windowSum += window
         re[i] = (middle(trace, i) - mean) * window
     }

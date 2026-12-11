@@ -25,7 +25,9 @@ screen.
 
 Version 1.51 puts points 1, 4 and 5 in the app: A and B drag and snap by hand,
 the DMM and generator have their own screens, and the FFT and math views run on
-the phone from the frame that is already there. The remaining points stay as
+the phone from the frame that is already there. Version 1.52 makes the dashed
+marker line the drag handle, keeps the FFT on a readable range around the peak
+and adds a DMM key that switches the meter. The remaining points stay as
 written below.
 
 ## 1. Markers by hand
@@ -36,10 +38,10 @@ there is no way to put A or B where you want them. On a noisy or non-periodic
 signal the auto pair lands nowhere useful. This is the item that the user named
 as broken.
 
-**Change.** A and B become draggable. A drag that starts in a 24 dp band under
-the top edge grabs the nearest line; a drag anywhere else still moves the
-trace. The line snaps to a sample column and gives a short haptic tick. A and B
-stay where the finger puts them while the frames run.
+**Change.** A and B are draggable. A drag on or near a line grabs that marker
+over the whole height of the plot; a drag anywhere else still moves the trace.
+The line snaps to a sample column and gives a short haptic tick. A and B stay
+where the finger puts them while the frames run.
 
 The marker row shows the time of A and B, `ΔT`, `1/ΔT`, and `V` at A, at B and
 `ΔV` for CH1 and CH2. PLAATS keeps the auto pair as a starting point, and a

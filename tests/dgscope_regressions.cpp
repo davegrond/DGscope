@@ -1914,6 +1914,43 @@ void checkRemoteHub()
     require(accepted == RemoteHub::kMaxWritesPerSecond && limited == 5,
             "a write burst hits the per-second limit");
 
+    QThread::msleep(1100); // the burst filled the write window of this second
+    QJsonObject modeArgs;
+    modeArgs.insert(QStringLiteral("mode"), QStringLiteral("bogus"));
+    require(call(QStringLiteral("phone"), QStringLiteral("mode.set"), modeArgs)
+                    .value(QStringLiteral("error"))
+                    .toObject()
+                    .value(QStringLiteral("code"))
+                    .toString()
+                == QStringLiteral("bad_argument"),
+            "a mode outside scope, dmm and gen is refused");
+    modeArgs.insert(QStringLiteral("mode"), QStringLiteral("dmm"));
+    require(call(QStringLiteral("phone"), QStringLiteral("mode.set"), modeArgs)
+                .value(QStringLiteral("ok"))
+                .toBool(),
+            "the hub accepts a switch to the multimeter");
+    bool dmmMode = false;
+    clock.restart();
+    while (!dmmMode && clock.elapsed() < 5000) {
+        QThread::msleep(50);
+        QMetaObject::invokeMethod(hub, [&dmmMode, hub] {
+            dmmMode = hub->instrument().value(QStringLiteral("mode")).toString()
+                == QStringLiteral("dmm");
+        }, Qt::BlockingQueuedConnection);
+    }
+    require(dmmMode, "the multimeter switch reaches the meter");
+    QJsonObject functionArgs;
+    functionArgs.insert(QStringLiteral("function"), 2);
+    require(call(QStringLiteral("phone"), QStringLiteral("dmm.set"), functionArgs)
+                .value(QStringLiteral("ok"))
+                .toBool(),
+            "the hub accepts a multimeter function");
+    modeArgs.insert(QStringLiteral("mode"), QStringLiteral("scope"));
+    require(call(QStringLiteral("phone"), QStringLiteral("mode.set"), modeArgs)
+                .value(QStringLiteral("ok"))
+                .toBool(),
+            "the hub switches back to the scope");
+
     QMetaObject::invokeMethod(client, [client, pump] {
         pump->stop();
         client->closePort();

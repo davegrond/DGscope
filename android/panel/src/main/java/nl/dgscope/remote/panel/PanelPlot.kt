@@ -85,8 +85,10 @@ fun PanelPlot(
     } else {
         null
     }
-    val aTime = markers?.let { if (span > 0.0) (frame?.t0 ?: 0.0) + it.a * span else null }
-    val bTime = markers?.let { if (span > 0.0) (frame?.t0 ?: 0.0) + it.b * span else null }
+    val fftViewHz = fft?.let {
+        val anchor = max(it.peakHz, it.binHz)
+        if (anchor > 0.0) minOf(it.maxHz, anchor * 10.0) else it.maxHz
+    }
     val delta1 = markers?.let { markerDelta(frame, 1, it) }
     val delta2 = markers?.let { markerDelta(frame, 2, it) }
 
@@ -139,13 +141,17 @@ fun PanelPlot(
                     val band = 26.dp.toPx()
                     val place = markerNow.value
 
-                    // A down in the top strip grabs the nearest marker, also
-                    // when the lines are close together.
+                    // A down on or near a marker line grabs it, over the whole
+                    // height of the line, so the line itself is the handle. A
+                    // down in the top strip takes the nearest of the two.
                     var grabbed = -1
-                    if (timeView && place != null && down.position.y <= band) {
+                    if (timeView && place != null) {
                         val width = size.width.toFloat()
-                        grabbed = if (abs(down.position.x - place.a * width)
-                            <= abs(down.position.x - place.b * width)) 0 else 1
+                        val reach = 24.dp.toPx()
+                        val da = abs(down.position.x - place.a * width)
+                        val db = abs(down.position.x - place.b * width)
+                        if (down.position.y <= band || da <= reach || db <= reach)
+                            grabbed = if (da <= db) 0 else 1
                     }
                     var markerA = place?.a ?: 0f
                     var markerB = place?.b ?: 1f
@@ -325,44 +331,48 @@ fun PanelPlot(
                     val dash = PathEffect.dashPathEffect(floatArrayOf(7f, 6f), 0f)
                     drawLine(ScopeColors.Accent, Offset(xa, 0f), Offset(xa, height), 1.2f, pathEffect = dash)
                     drawLine(ScopeColors.Accent, Offset(xb, 0f), Offset(xb, height), 1.2f, pathEffect = dash)
-                    val label = android.graphics.Paint().apply {
+                    // A round handle in the middle of each line says where to
+                    // grab. The line answers over its whole height, so the
+                    // exact hit point does not matter.
+                    val handleFill = android.graphics.Paint().apply {
                         color = 0xFFC4B5FD.toInt()
+                        isAntiAlias = true
+                    }
+                    val handleInk = android.graphics.Paint().apply {
+                        color = 0xFF16121F.toInt()
                         textSize = 10.sp.toPx()
                         isAntiAlias = true
-                    }
-                    val background = android.graphics.Paint().apply {
-                        color = 0xE616121F.toInt()
-                        isAntiAlias = true
-                    }
-                    // The two labels grow away from the pair, so they stay
-                    // readable when A and B sit close together.
-                    val labels = listOf(
-                        "A " + formatValue(aTime, "s") to xa,
-                        "B " + formatValue(bTime, "s") to xb,
-                    )
-                    for ((text, x) in labels) {
-                        val textWidth = label.measureText(text) + 6f
-                        val other = if (x == xa) xb else xa
-                        val left = if (x > other)
-                            minOf(x + 4f, width - textWidth - 2f)
-                        else
-                            maxOf(2f, x - textWidth - 4f)
-                        drawContext.canvas.nativeCanvas.drawRect(
-                            left, 2f, left + textWidth, 15.sp.toPx(), background,
+                        textAlign = android.graphics.Paint.Align.CENTER
+                        typeface = android.graphics.Typeface.create(
+                            android.graphics.Typeface.MONOSPACE,
+                            android.graphics.Typeface.BOLD,
                         )
-                        drawContext.canvas.nativeCanvas.drawText(text, left + 3f, 12.sp.toPx(), label)
+                    }
+                    val mid = height / 2f
+                    val radius = 10.sp.toPx()
+                    for ((text, x) in listOf("A" to xa, "B" to xb)) {
+                        drawContext.canvas.nativeCanvas.drawCircle(x, mid, radius, handleFill)
+                        drawContext.canvas.nativeCanvas.drawText(text, x, mid + 3.5.sp.toPx(), handleInk)
                     }
                 }
             } else if (fft != null) {
                 val count = fft.amplitude.size
+                // A square wave puts harmonics across the whole band, so the
+                // full band would be a comb with no readable fundamental. Show
+                // one decade around the strongest peak instead.
+                val viewHz = fftViewHz ?: fft.maxHz
+                val last = minOf(
+                    count - 1,
+                    max(1, ceil(viewHz / max(fft.binHz, 1e-9)).toInt()),
+                )
                 val topDb = if (fftDb)
                     max(0.0, ceil(20.0 * log10(max(fft.peak, 1e-9)) / 20.0) * 20.0)
                 else 0.0
                 val bottomDb = topDb - 100.0
                 val linearTop = max(fft.peak, 1e-9)
                 val path = Path()
-                for (k in 1 until count) {
-                    val x = (k.toDouble() / (count - 1) * width).toFloat()
+                for (k in 1..last) {
+                    val x = (k * fft.binHz / max(viewHz, 1e-9) * width).toFloat()
                     val level = fft.amplitude[k].toDouble()
                     val y = if (fftDb) {
                         val db = 20.0 * log10(max(level, 1e-12))
@@ -375,7 +385,7 @@ fun PanelPlot(
                 }
                 drawPath(path, ScopeColors.Accent, style = Stroke(width = 1.8f))
                 if (fft.peakHz > 0.0) {
-                    val x = (fft.peakHz / max(fft.maxHz, 1e-9)).coerceIn(0.0, 1.0) * width
+                    val x = (fft.peakHz / max(viewHz, 1e-9)).coerceIn(0.0, 1.0) * width
                     drawLine(
                         ScopeColors.Run,
                         Offset(x.toFloat(), 0f),
@@ -466,7 +476,7 @@ fun PanelPlot(
         if (view != PlotView.Time) {
             Text(
                 if (view == PlotView.Spectrum)
-                    "Hann · " + formatValue(fft?.maxHz, "Hz") + " · tik: " + (if (fftDb) "lin" else "dB")
+                    "Hann · 0–" + formatValue(fftViewHz, "Hz") + " · tik: " + (if (fftDb) "lin" else "dB")
                 else
                     "tik: volgende math · CH1+CH2, CH1−CH2, −CH1",
                 color = ScopeColors.TextDim,

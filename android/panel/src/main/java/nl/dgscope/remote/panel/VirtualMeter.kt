@@ -2,7 +2,11 @@ package nl.dgscope.remote.panel
 
 import nl.dgscope.remote.ChannelSettings
 import nl.dgscope.remote.ChannelTrace
+import nl.dgscope.remote.DmmReading
 import nl.dgscope.remote.Frame
+import nl.dgscope.remote.GeneratorState
+import nl.dgscope.remote.Instrument
+import nl.dgscope.remote.MeterMode
 import nl.dgscope.remote.ScopeCommands
 import nl.dgscope.remote.Settings
 import nl.dgscope.remote.TriggerSettings
@@ -34,6 +38,12 @@ class VirtualMeter : ScopeCommands {
     private var running = true
     private var pendingSingle = false
     private var seq = 0L
+    private var mode = MeterMode.Scope
+    private var dmmFunction = 0
+    private var dmmAuto = true
+    private var dmmHold = false
+    private var dmmRel = false
+    private var dmmSeq = 0L
 
     val settings: Settings
         get() = Settings(channels, trigger, timebase, running, false)
@@ -49,8 +59,57 @@ class VirtualMeter : ScopeCommands {
             )
         }
 
+    /** The DMM face of the test meter, so the mode screens work without a link. */
+    val instrument: Instrument
+        get() {
+            val dmmValue = when (dmmFunction) {
+                1 -> 0.7071
+                2, 3 -> 1000.0
+                4 -> 0.612
+                5 -> 4.7e-6
+                6, 7 -> 0.1234
+                8 -> 1.2345
+                9 -> 0.5000
+                10, 11 -> 0.01234
+                12 -> 21.5
+                else -> 1.2345
+            }
+            val dmm = DmmReading(
+                valid = true,
+                function = dmmFunction,
+                value = dmmValue,
+                health = 0,
+                secondary = if (dmmFunction == 1 || dmmFunction == 9) 1000.0 else Double.NaN,
+                quantity = if (dmmFunction == 1 || dmmFunction == 9) 5 else 0,
+                range = 2,
+                autoRange = dmmAuto,
+                hold = dmmHold,
+                rel = dmmRel,
+                seq = dmmSeq,
+            )
+            return Instrument(
+                mode,
+                dmm,
+                GeneratorState(shape = null, frequency = null, duty = null, output = null),
+            )
+        }
+
     override fun command(op: String, arguments: JSONObject) {
         when (op) {
+            "mode.set" -> {
+                mode = when (arguments.optString("mode").lowercase()) {
+                    "dmm" -> MeterMode.Dmm
+                    "gen" -> MeterMode.Gen
+                    else -> MeterMode.Scope
+                }
+            }
+            "dmm.set" -> {
+                if (arguments.has("function"))
+                    dmmFunction = arguments.optInt("function", dmmFunction).coerceIn(0, 12)
+                if (arguments.has("auto")) dmmAuto = arguments.optBoolean("auto", dmmAuto)
+                if (arguments.has("hold")) dmmHold = arguments.optBoolean("hold", dmmHold)
+                if (arguments.has("rel")) dmmRel = arguments.optBoolean("rel", dmmRel)
+            }
             "run" -> running = true
             "stop" -> running = false
             "single" -> {
@@ -98,6 +157,7 @@ class VirtualMeter : ScopeCommands {
      * edge, so the level and the slope move the trace as on a real meter.
      */
     fun frame(): Frame {
+        dmmSeq++
         val span = timebase * 10.0
         val dt = if (COLUMNS > 1) span / (COLUMNS - 1) else span
         val start = triggerTime()
