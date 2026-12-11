@@ -1,5 +1,13 @@
 # Changelog
 
+## DGscope 1.47 – 2026-12-11
+
+DGscope 1.47 corrects the separator in the top bar.
+
+- **Top bar**: the separator now follows Smoothing and Stabilize. The speaker
+  stands on its own, after the line, so the trace switches and the audio
+  switch no longer share one group by mistake.
+
 ## DGscope 1.46 – 2026-12-11
 
 DGscope 1.46 moves the last function switches from the top bar into the

@@ -4,6 +4,6 @@
 #define DGSCOPE_APP_NAME "DGscope"
 // The public version and build this tree reports. tools/release.sh updates these
 // together with ZOYI_GUI_VERSION; tools/check-version.sh verifies they agree.
-#define DGSCOPE_VERSION "1.46"
-#define DGSCOPE_BUILD 209
-#define ZOYI_GUI_VERSION "1.46.0+release.209"
+#define DGSCOPE_VERSION "1.47"
+#define DGSCOPE_BUILD 210
+#define ZOYI_GUI_VERSION "1.47.0+release.210"
