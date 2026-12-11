@@ -291,6 +291,8 @@ private:
     QPushButton *m_ripple = nullptr;
     QPushButton *m_decoderButton = nullptr;
     QPushButton *m_xyButton = nullptr;
+    QPushButton *m_eyeButton = nullptr;
+    QPushButton *m_bodeButton = nullptr;
     class XyDialog *m_xy = nullptr;
     ripple::Result m_rippleShown[2];
     ripple::Status m_rippleCandidate[2] = {ripple::Status::Unknown, ripple::Status::Unknown};

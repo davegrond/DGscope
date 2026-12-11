@@ -595,61 +595,6 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     InstrumentLed::onButton(smooth);
     InstrumentLed::onButton(stabilize);
 
-    addToolbarSeparator(tlay);
-    m_logicLevels = iconButton(tlay, "logicLevelsButton", tr("Logische niveaus"),
-        scopeIcon({{{4,4},{4,12}}, {{4,4},{2,6}}, {{7,12},{9,4}},
-                   {{12,4},{15,5},{15,11},{12,12},{10,10},{10,6},{12,4}}}));
-    m_logicLevels->setCheckable(true);
-    m_logicLevels->setChecked(preferences.value(QStringLiteral("analysis/logicLevels"), false).toBool());
-    InstrumentLed::onButton(m_logicLevels);
-    m_logicLevels->setToolTip(tr("Logische niveaus") + QLatin1Char('\n')
-        + tr("Toon 1 en 0 bij een digitaal signaal met twee stabiele niveaus, of ? bij een zwevend of onduidelijk signaal.")
-        + QLatin1Char('\n') + tr("Bij te veel perioden in beeld blijven de labels weg."));
-    connect(m_logicLevels, &QPushButton::toggled, this, [this](bool on) {
-        QSettings().setValue(QStringLiteral("analysis/logicLevels"), on);
-        // A custom-painted toolbar button keeps its first style until it is
-        // polished again, so the checked state gets its green background.
-        m_logicLevels->style()->unpolish(m_logicLevels);
-        m_logicLevels->style()->polish(m_logicLevels);
-        m_logicLevels->update();
-        if (!on)
-            clearLogicLevels();
-        else if (m_view && m_view->hasFrame())
-            updateLogicLevels(m_view->frame());
-    });
-
-    auto *xyButton = iconButton(tlay, "xyButton", tr("X-Y (Lissajous)"),
-        scopeIcon({{{8,3},{11,5},{12,9},{10,12},{6,12},{4,9},{5,5},{8,3}}, {{8,6},{8,10}}}));
-    xyButton->setCheckable(true);
-    InstrumentLed::onButton(xyButton);
-    xyButton->setToolTip(tr("X-Y (Lissajous)") + QChar(10)
-        + tr("Zet CH1 op de X-as en CH2 op de Y-as en toon het faseverschil en de versterking tussen de kanalen."));
-    m_xyButton = xyButton;
-    connect(xyButton, &QPushButton::toggled, this, [this](bool on) {
-        if (on) {
-            if (!m_xy) {
-                m_xy = new XyDialog(this);
-                connect(m_xy, &QDialog::finished, this, [this] {
-                    if (m_xyButton) {
-                        const QSignalBlocker block(m_xyButton);
-                        m_xyButton->setChecked(false);
-                    }
-                });
-            }
-            if (m_view && m_view->hasFrame())
-                m_xy->setFrame(m_view->frame());
-            m_xy->show();
-            m_xy->raise();
-            m_xy->activateWindow();
-        } else if (m_xy) {
-            m_xy->hide();
-        }
-    });
-
-    auto *eyeButton = iconButton(tlay, "eyeButton", tr("Eye"),
-        scopeIcon({{{2,8},{5,5},{9,5},{12,8},{9,11},{5,11},{2,8}}, {{6,8},{8,8}}}));
-    InstrumentLed::onButton(eyeButton);
-
     auto *audioToggle = iconButton(tlay, "audioButton", tr("Audio aan/uit"), audioIcon(false));
     audioToggle->setCheckable(true);
     audioToggle->setToolTip(tr("Audio aan/uit") + QLatin1Char('\n')
@@ -1075,6 +1020,69 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     summary->addWidget(m_ripple);
     summary->addSpacing(2);
     summary->addWidget(m_decoderButton);
+    // The other function switches are text buttons too, so the toolbar
+    // keeps only the trace and audio controls.
+    m_logicLevels = new QPushButton(tr("DIGITAL"), bottom);
+    m_logicLevels->setObjectName(QStringLiteral("logicLevelsButton"));
+    m_logicLevels->setProperty("cls", QStringLiteral("measMath"));
+    m_logicLevels->setAccessibleName(tr("Logische niveaus"));
+    m_logicLevels->setCheckable(true);
+    m_logicLevels->setChecked(preferences.value(QStringLiteral("analysis/logicLevels"), false).toBool());
+    m_logicLevels->setToolTip(tr("Logische niveaus") + QLatin1Char('\n')
+        + tr("Toon 1 en 0 bij een digitaal signaal met twee stabiele niveaus, of ? bij een zwevend of onduidelijk signaal.")
+        + QLatin1Char('\n') + tr("Bij te veel perioden in beeld blijven de labels weg."));
+    connect(m_logicLevels, &QPushButton::toggled, this, [this](bool on) {
+        QSettings().setValue(QStringLiteral("analysis/logicLevels"), on);
+        if (!on)
+            clearLogicLevels();
+        else if (m_view && m_view->hasFrame())
+            updateLogicLevels(m_view->frame());
+    });
+    m_xyButton = new QPushButton(tr("X-Y"), bottom);
+    m_xyButton->setObjectName(QStringLiteral("xyButton"));
+    m_xyButton->setProperty("cls", QStringLiteral("measMath"));
+    m_xyButton->setAccessibleName(tr("X-Y (Lissajous)"));
+    m_xyButton->setCheckable(true);
+    m_xyButton->setToolTip(tr("X-Y (Lissajous)") + QChar(10)
+        + tr("Zet CH1 op de X-as en CH2 op de Y-as en toon het faseverschil en de versterking tussen de kanalen."));
+    connect(m_xyButton, &QPushButton::toggled, this, [this](bool on) {
+        if (on) {
+            if (!m_xy) {
+                m_xy = new XyDialog(this);
+                connect(m_xy, &QDialog::finished, this, [this] {
+                    if (m_xyButton) {
+                        const QSignalBlocker block(m_xyButton);
+                        m_xyButton->setChecked(false);
+                    }
+                });
+            }
+            if (m_view && m_view->hasFrame())
+                m_xy->setFrame(m_view->frame());
+            m_xy->show();
+            m_xy->raise();
+            m_xy->activateWindow();
+        } else if (m_xy) {
+            m_xy->hide();
+        }
+    });
+    m_eyeButton = new QPushButton(tr("EYE"), bottom);
+    m_eyeButton->setObjectName(QStringLiteral("eyeButton"));
+    m_eyeButton->setProperty("cls", QStringLiteral("measMath"));
+    m_eyeButton->setAccessibleName(tr("Eye"));
+    m_eyeButton->setCheckable(true);
+    m_bodeButton = new QPushButton(tr("BODE"), bottom);
+    m_bodeButton->setObjectName(QStringLiteral("bodeButton"));
+    m_bodeButton->setProperty("cls", QStringLiteral("measMath"));
+    m_bodeButton->setAccessibleName(tr("Bode"));
+    m_bodeButton->setCheckable(true);
+    summary->addSpacing(2);
+    summary->addWidget(m_logicLevels);
+    summary->addSpacing(2);
+    summary->addWidget(m_xyButton);
+    summary->addSpacing(2);
+    summary->addWidget(m_eyeButton);
+    summary->addSpacing(2);
+    summary->addWidget(m_bodeButton);
     summary->addStretch();
     const auto bottomIcon = [bottom](QHBoxLayout *row, const char *name,
                                      const QString &label, const QIcon &icon) {
@@ -1402,26 +1410,19 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(m_spectrumAct, &QAction::changed, spectrumButton, [this, spectrumButton] {
         spectrumButton->setEnabled(m_spectrumAct->isEnabled());
     });
-    eyeButton->setToolTip(tr("Eye-diagram (bitpatroon en jitter)") + QLatin1Char('\n') + m_eyeAct->toolTip());
-    eyeButton->setCheckable(true);
-    eyeButton->setEnabled(m_eyeAct->isEnabled());
-    connect(eyeButton, &QPushButton::toggled, m_eyeAct, &QAction::setChecked);
-    connect(m_eyeAct, &QAction::toggled, eyeButton, &QPushButton::setChecked);
-    connect(m_eyeAct, &QAction::changed, eyeButton, [this, eyeButton] {
-        eyeButton->setEnabled(m_eyeAct->isEnabled());
+    m_eyeButton->setToolTip(tr("Eye-diagram (bitpatroon en jitter)") + QLatin1Char('\n') + m_eyeAct->toolTip());
+    m_eyeButton->setEnabled(m_eyeAct->isEnabled());
+    connect(m_eyeButton, &QPushButton::toggled, m_eyeAct, &QAction::setChecked);
+    connect(m_eyeAct, &QAction::toggled, m_eyeButton, &QPushButton::setChecked);
+    connect(m_eyeAct, &QAction::changed, m_eyeButton, [this] {
+        m_eyeButton->setEnabled(m_eyeAct->isEnabled());
     });
-    // Bode is a view mode like Eye: a toolbar toggle replaces its page in
-    // the function card. The decoder toggle lives in the measurement row.
-    auto *bodeButton = iconButton(tlay, "bodeButton", tr("Bode"),
-        scopeIcon({{{2,13},{2,4}}, {{6,13},{6,7}}, {{10,13},{10,9}}, {{14,13},{14,2}}}));
-    bodeButton->setCheckable(true);
-    bodeButton->setEnabled(m_bodeAct->isEnabled());
-    InstrumentLed::onButton(bodeButton);
-    bodeButton->setToolTip(tr("Bode") + QLatin1Char('\n') + m_bodeAct->toolTip());
-    connect(bodeButton, &QPushButton::toggled, m_bodeAct, &QAction::setChecked);
-    connect(m_bodeAct, &QAction::toggled, bodeButton, &QPushButton::setChecked);
-    connect(m_bodeAct, &QAction::changed, bodeButton, [this, bodeButton] {
-        bodeButton->setEnabled(m_bodeAct->isEnabled());
+    m_bodeButton->setToolTip(tr("Bode") + QLatin1Char('\n') + m_bodeAct->toolTip());
+    m_bodeButton->setEnabled(m_bodeAct->isEnabled());
+    connect(m_bodeButton, &QPushButton::toggled, m_bodeAct, &QAction::setChecked);
+    connect(m_bodeAct, &QAction::toggled, m_bodeButton, &QPushButton::setChecked);
+    connect(m_bodeAct, &QAction::changed, m_bodeButton, [this] {
+        m_bodeButton->setEnabled(m_bodeAct->isEnabled());
     });
     // The decoder toggle sits next to MATH, so only the switch is wired here.
     connect(m_decoderButton, &QPushButton::toggled, m_decoderAct, &QAction::setChecked);

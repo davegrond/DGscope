@@ -1042,5 +1042,9 @@
   "Klik om de server aan of uit te zetten. Rechtsklik voor de instellingen en de QR-code.": "Click to switch the server on or off. Right-click for the settings and the QR code.",
   "Toon de decoder onder de golfvorm.": "Show the decoder below the waveform.",
   "RIMPEL": "RIPPLE",
-  "DECODER": "DECODER"
+  "DECODER": "DECODER",
+  "DIGITAL": "DIGITAL",
+  "X-Y": "X-Y",
+  "EYE": "EYE",
+  "BODE": "BODE"
 }

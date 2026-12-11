@@ -906,11 +906,11 @@ void checkLogicLevels()
                 "the logic-level button starts off");
         button->click();
         require(QSettings().value(key).toBool(), "the logic-level button is remembered");
-        auto *led = button->findChild<QWidget *>(QStringLiteral("functionLed"));
-        require(led && led->property("lit").toBool(), "the logic-level LED lights while on");
+        auto *bottomRow = window.findChild<QWidget *>(QStringLiteral("bottomRow"));
+        require(bottomRow && bottomRow->isAncestorOf(button),
+                "the logic-level button sits in the measurement row");
         button->click();
         require(!QSettings().value(key).toBool(), "the logic-level button clears again");
-        require(led && !led->property("lit").toBool(), "the logic-level LED goes dark again");
     }
     std::puts("PASS: logic-level badges per plateau and the floating question mark");
 }
@@ -1180,6 +1180,11 @@ void checkFunctionPanels()
     require(bottomRow, "the measurement row exists");
     require(bottomRow->isAncestorOf(decoder) && bottomRow->isAncestorOf(math),
             "Decoder and MATH share the measurement row");
+    for (const char *name : {"logicLevelsButton", "xyButton", "eyeButton", "bodeButton"}) {
+        auto *button = window.findChild<QPushButton *>(QString::fromLatin1(name));
+        require(button && bottomRow->isAncestorOf(button),
+                "the function switches sit in the measurement row");
+    }
     for (const QString &name : {QStringLiteral("markerH"), QStringLiteral("markerV"),
                                 QStringLiteral("autoPlaceCursors"), QStringLiteral("markersOff"),
                                 QStringLiteral("markerChannel")}) {
@@ -3315,7 +3320,9 @@ static void checkXyDialog()
     require(dialog.grab().toImage() == empty, "clearing the X-Y window empties the plot");
     MainWindow window(QString(), false, nullptr, false);
     auto *button = window.findChild<QPushButton *>(QStringLiteral("xyButton"));
-    require(button && button->isCheckable(), "the toolbar offers an X-Y button");
+    auto *bottomRow = window.findChild<QWidget *>(QStringLiteral("bottomRow"));
+    require(button && button->isCheckable() && bottomRow && bottomRow->isAncestorOf(button),
+            "the X-Y button sits in the measurement row");
     require(!window.findChild<QWidget *>(QStringLiteral("xyDialog")),
             "the X-Y window opens only when asked");
     std::puts("PASS: the X-Y window draws CH1 against CH2");
