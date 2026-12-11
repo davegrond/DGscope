@@ -577,7 +577,6 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
 
     auto *autoscaleLed = InstrumentLed::onButton(m_autoscale, InstrumentLed::Accent::Autoscale, false);
 
-    addToolbarSeparator(tlay);
     auto *smooth = iconButton(tlay, "smoothButton", tr("Middelen"),
                                  scopeIcon({{{4,3},{12,3}}, {{2,8},{14,8}}, {{4,13},{12,13}}}));
     smooth->setCheckable(true);
@@ -594,6 +593,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
 
     InstrumentLed::onButton(smooth);
     InstrumentLed::onButton(stabilize);
+    addToolbarSeparator(tlay);
 
     auto *audioToggle = iconButton(tlay, "audioButton", tr("Audio aan/uit"), audioIcon(false));
     audioToggle->setCheckable(true);
