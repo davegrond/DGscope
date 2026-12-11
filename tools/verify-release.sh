@@ -59,6 +59,9 @@ printf '%s\n' "$RELEASE" | grep -qE '^[0-9]+\.[0-9]+$' || die "version must look
 command -v curl >/dev/null 2>&1 || die "curl is required"
 PYTHON=$(command -v python3 || command -v python || true)
 [ -n "$PYTHON" ] || die "python 3 is required"
+# The release notes use characters such as the delta sign; a Windows console
+# defaults to a legacy code page that cannot print them.
+export PYTHONIOENCODING=utf-8
 command -v sha256sum >/dev/null 2>&1 || die "sha256sum is required"
 
 # json_field FILE NAME: print one top-level field of a release document.
