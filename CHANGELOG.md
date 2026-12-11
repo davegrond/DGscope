@@ -1,5 +1,22 @@
 # Changelog
 
+## DGscope 1.39 – 2026-12-11
+
+DGscope 1.39 makes the panel app calmer to use: smaller knobs with space
+between them, smaller keys, and free space under the keys for later.
+
+- **Paneel**: the four knobs are now 64 dp instead of 96 dp and stand apart
+  from each other, so they no longer touch and each one is the same size. A
+  tap on the left half steps one place back, a tap on the right half one place
+  forward, as before.
+- **Toetsen**: the keys have a fixed height of 56 dp instead of filling the
+  space down to the readouts. All three rows fit on a short screen.
+- **Ruimte**: the space under the keys stays empty for now, so a later block
+  of controls can go there.
+- **Docs**: a new screenshot of the panel app in `docs/beta/android-panel.png`.
+
+The wide app is unchanged.
+
 ## DGscope 1.38 – 2026-12-10
 
 DGscope 1.38 gives the panel app a balanced front: a screen that keeps the true
