@@ -116,7 +116,7 @@ def main() -> int:
         f"### New in DGscope {args.release}\n\n"
         f'<img src="{base}oscilloscope.png" alt="The complete DGscope window" width="100%">\n\n'
         f"{notes_markdown(notes)}\n\n"
-        f'<img src="{base}android-panel.png" alt="The panel phone app on Android" width="100%">\n\n'
+        f'<img src="{base}android-panel.png" alt="The panel phone app on Android" width="320">\n\n'
         f"[Build and package checks]({args.run})\n\n"
         "### Download\n\n"
         f"{DOWNLOAD}\n\n"

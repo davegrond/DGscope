@@ -29,6 +29,7 @@ import nl.dgscope.remote.ScopeKey
 @Composable
 fun PanelHeader(
     state: RemoteState,
+    virtual: Boolean,
     notesOn: Boolean,
     onNotes: () -> Unit,
     onPower: () -> Unit,
@@ -55,11 +56,15 @@ fun PanelHeader(
                 Modifier
                     .size(6.dp)
                     .clip(CircleShape)
-                    .background(if (state.connected) ScopeColors.Run else ScopeColors.TextDim),
+                    .background(if (virtual || state.connected) ScopeColors.Run else ScopeColors.TextDim),
             )
             Text(
-                if (state.connected) "LIVE" else "GEEN LINK",
-                color = if (state.connected) ScopeColors.Run else ScopeColors.TextDim,
+                when {
+                    virtual -> "VIRTUAL"
+                    state.connected -> "LIVE"
+                    else -> "GEEN LINK"
+                },
+                color = if (virtual || state.connected) ScopeColors.Run else ScopeColors.TextDim,
                 fontSize = 9.sp,
                 lineHeight = 11.sp,
                 fontFamily = FontFamily.Monospace,
@@ -67,7 +72,7 @@ fun PanelHeader(
         }
         Spacer(Modifier.weight(1f))
         Text(
-            state.status,
+            if (virtual) "test" else state.status,
             color = ScopeColors.TextDim,
             fontSize = 8.sp,
             lineHeight = 10.sp,

@@ -21,7 +21,7 @@ import kotlin.math.min
  * A lost socket brings itself back: the client remembers the host and tries
  * again with a growing wait.
  */
-class RemoteClient(private val listener: Listener) {
+class RemoteClient(private val listener: Listener) : ScopeCommands {
 
     interface Listener {
         fun onWelcome(settings: Settings)
@@ -101,7 +101,7 @@ class RemoteClient(private val listener: Listener) {
     }
 
     /** Sends one write or read op; the reply arrives as an ack. */
-    fun command(op: String, arguments: JSONObject = JSONObject()) {
+    override fun command(op: String, arguments: JSONObject) {
         takeLease()
         val body = JSONObject()
             .put("type", "cmd")

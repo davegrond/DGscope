@@ -23,7 +23,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import nl.dgscope.remote.RemoteClient
+import nl.dgscope.remote.ScopeCommands
 import nl.dgscope.remote.RemoteState
 import nl.dgscope.remote.ScopeColors
 import nl.dgscope.remote.TimeLadder
@@ -36,7 +36,7 @@ import org.json.JSONObject
  * right half steps one place up, so every tap gives one clear step.
  */
 @Composable
-fun PanelKnobs(state: RemoteState, client: RemoteClient, selected: Int) {
+fun PanelKnobs(state: RemoteState, commands: ScopeCommands, selected: Int) {
     val settings = state.settings
     val channel = settings?.channels?.firstOrNull { it.channel == selected }
     val source = settings?.trigger?.source ?: 1
@@ -48,14 +48,14 @@ fun PanelKnobs(state: RemoteState, client: RemoteClient, selected: Int) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PanelKnob("V/DIV", ladderFraction(VdivLadder, channel?.vdiv)) { step ->
-            client.command(
+            commands.command(
                 "channel.set",
                 JSONObject().put("channel", selected)
                     .put("vdiv", ladderStep(channel?.vdiv ?: 0.5, step, VdivLadder)),
             )
         }
         PanelKnob("POSITIE", levelFraction(channel?.offset, channel?.vdiv)) { step ->
-            client.command(
+            commands.command(
                 "channel.set",
                 JSONObject().put("channel", selected)
                     .put("offset", (channel?.offset ?: 0.0) + step * (channel?.vdiv ?: 0.5) / 5.0),
@@ -63,7 +63,7 @@ fun PanelKnobs(state: RemoteState, client: RemoteClient, selected: Int) {
         }
         PanelKnob("TIJD", ladderFraction(TimeLadder, settings?.timebase)) { step ->
             if (settings?.running == true)
-                client.command(
+                commands.command(
                     "timebase.set",
                     JSONObject().put("s_div", ladderStep(settings.timebase, step, TimeLadder)),
                 )
@@ -71,7 +71,7 @@ fun PanelKnobs(state: RemoteState, client: RemoteClient, selected: Int) {
                 state.message = "Press START to change the time/div."
         }
         PanelKnob("TRIGGER", levelFraction(settings?.trigger?.level, sourceChannel?.vdiv ?: 0.5)) { step ->
-            client.command(
+            commands.command(
                 "trigger.set",
                 JSONObject().put("level", (settings?.trigger?.level ?: 0.0) + step * (sourceChannel?.vdiv ?: 0.5) / 5.0),
             )

@@ -147,10 +147,12 @@ fun PanelMarkers(
     Row(
         Modifier
             .fillMaxWidth()
-            .height(44.dp)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 12.dp)
+            .padding(top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        Spacer(Modifier.weight(0.5f))
         ScopeKey(
             "MARKER",
             onClick = onToggle,
@@ -180,6 +182,6 @@ fun PanelMarkers(
             fontSize = 10.sp,
             modifier = Modifier.weight(1f),
         )
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.weight(0.5f))
     }
 }

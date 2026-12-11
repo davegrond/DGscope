@@ -10,7 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import nl.dgscope.remote.RemoteClient
+import nl.dgscope.remote.ScopeCommands
 import nl.dgscope.remote.RemoteState
 import nl.dgscope.remote.ScopeColors
 import nl.dgscope.remote.ScopeKey
@@ -20,7 +20,7 @@ import org.json.JSONObject
 @Composable
 fun PanelKeys(
     state: RemoteState,
-    client: RemoteClient,
+    commands: ScopeCommands,
     selected: Int,
     notesOn: Boolean,
     onSelect: (Int) -> Unit,
@@ -40,18 +40,18 @@ fun PanelKeys(
             Key("MENU", Modifier.weight(1f), onClick = onMenu)
             Key("CH1", Modifier.weight(1f), active = selected == 1, onClick = { onSelect(1) })
             Key("CH2", Modifier.weight(1f), active = selected == 2, onClick = { onSelect(2) })
-            Key("AUTO", Modifier.weight(1f)) { client.command("autoscale") }
+            Key("AUTO", Modifier.weight(1f)) { commands.command("autoscale") }
         }
         KeyRow {
-            Key("ENKEL", Modifier.weight(1f)) { client.command("single") }
+            Key("ENKEL", Modifier.weight(1f)) { commands.command("single") }
             Key("NORM", Modifier.weight(1f), active = trigger?.sweep == "normal") {
-                client.command("trigger.set", JSONObject().put("sweep", "normal"))
+                commands.command("trigger.set", JSONObject().put("sweep", "normal"))
             }
             Key("TRIG CH1", Modifier.weight(1f), active = trigger?.source == 1) {
-                client.command("trigger.set", JSONObject().put("source", 1))
+                commands.command("trigger.set", JSONObject().put("source", 1))
             }
             Key("TRIG CH2", Modifier.weight(1f), active = trigger?.source == 2) {
-                client.command("trigger.set", JSONObject().put("source", 2))
+                commands.command("trigger.set", JSONObject().put("source", 2))
             }
         }
         KeyRow {
@@ -61,10 +61,10 @@ fun PanelKeys(
                 active = running,
                 activeColor = ScopeColors.Warning,
                 textColor = if (running) ScopeColors.Warning else null,
-            ) { client.command(if (running) "stop" else "run") }
-            Key("MID", Modifier.weight(1f)) { client.command("center") }
+            ) { commands.command(if (running) "stop" else "run") }
+            Key("MID", Modifier.weight(1f)) { commands.command("center") }
             Key("HELLING", Modifier.weight(1f)) {
-                client.command(
+                commands.command(
                     "trigger.set",
                     JSONObject().put("slope", if (trigger?.slope == "falling") "rising" else "falling"),
                 )

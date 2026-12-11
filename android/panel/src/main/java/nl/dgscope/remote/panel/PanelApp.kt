@@ -44,6 +44,7 @@ import nl.dgscope.remote.RemoteClient
 import nl.dgscope.remote.RemoteState
 import nl.dgscope.remote.ScanPanel
 import nl.dgscope.remote.ScopeColors
+import nl.dgscope.remote.ScopeCommands
 import nl.dgscope.remote.ScopeKey
 import nl.dgscope.remote.formatValue
 import nl.dgscope.remote.rememberCrtPower
@@ -66,6 +67,7 @@ fun PanelApp() {
     var markers by remember { mutableStateOf<MarkerPlace?>(null) }
     var testOn by remember { mutableStateOf(false) }
     val state = remember { RemoteState() }
+    val meter = remember { VirtualMeter() }
     val activity = LocalContext.current as? Activity
     val scope = rememberCoroutineScope()
     val crt = rememberCrtPower()
@@ -98,6 +100,8 @@ fun PanelApp() {
             }
         })
     }
+
+    val commands: ScopeCommands = if (testOn) meter else client
 
     DisposableEffect(Unit) { onDispose { client.stop() } }
 
@@ -136,18 +140,25 @@ fun PanelApp() {
         markers = autoPlaceMarkers(state.frame, selectedChannel, triggerLevel, rising, markerPeriod, span)
     }
 
-    // The test key fills the screen from the app itself, so the panel can be
-    // tried without a meter. A real link always wins over the test frame.
-    LaunchedEffect(testOn, state.connected) {
-        if (!testOn || state.connected) {
-            if (!testOn && !state.connected) state.frame = null
-            return@LaunchedEffect
+    // TEST runs a meter made by the app itself: a block on CH1 and a sine on
+    // CH2. The same knobs and keys drive it, so the panel works without a link.
+    LaunchedEffect(testOn) {
+        if (testOn) {
+            client.stop()
+            state.frame = null
+            state.settings = meter.settings
+            state.measures = meter.measures
+        } else if (host.isNotEmpty()) {
+            client.start(host)
         }
-        state.settings = demoSettings()
-        state.measures = demoMeasures()
-        var seq = 0L
+    }
+
+    LaunchedEffect(testOn) {
+        if (!testOn) return@LaunchedEffect
         while (true) {
-            state.frame = demoFrame(seq++)
+            state.settings = meter.settings
+            state.frame = meter.frame()
+            state.measures = meter.measures
             delay(100)
         }
     }
@@ -168,7 +179,7 @@ fun PanelApp() {
         else -> "markers uit"
     }
     val statusText = state.message ?: state.notice
-        ?: if (testOn && !state.connected) "TEST · $markerText" else markerText
+        ?: if (testOn) "TEST · $markerText" else markerText
 
     val quit: () -> Unit = {
         scope.launch {
@@ -183,7 +194,7 @@ fun PanelApp() {
     fun openNotes() {
         if (!notesOn) {
             // A moving trace under the chalk is useless: stop the meter first.
-            client.command("stop")
+            commands.command("stop")
             state.notice = "Scope gestopt voor de notitie."
         }
         notesOn = !notesOn
@@ -191,7 +202,7 @@ fun PanelApp() {
 
     CrtScreen(crt, Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(ScopeColors.Background).padding(bottom = 14.dp)) {
-            PanelHeader(state, notesOn, { openNotes() }, quit)
+            PanelHeader(state, testOn, notesOn, { openNotes() }, quit)
             Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                 PanelPlot(
                     state, selectedChannel, place, markerTime,
@@ -205,9 +216,9 @@ fun PanelApp() {
             }
             PanelStrip(state, statusText)
             Column(Modifier.weight(1f).fillMaxWidth().padding(bottom = 8.dp)) {
-                PanelKnobs(state, client, selectedChannel)
+                PanelKnobs(state, commands, selectedChannel)
                 PanelKeys(
-                    state, client, selectedChannel, notesOn,
+                    state, commands, selectedChannel, notesOn,
                     { selectedChannel = it }, { showConnect = true }, { openNotes() },
                     Modifier.padding(top = 10.dp),
                 )

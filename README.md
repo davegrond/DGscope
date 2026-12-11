@@ -31,11 +31,11 @@ The scope, overview and analysis plots share a recessed display. The channel, ti
 
 These screenshots show the English interface with example measurements. The app also includes a Dutch interface. [Browse the Dutch screenshots](docs/beta/nl)
 
-**Phone app** · The Android app turns the phone into the front of the meter in portrait: the screen, four knobs that step on a tap, twelve keys and the Vpp, RMS and FREQ readouts of the chosen channel. It remembers the PC and scans the QR code. The wide landscape app was dropped in 1.40, so a release carries one APK.
+**Phone app** · The Android app turns the phone into the front of the meter in portrait: the screen, four knobs that step on a tap, fifteen keys and the Vpp, RMS and FREQ readouts of the chosen channel. It remembers the PC and scans the QR code. The wide landscape app was dropped in 1.40, so a release carries one APK.
 
 The app plays a short tube effect when it starts and when it closes: a dot becomes a line, the line opens into the picture, and on the way out it falls back to a line and a dot. The chalk key (✎) stops the meter and opens a white chalk layer over the plot, with an eraser, a clear key and a done key.
 
-[![The panel app: a screen, four knobs, twelve keys and the readouts](docs/beta/android-panel.png)](docs/beta/android-panel.png)
+[<img src="docs/beta/android-panel.png" width="320" alt="The panel app: a screen, four knobs, fifteen keys and the readouts">](docs/beta/android-panel.png)
 
 | Signal generator | Multimeter |
 | --- | --- |
