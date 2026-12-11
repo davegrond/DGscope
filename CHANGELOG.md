@@ -1,5 +1,27 @@
 # Changelog
 
+## DGscope 1.52 – 2026-12-11
+
+DGscope 1.52 repairs the marker drag and the spectrum view, and adds a DMM key
+that switches the meter and the phone to the multimeter.
+
+- **Markers by hand**: A and B answer over the whole height of their dashed
+  line, not only in a strip under the top edge. A round A or B handle in the
+  middle of each line marks where to grab. MARKER switches the pair on even
+  when the trace has no readable period, and PLAATS places it again. `ΔT`,
+  `1/ΔT` and `ΔV` for both channels stay on the plot.
+- **Readable spectrum**: the FFT shows one decade around the strongest peak,
+  so a square wave no longer fills the screen with harmonics. The label gives
+  the shown range and the peak line stays in view. A long frame no longer
+  writes past the transform block.
+- **Multimeter key**: a DMM key in the marker row switches the meter to DMM and
+  turns the scope screen into the digital display. The phone holds the DMM
+  screen while the link restarts after the mode change. The 13 functions,
+  AUTO, HOLD, REL and SCOPE are keys on the phone; every setting goes to the
+  meter.
+- **TEST**: the built-in test meter also has a DMM face, so the display and its
+  keys work without a link.
+
 ## DGscope 1.51 – 2026-12-11
 
 DGscope 1.51 puts the manual markers, the multimeter, the generator and a
