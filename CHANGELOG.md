@@ -1,5 +1,17 @@
 # Changelog
 
+## DGscope 1.50 – 2026-12-11
+
+DGscope 1.50 shows the frame rate on the phone and stops the stream when the
+app goes to the background.
+
+- **Rate line**: the strip under the screen shows `BRON`, the frames per second
+  that the meter makes, and `ONTVANGEN`, the frames per second that reach the
+  app. A lower received rate points at the link, not at the meter.
+- **Background**: when the app is not visible, it closes the stream and clears
+  the rate line. It opens the link again when it comes back, so a phone that
+  lies down does not keep the meter busy.
+
 ## DGscope 1.49 – 2026-12-11
 
 DGscope 1.49 adds a hold-and-drag position control to the phone.
