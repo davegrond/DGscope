@@ -1,5 +1,18 @@
 # Changelog
 
+## DGscope 1.45 – 2026-12-11
+
+DGscope 1.45 puts the server and its settings in one toolbar section and
+brings the ripple and decoder switches to the measurement row, next to MATH.
+
+- **Server**: the MCP switch and a new settings button share one section in
+  the top bar. The settings button opens the address, LAN, port and phone QR
+  code in one click; a right-click on the MCP switch still works too.
+- **Measurement row**: Ripple and Decoder are text buttons next to MATH, in
+  the same style, and show when they are on. The speaker stays in the top bar.
+- **Markers**: the marker icons sit one pixel lower, so they line up with the
+  values beside them.
+
 ## DGscope 1.44 – 2026-12-11
 
 DGscope 1.44 opens the function menus in floating panels and puts MATH, the
