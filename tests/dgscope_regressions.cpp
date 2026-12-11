@@ -1324,6 +1324,11 @@ void checkResizableAnalysis()
         const auto drag = [&](int delta) {
             require(grip->isVisible() && !grip->toolTip().isEmpty(), "analysis offers a visible grip with a tooltip");
             const int before = splitter->sizes().at(1);
+            // A short window or a tall font leaves the scope pane at its minimum
+            // before the requested height is reached; drag as far as it can go.
+            const int room = splitter->sizes().at(0) - splitter->widget(0)->minimumSizeHint().height();
+            require(room > 0, "the scope pane can give room to the analysis panel");
+            delta = qMin(delta, room);
             const QPoint center = grip->rect().center();
             sendMouse(*grip, QEvent::MouseButtonPress, center, Qt::LeftButton, Qt::LeftButton);
             sendMouse(*grip, QEvent::MouseMove, center - QPoint(0, delta), Qt::NoButton, Qt::LeftButton);
