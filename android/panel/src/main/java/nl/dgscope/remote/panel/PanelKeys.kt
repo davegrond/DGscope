@@ -96,7 +96,7 @@ fun PanelKeys(
 
 @Composable
 private fun KeyRow(content: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) { content() }
 }
 
 @Composable
