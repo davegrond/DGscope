@@ -6,8 +6,8 @@ The served page at `/` in the app does the same in a browser; this app adds a
 faster plot and it remembers the PC.
 
 - **`panel`** (package `nl.dgscope.remote.panel`) - a screen on top, four
-  knobs, fifteen keys and a marker row and the Vpp, RMS and FREQ readouts of both
-  channels.
+  knobs, fifteen keys, a marker row, a tools row and the Vpp, RMS and FREQ
+  readouts of both channels.
 - **`shared`** - the protocol, the socket, the connect dialog, the scanner, the
   keys, the tube effect and the chalk layer.
 
@@ -57,6 +57,18 @@ The app hides the system bars and keeps the screen on.
   linear scale. CH1/CH2 picks the source.
 - **Math**: the MATH key draws CH1+CH2, CH1−CH2 or −CH1 with its own V/div that
   fits the trace. A tap walks through the three traces.
+- **Nabeeld**: NABEELD keeps the last eight sweeps of the chosen channel on the
+  screen as fading lines, so a short event shows even when the newer frame has
+  replaced it.
+- **Middelen**: MIDDEL steps through 1, 4, 16 and 64. Above 1 the live trace is
+  dimmed and an exponential average over that many sweeps is drawn in the colour
+  of the channel, so noise calms down without a jump.
+- **Terugspoelen**: TERUG holds the last 80 frames. A drag on the screen walks
+  back through them, and the plot shows the frame with its seq and its age. A
+  tap or the LIVE key returns to the running trace.
+- **Version**: VERSIE asks GitHub for the newest release. When a newer version
+  exists, one line in the strip says so and the key is lit. The card shows the
+  installed and the new version, and OPEN DOWNLOAD opens the release page.
 - **DMM**: the DMM key switches the meter to DMM and turns the scope screen
   into the digital display. The phone follows the meter's mode too and keeps
   the DMM screen up while the link restarts. It shows one large reading with
@@ -136,6 +148,8 @@ connect dialog.
 generator screens. 1.52 makes the marker line itself the drag handle, keeps
 the FFT on a readable range around the peak, and adds the DMM key that switches
 the meter and the phone together. The DMM screen stays up while the link
-restarts after the mode change.
+restarts after the mode change. 1.53 gives RMS in place of V/div in the corner
+readout and keeps Vpp, frequency and RMS of CH1 in the left corner. 1.54 adds
+the tools row: nabeeld, middelen, terugspoelen and the version check.
 
 Not checked yet: a real phone and a real meter.

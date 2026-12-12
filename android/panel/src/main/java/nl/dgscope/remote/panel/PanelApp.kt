@@ -2,6 +2,8 @@ package nl.dgscope.remote.panel
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -81,8 +83,17 @@ fun PanelApp() {
     var fftDb by remember { mutableStateOf(true) }
     var testOn by remember { mutableStateOf(false) }
     var localMode by remember { mutableStateOf<MeterMode?>(null) }
+    var persistOn by remember { mutableStateOf(false) }
+    var averageCount by remember { mutableStateOf(1) }
+    var backOn by remember { mutableStateOf(false) }
+    var backIndex by remember { mutableStateOf(0) }
+    var update by remember { mutableStateOf<AppUpdate?>(null) }
+    var checkingVersion by remember { mutableStateOf(true) }
+    var showVersion by remember { mutableStateOf(false) }
     val state = remember { RemoteState() }
     val rate = remember { FrameRate() }
+    val history = remember { FrameHistory() }
+    val averageTrace = remember(selectedChannel, averageCount) { SweepAverage() }
     val meter = remember { VirtualMeter() }
     val activity = LocalContext.current as? Activity
     val scope = rememberCoroutineScope()
@@ -96,6 +107,7 @@ fun PanelApp() {
 
             override fun onFrame(frame: nl.dgscope.remote.Frame) {
                 state.frame = frame
+                history.push(frame)
                 rate.add(frame.seq, SystemClock.elapsedRealtime())
             }
 
@@ -209,6 +221,19 @@ fun PanelApp() {
         }
     }
 
+    // The history stands still while the plot rolls back, so the frame that the
+    // finger found does not slide away under it.
+    LaunchedEffect(backOn) { history.hold = backOn }
+
+    // One check at launch: GitHub holds the newest release name. A phone that is
+    // offline gets no line and no error.
+    LaunchedEffect(Unit) {
+        UpdateCheck.check(context) { found ->
+            update = found
+            checkingVersion = false
+        }
+    }
+
     val span = (state.settings?.timebase ?: 0.0) * 10.0
     val triggerLevel = state.settings?.trigger?.level ?: 0.0
     val rising = state.settings?.trigger?.slope != "falling"
@@ -250,11 +275,39 @@ fun PanelApp() {
             state.settings = meter.settings
             val frame = meter.frame()
             state.frame = frame
+            history.push(frame)
             rate.add(frame.seq, SystemClock.elapsedRealtime())
             state.measures = meter.measures
             state.instrument = meter.instrument
             delay(100)
         }
+    }
+
+    // Roll-back: the plot shows a frame from the history, with the time between
+    // that frame and the newest one.
+    val newest = history.newest()
+    val backView = if (backOn) history.at(backIndex)?.let { frame ->
+        // The origin of the frame moves with the signal. A meter that keeps it
+        // still falls back to the span of the frames between, so the age is
+        // never a zero that says nothing.
+        val byOrigin = (newest?.t0 ?: frame.t0) - frame.t0
+        val perFrame = if (frame.points > 1) frame.dt * (frame.points - 1) else 0.0
+        val steps = ((newest?.seq ?: frame.seq) - frame.seq).coerceAtLeast(0L)
+        BackView(frame, if (byOrigin > 0.0) byOrigin else steps * perFrame)
+    } else null
+    val stepBack: (Int) -> Unit = { steps ->
+        val size = history.size
+        if (size > 0) backIndex = (backIndex + steps).coerceIn(0, size - 1)
+    }
+
+    // Middelen: every new frame feeds an exponential average of the chosen
+    // channel. A new channel or a new count starts a fresh line.
+    val averageLine = remember(state.frame?.seq, averageCount, selectedChannel, plotView) {
+        if (averageCount <= 1 || plotView != PlotView.Time) null
+        else averageTrace.add(
+            state.frame?.channels?.firstOrNull { it.channel == selectedChannel },
+            averageCount,
+        )
     }
 
     val place = markers
@@ -272,8 +325,13 @@ fun PanelApp() {
         markersOn -> "A en B op het scherm"
         else -> "markers uit"
     }
-    val statusText = state.message ?: state.notice
-        ?: if (testOn) "TEST · $markerText" else markerText
+    val statusText = buildList {
+        add(
+            state.message ?: state.notice
+                ?: if (testOn) "TEST · $markerText" else markerText
+        )
+        update?.let { add("versie ${it.latest} beschikbaar") }
+    }.joinToString(" · ")
 
     // The meter picks scope, multimeter or generator. The phone follows it and
     // shows the screen that belongs to the mode; only a live scope has knobs.
@@ -302,7 +360,14 @@ fun PanelApp() {
         }
     }
 
-    BackHandler { if (notesOn) notesOn = false else quit() }
+    BackHandler {
+        when {
+            showVersion -> showVersion = false
+            notesOn -> notesOn = false
+            backOn -> backOn = false
+            else -> quit()
+        }
+    }
 
     fun openNotes() {
         if (!notesOn) {
@@ -335,12 +400,15 @@ fun PanelApp() {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                         PanelPlot(
                             state, selectedChannel, plotView, mathKind, fftDb, place, markerTime,
+                            persistOn, averageLine, backView,
                             onMarkers = { markers = it },
                             onToggleFftScale = { fftDb = !fftDb },
                             onNextMath = { mathKind = MathKind.values()[(mathKind.ordinal + 1) % MathKind.values().size] },
                             onTimeStep = stepTime,
                             onVdivStep = stepVdiv,
                             onOffset = stepOffset,
+                            onBackStep = stepBack,
+                            onLive = { backOn = false },
                             modifier = Modifier.fillMaxWidth().aspectRatio(1.25f),
                         )
                         if (notesOn)
@@ -369,6 +437,17 @@ fun PanelApp() {
                             { plotView = if (plotView == PlotView.Math) PlotView.Time else PlotView.Math },
                             { selectMode(MeterMode.Dmm) },
                             { testOn = !testOn },
+                        )
+                        PanelTools(
+                            persistOn, averageCount, backOn, update != null,
+                            { persistOn = !persistOn },
+                            { averageCount = if (averageCount >= 64) 1 else averageCount * 4 },
+                            {
+                                backOn = !backOn
+                                backIndex = 0
+                                plotView = PlotView.Time
+                            },
+                            { showVersion = true },
                         )
                         PanelReadings(state, selectedChannel)
                         Spacer(Modifier.weight(1f))
@@ -401,6 +480,29 @@ fun PanelApp() {
                     client.start(scanned)
                 },
                 onClose = { showScan = false },
+            )
+        }
+
+        if (showVersion) {
+            PanelUpdate(
+                current = remember { UpdateCheck.installed(context) },
+                update = update,
+                checking = checkingVersion,
+                onCheck = {
+                    checkingVersion = true
+                    UpdateCheck.check(context) { found ->
+                        update = found
+                        checkingVersion = false
+                    }
+                },
+                onOpen = {
+                    update?.let { found ->
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(found.url)))
+                        }
+                    }
+                },
+                onClose = { showVersion = false },
             )
         }
 

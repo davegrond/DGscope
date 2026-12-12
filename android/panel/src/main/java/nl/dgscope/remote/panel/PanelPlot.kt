@@ -57,21 +57,36 @@ fun PanelPlot(
     fftDb: Boolean = true,
     markers: MarkerPlace? = null,
     markerTime: Double? = null,
+    persist: Boolean = false,
+    average: FloatArray? = null,
+    back: BackView? = null,
     onMarkers: (MarkerPlace) -> Unit = {},
     onToggleFftScale: () -> Unit = {},
     onNextMath: () -> Unit = {},
     onTimeStep: (Int) -> Unit = {},
     onVdivStep: (Int) -> Unit = {},
     onOffset: (Double) -> Unit = {},
+    onBackStep: (Int) -> Unit = {},
+    onLive: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val settings = state.settings
-    val frame = state.frame
+    val liveFrame = state.frame
+    val frame = back?.frame ?: liveFrame
     val channel = settings?.channels?.firstOrNull { it.channel == selectedChannel }
     val values = state.measures[selectedChannel]
     val accent = if (selectedChannel == 1) ScopeColors.Channel1 else ScopeColors.Channel2
     val trace = frame?.channels?.firstOrNull { it.channel == selectedChannel }
     val haptic = LocalHapticFeedback.current
+
+    // Nabeeld: the last sweeps stay on the screen as fading lines, so an event
+    // that the next frame already replaced still shows. A roll-back keeps its
+    // own frozen picture, so the ring stays still there.
+    val ghosts = remember { GhostRing() }
+    remember(frame?.seq, persist, view, selectedChannel, back != null) {
+        if (!persist || view != PlotView.Time || back != null) ghosts.clear()
+        else ghosts.push(frame?.channels?.firstOrNull { it.channel == selectedChannel })
+    }
 
     val span = (settings?.timebase ?: 0.0) * 10.0
     val timeView = view == PlotView.Time
@@ -109,6 +124,9 @@ fun PanelPlot(
     val moveMarker = rememberUpdatedState(onMarkers)
     val toggleFft = rememberUpdatedState(onToggleFftScale)
     val nextMath = rememberUpdatedState(onNextMath)
+    val backNow = rememberUpdatedState(back)
+    val stepBack = rememberUpdatedState(onBackStep)
+    val goLive = rememberUpdatedState(onLive)
 
     // Keep the trace where the finger left it until the frames carry the new
     // position, so it does not jump back while the set travels. A set that the
@@ -140,6 +158,35 @@ fun PanelPlot(
                     val slop = viewConfiguration.touchSlop
                     val band = 26.dp.toPx()
                     val place = markerNow.value
+
+                    // Roll-back: a drag walks through the last frames and a
+                    // tap returns to the live trace. No marker and no trace
+                    // move here, so nothing fights the history.
+                    if (backNow.value != null) {
+                        val stepPx = 16.dp.toPx()
+                        var travel = 0f
+                        var done = 0
+                        var moved = false
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                change.consume()
+                                break
+                            }
+                            val delta = change.positionChange()
+                            change.consume()
+                            travel += delta.x
+                            if (abs(travel) > slop) moved = true
+                            val want = (travel / stepPx).toInt()
+                            if (want != done) {
+                                stepBack.value(want - done)
+                                done = want
+                            }
+                        }
+                        if (!moved) goLive.value()
+                        return@awaitEachGesture
+                    }
 
                     // A down on or near a marker line grabs it, over the whole
                     // height of the line, so the line itself is the handle. A
@@ -276,9 +323,30 @@ fun PanelPlot(
             }
 
             if (timeView) {
+                if (persist && back == null) {
+                    ghosts.each { ghost, alpha ->
+                        val vdiv = if (ghost.vdiv > 0f) ghost.vdiv else 0.5f
+                        val scale = heightPerDiv / vdiv
+                        val count = ghost.values.size
+                        val stepX = if (count > 1) width / (count - 1) else width
+                        val stepIndex = max(1, count / 300)
+                        val path = Path()
+                        var i = 0
+                        while (i < count) {
+                            val x = i * stepX
+                            val y = height / 2f - (ghost.values[i] + shift.toFloat()) * scale
+                            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                            i += stepIndex
+                        }
+                        val ink = if (selectedChannel == 1) ScopeColors.Channel1 else ScopeColors.Channel2
+                        drawPath(path, ink.copy(alpha = alpha), style = Stroke(width = 1.2f))
+                    }
+                }
                 frame?.channels?.forEach { line ->
                     if (!line.available || line.points < 1) return@forEach
-                    val color = if (line.channel == 1) ScopeColors.Channel1 else ScopeColors.Channel2
+                    val ink = if (line.channel == 1) ScopeColors.Channel1 else ScopeColors.Channel2
+                    val color = if (average != null && line.channel == selectedChannel)
+                        ink.copy(alpha = 0.3f) else ink
                     val slide = if (line.channel == selectedChannel) shift else 0.0
                     val base = (line.offset + slide).toFloat()
                     val vdiv = if (line.vdiv > 0.0) line.vdiv.toFloat() else 0.5f
@@ -296,6 +364,27 @@ fun PanelPlot(
                         if (i == 0) path.moveTo(x, middle) else path.lineTo(x, middle)
                     }
                     drawPath(path, color, style = Stroke(width = 2f))
+                }
+
+                // The average line sits on top of the dimmed live trace, in the
+                // colour of the channel it belongs to.
+                if (average != null) {
+                    val selected = frame?.channels?.firstOrNull { it.channel == selectedChannel }
+                    val vdiv = (selected?.vdiv ?: 0.5).toFloat().let { if (it > 0f) it else 0.5f }
+                    val scale = heightPerDiv / vdiv
+                    val count = average.size
+                    val stepX = if (count > 1) width / (count - 1) else width
+                    val path = Path()
+                    for (i in 0 until count) {
+                        val x = i * stepX
+                        val y = height / 2f - average[i] * scale
+                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    drawPath(
+                        path,
+                        if (selectedChannel == 1) ScopeColors.Channel1 else ScopeColors.Channel2,
+                        style = Stroke(width = 2.4f),
+                    )
                 }
 
                 if (settings != null) {
@@ -320,7 +409,7 @@ fun PanelPlot(
                     }
                 }
 
-                if (markers != null) {
+                if (markers != null && back == null) {
                     val xa = markers.a.coerceIn(0f, 1f) * width
                     val xb = markers.b.coerceIn(0f, 1f) * width
                     drawRect(
@@ -416,7 +505,11 @@ fun PanelPlot(
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
-            when (view) {
+            if (back != null) {
+                Text("TERUG", color = ScopeColors.Accent, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                Text(formatValue(back.age, "s") + " terug", color = ScopeColors.Text, fontSize = 11.sp, lineHeight = 13.sp, fontFamily = FontFamily.Monospace)
+                Text("seq " + back.frame.seq, color = ScopeColors.TextDim, fontSize = 9.sp, lineHeight = 11.sp, fontFamily = FontFamily.Monospace)
+            } else when (view) {
                 PlotView.Time -> {
                     Text("Vpp " + formatValue(values?.get("vpp"), "V"), color = ScopeColors.Text, fontSize = 11.sp, lineHeight = 13.sp, fontFamily = FontFamily.Monospace)
                     Text(formatValue(values?.get("frequency"), "Hz"), color = ScopeColors.Text, fontSize = 11.sp, lineHeight = 13.sp, fontFamily = FontFamily.Monospace)
@@ -487,7 +580,7 @@ fun PanelPlot(
             )
         }
 
-        if (view == PlotView.Time) {
+        if (view == PlotView.Time && back == null) {
             // The corner under the screen always shows CH1: Vpp, the frequency
             // and RMS, in the yellow of CH1. The marker numbers sit above it.
             val channelOne = state.measures[1]
@@ -544,7 +637,18 @@ fun PanelPlot(
             }
         }
 
-        if (view == PlotView.Time) {
+        if (back != null) {
+            Text(
+                "tik: terug naar nu",
+                color = ScopeColors.TextDim,
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+
+        if (view == PlotView.Time && back == null) {
             Text(
                 "CH$selectedChannel " + formatValue(channel?.vdiv, "V/div") + " · " + formatValue(settings?.timebase, "s"),
                 color = ScopeColors.TextDim,

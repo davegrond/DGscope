@@ -30,6 +30,14 @@ marker line the drag handle, keeps the FFT on a readable range around the peak
 and adds a DMM key that switches the meter. The remaining points stay as
 written below.
 
+Version 1.53 gives RMS in place of V/div in the corner readout and keeps Vpp,
+frequency and RMS of CH1 in the left corner. 1.54 adds three things outside
+this list, because they change what a user can see at the bench: **nabeeld**
+(the last sweeps as fading lines), **middelen** (an exponential average over 4,
+16 or 64 sweeps) and **terugspoelen** (drag back through the last 80 frames).
+The same version adds a **version check**: the app asks GitHub for the newest
+release, shows one line in the strip and opens the release page from its card.
+
 ## 1. Markers by hand
 
 **Today.** MARKER only switches the lines on or off, and PLAATS guesses a pair
