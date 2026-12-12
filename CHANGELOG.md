@@ -1,5 +1,21 @@
 # Changelog
 
+## DGscope 1.63 – 2026-12-12
+
+DGscope 1.63 gives the phone panel its generator.
+
+- **Generator key**: the second pen key is now GEN. It opens a full-screen
+  generator with the six waveforms, a frequency step from 0.1 Hz to 1 MHz, the
+  duty cycle for square waves and the output switch.
+- **Real meter**: GEN switches the meter to GEN mode and every key sets the
+  generator over the link. The screen shows what the meter confirms. SCOPE
+  returns to the trace.
+- **Virtual meter**: the generator also works in Virtual. CH1 and CH2 can
+  follow the generator output, like the probe coupling in the desktop app.
+  The readouts follow the chosen waveform.
+- **Clearer name**: the TEST key is now VIRTUAL, and the same name is used in
+  the strip and the header.
+
 ## DGscope 1.62 – 2026-12-12
 
 DGscope 1.62 cleans up the code of the phone panel. Nothing changes on screen.
