@@ -1,5 +1,15 @@
 # Changelog
 
+## DGscope 1.59 – 2026-12-12
+
+DGscope 1.59 makes all five key rows of the phone panel the same height.
+
+- **Equal rows**: the three rows with SETTINGS, CH1 and CH2, the trigger keys
+  and the trace keys are now 40 dp high, the same as the marker and tool rows.
+  Before, they were 44 dp.
+- **Room at the bottom**: the space that this frees stays empty under the
+  measurement lines.
+
 ## DGscope 1.58 – 2026-12-12
 
 DGscope 1.58 lets you pick the colour of each channel on the phone panel, and
