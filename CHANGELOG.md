@@ -1,5 +1,15 @@
 # Changelog
 
+## DGscope 1.62 – 2026-12-12
+
+DGscope 1.62 cleans up the code of the phone panel. Nothing changes on screen.
+
+- **Smaller files**: the connection, the app lifecycle, the TEST source and the
+  dialogs now live in their own files. The main file holds the state and the
+  layout.
+- **Less repeat**: a repeated import is gone.
+- **Same behaviour**: the panel, SETTINGS and the saved colours work as before.
+
 ## DGscope 1.61 – 2026-12-12
 
 DGscope 1.61 gives the phone panel the same horizontal margins on every key
