@@ -198,14 +198,14 @@ fun PanelMarkers(
             activeColor = ScopeColors.Accent,
             activeText = ScopeColors.ActiveText,
             activeEdge = ScopeColors.Accent,
-            height = 44.dp,
+            height = 40.dp,
             fontSize = 9.sp,
             modifier = Modifier.weight(1f),
         )
         ScopeKey(
             "PLACE",
             onClick = onPlace,
-            height = 44.dp,
+            height = 40.dp,
             fontSize = 9.sp,
             modifier = Modifier.weight(1f),
         )
@@ -216,7 +216,7 @@ fun PanelMarkers(
             activeColor = ScopeColors.Accent,
             activeText = ScopeColors.ActiveText,
             activeEdge = ScopeColors.Accent,
-            height = 44.dp,
+            height = 40.dp,
             fontSize = 9.sp,
             modifier = Modifier.weight(1f),
         )
@@ -227,14 +227,14 @@ fun PanelMarkers(
             activeColor = ScopeColors.Run,
             activeText = ScopeColors.ActiveText,
             activeEdge = ScopeColors.Run,
-            height = 44.dp,
+            height = 40.dp,
             fontSize = 9.sp,
             modifier = Modifier.weight(1f),
         )
         ScopeKey(
             "DMM",
             onClick = onDmm,
-            height = 44.dp,
+            height = 40.dp,
             fontSize = 9.sp,
             textColor = ScopeColors.Accent,
             modifier = Modifier.weight(1f),
@@ -246,7 +246,7 @@ fun PanelMarkers(
             activeColor = ScopeColors.Run,
             activeText = ScopeColors.ActiveText,
             activeEdge = ScopeColors.Run,
-            height = 44.dp,
+            height = 40.dp,
             fontSize = 9.sp,
             modifier = Modifier.weight(1f),
         )
