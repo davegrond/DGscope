@@ -56,10 +56,17 @@ object PanelIcons {
         line(5f, 10f, 5f, 14f),
     )
 
+    /**
+     * Autoscale: an A from segments, like the trigger digits. The segments
+     * leave a small gap, so the letter reads as a display sign.
+     */
     val Auto: Glyph = listOf(
-        line(2f, 13f, 10f, 5f),
-        line(13f, 2f, 13f, 6f),
-        line(11f, 4f, 15f, 4f),
+        line(5f, 3.4f, 11f, 3.4f),
+        line(4.4f, 4.2f, 4.4f, 7.8f),
+        line(11.6f, 4.2f, 11.6f, 7.8f),
+        line(5f, 8.6f, 11f, 8.6f),
+        line(4.4f, 9.4f, 4.4f, 12.6f),
+        line(11.6f, 9.4f, 11.6f, 12.6f),
     )
 
     val Start: Glyph = listOf(line(5f, 3f, 13f, 8f, 5f, 13f, 5f, 3f))
