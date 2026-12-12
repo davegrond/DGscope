@@ -4,58 +4,35 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import nl.dgscope.remote.ChalkBoard
-import nl.dgscope.remote.ConnectPanel
 import nl.dgscope.remote.CrtScreen
 import nl.dgscope.remote.FrameRate
 import nl.dgscope.remote.MeterMode
-import nl.dgscope.remote.RemoteClient
 import nl.dgscope.remote.RemoteState
-import nl.dgscope.remote.ScanPanel
 import nl.dgscope.remote.ScopeColors
 import nl.dgscope.remote.ScopeCommands
-import nl.dgscope.remote.ScopeKey
 import nl.dgscope.remote.TimeLadder
 import nl.dgscope.remote.VdivLadder
 import nl.dgscope.remote.formatValue
@@ -66,7 +43,8 @@ import org.json.JSONObject
 /**
  * The panel app: the same client and functions as the wide app, laid out as
  * the front of the meter. Portrait, a screen on top, four knobs and twelve
- * keys under it, and the readouts at the bottom.
+ * keys under it, and the readouts at the bottom. The link, the test source and
+ * the dialogs live in their own files.
  */
 @Composable
 fun PanelApp() {
@@ -100,40 +78,7 @@ fun PanelApp() {
     val scope = rememberCoroutineScope()
     val crt = rememberCrtPower()
 
-    val client = remember {
-        RemoteClient(object : RemoteClient.Listener {
-            override fun onWelcome(settings: nl.dgscope.remote.Settings) {
-                state.settings = settings
-            }
-
-            override fun onFrame(frame: nl.dgscope.remote.Frame) {
-                state.frame = frame
-                history.push(frame)
-                rate.add(frame.seq, SystemClock.elapsedRealtime())
-            }
-
-            override fun onSettings(settings: nl.dgscope.remote.Settings) {
-                state.settings = settings
-            }
-
-            override fun onInstrument(instrument: nl.dgscope.remote.Instrument) {
-                state.instrument = instrument
-            }
-
-            override fun onMeasurements(channel: Int, values: Map<String, Double>) {
-                state.measures = state.measures.toMutableMap().apply { put(channel, values) }
-            }
-
-            override fun onAck(ok: Boolean, message: String?) {
-                state.message = if (ok) null else (message ?: "Command refused.")
-            }
-
-            override fun onStatus(text: String, connected: Boolean) {
-                state.status = text
-                state.connected = connected
-            }
-        })
-    }
+    val client = rememberPanelClient(state, history, rate)
 
     val commands: ScopeCommands = if (testOn) meter else client
 
@@ -166,47 +111,7 @@ fun PanelApp() {
         )
     }
 
-    DisposableEffect(Unit) { onDispose { client.stop() } }
-
-    LaunchedEffect(Unit) { if (host.isNotEmpty()) client.start(host) }
-
-    // The stream belongs to the screen: a phone that lies down must not pull
-    // frames or keep a socket open. The readout clears at once, and the link
-    // comes back when the app shows again.
-    val lifecycle = (activity as? LifecycleOwner)?.lifecycle
-    val testNow = rememberUpdatedState(testOn)
-    val hostNow = rememberUpdatedState(host)
-    val leftApp = remember { mutableStateOf(false) }
-    DisposableEffect(lifecycle) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_STOP -> {
-                    leftApp.value = true
-                    client.stop()
-                    rate.clear()
-                }
-                Lifecycle.Event.ON_START -> if (leftApp.value) {
-                    leftApp.value = false
-                    if (!testNow.value && hostNow.value.isNotEmpty())
-                        client.start(hostNow.value)
-                }
-                else -> Unit
-            }
-        }
-        lifecycle?.addObserver(observer)
-        onDispose { lifecycle?.removeObserver(observer) }
-    }
-    val inBackground = leftApp.value
-
-    // A link that stopped sending must not keep its last good numbers on
-    // screen: the readout falls back to a dash after a short silence.
-    LaunchedEffect(inBackground) {
-        if (inBackground) return@LaunchedEffect
-        while (true) {
-            delay(1000)
-            rate.tick(SystemClock.elapsedRealtime())
-        }
-    }
+    val inBackground = rememberPanelLink(client, host, testOn, rate)
 
     LaunchedEffect(state.message) {
         if (state.message != null) {
@@ -254,35 +159,16 @@ fun PanelApp() {
             ?: MarkerPlace(0.25f, 0.75f)
     }
 
-    // TEST runs a meter made by the app itself: a block on CH1 and a sine on
-    // CH2. The same knobs and keys drive it, so the panel works without a link.
-    LaunchedEffect(testOn) {
-        if (testOn) {
-            client.stop()
-            state.frame = null
-            rate.clear()
-            state.settings = meter.settings
-            state.measures = meter.measures
-            state.instrument = meter.instrument
-        } else {
-            rate.clear()
-            if (host.isNotEmpty()) client.start(host)
-        }
-    }
-
-    LaunchedEffect(testOn, inBackground) {
-        if (!testOn || inBackground) return@LaunchedEffect
-        while (true) {
-            state.settings = meter.settings
-            val frame = meter.frame()
-            state.frame = frame
-            history.push(frame)
-            rate.add(frame.seq, SystemClock.elapsedRealtime())
-            state.measures = meter.measures
-            state.instrument = meter.instrument
-            delay(100)
-        }
-    }
+    PanelTestSource(
+        testOn = testOn,
+        inBackground = inBackground,
+        meter = meter,
+        client = client,
+        host = host,
+        state = state,
+        history = history,
+        rate = rate,
+    )
 
     // Roll-back: the plot shows a frame from the history, with the time between
     // that frame and the newest one.
@@ -455,68 +341,35 @@ fun PanelApp() {
             }
         }
 
-        if (showConnect) {
-            ConnectPanel(
+        if (showConnect || showScan) {
+            PanelConnectOverlays(
                 host = host,
-                onHostChange = { host = it },
-                onScan = { showScan = true },
+                showConnect = showConnect,
+                showScan = showScan,
+                onHost = { host = it },
                 onConnect = {
                     prefs.edit().putString("host", host).apply()
                     showConnect = false
                     client.start(host)
                 },
-                onClose = { if (host.isNotEmpty()) showConnect = false },
-            )
-        }
-
-        if (showScan) {
-            ScanPanel(
-                onCode = { scanned ->
+                onOpenScan = { showScan = true },
+                onCloseConnect = { if (host.isNotEmpty()) showConnect = false },
+                onScanned = { scanned ->
                     host = scanned
                     prefs.edit().putString("host", scanned).apply()
                     showScan = false
                     showConnect = false
                     client.start(scanned)
                 },
-                onClose = { showScan = false },
+                onCloseScan = { showScan = false },
             )
         }
 
         if (showSettings) {
-            PanelSettings(
+            PanelSettingsOverlay(
                 host = host,
-                version = remember { UpdateCheck.installed(context) },
                 update = update,
                 checking = checkingVersion,
-                onTheme = { index ->
-                    ScopeColors.select(index)
-                    prefs.edit().putInt("theme", index).apply()
-                },
-                grid = ScopeColors.gridLevel,
-                axis = ScopeColors.axisLevel,
-                onGrid = { percent ->
-                    ScopeColors.setGrid(percent)
-                    prefs.edit().putInt("grid", ScopeColors.gridLevel).apply()
-                },
-                onAxis = { percent ->
-                    ScopeColors.setAxis(percent)
-                    prefs.edit().putInt("axis", ScopeColors.axisLevel).apply()
-                },
-                channel1 = ScopeColors.channel1Override,
-                channel2 = ScopeColors.channel2Override,
-                onChannelColor = { channel, color ->
-                    if (channel == 1) ScopeColors.setChannel1(color) else ScopeColors.setChannel2(color)
-                    val key = if (channel == 1) "channel1Color" else "channel2Color"
-                    prefs.edit().putInt(key, color?.toArgb() ?: 0).apply()
-                },
-                onConnect = {
-                    showSettings = false
-                    showConnect = true
-                },
-                onScan = {
-                    showSettings = false
-                    showScan = true
-                },
                 onCheck = {
                     checkingVersion = true
                     UpdateCheck.check(context) { found ->
@@ -531,9 +384,16 @@ fun PanelApp() {
                         }
                     }
                 },
+                onConnect = {
+                    showSettings = false
+                    showConnect = true
+                },
+                onScan = {
+                    showSettings = false
+                    showScan = true
+                },
                 onClose = { showSettings = false },
             )
         }
-
     }
 }
