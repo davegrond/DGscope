@@ -75,7 +75,6 @@ fun PanelPlot(
     val liveFrame = state.frame
     val frame = back?.frame ?: liveFrame
     val channel = settings?.channels?.firstOrNull { it.channel == selectedChannel }
-    val values = state.measures[selectedChannel]
     val accent = if (selectedChannel == 1) ScopeColors.Channel1 else ScopeColors.Channel2
     val trace = frame?.channels?.firstOrNull { it.channel == selectedChannel }
     val haptic = LocalHapticFeedback.current
@@ -501,72 +500,91 @@ fun PanelPlot(
             drawRect(color = accent.copy(alpha = 0.45f), style = Stroke(width = 2f))
         }
 
-        Column(
-            Modifier.align(Alignment.TopEnd).padding(8.dp),
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(1.dp),
-        ) {
-            if (back != null) {
+        if (back != null) {
+            Column(
+                Modifier.align(Alignment.TopEnd).padding(8.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
                 Text("HISTORY", color = ScopeColors.Accent, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                 Text(formatValue(back.age, "s") + " ago", color = ScopeColors.Text, fontSize = 11.sp, lineHeight = 13.sp, fontFamily = FontFamily.Monospace)
                 Text("seq " + back.frame.seq, color = ScopeColors.TextDim, fontSize = 9.sp, lineHeight = 11.sp, fontFamily = FontFamily.Monospace)
-            } else when (view) {
-                PlotView.Time -> {
-                    Text("Vpp " + formatValue(values?.get("vpp"), "V"), color = ScopeColors.Text, fontSize = 11.sp, lineHeight = 13.sp, fontFamily = FontFamily.Monospace)
-                    Text(formatValue(values?.get("frequency"), "Hz"), color = ScopeColors.Text, fontSize = 11.sp, lineHeight = 13.sp, fontFamily = FontFamily.Monospace)
-                    Text("RMS " + formatValue(values?.get("vrms"), "V"), color = ScopeColors.Channel1, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                }
-                PlotView.Spectrum -> {
-                    Text(
-                        "FFT CH$selectedChannel",
-                        color = ScopeColors.Accent,
-                        fontSize = 10.sp,
-                        lineHeight = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                    )
-                    Text(
-                        "PEAK " + formatValue(fft?.peakHz, "Hz"),
-                        color = ScopeColors.Text,
-                        fontSize = 11.sp,
-                        lineHeight = 13.sp,
-                        fontFamily = FontFamily.Monospace,
-                    )
-                    Text(
-                        formatValue(fft?.peak, "V") + (if (fftDb) " · dBV" else " · lin"),
-                        color = ScopeColors.TextDim,
-                        fontSize = 9.sp,
-                        lineHeight = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                    )
-                }
-                PlotView.Math -> {
-                    Text(
-                        "MATH " + mathKind.label,
-                        color = ScopeColors.Run,
-                        fontSize = 10.sp,
-                        lineHeight = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                    )
-                    Text(
-                        "Vpp " + formatValue(math?.vpp, "V"),
-                        color = ScopeColors.Text,
-                        fontSize = 11.sp,
-                        lineHeight = 13.sp,
-                        fontFamily = FontFamily.Monospace,
-                    )
-                    Text(
-                        formatValue(math?.vdiv, "V/div"),
-                        color = ScopeColors.TextDim,
-                        fontSize = 9.sp,
-                        lineHeight = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                    )
+            }
+        } else if (timeView) {
+            // Each channel owns a corner: CH1 at the top left and CH2 at the
+            // top right, both in the colour of their trace and with the same
+            // lines, so the two read the same way.
+            ChannelReadout(
+                channel = 1,
+                values = state.measures[1],
+                alignment = Alignment.Start,
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+            )
+            ChannelReadout(
+                channel = 2,
+                values = state.measures[2],
+                alignment = Alignment.End,
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+            )
+        } else {
+            Column(
+                Modifier.align(Alignment.TopEnd).padding(8.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                when (view) {
+                    PlotView.Spectrum -> {
+                        Text(
+                            "FFT CH$selectedChannel",
+                            color = ScopeColors.Accent,
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                        Text(
+                            "PEAK " + formatValue(fft?.peakHz, "Hz"),
+                            color = ScopeColors.Text,
+                            fontSize = 11.sp,
+                            lineHeight = 13.sp,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                        Text(
+                            formatValue(fft?.peak, "V") + (if (fftDb) " · dBV" else " · lin"),
+                            color = ScopeColors.TextDim,
+                            fontSize = 9.sp,
+                            lineHeight = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
+                    PlotView.Math -> {
+                        Text(
+                            "MATH " + mathKind.label,
+                            color = ScopeColors.Run,
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                        Text(
+                            "Vpp " + formatValue(math?.vpp, "V"),
+                            color = ScopeColors.Text,
+                            fontSize = 11.sp,
+                            lineHeight = 13.sp,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                        Text(
+                            formatValue(math?.vdiv, "V/div"),
+                            color = ScopeColors.TextDim,
+                            fontSize = 9.sp,
+                            lineHeight = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
+                    PlotView.Time -> Unit
                 }
             }
         }
-
         if (view != PlotView.Time) {
             Text(
                 if (view == PlotView.Spectrum)
@@ -581,63 +599,29 @@ fun PanelPlot(
             )
         }
 
-        if (view == PlotView.Time && back == null) {
-            // The corner under the screen always shows CH1: Vpp, the frequency
-            // and RMS, in the yellow of CH1. The marker numbers sit above it.
-            val channelOne = state.measures[1]
+        if (timeView && back == null && markers != null) {
+            // The marker numbers keep the bottom left corner.
             Column(
                 Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
-                if (markers != null) {
-                    Text(
-                        "ΔT " + formatValue(markerTime, "s") + " · 1/ΔT " +
-                            formatValue(markerTime?.takeIf { it != 0.0 }?.let { 1.0 / abs(it) }, "Hz"),
-                        color = ScopeColors.Accent,
-                        fontSize = 9.sp,
-                        lineHeight = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                    )
-                    Text(
-                        "ΔV CH1 " + formatValue(delta1, "V") + " · CH2 " + formatValue(delta2, "V"),
-                        color = ScopeColors.Accent,
-                        fontSize = 9.sp,
-                        lineHeight = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                    )
-                }
                 Text(
-                    "CH1",
-                    color = ScopeColors.Channel1,
+                    "ΔT " + formatValue(markerTime, "s") + " · 1/ΔT " +
+                        formatValue(markerTime?.takeIf { it != 0.0 }?.let { 1.0 / abs(it) }, "Hz"),
+                    color = ScopeColors.Accent,
                     fontSize = 9.sp,
                     lineHeight = 11.sp,
-                    fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
                 )
                 Text(
-                    "Vpp " + formatValue(channelOne?.get("vpp"), "V"),
-                    color = ScopeColors.Channel1,
-                    fontSize = 10.sp,
-                    lineHeight = 12.sp,
-                    fontFamily = FontFamily.Monospace,
-                )
-                Text(
-                    formatValue(channelOne?.get("frequency"), "Hz"),
-                    color = ScopeColors.Channel1,
-                    fontSize = 10.sp,
-                    lineHeight = 12.sp,
-                    fontFamily = FontFamily.Monospace,
-                )
-                Text(
-                    "RMS " + formatValue(channelOne?.get("vrms"), "V"),
-                    color = ScopeColors.Channel1,
-                    fontSize = 10.sp,
-                    lineHeight = 12.sp,
+                    "ΔV CH1 " + formatValue(delta1, "V") + " · CH2 " + formatValue(delta2, "V"),
+                    color = ScopeColors.Accent,
+                    fontSize = 9.sp,
+                    lineHeight = 11.sp,
                     fontFamily = FontFamily.Monospace,
                 )
             }
         }
-
         if (back != null) {
             Text(
                 "tap: back to live",
@@ -659,5 +643,51 @@ fun PanelPlot(
                 modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 8.dp, vertical = 4.dp),
             )
         }
+    }
+}
+
+/** A channel's numbers in its own corner, all in the colour of its trace. */
+@Composable
+private fun ChannelReadout(
+    channel: Int,
+    values: Map<String, Double>?,
+    alignment: Alignment.Horizontal,
+    modifier: Modifier = Modifier,
+) {
+    val ink = if (channel == 1) ScopeColors.Channel1 else ScopeColors.Channel2
+    Column(
+        modifier,
+        horizontalAlignment = alignment,
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+    ) {
+        Text(
+            "CH$channel",
+            color = ink,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+        )
+        Text(
+            "Vpp " + formatValue(values?.get("vpp"), "V"),
+            color = ink,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            fontFamily = FontFamily.Monospace,
+        )
+        Text(
+            formatValue(values?.get("frequency"), "Hz"),
+            color = ink,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            fontFamily = FontFamily.Monospace,
+        )
+        Text(
+            "RMS " + formatValue(values?.get("vrms"), "V"),
+            color = ink,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            fontFamily = FontFamily.Monospace,
+        )
     }
 }
