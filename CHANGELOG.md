@@ -1,5 +1,16 @@
 # Changelog
 
+## DGscope 1.69 – 2026-12-12
+
+DGscope 1.69 makes the trigger signs clear and adds a help page.
+
+- **Trigger signs**: the 1 and 2 on the two trigger source keys now have one
+  size and are easy to read.
+- **Header**: the power key has a drawn power sign, and a ? key sits between
+  the notes key and the power key.
+- **Help**: the ? key opens a full screen page with every section, the icon of
+  each key and its name.
+
 ## DGscope 1.68 – 2026-12-12
 
 DGscope 1.68 gives the knob labels more room and prepares three panel keys.
