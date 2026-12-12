@@ -1,5 +1,19 @@
 # Changelog
 
+## DGscope 1.56 – 2026-12-12
+
+DGscope 1.56 gives the phone panel a brightness setting for the grid and the
+X and Y axis, and makes a key answer fast repeated taps.
+
+- **Brightness**: SETTINGS has a BRIGHTNESS block with GRID and X AND Y AXIS.
+  Each line has a − and a + key and steps from 50% to 250% in tens. The default
+  is 130%, so the screen starts a little lighter than in 1.55.
+- **Every theme**: the brightness scales the grid colour of the theme in use,
+  so Night, Amber, Green, Ocean and Mono all follow it. The choice is kept in
+  the app settings and comes back after a restart.
+- **Keys**: every key of the panel now handles fast repeated taps, so a run of
+  taps on − or + does not lose a step.
+
 ## DGscope 1.55 – 2026-12-12
 
 DGscope 1.55 turns the Android panel into an English app, makes MENU into
