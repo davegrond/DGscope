@@ -315,29 +315,26 @@ fun PanelApp() {
                     PanelStrip(state, statusText, rate)
                     Column(Modifier.weight(1f).fillMaxWidth().padding(bottom = 4.dp)) {
                         PanelKnobs(state, commands, selectedChannel, stepVdiv, stepTime)
-                        PanelKeys(
+                        PanelKeyCards(
                             state, commands, selectedChannel,
-                            { selectedChannel = it }, { showSettings = true },
-                            { selectMode(MeterMode.Gen) },
-                        )
-                        PanelMarkers(
-                            markersOn, testOn, plotView,
-                            { markersOn = !markersOn },
-                            {
+                            markersOn, testOn, plotView, persistOn, averageCount, backOn,
+                            onSelect = { selectedChannel = it },
+                            onSettings = { showSettings = true },
+                            onGenerator = { selectMode(MeterMode.Gen) },
+                            onMarkers = { markersOn = !markersOn },
+                            onPlace = {
                                 markersOn = true
-                                markers = autoPlaceMarkers(state.frame, selectedChannel, triggerLevel, rising, markerPeriod, span)
-                                    ?: MarkerPlace(0.25f, 0.75f)
+                                markers = autoPlaceMarkers(
+                                    state.frame, selectedChannel, triggerLevel, rising, markerPeriod, span,
+                                ) ?: MarkerPlace(0.25f, 0.75f)
                             },
-                            { plotView = if (plotView == PlotView.Spectrum) PlotView.Time else PlotView.Spectrum },
-                            { plotView = if (plotView == PlotView.Math) PlotView.Time else PlotView.Math },
-                            { selectMode(MeterMode.Dmm) },
-                            { testOn = !testOn },
-                        )
-                        PanelTools(
-                            persistOn, averageCount, backOn,
-                            { persistOn = !persistOn },
-                            { averageCount = if (averageCount >= 64) 1 else averageCount * 4 },
-                            {
+                            onFft = { plotView = if (plotView == PlotView.Spectrum) PlotView.Time else PlotView.Spectrum },
+                            onMath = { plotView = if (plotView == PlotView.Math) PlotView.Time else PlotView.Math },
+                            onDmm = { selectMode(MeterMode.Dmm) },
+                            onTest = { testOn = !testOn },
+                            onPersist = { persistOn = !persistOn },
+                            onAverage = { averageCount = if (averageCount >= 64) 1 else averageCount * 4 },
+                            onBack = {
                                 backOn = !backOn
                                 backIndex = 0
                                 plotView = PlotView.Time
