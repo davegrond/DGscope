@@ -210,7 +210,7 @@ fun PanelKeyCards(
             KeyCard("MODE", Modifier.weight(1f)) {
                 KeyRow {
                     PanelIconKey(PanelIcons.Generator, "GEN", onGenerator, Modifier.weight(1f))
-                    PanelIconKey(PanelIcons.Dmm, "DMM", onDmm, Modifier.weight(1f), textColor = ScopeColors.Accent)
+                    PanelIconKey(PanelIcons.Dmm, "DMM", onDmm, Modifier.weight(1f))
                     PanelIconKey(
                         PanelIcons.Virtual,
                         "VIRTUAL",

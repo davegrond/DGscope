@@ -158,7 +158,13 @@ private fun PanelKnob(label: String, fraction: Float, accent: Color, onStep: (In
                 )
             }
         }
-        Text(label, color = ScopeColors.TextDim, fontSize = 10.sp, lineHeight = 12.sp)
+        Text(
+            label,
+            color = ScopeColors.TextDim,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            modifier = Modifier.padding(top = 2.dp),
+        )
     }
 }
 

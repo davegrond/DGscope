@@ -36,6 +36,12 @@ private fun wave(x0: Float, x1: Float, y: Float, amp: Float, cycles: Float, step
         Offset(x0 + (x1 - x0) * t, y - amp * sin(2.0 * PI * cycles * t).toFloat())
     }
 
+private fun arc(cx: Float, cy: Float, r: Float, from: Float, to: Float, steps: Int = 24): List<Offset> =
+    (0..steps).map { i ->
+        val a = Math.toRadians((from + (to - from) * i / steps).toDouble())
+        Offset(cx + r * cos(a).toFloat(), cy + r * sin(a).toFloat())
+    }
+
 /**
  * The line icons of the panel. They follow the desktop's scope icons: a 16 by
  * 16 grid, no fill and round ends, so both apps look like one product.
@@ -97,8 +103,17 @@ object PanelIcons {
         line(10f, 9f, 14f, 12f, 10f, 15f),
     )
 
+    /** A screen with a wave on it: the generator screen. */
     val Generator: Glyph = listOf(
-        line(1f, 8f, 3f, 8f, 5f, 3f, 7f, 4f, 9f, 12f, 11f, 13f, 13f, 8f, 15f, 8f),
+        line(2f, 2f, 7f, 2f),
+        line(9f, 2f, 14f, 2f),
+        line(14f, 2f, 14f, 7f),
+        line(14f, 9f, 14f, 14f),
+        line(14f, 14f, 9f, 14f),
+        line(7f, 14f, 2f, 14f),
+        line(2f, 14f, 2f, 9f),
+        line(2f, 7f, 2f, 2f),
+        wave(4f, 12f, 8f, 2.2f, 1f),
     )
 
     val Marker: Glyph = listOf(
@@ -125,21 +140,24 @@ object PanelIcons {
 
     val Math: Glyph = listOf(line(3f, 2f, 13f, 2f, 7f, 8f, 13f, 14f, 3f, 14f))
 
+    /** An old fashioned meter: a needle over a half round scale. */
     val Dmm: Glyph = listOf(
-        line(3f, 3f, 13f, 3f, 13f, 13f, 3f, 13f, 3f, 3f),
-        line(5f, 6f, 8f, 11f, 11f, 6f),
+        arc(8f, 10.5f, 5.6f, 180f, 360f),
+        line(8f, 10.5f, 11.3f, 5.7f),
     )
 
+    /** The chip of the internal meter, the same sign as the desktop toolbar. */
     val Virtual: Glyph = listOf(
-        line(2f, 2f, 7f, 2f),
-        line(9f, 2f, 14f, 2f),
-        line(14f, 2f, 14f, 7f),
-        line(14f, 9f, 14f, 14f),
-        line(14f, 14f, 9f, 14f),
-        line(7f, 14f, 2f, 14f),
-        line(2f, 14f, 2f, 9f),
-        line(2f, 7f, 2f, 2f),
-        wave(4f, 12f, 8f, 2.2f, 1f),
+        line(4f, 4f, 12f, 4f, 12f, 12f, 4f, 12f, 4f, 4f),
+        line(7.75f, 7.75f, 8.25f, 7.75f, 8.25f, 8.25f, 7.75f, 8.25f, 7.75f, 7.75f),
+        line(6.4f, 1.8f, 6.4f, 4f),
+        line(9.6f, 1.8f, 9.6f, 4f),
+        line(6.4f, 12f, 6.4f, 14.2f),
+        line(9.6f, 12f, 9.6f, 14.2f),
+        line(1.8f, 6.4f, 4f, 6.4f),
+        line(1.8f, 9.6f, 4f, 9.6f),
+        line(12f, 6.4f, 14.2f, 6.4f),
+        line(12f, 9.6f, 14.2f, 9.6f),
     )
 
     val Persist: Glyph = listOf(

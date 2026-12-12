@@ -13,6 +13,12 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
 PANEL=docs/beta/android-panel.png
+# The shot is taken at the screen resolution of a modern phone; the file in
+# docs/ is scaled down, because the README and the release show it small.
+DOCS_WIDTH=${PHONE_DOCS_WIDTH:-1080}
+# The shot itself is taken at the screen resolution of a modern phone.
+SHOT_SIZE=${PHONE_SIZE:-1440x3120}
+SHOT_DENSITY=${PHONE_DENSITY:-560}
 PORT=${PHONE_PORT:-8731}
 ADB=${ADB:-${ANDROID_HOME:-C:/Android/Sdk}/platform-tools/adb.exe}
 if [ ! -x "$ADB" ]; then
@@ -24,10 +30,20 @@ if [ -z "$ADB" ] || ! "$ADB" get-state >/dev/null 2>&1; then
 fi
 
 STAND=
+SIZED=
+REVERSED=
 TMP=$(mktemp)
+TMP2=$(mktemp)
 TMPUI=$(mktemp)
 cleanup() {
-    rm -f "$TMP" "$TMPUI"
+    rm -f "$TMP" "$TMP2" "$TMPUI"
+    if [ -n "$SIZED" ]; then
+        "$ADB" shell wm size reset >/dev/null 2>&1 || true
+        "$ADB" shell wm density reset >/dev/null 2>&1 || true
+    fi
+    if [ -n "$REVERSED" ]; then
+        "$ADB" reverse --remove "tcp:$PORT" >/dev/null 2>&1 || true
+    fi
     if [ -n "$STAND" ]; then
         kill "$STAND" 2>/dev/null || true
         wait "$STAND" 2>/dev/null || true
@@ -37,6 +53,32 @@ trap cleanup EXIT
 
 stand_up() {
     curl -sf -m 1 "http://127.0.0.1:$PORT/api/v1/info" >/dev/null 2>&1
+}
+
+# Scale the shot to the docs width; keep the original when scaling fails.
+scale_shot() {
+    src=$1
+    dst=$2
+    width=$(python - "$src" <<'PY'
+import struct
+import sys
+
+try:
+    data = open(sys.argv[1], "rb").read(24)
+    print(struct.unpack(">I", data[16:20])[0])
+except (OSError, struct.error):
+    print(0)
+PY
+)
+    if [ "${width:-0}" -le "$DOCS_WIDTH" ]; then
+        cp "$src" "$dst"
+        return 0
+    fi
+    if powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/scaleshot.ps1 \
+        -In "$(cygpath -w "$src")" -Out "$(cygpath -w "$dst")" -Width "$DOCS_WIDTH"; then
+        return 0
+    fi
+    cp "$src" "$dst"
 }
 
 # The panel is portrait; the shot must be a real PNG.
@@ -92,8 +134,10 @@ capture() {
     for try in 1 2 3 4 5; do
         "$ADB" exec-out screencap -p > "$TMP"
         if png_ok "$TMP" && [ "$(wc -c < "$TMP")" -gt 100000 ]; then
-            mv "$TMP" "$out"
+            scale_shot "$TMP" "$TMP2"
+            mv "$TMP2" "$out"
             TMP=$(mktemp)
+            TMP2=$(mktemp)
             echo "phone-shot: wrote $out"
             return 0
         fi
@@ -101,6 +145,16 @@ capture() {
     done
     echo "phone-shot: no usable shot for $out; keeping the old one" >&2
     return 1
+}
+
+# An emulator gets the screen size of a modern phone for the shot; a real
+# phone keeps its own screen. The override is cleared again on exit.
+size_shot() {
+    if [ "$("$ADB" shell getprop ro.kernel.qemu 2>/dev/null | tr -d '\r')" = "1" ]; then
+        "$ADB" shell wm size "$SHOT_SIZE" >/dev/null 2>&1 || return 0
+        "$ADB" shell wm density "$SHOT_DENSITY" >/dev/null 2>&1 || true
+        SIZED=1
+    fi
 }
 
 if ! stand_up; then
@@ -114,4 +168,10 @@ if ! stand_up; then
     fi
 fi
 
+# An app that points at 127.0.0.1 reaches the stand through the reverse tunnel.
+if "$ADB" reverse "tcp:$PORT" "tcp:$PORT" >/dev/null 2>&1; then
+    REVERSED=1
+fi
+
+size_shot
 capture nl.dgscope.remote.panel .MainActivity "$PANEL" || true

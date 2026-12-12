@@ -102,9 +102,9 @@ This section is the handover for the follow-up thread **dgscope followup**.
   `run-as nl.dgscope.remote.panel`. Drive the app with `adb shell input tap` and
   `exec-out screencap`. The MCP endpoint on the same port (`set_channel`,
   `set_timebase`) prepares a screenshot with both traces.
-- **Release screenshot**: `docs/beta/android-panel.png` (1080x2400, the panel
-  app) from the emulator, with live traces. `make phone-shot` starts the app
-  itself and writes that file.
+- **Release screenshot**: `docs/beta/android-panel.png` (1080 wide, scaled from
+  a 1440 by 3120 capture, the panel app) from the emulator, with live traces.
+  `make phone-shot` starts the app itself and writes that file.
 
 ## Release trap
 
