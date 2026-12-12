@@ -1,5 +1,12 @@
 # Changelog
 
+## DGscope 1.74 – 2026-12-12
+
+DGscope 1.74 keeps the traces inside the screen frame.
+
+- **Screen**: a trace that runs past the top or bottom edge now stops at the
+  border. It no longer covers the status line, the knobs or the keys.
+
 ## DGscope 1.73 – 2026-12-12
 
 DGscope 1.73 gives the 50% key the same colour as the other keys.
