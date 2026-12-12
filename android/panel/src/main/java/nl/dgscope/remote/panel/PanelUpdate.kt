@@ -29,6 +29,12 @@ object UpdateCheck {
 
     fun check(context: Context, onDone: (AppUpdate?) -> Unit) {
         val current = installed(context)
+        // A version that the package does not give cannot be compared. Say
+        // nothing about an update instead of offering one on a guess.
+        if (current == "?") {
+            Handler(Looper.getMainLooper()).post { onDone(null) }
+            return
+        }
         Thread {
             val found = try {
                 fetch(current)

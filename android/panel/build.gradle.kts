@@ -14,6 +14,15 @@ val keystoreValues = Properties().apply {
 fun keystoreValue(env: String, key: String): String? =
     System.getenv(env) ?: keystoreValues.getProperty(key)
 
+// The version of the tree, from the header that the desktop app also uses. A
+// build by hand then reports the same version as a release, so the panel does
+// not offer an update that the phone already has. The tag workflow still
+// passes -PdgscopeVersion and -PdgscopeBuild.
+val coreHeader = rootProject.file("../core/version.h")
+val coreText = if (coreHeader.exists()) coreHeader.readText() else ""
+fun coreValue(pattern: String): String? =
+    Regex(pattern).find(coreText)?.groupValues?.get(1)
+
 val keystoreFile = System.getenv("ANDROID_KEYSTORE_FILE")?.let { rootProject.file(it) }
     ?: rootProject.file("release/" + keystoreValues.getProperty("storeFile", "dgscope-upload.jks"))
 val hasUploadKey = keystoreFile.exists() &&
@@ -27,8 +36,12 @@ android {
         applicationId = "nl.dgscope.remote.panel"
         minSdk = 26
         targetSdk = 36
-        versionCode = (providers.gradleProperty("dgscopeBuild").orNull ?: "1").toInt()
-        versionName = providers.gradleProperty("dgscopeVersion").orNull ?: "1.0"
+        versionCode = (providers.gradleProperty("dgscopeBuild").orNull
+            ?: coreValue("#define DGSCOPE_BUILD ([0-9]+)")
+            ?: "1").toInt()
+        versionName = providers.gradleProperty("dgscopeVersion").orNull
+            ?: coreValue("#define DGSCOPE_VERSION \"([0-9.]+)\"")
+            ?: "0.0"
     }
 
     buildFeatures {

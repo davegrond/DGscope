@@ -119,6 +119,8 @@ Android SDK and a JDK 17 in place:
 
 The debug APK lands in `panel/build/outputs/apk/debug/panel-debug.apk`. The
 package is `nl.dgscope.remote.panel`; this is the only phone app from 1.40.
+The version comes from `core/version.h`, so a debug build reports the same
+version as the release in the tree.
 
 ## Release
 
