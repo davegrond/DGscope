@@ -1,5 +1,17 @@
 # Changelog
 
+## DGscope 1.72 – 2026-12-12
+
+DGscope 1.72 fills the three free keys of the panel.
+
+- **50%**: one key sets the trigger level to the middle of the signal on the
+  trigger source. The level no longer has to be turned in by hand.
+- **MEASURE**: a page with Vpp, RMS, frequency and period of both channels,
+  and the trigger, time and marker values under them.
+- **SCREENSHOT**: the camera key saves the panel to the gallery and opens the
+  share sheet.
+- **Help**: the help names the new keys and shows their signs.
+
 ## DGscope 1.71 – 2026-12-12
 
 DGscope 1.71 gives the trigger source keys a complete sign.
