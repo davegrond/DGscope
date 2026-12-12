@@ -1,5 +1,12 @@
 # Changelog
 
+## DGscope 1.71 – 2026-12-12
+
+DGscope 1.71 gives the trigger source keys a complete sign.
+
+- **Trigger sources**: the two keys show a digital number, made of segments,
+  above the trigger flank (the step the scope triggers on).
+
 ## DGscope 1.70 – 2026-12-12
 
 DGscope 1.70 makes the trigger numbers large and puts the help on one page.
