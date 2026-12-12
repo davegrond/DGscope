@@ -1,5 +1,14 @@
 # Changelog
 
+## DGscope 1.68 – 2026-12-12
+
+DGscope 1.68 gives the knob labels more room and prepares three panel keys.
+
+- **Knob labels**: the space now sits between a knob and its label, so the text
+  is further from the knob and the gap under the text is gone.
+- **Placeholders**: the trigger card gets key A, and the analysis card gets keys
+  B and C. They have no function yet.
+
 ## DGscope 1.67 – 2026-12-12
 
 DGscope 1.67 refreshes the icons of the phone panel and the release pictures.
