@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -19,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import nl.dgscope.remote.MeterMode
@@ -26,7 +27,7 @@ import nl.dgscope.remote.RemoteState
 import nl.dgscope.remote.ScopeColors
 import nl.dgscope.remote.ScopeKey
 
-/** The name, the link lamp, the mode, the chalk key and the power key. */
+/** The name, the link lamp, the mode, and the notes, help and power keys. */
 @Composable
 fun PanelHeader(
     state: RemoteState,
@@ -35,6 +36,7 @@ fun PanelHeader(
     notesOn: Boolean,
     notesEnabled: Boolean,
     onNotes: () -> Unit,
+    onHelp: () -> Unit,
     onPower: () -> Unit,
 ) {
     Row(
@@ -75,14 +77,17 @@ fun PanelHeader(
                 fontFamily = FontFamily.Monospace,
             )
         }
-        Spacer(Modifier.weight(1f))
+        // The status takes the room that is left, so three keys still fit on a
+        // narrow screen.
         Text(
             if (virtual) "virtual" else state.status,
             color = ScopeColors.TextDim,
             fontSize = 8.sp,
             lineHeight = 10.sp,
             maxLines = 1,
-            modifier = Modifier.width(64.dp),
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f),
         )
         if (notesEnabled) {
             ScopeKey(
@@ -98,12 +103,18 @@ fun PanelHeader(
             )
         }
         ScopeKey(
-            "⏻",
-            onClick = onPower,
+            "?",
+            onClick = onHelp,
             height = 32.dp,
-            fontSize = 14.sp,
-            textColor = ScopeColors.Warning,
+            fontSize = 16.sp,
             modifier = Modifier.width(38.dp),
+        )
+        PanelIconKey(
+            PanelIcons.Power,
+            "POWER",
+            onPower,
+            Modifier.width(38.dp),
+            height = 32.dp,
         )
     }
 }

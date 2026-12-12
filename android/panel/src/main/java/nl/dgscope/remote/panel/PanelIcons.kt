@@ -66,6 +66,12 @@ object PanelIcons {
 
     val Stop: Glyph = listOf(line(4f, 4f, 12f, 4f, 12f, 12f, 4f, 12f, 4f, 4f))
 
+    /** The power sign: a ring with a gap at the top and a stem through it. */
+    val Power: Glyph = listOf(
+        arc(8f, 9f, 5f, 300f, 600f),
+        line(8f, 2f, 8f, 8f),
+    )
+
     val Single: Glyph = listOf(line(2f, 11f, 5f, 11f, 5f, 5f, 11f, 5f, 11f, 11f, 14f, 11f))
 
     val Norm: Glyph = listOf(
@@ -76,13 +82,15 @@ object PanelIcons {
     )
 
     val Trigger1: Glyph = listOf(
-        line(2f, 13f, 2f, 5f, 7f, 5f, 7f, 13f, 14f, 13f),
-        line(10f, 2f, 11f, 1f, 11f, 7f),
+        line(2f, 13f, 6f, 13f, 6f, 6.5f, 14f, 6.5f),
+        line(11f, 1.5f, 11f, 5.7f),
+        line(9.4f, 2.7f, 11f, 1.5f),
+        line(9.4f, 5.7f, 12.6f, 5.7f),
     )
 
     val Trigger2: Glyph = listOf(
-        line(2f, 13f, 2f, 5f, 7f, 5f, 7f, 13f, 14f, 13f),
-        line(9.5f, 2f, 11.5f, 2f, 11.5f, 4f, 9.5f, 5.5f, 11.5f, 5.5f),
+        line(2f, 13f, 6f, 13f, 6f, 6.5f, 14f, 6.5f),
+        line(8.7f, 1.5f, 12.5f, 1.5f, 12.5f, 3.3f, 8.7f, 5.7f, 12.5f, 5.7f),
     )
 
     val Center: Glyph = listOf(
@@ -176,6 +184,12 @@ object PanelIcons {
         circle(8f, 8f, 5.5f),
         line(8f, 8f, 8f, 4.5f),
         line(8f, 8f, 11f, 9.5f),
+    )
+
+    /** A knob for the help page: a ring with a pointer. */
+    val Knob: Glyph = listOf(
+        circle(8f, 8f, 5.5f),
+        line(8f, 8f, 10.6f, 4.8f),
     )
 }
 

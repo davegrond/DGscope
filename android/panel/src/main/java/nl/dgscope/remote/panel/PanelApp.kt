@@ -70,6 +70,7 @@ fun PanelApp() {
     var update by remember { mutableStateOf<AppUpdate?>(null) }
     var checkingVersion by remember { mutableStateOf(true) }
     var showSettings by remember { mutableStateOf(false) }
+    var showHelp by remember { mutableStateOf(false) }
     val state = remember { RemoteState() }
     val rate = remember { FrameRate() }
     val history = remember { FrameHistory() }
@@ -250,6 +251,7 @@ fun PanelApp() {
 
     BackHandler {
         when {
+            showHelp -> showHelp = false
             showSettings -> showSettings = false
             mode == MeterMode.Gen -> selectMode(MeterMode.Scope)
             notesOn -> notesOn = false
@@ -271,7 +273,7 @@ fun PanelApp() {
         Column(Modifier.fillMaxSize().background(ScopeColors.Background).padding(bottom = 10.dp)) {
             PanelHeader(
                 state, testOn, mode, notesOn, mode == MeterMode.Scope,
-                { openNotes() }, quit,
+                { openNotes() }, { showHelp = true }, quit,
             )
             when (mode) {
                 MeterMode.Dmm -> PanelDmm(
@@ -369,6 +371,10 @@ fun PanelApp() {
                 },
                 onCloseScan = { showScan = false },
             )
+        }
+
+        if (showHelp) {
+            PanelHelp { showHelp = false }
         }
 
         if (showSettings) {
