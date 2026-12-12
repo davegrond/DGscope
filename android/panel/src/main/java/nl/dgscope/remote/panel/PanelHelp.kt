@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.sp
 import nl.dgscope.remote.ScopeColors
 import nl.dgscope.remote.ScopeKey
 
-private data class HelpKey(val name: String, val icon: Glyph? = null)
+private data class HelpKey(val name: String, val icon: Glyph? = null, val short: String = name)
 
 private data class HelpGroup(val title: String, val keys: List<HelpKey>)
 
@@ -51,7 +51,7 @@ private val helpGroups = listOf(
             HelpKey("TRIG CH2", PanelIcons.Trigger2),
             HelpKey("CENTER", PanelIcons.Center),
             HelpKey("SLOPE", PanelIcons.SlopeUp),
-            HelpKey("A"),
+            HelpKey("50% LEVEL", short = "50%"),
         ),
     ),
     HelpGroup(
@@ -61,8 +61,8 @@ private val helpGroups = listOf(
             HelpKey("PLACE", PanelIcons.Place),
             HelpKey("FFT", PanelIcons.Fft),
             HelpKey("MATH", PanelIcons.Math),
-            HelpKey("B"),
-            HelpKey("C"),
+            HelpKey("MEASURE", PanelIcons.Measure),
+            HelpKey("SCREENSHOT", PanelIcons.Shot),
         ),
     ),
     HelpGroup(
@@ -105,7 +105,7 @@ fun PanelHelp(onClose: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text("HELP", color = ScopeColors.Text, fontSize = 18.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "Every key per section. A, B and C are still free.",
+                    "Every key per section.",
                     color = ScopeColors.TextDim,
                     fontSize = 8.sp,
                     lineHeight = 10.sp,
@@ -180,7 +180,7 @@ private fun HelpEntry(key: HelpKey, modifier: Modifier = Modifier) {
                 PanelGlyph(key.icon, ScopeColors.Text, Modifier.fillMaxSize(0.7f))
             else
                 Text(
-                    key.name,
+                    key.short,
                     color = ScopeColors.Text,
                     fontSize = 8.sp,
                     lineHeight = 10.sp,

@@ -195,6 +195,21 @@ object PanelIcons {
         circle(8f, 8f, 5.5f),
         line(8f, 8f, 10.6f, 4.8f),
     )
+
+    /** A ruler for the measure key. */
+    val Measure: Glyph = listOf(
+        line(2f, 4f, 14f, 4f, 14f, 8f, 2f, 8f, 2f, 4f),
+        line(5f, 4f, 5f, 6f),
+        line(8f, 4f, 8f, 6.8f),
+        line(11f, 4f, 11f, 6f),
+    )
+
+    /** A camera for the screenshot key. */
+    val Shot: Glyph = listOf(
+        line(2f, 5f, 14f, 5f, 14f, 14f, 2f, 14f, 2f, 5f),
+        line(5.5f, 5f, 6.5f, 3f, 9.5f, 3f, 10.5f, 5f),
+        circle(8f, 9.5f, 2.8f),
+    )
 }
 
 /** Draws one glyph on a square canvas, scaled from its 16 by 16 grid. */

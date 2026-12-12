@@ -52,6 +52,9 @@ fun PanelKeyCards(
     onPersist: () -> Unit,
     onAverage: () -> Unit,
     onBack: () -> Unit,
+    onFifty: () -> Unit,
+    onMeasure: () -> Unit,
+    onShot: () -> Unit,
 ) {
     val settings = state.settings
     val running = settings?.running == true
@@ -165,7 +168,7 @@ fun PanelKeyCards(
                         },
                         Modifier.weight(1f),
                     )
-                    Key("A", Modifier.weight(1f)) {}
+                    Key("50%", Modifier.weight(1f), textColor = ScopeColors.Trigger) { onFifty() }
                 }
             }
             KeyCard("ANALYSIS", Modifier.weight(1f)) {
@@ -181,7 +184,7 @@ fun PanelKeyCards(
                         activeEdge = ScopeColors.Accent,
                     )
                     PanelIconKey(PanelIcons.Place, "PLACE", onPlace, Modifier.weight(1f))
-                    Key("B", Modifier.weight(1f)) {}
+                    PanelIconKey(PanelIcons.Measure, "MEASURE", onMeasure, Modifier.weight(1f))
                 }
                 KeyRow {
                     PanelIconKey(
@@ -204,7 +207,7 @@ fun PanelKeyCards(
                         activeText = ScopeColors.ActiveText,
                         activeEdge = ScopeColors.Run,
                     )
-                    Key("C", Modifier.weight(1f)) {}
+                    PanelIconKey(PanelIcons.Shot, "SCREENSHOT", onShot, Modifier.weight(1f))
                 }
             }
         }
@@ -308,7 +311,7 @@ private fun KeyRow(content: @Composable RowScope.() -> Unit) {
  */
 private fun cardWeight(columns: Int): Float = columns * 56f + 6f
 
-/** A key with text instead of an icon, for the two channels. */
+/** A key with text instead of an icon, for the channels and 50%. */
 @Composable
 private fun Key(
     text: String,
@@ -316,6 +319,7 @@ private fun Key(
     active: Boolean = false,
     activeColor: Color = ScopeColors.KeyOn,
     activeText: Color = ScopeColors.KeyOnText,
+    textColor: Color = ScopeColors.Text,
     onClick: () -> Unit,
 ) {
     ScopeKey(
@@ -325,6 +329,7 @@ private fun Key(
         active = active,
         activeColor = activeColor,
         activeText = activeText,
+        textColor = textColor,
         height = 40.dp,
         fontSize = 12.sp,
     )

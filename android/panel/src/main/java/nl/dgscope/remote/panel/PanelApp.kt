@@ -71,6 +71,8 @@ fun PanelApp() {
     var checkingVersion by remember { mutableStateOf(true) }
     var showSettings by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
+    var showMeasure by remember { mutableStateOf(false) }
+    var shotBusy by remember { mutableStateOf(false) }
     val state = remember { RemoteState() }
     val rate = remember { FrameRate() }
     val history = remember { FrameHistory() }
@@ -111,6 +113,23 @@ fun PanelApp() {
             "channel.set",
             JSONObject().put("channel", selectedChannel).put("offset", want),
         )
+    }
+    // 50%: the trigger level to the middle of the trace that the meter shows
+    // for the trigger source. The frame holds the min and max of every column.
+    val fifty: () -> Unit = {
+        val source = state.settings?.trigger?.source ?: 1
+        val trace = state.frame?.channels?.firstOrNull { it.channel == source && it.available }
+        if (trace == null || trace.points < 1) {
+            state.message = "No trace on CH$source to find 50%."
+        } else {
+            var low = trace.low[0].toDouble()
+            var high = trace.high[0].toDouble()
+            for (i in 1 until trace.points) {
+                if (trace.low[i] < low) low = trace.low[i].toDouble()
+                if (trace.high[i] > high) high = trace.high[i].toDouble()
+            }
+            commands.command("trigger.set", JSONObject().put("level", (low + high) / 2.0))
+        }
     }
 
     val inBackground = rememberPanelLink(client, host, testOn, rate)
@@ -249,8 +268,23 @@ fun PanelApp() {
         }
     }
 
+    // The screenshot key copies the window as it stands and shares the picture.
+    val shot: () -> Unit = {
+        val act = activity
+        if (act != null && !shotBusy) {
+            shotBusy = true
+            capturePanel(act) { bitmap ->
+                val saved = saveAndSharePanel(act, bitmap)
+                shotBusy = false
+                if (saved) state.notice = "Screenshot saved."
+                else state.message = "Could not save the screenshot."
+            }
+        }
+    }
+
     BackHandler {
         when {
+            showMeasure -> showMeasure = false
             showHelp -> showHelp = false
             showSettings -> showSettings = false
             mode == MeterMode.Gen -> selectMode(MeterMode.Scope)
@@ -341,6 +375,9 @@ fun PanelApp() {
                                 backIndex = 0
                                 plotView = PlotView.Time
                             },
+                            onFifty = fifty,
+                            onMeasure = { showMeasure = true },
+                            onShot = shot,
                         )
                         PanelReadings(state, selectedChannel)
                         Spacer(Modifier.weight(1f))
@@ -405,6 +442,17 @@ fun PanelApp() {
                     showScan = true
                 },
                 onClose = { showSettings = false },
+            )
+        }
+
+        if (showMeasure) {
+            PanelMeasure(
+                state = state,
+                markersOn = markersOn,
+                markerTime = markerTime,
+                delta1 = deltaByChannel[1],
+                delta2 = deltaByChannel[2],
+                onClose = { showMeasure = false },
             )
         }
     }
