@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -149,6 +150,7 @@ fun PanelPlot(
     Box(
         modifier
             .background(ScopeColors.Background)
+            .clipToBounds()
             .pointerInput(view) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -497,7 +499,15 @@ fun PanelPlot(
                 drawPath(path, ScopeColors.Run, style = Stroke(width = 2f))
             }
 
-            drawRect(color = accent.copy(alpha = 0.45f), style = Stroke(width = 2f))
+            // The frame keeps the picture in: a trace that runs past the top
+            // or bottom edge stops at the border and never covers the panel
+            // under it.
+            drawRect(
+                color = accent.copy(alpha = 0.45f),
+                topLeft = Offset(1f, 1f),
+                size = Size((width - 2f).coerceAtLeast(0f), (height - 2f).coerceAtLeast(0f)),
+                style = Stroke(width = 2f),
+            )
         }
 
         if (back != null) {
