@@ -1,5 +1,12 @@
 # Changelog
 
+## DGscope 1.75 – 2026-12-12
+
+DGscope 1.75 gives the AUTO key a clearer sign.
+
+- **AUTO**: the key shows an A made of segments, like the trigger digits, in
+  place of the arrow with a plus.
+
 ## DGscope 1.74 – 2026-12-12
 
 DGscope 1.74 keeps the traces inside the screen frame.
