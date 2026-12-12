@@ -34,7 +34,7 @@ fun PanelKeys(
 
     Column(
         modifier.fillMaxWidth().padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         KeyRow {
             Key("SETTINGS", Modifier.weight(1f), fontSize = 10.sp, onClick = onMenu)

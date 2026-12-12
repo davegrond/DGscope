@@ -424,7 +424,6 @@ fun PanelApp() {
                         PanelKeys(
                             state, commands, selectedChannel, notesOn,
                             { selectedChannel = it }, { showSettings = true }, { openNotes() },
-                            Modifier.padding(top = 6.dp),
                         )
                         PanelMarkers(
                             markersOn, testOn, plotView,

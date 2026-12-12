@@ -55,7 +55,7 @@ fun PanelKnobs(
     val channelColor = if (selected == 1) ScopeColors.Channel1 else ScopeColors.Channel2
 
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {

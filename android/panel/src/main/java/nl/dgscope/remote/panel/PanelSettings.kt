@@ -64,8 +64,8 @@ fun PanelSettings(
 ) {
     Box(Modifier.fillMaxSize().background(ScopeColors.Background)) {
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 14.dp).padding(top = 12.dp, bottom = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.fillMaxSize().padding(horizontal = 12.dp).padding(top = 10.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -86,7 +86,7 @@ fun PanelSettings(
 
             Column(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // Theme: five sets, the one in use marked.
                 Block("THEME") {
@@ -204,8 +204,8 @@ private fun Block(title: String, content: @Composable () -> Unit) {
             .clip(RoundedCornerShape(8.dp))
             .background(ScopeColors.Panel)
             .border(1.dp, ScopeColors.PanelEdge, RoundedCornerShape(8.dp))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             title,
