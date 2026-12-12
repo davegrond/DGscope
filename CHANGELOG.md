@@ -1,5 +1,17 @@
 # Changelog
 
+## DGscope 1.53 – 2026-12-12
+
+DGscope 1.53 shows the RMS value on the scope screen and keeps the numbers of
+CH1 in the corner, so a reading is never a guess.
+
+- **RMS at the top right**: the corner readout of the selected channel shows
+  `Vpp`, the frequency and now `RMS` instead of the V/div value. The RMS value
+  carries the yellow of CH1.
+- **CH1 in the corner**: the left corner under the screen shows `Vpp`, the
+  frequency and `RMS` of channel 1 in the yellow of CH1. Markers on: the `ΔT`
+  and `ΔV` lines sit above it.
+
 ## DGscope 1.52 – 2026-12-11
 
 DGscope 1.52 repairs the marker drag and the spectrum view, and adds a DMM key
