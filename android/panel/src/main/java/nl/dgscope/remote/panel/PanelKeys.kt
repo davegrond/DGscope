@@ -81,12 +81,7 @@ fun PanelKeys(
                     JSONObject().put("slope", if (trigger?.slope == "falling") "rising" else "falling"),
                 )
             }
-            Key(
-                "GEN",
-                Modifier.weight(1f),
-                fontSize = 10.sp,
-                textColor = ScopeColors.Run,
-            ) { onGenerator() }
+            Key("GEN", Modifier.weight(1f)) { onGenerator() }
         }
     }
 }
