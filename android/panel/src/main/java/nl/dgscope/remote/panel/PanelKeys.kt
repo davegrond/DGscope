@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -148,7 +147,7 @@ fun PanelKeyCards(
                         activeEdge = ScopeColors.Channel2,
                     )
                 }
-                KeyRow(center = true) {
+                KeyRow {
                     PanelIconKey(
                         PanelIcons.Center,
                         "CENTER",
@@ -166,10 +165,11 @@ fun PanelKeyCards(
                         },
                         Modifier.weight(1f),
                     )
+                    Key("A", Modifier.weight(1f)) {}
                 }
             }
             KeyCard("ANALYSIS", Modifier.weight(1f)) {
-                KeyRow(center = true) {
+                KeyRow {
                     PanelIconKey(
                         PanelIcons.Marker,
                         "MARKER",
@@ -181,8 +181,9 @@ fun PanelKeyCards(
                         activeEdge = ScopeColors.Accent,
                     )
                     PanelIconKey(PanelIcons.Place, "PLACE", onPlace, Modifier.weight(1f))
+                    Key("B", Modifier.weight(1f)) {}
                 }
-                KeyRow(center = true) {
+                KeyRow {
                     PanelIconKey(
                         PanelIcons.Fft,
                         "FFT",
@@ -203,6 +204,7 @@ fun PanelKeyCards(
                         activeText = ScopeColors.ActiveText,
                         activeEdge = ScopeColors.Run,
                     )
+                    Key("C", Modifier.weight(1f)) {}
                 }
             }
         }
@@ -294,17 +296,10 @@ private fun KeyCard(
     }
 }
 
-/**
- * One row of keys in a card. A centered row keeps two keys in the middle of a
- * three-key card, so the card stays symmetric when the group has one key less.
- */
+/** One row of keys in a card. */
 @Composable
-private fun KeyRow(center: Boolean = false, content: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (center) Spacer(Modifier.weight(0.5f))
-        content()
-        if (center) Spacer(Modifier.weight(0.5f))
-    }
+private fun KeyRow(content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) { content() }
 }
 
 /**

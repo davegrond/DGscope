@@ -6,7 +6,9 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -158,13 +160,10 @@ private fun PanelKnob(label: String, fraction: Float, accent: Color, onStep: (In
                 )
             }
         }
-        Text(
-            label,
-            color = ScopeColors.TextDim,
-            fontSize = 10.sp,
-            lineHeight = 12.sp,
-            modifier = Modifier.padding(top = 2.dp),
-        )
+        // The gap sits between the knob and the label, not in the line under
+        // the text, so the label moves away from the knob.
+        Spacer(Modifier.height(2.dp))
+        Text(label, color = ScopeColors.TextDim, fontSize = 10.sp, lineHeight = 10.sp)
     }
 }
 
