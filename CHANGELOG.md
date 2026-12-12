@@ -1,5 +1,14 @@
 # Changelog
 
+## DGscope 1.64 – 2026-12-12
+
+DGscope 1.64 gives the GEN key on the phone panel the same look as the keys
+beside it.
+
+- **One key style**: GEN now uses the same text colour and size as START,
+  CENTER and SLOPE. It kept its own green text and smaller font from the first
+  version.
+
 ## DGscope 1.63 – 2026-12-12
 
 DGscope 1.63 gives the phone panel its generator.
