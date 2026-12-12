@@ -1,5 +1,13 @@
 # Changelog
 
+## DGscope 1.70 – 2026-12-12
+
+DGscope 1.70 makes the trigger numbers large and puts the help on one page.
+
+- **Trigger numbers**: the 1 and 2 on the two trigger source keys are now
+  large, readable numerals.
+- **Help**: every section fits on one screen, with three keys per row.
+
 ## DGscope 1.69 – 2026-12-12
 
 DGscope 1.69 makes the trigger signs clear and adds a help page.
