@@ -420,7 +420,7 @@ fun PanelPlot(
                 PlotView.Time -> {
                     Text("Vpp " + formatValue(values?.get("vpp"), "V"), color = ScopeColors.Text, fontSize = 11.sp, lineHeight = 13.sp, fontFamily = FontFamily.Monospace)
                     Text(formatValue(values?.get("frequency"), "Hz"), color = ScopeColors.Text, fontSize = 11.sp, lineHeight = 13.sp, fontFamily = FontFamily.Monospace)
-                    Text(formatValue(channel?.vdiv, "V"), color = ScopeColors.Text, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    Text("RMS " + formatValue(values?.get("vrms"), "V"), color = ScopeColors.Channel1, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                 }
                 PlotView.Spectrum -> {
                     Text(
@@ -487,24 +487,58 @@ fun PanelPlot(
             )
         }
 
-        if (view == PlotView.Time && markers != null) {
+        if (view == PlotView.Time) {
+            // The corner under the screen always shows CH1: Vpp, the frequency
+            // and RMS, in the yellow of CH1. The marker numbers sit above it.
+            val channelOne = state.measures[1]
             Column(
                 Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
+                if (markers != null) {
+                    Text(
+                        "ΔT " + formatValue(markerTime, "s") + " · 1/ΔT " +
+                            formatValue(markerTime?.takeIf { it != 0.0 }?.let { 1.0 / abs(it) }, "Hz"),
+                        color = ScopeColors.Accent,
+                        fontSize = 9.sp,
+                        lineHeight = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                    Text(
+                        "ΔV CH1 " + formatValue(delta1, "V") + " · CH2 " + formatValue(delta2, "V"),
+                        color = ScopeColors.Accent,
+                        fontSize = 9.sp,
+                        lineHeight = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
                 Text(
-                    "ΔT " + formatValue(markerTime, "s") + " · 1/ΔT " +
-                        formatValue(markerTime?.takeIf { it != 0.0 }?.let { 1.0 / abs(it) }, "Hz"),
-                    color = ScopeColors.Accent,
+                    "CH1",
+                    color = ScopeColors.Channel1,
                     fontSize = 9.sp,
                     lineHeight = 11.sp,
+                    fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
                 )
                 Text(
-                    "ΔV CH1 " + formatValue(delta1, "V") + " · CH2 " + formatValue(delta2, "V"),
-                    color = ScopeColors.Accent,
-                    fontSize = 9.sp,
-                    lineHeight = 11.sp,
+                    "Vpp " + formatValue(channelOne?.get("vpp"), "V"),
+                    color = ScopeColors.Channel1,
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    fontFamily = FontFamily.Monospace,
+                )
+                Text(
+                    formatValue(channelOne?.get("frequency"), "Hz"),
+                    color = ScopeColors.Channel1,
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    fontFamily = FontFamily.Monospace,
+                )
+                Text(
+                    "RMS " + formatValue(channelOne?.get("vrms"), "V"),
+                    color = ScopeColors.Channel1,
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
                     fontFamily = FontFamily.Monospace,
                 )
             }
