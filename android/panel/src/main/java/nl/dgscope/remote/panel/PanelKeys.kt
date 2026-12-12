@@ -9,13 +9,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import nl.dgscope.remote.ScopeCommands
 import nl.dgscope.remote.RemoteState
 import nl.dgscope.remote.ScopeColors
+import nl.dgscope.remote.ScopeCommands
 import nl.dgscope.remote.ScopeKey
 import org.json.JSONObject
 
-/** The twelve keys under the knobs, in three rows of four. */
+/**
+ * The twelve keys under the knobs, in two rows of six. CH1 and CH2 keep their
+ * text, because the colour and the number are the clearest reading of a
+ * channel; the other keys carry a line icon of their function.
+ */
 @Composable
 fun PanelKeys(
     state: RemoteState,
@@ -35,53 +39,101 @@ fun PanelKeys(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         KeyRow {
-            Key("SETTINGS", Modifier.weight(1f), fontSize = 10.sp, onClick = onMenu)
+            PanelIconKey(
+                PanelIcons.Settings,
+                "SETTINGS",
+                onMenu,
+                Modifier.weight(1f),
+            )
             Key(
                 "CH1",
                 Modifier.weight(1f),
                 active = selected == 1,
                 activeColor = ScopeColors.Channel1,
                 activeText = ScopeColors.ActiveText,
-                onClick = { onSelect(1) },
-            )
+            ) { onSelect(1) }
             Key(
                 "CH2",
                 Modifier.weight(1f),
                 active = selected == 2,
                 activeColor = ScopeColors.Channel2,
                 activeText = ScopeColors.ActiveText,
-                onClick = { onSelect(2) },
+            ) { onSelect(2) }
+            PanelIconKey(
+                PanelIcons.Auto,
+                "AUTO",
+                { commands.command("autoscale") },
+                Modifier.weight(1f),
             )
-            Key("AUTO", Modifier.weight(1f)) { commands.command("autoscale") }
-        }
-        KeyRow {
-            Key("SINGLE", Modifier.weight(1f)) { commands.command("single") }
-            Key("NORM", Modifier.weight(1f), active = trigger?.sweep == "normal") {
-                commands.command("trigger.set", JSONObject().put("sweep", "normal"))
-            }
-            Key("TRIG CH1", Modifier.weight(1f), active = trigger?.source == 1) {
-                commands.command("trigger.set", JSONObject().put("source", 1))
-            }
-            Key("TRIG CH2", Modifier.weight(1f), active = trigger?.source == 2) {
-                commands.command("trigger.set", JSONObject().put("source", 2))
-            }
-        }
-        KeyRow {
-            Key(
+            PanelIconKey(
+                if (running) PanelIcons.Stop else PanelIcons.Start,
                 if (running) "STOP" else "START",
+                { commands.command(if (running) "stop" else "run") },
                 Modifier.weight(1f),
                 active = running,
                 activeColor = ScopeColors.Warning,
+                activeText = ScopeColors.ActiveText,
+                activeEdge = ScopeColors.Warning,
                 textColor = if (running) ScopeColors.Warning else null,
-            ) { commands.command(if (running) "stop" else "run") }
-            Key("CENTER", Modifier.weight(1f)) { commands.command("center") }
-            Key("SLOPE", Modifier.weight(1f)) {
-                commands.command(
-                    "trigger.set",
-                    JSONObject().put("slope", if (trigger?.slope == "falling") "rising" else "falling"),
-                )
-            }
-            Key("GEN", Modifier.weight(1f)) { onGenerator() }
+            )
+            PanelIconKey(
+                PanelIcons.Single,
+                "SINGLE",
+                { commands.command("single") },
+                Modifier.weight(1f),
+            )
+        }
+        KeyRow {
+            PanelIconKey(
+                PanelIcons.Norm,
+                "NORM",
+                { commands.command("trigger.set", JSONObject().put("sweep", "normal")) },
+                Modifier.weight(1f),
+                active = trigger?.sweep == "normal",
+            )
+            PanelIconKey(
+                PanelIcons.Trigger1,
+                "TRIG CH1",
+                { commands.command("trigger.set", JSONObject().put("source", 1)) },
+                Modifier.weight(1f),
+                active = trigger?.source == 1,
+                activeColor = ScopeColors.Channel1,
+                activeText = ScopeColors.ActiveText,
+                activeEdge = ScopeColors.Channel1,
+            )
+            PanelIconKey(
+                PanelIcons.Trigger2,
+                "TRIG CH2",
+                { commands.command("trigger.set", JSONObject().put("source", 2)) },
+                Modifier.weight(1f),
+                active = trigger?.source == 2,
+                activeColor = ScopeColors.Channel2,
+                activeText = ScopeColors.ActiveText,
+                activeEdge = ScopeColors.Channel2,
+            )
+            PanelIconKey(
+                PanelIcons.Center,
+                "CENTER",
+                { commands.command("center") },
+                Modifier.weight(1f),
+            )
+            PanelIconKey(
+                if (trigger?.slope == "falling") PanelIcons.SlopeDown else PanelIcons.SlopeUp,
+                "SLOPE",
+                {
+                    commands.command(
+                        "trigger.set",
+                        JSONObject().put("slope", if (trigger?.slope == "falling") "rising" else "falling"),
+                    )
+                },
+                Modifier.weight(1f),
+            )
+            PanelIconKey(
+                PanelIcons.Generator,
+                "GEN",
+                onGenerator,
+                Modifier.weight(1f),
+            )
         }
     }
 }
@@ -98,8 +150,6 @@ private fun Key(
     active: Boolean = false,
     activeColor: androidx.compose.ui.graphics.Color = ScopeColors.KeyOn,
     activeText: androidx.compose.ui.graphics.Color = ScopeColors.KeyOnText,
-    textColor: androidx.compose.ui.graphics.Color? = null,
-    fontSize: androidx.compose.ui.unit.TextUnit = 12.sp,
     onClick: () -> Unit,
 ) {
     ScopeKey(
@@ -110,7 +160,6 @@ private fun Key(
         activeColor = activeColor,
         activeText = activeText,
         height = 40.dp,
-        fontSize = fontSize,
-        textColor = textColor,
+        fontSize = 12.sp,
     )
 }

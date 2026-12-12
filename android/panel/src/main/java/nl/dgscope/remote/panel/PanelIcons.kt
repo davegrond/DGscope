@@ -1,0 +1,223 @@
+package nl.dgscope.remote.panel
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import nl.dgscope.remote.ScopeColors
+import nl.dgscope.remote.ScopeKey
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** One outline icon: a set of polylines on the desktop's 16 by 16 grid. */
+typealias Glyph = List<List<Offset>>
+
+private fun line(vararg xy: Float): List<Offset> =
+    xy.toList().chunked(2).map { Offset(it[0], it[1]) }
+
+private fun circle(cx: Float, cy: Float, r: Float, steps: Int = 28): List<Offset> =
+    (0..steps).map { i ->
+        val a = 2.0 * PI * i / steps
+        Offset(cx + r * cos(a).toFloat(), cy + r * sin(a).toFloat())
+    }
+
+private fun wave(x0: Float, x1: Float, y: Float, amp: Float, cycles: Float, steps: Int = 24): List<Offset> =
+    (0..steps).map { i ->
+        val t = i.toFloat() / steps
+        Offset(x0 + (x1 - x0) * t, y - amp * sin(2.0 * PI * cycles * t).toFloat())
+    }
+
+/**
+ * The line icons of the panel. They follow the desktop's scope icons: a 16 by
+ * 16 grid, no fill and round ends, so both apps look like one product.
+ */
+object PanelIcons {
+    val Settings: Glyph = listOf(
+        line(2f, 4f, 14f, 4f),
+        line(2f, 8f, 14f, 8f),
+        line(2f, 12f, 14f, 12f),
+        line(6f, 2f, 6f, 6f),
+        line(11f, 6f, 11f, 10f),
+        line(5f, 10f, 5f, 14f),
+    )
+
+    val Auto: Glyph = listOf(
+        line(2f, 13f, 10f, 5f),
+        line(13f, 2f, 13f, 6f),
+        line(11f, 4f, 15f, 4f),
+    )
+
+    val Start: Glyph = listOf(line(5f, 3f, 13f, 8f, 5f, 13f, 5f, 3f))
+
+    val Stop: Glyph = listOf(line(4f, 4f, 12f, 4f, 12f, 12f, 4f, 12f, 4f, 4f))
+
+    val Single: Glyph = listOf(line(2f, 11f, 5f, 11f, 5f, 5f, 11f, 5f, 11f, 11f, 14f, 11f))
+
+    val Norm: Glyph = listOf(
+        line(
+            1f, 12f, 3f, 12f, 3f, 5f, 5f, 5f, 5f, 12f, 7f, 12f, 7f, 5f,
+            9f, 5f, 9f, 12f, 11f, 12f, 11f, 5f, 13f, 5f, 13f, 12f, 15f, 12f,
+        ),
+    )
+
+    val Trigger1: Glyph = listOf(
+        line(2f, 13f, 2f, 5f, 7f, 5f, 7f, 13f, 14f, 13f),
+        line(10f, 2f, 11f, 1f, 11f, 7f),
+    )
+
+    val Trigger2: Glyph = listOf(
+        line(2f, 13f, 2f, 5f, 7f, 5f, 7f, 13f, 14f, 13f),
+        line(9.5f, 2f, 11.5f, 2f, 11.5f, 4f, 9.5f, 5.5f, 11.5f, 5.5f),
+    )
+
+    val Center: Glyph = listOf(
+        line(8f, 2f, 8f, 14f),
+        line(2f, 8f, 6f, 8f, 4f, 6f),
+        line(6f, 8f, 4f, 10f),
+        line(14f, 8f, 10f, 8f, 12f, 6f),
+        line(10f, 8f, 12f, 10f),
+    )
+
+    val SlopeUp: Glyph = listOf(
+        line(2f, 12f, 7f, 12f, 7f, 4f, 14f, 4f),
+        line(10f, 7f, 14f, 4f, 10f, 1f),
+    )
+
+    val SlopeDown: Glyph = listOf(
+        line(2f, 4f, 7f, 4f, 7f, 12f, 14f, 12f),
+        line(10f, 9f, 14f, 12f, 10f, 15f),
+    )
+
+    val Generator: Glyph = listOf(
+        line(1f, 8f, 3f, 8f, 5f, 3f, 7f, 4f, 9f, 12f, 11f, 13f, 13f, 8f, 15f, 8f),
+    )
+
+    val Marker: Glyph = listOf(
+        line(4f, 1f, 4f, 4f),
+        line(4f, 6f, 4f, 9f),
+        line(4f, 11f, 4f, 14f),
+        line(12f, 1f, 12f, 4f),
+        line(12f, 6f, 12f, 9f),
+        line(12f, 11f, 12f, 14f),
+    )
+
+    val Place: Glyph = listOf(
+        circle(8f, 5.5f, 3.2f),
+        line(8f, 8.7f, 8f, 14f),
+    )
+
+    val Fft: Glyph = listOf(
+        line(2f, 14f, 14f, 14f),
+        line(3f, 14f, 3f, 10f),
+        line(6f, 14f, 6f, 7f),
+        line(9f, 14f, 9f, 3f),
+        line(12f, 14f, 12f, 8f),
+    )
+
+    val Math: Glyph = listOf(line(3f, 2f, 13f, 2f, 7f, 8f, 13f, 14f, 3f, 14f))
+
+    val Dmm: Glyph = listOf(
+        line(3f, 3f, 13f, 3f, 13f, 13f, 3f, 13f, 3f, 3f),
+        line(5f, 6f, 8f, 11f, 11f, 6f),
+    )
+
+    val Virtual: Glyph = listOf(
+        line(2f, 2f, 7f, 2f),
+        line(9f, 2f, 14f, 2f),
+        line(14f, 2f, 14f, 7f),
+        line(14f, 9f, 14f, 14f),
+        line(14f, 14f, 9f, 14f),
+        line(7f, 14f, 2f, 14f),
+        line(2f, 14f, 2f, 9f),
+        line(2f, 7f, 2f, 2f),
+        wave(4f, 12f, 8f, 2.2f, 1f),
+    )
+
+    val Persist: Glyph = listOf(
+        line(1f, 11f, 3f, 7f, 5f, 12f, 7f, 7f, 9f, 11f),
+        line(10.5f, 9f, 12f, 9f),
+        line(13f, 8f, 14.5f, 8f),
+    )
+
+    val Average: Glyph = listOf(
+        line(4f, 2f, 12f, 2f),
+        line(2f, 7f, 14f, 7f),
+        line(4f, 12f, 12f, 12f),
+    )
+
+    val History: Glyph = listOf(
+        circle(8f, 8f, 5.5f),
+        line(8f, 8f, 8f, 4.5f),
+        line(8f, 8f, 11f, 9.5f),
+    )
+}
+
+/** Draws one glyph on a square canvas, scaled from its 16 by 16 grid. */
+@Composable
+fun PanelGlyph(
+    strokes: Glyph,
+    color: Color,
+    modifier: Modifier = Modifier,
+    strokeWidth: Dp = 1.6.dp,
+) {
+    Canvas(modifier) {
+        if (size.minDimension <= 0f) return@Canvas
+        val unit = size.minDimension / 16f
+        val ox = (size.width - 16f * unit) / 2f
+        val oy = (size.height - 16f * unit) / 2f
+        val width = strokeWidth.toPx()
+        for (points in strokes) {
+            if (points.size < 2) continue
+            val path = Path()
+            points.forEachIndexed { index, point ->
+                val x = ox + point.x * unit
+                val y = oy + point.y * unit
+                if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            drawPath(
+                path,
+                color,
+                style = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+        }
+    }
+}
+
+/** One key with a drawn icon. The description stays available to TalkBack. */
+@Composable
+fun PanelIconKey(
+    icon: Glyph,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+    activeColor: Color = ScopeColors.KeyOn,
+    activeText: Color = ScopeColors.KeyOnText,
+    activeEdge: Color? = null,
+    textColor: Color? = null,
+    height: Dp = 40.dp,
+    badge: String? = null,
+) {
+    ScopeKey(
+        description,
+        onClick = onClick,
+        modifier = modifier,
+        active = active,
+        activeColor = activeColor,
+        activeText = activeText,
+        activeEdge = activeEdge,
+        height = height,
+        textColor = textColor,
+        icon = { color -> PanelGlyph(icon, color, Modifier.fillMaxSize()) },
+        badge = badge,
+    )
+}

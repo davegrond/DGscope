@@ -2,19 +2,20 @@ package nl.dgscope.remote.panel
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import nl.dgscope.remote.ScopeColors
-import nl.dgscope.remote.ScopeKey
 
 /**
- * The second key row: the fading picture of the last sweeps, the average over a
- * number of sweeps, and the roll-back of the last seconds.
+ * The last key row: the fading picture of the last sweeps, the average over a
+ * number of sweeps, and the roll-back of the last seconds. Three keys fill the
+ * first three slots of a six-key row; the rest stays open, so the row keeps the
+ * same key size as the rows above.
  */
 @Composable
 fun PanelTools(
@@ -33,38 +34,37 @@ fun PanelTools(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        ScopeKey(
+        PanelIconKey(
+            PanelIcons.Persist,
             "PERSIST",
-            onClick = onPersist,
+            onPersist,
+            Modifier.weight(1f),
             active = persist,
             activeColor = ScopeColors.Channel1,
             activeText = ScopeColors.ActiveText,
             activeEdge = ScopeColors.Channel1,
-            height = 40.dp,
-            fontSize = 9.sp,
-            modifier = Modifier.weight(1f),
         )
-        ScopeKey(
-            if (average > 1) "AVERAGE $average" else "AVERAGE",
-            onClick = onAverage,
+        PanelIconKey(
+            PanelIcons.Average,
+            "AVERAGE",
+            onAverage,
+            Modifier.weight(1f),
             active = average > 1,
             activeColor = ScopeColors.Accent,
             activeText = ScopeColors.ActiveText,
             activeEdge = ScopeColors.Accent,
-            height = 40.dp,
-            fontSize = 9.sp,
-            modifier = Modifier.weight(1f),
+            badge = if (average > 1) average.toString() else null,
         )
-        ScopeKey(
-            if (back) "LIVE" else "HISTORY",
-            onClick = onBack,
+        PanelIconKey(
+            PanelIcons.History,
+            "HISTORY",
+            onBack,
+            Modifier.weight(1f),
             active = back,
             activeColor = ScopeColors.Run,
             activeText = ScopeColors.ActiveText,
             activeEdge = ScopeColors.Run,
-            height = 40.dp,
-            fontSize = 9.sp,
-            modifier = Modifier.weight(1f),
         )
+        repeat(3) { Spacer(Modifier.weight(1f)) }
     }
 }

@@ -191,64 +191,58 @@ fun PanelMarkers(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        ScopeKey(
+        PanelIconKey(
+            PanelIcons.Marker,
             "MARKER",
-            onClick = onToggle,
+            onToggle,
+            Modifier.weight(1f),
             active = markersOn,
             activeColor = ScopeColors.Accent,
             activeText = ScopeColors.ActiveText,
             activeEdge = ScopeColors.Accent,
-            height = 40.dp,
-            fontSize = 9.sp,
-            modifier = Modifier.weight(1f),
         )
-        ScopeKey(
+        PanelIconKey(
+            PanelIcons.Place,
             "PLACE",
-            onClick = onPlace,
-            height = 40.dp,
-            fontSize = 9.sp,
-            modifier = Modifier.weight(1f),
+            onPlace,
+            Modifier.weight(1f),
         )
-        ScopeKey(
+        PanelIconKey(
+            PanelIcons.Fft,
             "FFT",
-            onClick = onFft,
+            onFft,
+            Modifier.weight(1f),
             active = view == PlotView.Spectrum,
             activeColor = ScopeColors.Accent,
             activeText = ScopeColors.ActiveText,
             activeEdge = ScopeColors.Accent,
-            height = 40.dp,
-            fontSize = 9.sp,
-            modifier = Modifier.weight(1f),
         )
-        ScopeKey(
+        PanelIconKey(
+            PanelIcons.Math,
             "MATH",
-            onClick = onMath,
+            onMath,
+            Modifier.weight(1f),
             active = view == PlotView.Math,
             activeColor = ScopeColors.Run,
             activeText = ScopeColors.ActiveText,
             activeEdge = ScopeColors.Run,
-            height = 40.dp,
-            fontSize = 9.sp,
-            modifier = Modifier.weight(1f),
         )
-        ScopeKey(
+        PanelIconKey(
+            PanelIcons.Dmm,
             "DMM",
-            onClick = onDmm,
-            height = 40.dp,
-            fontSize = 9.sp,
+            onDmm,
+            Modifier.weight(1f),
             textColor = ScopeColors.Accent,
-            modifier = Modifier.weight(1f),
         )
-        ScopeKey(
+        PanelIconKey(
+            PanelIcons.Virtual,
             "VIRTUAL",
-            onClick = onTest,
+            onTest,
+            Modifier.weight(1f),
             active = testOn,
             activeColor = ScopeColors.Run,
             activeText = ScopeColors.ActiveText,
             activeEdge = ScopeColors.Run,
-            height = 40.dp,
-            fontSize = 9.sp,
-            modifier = Modifier.weight(1f),
         )
     }
 }

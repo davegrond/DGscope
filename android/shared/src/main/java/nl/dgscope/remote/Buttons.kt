@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -56,6 +58,8 @@ fun ScopeKey(
     led: Boolean = false,
     textColor: Color? = null,
     enabled: Boolean = true,
+    icon: (@Composable (Color) -> Unit)? = null,
+    badge: String? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     val interactions = remember { MutableInteractionSource() }
@@ -84,6 +88,7 @@ fun ScopeKey(
             .clip(shape)
             .background(fill)
             .border(1.dp, edge, shape)
+            .semantics { if (icon != null) contentDescription = text }
             .clickable(
                 interactionSource = interactions,
                 indication = null,
@@ -95,15 +100,32 @@ fun ScopeKey(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text,
-            color = ink,
-            fontSize = fontSize,
-            fontWeight = FontWeight.Bold,
-            fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 8.dp),
-        )
+        if (icon != null) {
+            // A drawn icon fills 80% of the key height, so it stays clear of
+            // the 1 dp edge on every key size.
+            Box(Modifier.size(height * 0.8f)) { icon(ink) }
+        } else {
+            Text(
+                text,
+                color = ink,
+                fontSize = fontSize,
+                fontWeight = FontWeight.Bold,
+                fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
+        }
+        if (badge != null) {
+            Text(
+                badge,
+                color = ink,
+                fontSize = 7.sp,
+                lineHeight = 8.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 1.dp),
+            )
+        }
         if (led && active) {
             Box(
                 Modifier
