@@ -82,15 +82,12 @@ object PanelIcons {
     )
 
     val Trigger1: Glyph = listOf(
-        line(2f, 13f, 6f, 13f, 6f, 6.5f, 14f, 6.5f),
-        line(11f, 1.5f, 11f, 5.7f),
-        line(9.4f, 2.7f, 11f, 1.5f),
-        line(9.4f, 5.7f, 12.6f, 5.7f),
+        line(6.2f, 4f, 8f, 2.2f, 8f, 14.5f),
+        line(5.2f, 14.5f, 10.8f, 14.5f),
     )
 
     val Trigger2: Glyph = listOf(
-        line(2f, 13f, 6f, 13f, 6f, 6.5f, 14f, 6.5f),
-        line(8.7f, 1.5f, 12.5f, 1.5f, 12.5f, 3.3f, 8.7f, 5.7f, 12.5f, 5.7f),
+        line(4.5f, 2f, 11.5f, 2f, 11.5f, 6f, 4.5f, 14.5f, 12f, 14.5f),
     )
 
     val Center: Glyph = listOf(

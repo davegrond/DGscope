@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -94,40 +92,35 @@ private val helpGroups = listOf(
     ),
 )
 
-/** The full screen help page: every key of the panel with its sign and name. */
+/** The help page: every key of the panel on one screen, per section. */
 @Composable
 fun PanelHelp(onClose: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
             .background(ScopeColors.Background)
-            .padding(12.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("HELP", color = ScopeColors.Text, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold)
+                Text("HELP", color = ScopeColors.Text, fontSize = 18.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
                 Text(
                     "Every key per section. A, B and C are still free.",
                     color = ScopeColors.TextDim,
-                    fontSize = 9.sp,
-                    lineHeight = 11.sp,
+                    fontSize = 8.sp,
+                    lineHeight = 10.sp,
                 )
             }
             ScopeKey(
                 "CLOSE",
                 onClose,
-                height = 36.dp,
-                fontSize = 12.sp,
-                modifier = Modifier.width(92.dp),
+                height = 32.dp,
+                fontSize = 11.sp,
+                modifier = Modifier.width(80.dp),
             )
         }
-        Spacer(Modifier.height(10.dp))
-        Column(
-            Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        Spacer(Modifier.height(8.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for (group in helpGroups)
                 HelpCard(group)
         }
@@ -136,15 +129,15 @@ fun PanelHelp(onClose: () -> Unit) {
 
 @Composable
 private fun HelpCard(group: HelpGroup) {
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(9.dp)
     Column(
         Modifier
             .fillMaxWidth()
             .clip(shape)
             .background(ScopeColors.Panel)
             .border(1.dp, ScopeColors.PanelEdge, shape)
-            .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 9.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Text(
             group.title,
@@ -154,12 +147,12 @@ private fun HelpCard(group: HelpGroup) {
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.sp,
         )
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (row in group.keys.chunked(2)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (row in group.keys.chunked(3)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (key in row)
                         HelpEntry(key, Modifier.weight(1f))
-                    if (row.size == 1)
+                    for (i in row.size until 3)
                         Spacer(Modifier.weight(1f))
                 }
             }
@@ -172,25 +165,25 @@ private fun HelpEntry(key: HelpKey, modifier: Modifier = Modifier) {
     Row(
         modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         val shape = RoundedCornerShape(6.dp)
         Box(
             Modifier
-                .size(34.dp)
+                .size(30.dp)
                 .clip(shape)
                 .background(ScopeColors.Key)
                 .border(1.dp, ScopeColors.KeyEdge, shape),
             contentAlignment = Alignment.Center,
         ) {
             if (key.icon != null)
-                PanelGlyph(key.icon, ScopeColors.Text, Modifier.fillMaxSize(0.68f))
+                PanelGlyph(key.icon, ScopeColors.Text, Modifier.fillMaxSize(0.7f))
             else
                 Text(
                     key.name,
                     color = ScopeColors.Text,
-                    fontSize = 9.sp,
-                    lineHeight = 11.sp,
+                    fontSize = 8.sp,
+                    lineHeight = 10.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                 )
@@ -198,8 +191,8 @@ private fun HelpEntry(key: HelpKey, modifier: Modifier = Modifier) {
         Text(
             key.name,
             color = ScopeColors.Text,
-            fontSize = 10.sp,
-            lineHeight = 12.sp,
+            fontSize = 9.sp,
+            lineHeight = 11.sp,
             maxLines = 1,
         )
     }
