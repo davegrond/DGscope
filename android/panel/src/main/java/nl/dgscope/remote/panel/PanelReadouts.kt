@@ -168,8 +168,8 @@ private fun Reading(label: String, value: String, selected: Boolean, modifier: M
 }
 
 /**
- * The marker, view and test keys. They are the same size as every other key,
- * so the row can hold five without a new size.
+ * The marker, view and virtual keys. They are the same size as every other
+ * key, so the row can hold five without a new size.
  */
 @Composable
 fun PanelMarkers(
@@ -240,7 +240,7 @@ fun PanelMarkers(
             modifier = Modifier.weight(1f),
         )
         ScopeKey(
-            "TEST",
+            "VIRTUAL",
             onClick = onTest,
             active = testOn,
             activeColor = ScopeColors.Run,

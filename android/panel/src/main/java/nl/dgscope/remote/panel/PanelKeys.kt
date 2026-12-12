@@ -21,10 +21,9 @@ fun PanelKeys(
     state: RemoteState,
     commands: ScopeCommands,
     selected: Int,
-    notesOn: Boolean,
     onSelect: (Int) -> Unit,
     onMenu: () -> Unit,
-    onNotes: () -> Unit,
+    onGenerator: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val settings = state.settings
@@ -83,12 +82,11 @@ fun PanelKeys(
                 )
             }
             Key(
-                "✎",
+                "GEN",
                 Modifier.weight(1f),
-                active = notesOn,
-                activeColor = ScopeColors.Accent,
-                fontSize = 15.sp,
-            ) { onNotes() }
+                fontSize = 10.sp,
+                textColor = ScopeColors.Run,
+            ) { onGenerator() }
         }
     }
 }

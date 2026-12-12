@@ -77,7 +77,7 @@ fun PanelHeader(
         }
         Spacer(Modifier.weight(1f))
         Text(
-            if (virtual) "test" else state.status,
+            if (virtual) "virtual" else state.status,
             color = ScopeColors.TextDim,
             fontSize = 8.sp,
             lineHeight = 10.sp,

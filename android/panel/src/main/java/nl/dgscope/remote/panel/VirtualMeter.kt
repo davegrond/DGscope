@@ -44,19 +44,40 @@ class VirtualMeter : ScopeCommands {
     private var dmmHold = false
     private var dmmRel = false
     private var dmmSeq = 0L
+    private var genShape = "SIN"
+    private var genFrequency = 1000.0
+    private var genDuty = 50.0
+    private var genOutput = false
+    private val coupledChannels = mutableSetOf<Int>()
+    private val savedOffset = mutableMapOf<Int, Double>()
 
     val settings: Settings
         get() = Settings(channels, trigger, timebase, running, false)
 
     val measures: Map<Int, Map<String, Double>>
         get() = channels.filter { it.display }.associate { channel ->
-            val hz = if (channel.channel == 1) BLOCK_HZ else SINE_HZ
-            channel.channel to mapOf(
-                "vpp" to if (channel.channel == 1) BLOCK_VPP else SINE_VPP,
-                "vrms" to if (channel.channel == 1) BLOCK_VPP / sqrt(2.0) else SINE_VPP / (2.0 * sqrt(2.0)),
-                "frequency" to hz,
-                "period" to 1.0 / hz,
-            )
+            val c = channel.channel
+            if (c in coupledChannels) {
+                c to if (genOutput) mapOf(
+                    "vpp" to 1.0,
+                    "vrms" to generatorRms(genShape, genDuty),
+                    "frequency" to genFrequency,
+                    "period" to 1.0 / genFrequency,
+                ) else mapOf(
+                    "vpp" to 0.0,
+                    "vrms" to 0.0,
+                    "frequency" to 0.0,
+                    "period" to 0.0,
+                )
+            } else {
+                val hz = if (c == 1) BLOCK_HZ else SINE_HZ
+                c to mapOf(
+                    "vpp" to if (c == 1) BLOCK_VPP else SINE_VPP,
+                    "vrms" to if (c == 1) BLOCK_VPP / sqrt(2.0) else SINE_VPP / (2.0 * sqrt(2.0)),
+                    "frequency" to hz,
+                    "period" to 1.0 / hz,
+                )
+            }
         }
 
     /** The DMM face of the test meter, so the mode screens work without a link. */
@@ -90,7 +111,7 @@ class VirtualMeter : ScopeCommands {
             return Instrument(
                 mode,
                 dmm,
-                GeneratorState(shape = null, frequency = null, duty = null, output = null),
+                GeneratorState(genShape, genFrequency, genDuty, genOutput),
             )
         }
 
@@ -109,6 +130,22 @@ class VirtualMeter : ScopeCommands {
                 if (arguments.has("auto")) dmmAuto = arguments.optBoolean("auto", dmmAuto)
                 if (arguments.has("hold")) dmmHold = arguments.optBoolean("hold", dmmHold)
                 if (arguments.has("rel")) dmmRel = arguments.optBoolean("rel", dmmRel)
+            }
+            "generator.set" -> {
+                if (arguments.has("shape")) {
+                    val next = arguments.optString("shape").uppercase()
+                    if (next in GeneratorShapes) genShape = next
+                }
+                if (arguments.has("frequency")) {
+                    val hz = arguments.optDouble("frequency", genFrequency)
+                    if (hz > 0.0) genFrequency = hz
+                }
+                if (arguments.has("duty")) {
+                    val duty = arguments.optDouble("duty", genDuty)
+                    if (duty in 0.0..100.0) genDuty = duty
+                }
+                if (arguments.has("output"))
+                    genOutput = arguments.optBoolean("output", genOutput)
             }
             "run" -> running = true
             "stop" -> running = false
@@ -153,6 +190,29 @@ class VirtualMeter : ScopeCommands {
     }
 
     /**
+     * Hang a probe on the generator output, as the desktop virtual meter
+     * does. The channel keeps its scale and gets an offset that centres the
+     * 0..1 V output; uncoupling puts the old offset back.
+     */
+    fun setCoupled(channel: Int, on: Boolean) {
+        if (channel != 1 && channel != 2) return
+        if (on) {
+            if (!coupledChannels.add(channel)) return
+            val current = channels.firstOrNull { it.channel == channel } ?: return
+            savedOffset[channel] = current.offset
+            channels = channels.map {
+                if (it.channel == channel) copyOf(it, offset = -0.5) else it
+            }
+        } else {
+            if (!coupledChannels.remove(channel)) return
+            val offset = savedOffset.remove(channel) ?: return
+            channels = channels.map {
+                if (it.channel == channel) copyOf(it, offset = offset) else it
+            }
+        }
+    }
+
+    /**
      * One frame from the current settings. The trigger point sits at the left
      * edge, so the level and the slope move the trace as on a real meter.
      */
@@ -185,18 +245,21 @@ class VirtualMeter : ScopeCommands {
         return frame
     }
 
-    private fun signal(channel: Int, t: Double): Double =
-        if (channel == 1) {
+    private fun signal(channel: Int, t: Double): Double {
+        if (channel in coupledChannels)
+            return if (genOutput) generatorWave(genShape, genDuty, genFrequency * t) else 0.0
+        return if (channel == 1) {
             if ((t * BLOCK_HZ) % 1.0 < 0.5) BLOCK_VPP else 0.0
         } else {
             SINE_VPP / 2.0 * sin(2.0 * PI * SINE_HZ * t)
         }
+    }
 
     private fun triggerTime(): Double {
         val source = trigger.source
         val level = trigger.level
         val rising = trigger.slope != "falling"
-        val period = 1.0 / (if (source == 1) BLOCK_HZ else SINE_HZ)
+        val period = 1.0 / sourceHz(source)
         val step = period / 2000.0
         var previous = signal(source, 0.0)
         var t = step
@@ -212,14 +275,28 @@ class VirtualMeter : ScopeCommands {
 
     private fun autoscale() {
         channels = channels.map { channel ->
-            val vpp = if (channel.channel == 1) BLOCK_VPP else SINE_VPP
+            val vpp = when {
+                channel.channel in coupledChannels -> 1.0
+                channel.channel == 1 -> BLOCK_VPP
+                else -> SINE_VPP
+            }
             val vdiv = VdivLadder.firstOrNull { it >= vpp / 6.0 } ?: VdivLadder.last()
             copyOf(channel, vdiv = vdiv, offset = -midOf(channel.channel))
         }
         running = true
     }
 
-    private fun midOf(channel: Int): Double = if (channel == 1) BLOCK_VPP / 2.0 else 0.0
+    private fun midOf(channel: Int): Double = when {
+        channel in coupledChannels -> 0.5
+        channel == 1 -> BLOCK_VPP / 2.0
+        else -> 0.0
+    }
+
+    private fun sourceHz(channel: Int): Double = when {
+        channel in coupledChannels -> genFrequency
+        channel == 1 -> BLOCK_HZ
+        else -> SINE_HZ
+    }
 
     private fun onLadder(value: Double): Double {
         if (value <= 0.0) return 0.5

@@ -9,7 +9,7 @@ import nl.dgscope.remote.RemoteClient
 import nl.dgscope.remote.RemoteState
 
 /**
- * TEST runs a meter made by the app itself: a block on CH1 and a sine on CH2.
+ * VIRTUAL runs a meter made by the app itself: a block on CH1 and a sine on CH2.
  * The same knobs and keys drive it, so the panel works without a link.
  */
 @Composable

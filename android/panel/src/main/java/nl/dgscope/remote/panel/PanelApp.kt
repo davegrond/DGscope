@@ -61,6 +61,7 @@ fun PanelApp() {
     var mathKind by remember { mutableStateOf(MathKind.Sum) }
     var fftDb by remember { mutableStateOf(true) }
     var testOn by remember { mutableStateOf(false) }
+    var coupledChannels by remember { mutableStateOf(emptySet<Int>()) }
     var localMode by remember { mutableStateOf<MeterMode?>(null) }
     var persistOn by remember { mutableStateOf(false) }
     var averageCount by remember { mutableStateOf(1) }
@@ -215,7 +216,7 @@ fun PanelApp() {
     val statusText = buildList {
         add(
             state.message ?: state.notice
-                ?: if (testOn) "TEST · $markerText" else markerText
+                ?: if (testOn) "VIRTUAL · $markerText" else markerText
         )
         update?.let { add("version ${it.latest} available") }
     }.joinToString(" · ")
@@ -250,6 +251,7 @@ fun PanelApp() {
     BackHandler {
         when {
             showSettings -> showSettings = false
+            mode == MeterMode.Gen -> selectMode(MeterMode.Scope)
             notesOn -> notesOn = false
             backOn -> backOn = false
             else -> quit()
@@ -278,10 +280,16 @@ fun PanelApp() {
                     { selectMode(MeterMode.Scope) },
                     Modifier.weight(1f),
                 )
-                MeterMode.Gen -> PanelGen(
-                    state.instrument, commands,
-                    state.message ?: state.notice,
-                    Modifier.weight(1f),
+                MeterMode.Gen -> PanelGenerator(
+                    state.instrument?.gen, testOn, coupledChannels,
+                    state.message ?: state.notice, commands,
+                    onCouple = { channel, on ->
+                        coupledChannels =
+                            if (on) coupledChannels + channel else coupledChannels - channel
+                        meter.setCoupled(channel, on)
+                    },
+                    onScope = { selectMode(MeterMode.Scope) },
+                    modifier = Modifier.weight(1f),
                 )
                 MeterMode.Scope -> {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
@@ -308,8 +316,9 @@ fun PanelApp() {
                     Column(Modifier.weight(1f).fillMaxWidth().padding(bottom = 4.dp)) {
                         PanelKnobs(state, commands, selectedChannel, stepVdiv, stepTime)
                         PanelKeys(
-                            state, commands, selectedChannel, notesOn,
-                            { selectedChannel = it }, { showSettings = true }, { openNotes() },
+                            state, commands, selectedChannel,
+                            { selectedChannel = it }, { showSettings = true },
+                            { selectMode(MeterMode.Gen) },
                         )
                         PanelMarkers(
                             markersOn, testOn, plotView,
