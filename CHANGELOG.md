@@ -1,5 +1,19 @@
 # Changelog
 
+## DGscope 1.60 – 2026-12-12
+
+DGscope 1.60 gives every key row of the phone panel the same height and the
+same gap, and makes the settings screen a little tighter.
+
+- **Same height**: all five rows of keys are 40 dp high, from SETTINGS down to
+  PERSIST.
+- **Same gap**: every row now has 4 dp of space above it, and so does the
+  marker row and the tool row. Before, the gaps were 8, 6 and 4 dp.
+- **Room at the bottom**: the space that this frees stays empty under the
+  measurement lines.
+- **Settings**: the blocks and the space inside them are smaller. The screen
+  keeps empty space below the last block.
+
 ## DGscope 1.59 – 2026-12-12
 
 DGscope 1.59 makes all five key rows of the phone panel the same height.
