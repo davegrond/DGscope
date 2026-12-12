@@ -38,8 +38,22 @@ fun PanelKeys(
     ) {
         KeyRow {
             Key("SETTINGS", Modifier.weight(1f), fontSize = 10.sp, onClick = onMenu)
-            Key("CH1", Modifier.weight(1f), active = selected == 1, onClick = { onSelect(1) })
-            Key("CH2", Modifier.weight(1f), active = selected == 2, onClick = { onSelect(2) })
+            Key(
+                "CH1",
+                Modifier.weight(1f),
+                active = selected == 1,
+                activeColor = ScopeColors.Channel1,
+                activeText = ScopeColors.ActiveText,
+                onClick = { onSelect(1) },
+            )
+            Key(
+                "CH2",
+                Modifier.weight(1f),
+                active = selected == 2,
+                activeColor = ScopeColors.Channel2,
+                activeText = ScopeColors.ActiveText,
+                onClick = { onSelect(2) },
+            )
             Key("AUTO", Modifier.weight(1f)) { commands.command("autoscale") }
         }
         KeyRow {
@@ -91,6 +105,7 @@ private fun Key(
     modifier: Modifier = Modifier,
     active: Boolean = false,
     activeColor: androidx.compose.ui.graphics.Color = ScopeColors.KeyOn,
+    activeText: androidx.compose.ui.graphics.Color = ScopeColors.KeyOnText,
     textColor: androidx.compose.ui.graphics.Color? = null,
     fontSize: androidx.compose.ui.unit.TextUnit = 12.sp,
     onClick: () -> Unit,
@@ -101,6 +116,7 @@ private fun Key(
         modifier = modifier,
         active = active,
         activeColor = activeColor,
+        activeText = activeText,
         height = 44.dp,
         fontSize = fontSize,
         textColor = textColor,

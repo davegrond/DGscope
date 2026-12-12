@@ -119,7 +119,7 @@ private fun StripValue(label: String, value: String, color: Color) {
  */
 @Composable
 fun PanelReadings(state: RemoteState, selected: Int) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
         for (channel in 1..2) {
             ReadingRow(state.measures[channel], channel, channel == selected)
         }
@@ -130,7 +130,7 @@ fun PanelReadings(state: RemoteState, selected: Int) {
 private fun ReadingRow(values: Map<String, Double>?, channel: Int, selected: Boolean) {
     val color = if (channel == 1) ScopeColors.Channel1 else ScopeColors.Channel2
     Row(
-        Modifier.fillMaxWidth().height(48.dp),
+        Modifier.fillMaxWidth().padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -187,7 +187,7 @@ fun PanelMarkers(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
-            .padding(top = 8.dp),
+            .padding(top = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

@@ -6,6 +6,7 @@ import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.ui.graphics.Color
 import nl.dgscope.remote.DgscopeTheme
 import nl.dgscope.remote.ScopeColors
 
@@ -24,6 +25,8 @@ class MainActivity : ComponentActivity() {
         ScopeColors.select(prefs.getInt("theme", 0))
         ScopeColors.setGrid(prefs.getInt("grid", nl.dgscope.remote.GridLevelDefault))
         ScopeColors.setAxis(prefs.getInt("axis", nl.dgscope.remote.GridLevelDefault))
+        ScopeColors.setChannel1(storedColour(prefs.getInt("channel1Color", 0)))
+        ScopeColors.setChannel2(storedColour(prefs.getInt("channel2Color", 0)))
         setContent {
             DgscopeTheme {
                 PanelApp()
@@ -35,6 +38,9 @@ class MainActivity : ComponentActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemBars()
     }
+
+    /** A stored ARGB colour, or null for the colour of the theme. */
+    private fun storedColour(argb: Int): Color? = if (argb == 0) null else Color(argb)
 
     private fun hideSystemBars() {
         @Suppress("DEPRECATION")

@@ -29,7 +29,7 @@ fun PanelTools(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
-            .padding(top = 6.dp),
+            .padding(top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

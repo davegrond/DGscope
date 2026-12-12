@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -28,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import nl.dgscope.remote.ChannelColourChoices
 import nl.dgscope.remote.GridLevelMax
 import nl.dgscope.remote.GridLevelMin
 import nl.dgscope.remote.Palette
@@ -50,6 +53,9 @@ fun PanelSettings(
     axis: Int,
     onGrid: (Int) -> Unit,
     onAxis: (Int) -> Unit,
+    channel1: Color?,
+    channel2: Color?,
+    onChannelColor: (Int, Color?) -> Unit,
     onConnect: () -> Unit,
     onScan: () -> Unit,
     onCheck: () -> Unit,
@@ -99,6 +105,13 @@ fun PanelSettings(
                 Block("BRIGHTNESS") {
                     LevelRow("GRID", grid, onGrid)
                     LevelRow("X AND Y AXIS", axis, onAxis)
+                }
+
+                // Channel colours: the theme gives the default, and a pick
+                // here overrides it for the whole app.
+                Block("CHANNEL COLOURS") {
+                    ChannelColourRow("CH1", ScopeColors.Channel1, channel1) { onChannelColor(1, it) }
+                    ChannelColourRow("CH2", ScopeColors.Channel2, channel2) { onChannelColor(2, it) }
                 }
 
                 // Link: the address of the PC, or a code from its screen.
@@ -296,4 +309,59 @@ private fun ThemeSwatch(
 @Composable
 private fun Bar(color: Color, modifier: Modifier = Modifier) {
     Box(modifier.height(6.dp).clip(RoundedCornerShape(2.dp)).background(color))
+}
+
+/**
+ * The colour of one channel: the colour of the theme, or one of the picks.
+ * The choice paints the trace, the corner readout and the channel key.
+ */
+@Composable
+private fun ChannelColourRow(
+    title: String,
+    ink: Color,
+    override: Color?,
+    onPick: (Color?) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            title,
+            color = ink,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            ScopeKey(
+                "THEME",
+                onClick = { onPick(null) },
+                active = override == null,
+                height = 28.dp,
+                fontSize = 9.sp,
+                modifier = Modifier.width(62.dp),
+            )
+            ChannelColourChoices.forEach { color ->
+                ColourDot(color, override == color) { onPick(color) }
+            }
+        }
+    }
+}
+
+/** One colour in the picker; the chosen one carries a bright ring. */
+@Composable
+private fun ColourDot(color: Color, selected: Boolean, onPick: () -> Unit) {
+    Box(
+        Modifier
+            .size(26.dp)
+            .clip(CircleShape)
+            .background(color)
+            .border(
+                if (selected) 3.dp else 1.dp,
+                if (selected) ScopeColors.Text else ScopeColors.PanelEdge,
+                CircleShape,
+            )
+            .clickable(onClick = onPick),
+    )
 }

@@ -182,6 +182,17 @@ const val GridLevelMax = 250
 /** The brightness both the grid and the axis start with. */
 const val GridLevelDefault = 130
 
+/** The colours a channel can take next to the colour of the theme. */
+val ChannelColourChoices: List<Color> = listOf(
+    Color(0xFFFACC15),
+    Color(0xFF2DD4BF),
+    Color(0xFF4ADE80),
+    Color(0xFFFB923C),
+    Color(0xFFE879C9),
+    Color(0xFF60A5FA),
+    Color(0xFFF8FAFC),
+)
+
 /**
  * The colours the scope uses. Every part of the app reads them here, so one
  * change of [palette] repaints the whole screen.
@@ -197,6 +208,22 @@ object ScopeColors {
     /** Brightness of the centre X and Y axis, in percent. */
     var axisLevel by mutableStateOf(GridLevelDefault)
         private set
+
+    /** A colour picked for channel 1, or null for the colour of the theme. */
+    var channel1Override by mutableStateOf<Color?>(null)
+        private set
+
+    /** A colour picked for channel 2, or null for the colour of the theme. */
+    var channel2Override by mutableStateOf<Color?>(null)
+        private set
+
+    fun setChannel1(color: Color?) {
+        channel1Override = color
+    }
+
+    fun setChannel2(color: Color?) {
+        channel2Override = color
+    }
 
     fun setGrid(percent: Int) {
         gridLevel = percent.coerceIn(GridLevelMin, GridLevelMax)
@@ -226,8 +253,8 @@ object ScopeColors {
     val GridAxis get() = palette.gridAxis.lit(axisLevel / 100f)
     val Text get() = palette.text
     val TextDim get() = palette.textDim
-    val Channel1 get() = palette.channel1
-    val Channel2 get() = palette.channel2
+    val Channel1 get() = channel1Override ?: palette.channel1
+    val Channel2 get() = channel2Override ?: palette.channel2
     val Time get() = palette.time
     val Trigger get() = palette.trigger
     val Vdiv get() = palette.vdiv
