@@ -24,9 +24,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import nl.dgscope.remote.GridLevelMax
+import nl.dgscope.remote.GridLevelMin
 import nl.dgscope.remote.Palette
 import nl.dgscope.remote.Palettes
 import nl.dgscope.remote.ScopeColors
@@ -43,6 +46,10 @@ fun PanelSettings(
     update: AppUpdate?,
     checking: Boolean,
     onTheme: (Int) -> Unit,
+    grid: Int,
+    axis: Int,
+    onGrid: (Int) -> Unit,
+    onAxis: (Int) -> Unit,
     onConnect: () -> Unit,
     onScan: () -> Unit,
     onCheck: () -> Unit,
@@ -86,6 +93,12 @@ fun PanelSettings(
                             ) { onTheme(index) }
                         }
                     }
+                }
+
+                // Brightness: the fine grid and the centre X and Y axis.
+                Block("BRIGHTNESS") {
+                    LevelRow("GRID", grid, onGrid)
+                    LevelRow("X AND Y AXIS", axis, onAxis)
                 }
 
                 // Link: the address of the PC, or a code from its screen.
@@ -189,6 +202,55 @@ private fun Block(title: String, content: @Composable () -> Unit) {
             letterSpacing = 1.sp,
         )
         content()
+    }
+}
+
+/**
+ * One brightness line: a name, the value in percent, and a key to go down or
+ * up by ten percent.
+ */
+@Composable
+private fun LevelRow(
+    title: String,
+    percent: Int,
+    onStep: (Int) -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            title,
+            color = ScopeColors.Text,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.5.sp,
+            modifier = Modifier.weight(1f),
+        )
+        ScopeKey(
+            "\u2212",
+            onClick = { onStep(percent - 10) },
+            enabled = percent > GridLevelMin,
+            height = 36.dp,
+            fontSize = 15.sp,
+            modifier = Modifier.width(48.dp),
+        )
+        Text(
+            "$percent%",
+            color = ScopeColors.Text,
+            fontSize = 12.sp,
+            fontFamily = FontFamily.Monospace,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.width(56.dp),
+        )
+        ScopeKey(
+            "+",
+            onClick = { onStep(percent + 10) },
+            enabled = percent < GridLevelMax,
+            height = 36.dp,
+            fontSize = 15.sp,
+            modifier = Modifier.width(48.dp),
+        )
     }
 }
 

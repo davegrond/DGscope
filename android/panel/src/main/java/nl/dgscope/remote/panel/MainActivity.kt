@@ -22,6 +22,8 @@ class MainActivity : ComponentActivity() {
         // The chosen colours come back before the first frame is drawn.
         val prefs = getSharedPreferences("dgscope", MODE_PRIVATE)
         ScopeColors.select(prefs.getInt("theme", 0))
+        ScopeColors.setGrid(prefs.getInt("grid", nl.dgscope.remote.GridLevelDefault))
+        ScopeColors.setAxis(prefs.getInt("axis", nl.dgscope.remote.GridLevelDefault))
         setContent {
             DgscopeTheme {
                 PanelApp()

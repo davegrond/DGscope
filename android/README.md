@@ -31,12 +31,15 @@ The app hides the system bars and keeps the screen on.
 - **Keys**: SETTINGS, CH1, CH2, AUTO, SINGLE, NORM, TRIG CH1, TRIG CH2,
   START/STOP, CENTER, SLOPE and the chalk key. Every label is in English.
 - **Settings**: SETTINGS opens one screen with a block per subject: the colour
-  theme, the link (the address, CONNECT and SCAN QR) and ABOUT (the installed
-  version, CHECK and the release page). The screen scrolls, so a new block is
-  all a later setting needs.
+  theme, the brightness of the grid and of the X and Y axis, the link (the
+  address, CONNECT and SCAN QR) and ABOUT (the installed version, CHECK and the
+  release page). The screen scrolls, so a new block is all a later setting
+  needs.
 - **Themes**: five colour sets ship with the app: Night (the default), Amber,
   Green, Ocean and Mono. A theme repaints the screen, the grid, both traces,
-  the keys and the knobs, and the choice is kept in the app settings.
+  the keys and the knobs, and the choice is kept in the app settings. GRID and
+  X AND Y AXIS set how bright the grid lines and the centre axes are, from 50%
+  to 250% in steps of ten; the default is 130%.
 - **Readouts**: Vpp, RMS and FREQ for CH1 and CH2, one line each. The tag of
   the chosen channel is bright and the other tag is grey, so it is never a
   guess which channel the knobs work on.
@@ -159,6 +162,7 @@ restarts after the mode change. 1.53 gives RMS in place of V/div in the corner
 readout and keeps Vpp, frequency and RMS of CH1 in the left corner. 1.54 adds
 the tools row: persist, average, history and the version check. 1.55 turns
 every label into English, makes MENU into SETTINGS and adds five colour
-themes, with the look of 1.54 as the default.
+themes, with the look of 1.54 as the default. 1.56 adds the brightness of the
+grid and of the X and Y axis to SETTINGS.
 
 Not checked yet: a real phone and a real meter.

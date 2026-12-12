@@ -2,7 +2,10 @@ package nl.dgscope.remote
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -55,7 +58,8 @@ fun ScopeKey(
     enabled: Boolean = true,
 ) {
     val haptic = LocalHapticFeedback.current
-    var pressed by remember { mutableStateOf(false) }
+    val interactions = remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
     val shape = RoundedCornerShape(6.dp)
     val fill = when {
         !enabled -> ScopeColors.Key.copy(alpha = 0.45f)
@@ -80,21 +84,15 @@ fun ScopeKey(
             .clip(shape)
             .background(fill)
             .border(1.dp, edge, shape)
-            .pointerInput(enabled) {
-                if (!enabled)
-                    return@pointerInput
-                detectTapGestures(
-                    onPress = {
-                        pressed = true
-                        tryAwaitRelease()
-                        pressed = false
-                    },
-                    onTap = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onClick()
-                    },
-                )
-            },
+            .clickable(
+                interactionSource = interactions,
+                indication = null,
+                enabled = enabled,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Text(

@@ -41,7 +41,10 @@ release, shows one line in the strip and opens the release page from its card.
 Version 1.55 turns every label of the phone app into English, makes MENU into
 **SETTINGS** and gives that screen one block per subject. It ships five colour
 themes - Night, Amber, Green, Ocean and Mono - with the look of 1.52 to 1.54 as
-the default. A new setting is one more block in the same screen.
+the default. A new setting is one more block in the same screen. Version 1.56
+uses that room: a **BRIGHTNESS** block sets the fine grid and the centre X and
+Y axis from 50% to 250% in steps of ten, so the screen suits the light of the
+room. The setting works with every theme and stays after a restart.
 
 ## 1. Markers by hand
 

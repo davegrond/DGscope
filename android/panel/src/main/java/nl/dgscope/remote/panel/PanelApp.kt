@@ -492,6 +492,16 @@ fun PanelApp() {
                     ScopeColors.select(index)
                     prefs.edit().putInt("theme", index).apply()
                 },
+                grid = ScopeColors.gridLevel,
+                axis = ScopeColors.axisLevel,
+                onGrid = { percent ->
+                    ScopeColors.setGrid(percent)
+                    prefs.edit().putInt("grid", ScopeColors.gridLevel).apply()
+                },
+                onAxis = { percent ->
+                    ScopeColors.setAxis(percent)
+                    prefs.edit().putInt("axis", ScopeColors.axisLevel).apply()
+                },
                 onConnect = {
                     showSettings = false
                     showConnect = true

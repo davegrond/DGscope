@@ -175,6 +175,13 @@ val Palettes: List<Palette> = listOf(
     ),
 )
 
+/** The range of the grid and axis brightness, in percent. */
+const val GridLevelMin = 50
+const val GridLevelMax = 250
+
+/** The brightness both the grid and the axis start with. */
+const val GridLevelDefault = 130
+
 /**
  * The colours the scope uses. Every part of the app reads them here, so one
  * change of [palette] repaints the whole screen.
@@ -182,6 +189,22 @@ val Palettes: List<Palette> = listOf(
 object ScopeColors {
     var palette by mutableStateOf(Palettes.first())
         private set
+
+    /** Brightness of the fine grid, in percent between [GridLevelMin] and [GridLevelMax]. */
+    var gridLevel by mutableStateOf(GridLevelDefault)
+        private set
+
+    /** Brightness of the centre X and Y axis, in percent. */
+    var axisLevel by mutableStateOf(GridLevelDefault)
+        private set
+
+    fun setGrid(percent: Int) {
+        gridLevel = percent.coerceIn(GridLevelMin, GridLevelMax)
+    }
+
+    fun setAxis(percent: Int) {
+        axisLevel = percent.coerceIn(GridLevelMin, GridLevelMax)
+    }
 
     /** The place of the chosen set in [Palettes], kept in the app settings. */
     val selected: Int get() = Palettes.indexOf(palette).coerceAtLeast(0)
@@ -199,8 +222,8 @@ object ScopeColors {
     val Panel get() = palette.panel
     val PanelEdge get() = palette.panelEdge
     val Frame get() = palette.frame
-    val Grid get() = palette.grid
-    val GridAxis get() = palette.gridAxis
+    val Grid get() = palette.grid.lit(gridLevel / 100f)
+    val GridAxis get() = palette.gridAxis.lit(axisLevel / 100f)
     val Text get() = palette.text
     val TextDim get() = palette.textDim
     val Channel1 get() = palette.channel1
@@ -223,6 +246,15 @@ object ScopeColors {
     val Active get() = palette.active
     val ActiveText get() = palette.activeText
 }
+
+/** The same colour, lighter or darker by [level]. A level of 1 is the colour itself. */
+private fun Color.lit(level: Float): Color =
+    if (level == 1f) this
+    else copy(
+        red = (red * level).coerceIn(0f, 1f),
+        green = (green * level).coerceIn(0f, 1f),
+        blue = (blue * level).coerceIn(0f, 1f),
+    )
 
 @Composable
 fun DgscopeTheme(content: @Composable () -> Unit) {
