@@ -81,13 +81,20 @@ object PanelIcons {
         ),
     )
 
+    /**
+     * Trigger source 1: a digital 1 from segments above the trigger flank.
+     * The flank is the step that the scope triggers on.
+     */
     val Trigger1: Glyph = listOf(
-        line(6.2f, 4f, 8f, 2.2f, 8f, 14.5f),
-        line(5.2f, 14.5f, 10.8f, 14.5f),
+        line(10.4f, 1.2f, 10.4f, 8.2f),
+        line(8.2f, 2.6f, 10.4f, 1.2f),
+        line(1.5f, 14.2f, 5.2f, 14.2f, 5.2f, 10.4f, 14.5f, 10.4f),
     )
 
+    /** Trigger source 2: a digital 2 from segments above the trigger flank. */
     val Trigger2: Glyph = listOf(
-        line(4.5f, 2f, 11.5f, 2f, 11.5f, 6f, 4.5f, 14.5f, 12f, 14.5f),
+        line(5.6f, 1.2f, 10.4f, 1.2f, 10.4f, 4.7f, 5.6f, 4.7f, 5.6f, 8.2f, 10.4f, 8.2f),
+        line(1.5f, 14.2f, 5.2f, 14.2f, 5.2f, 10.4f, 14.5f, 10.4f),
     )
 
     val Center: Glyph = listOf(
