@@ -1,5 +1,16 @@
 # Changelog
 
+## DGscope 1.76 – 2026-12-12
+
+DGscope 1.76 makes the panel app report its real version.
+
+- **Panel version**: a build from the source tree carried version 1.0, so the
+  status line always offered a new release, even when the phone had the newest
+  one. The build now reads the version from `core/version.h`, the same file
+  that the desktop app uses.
+- **Unknown version**: when the app cannot read its own version, it no longer
+  offers an update.
+
 ## DGscope 1.75 – 2026-12-12
 
 DGscope 1.75 gives the AUTO key a clearer sign.
