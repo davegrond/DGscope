@@ -1,5 +1,16 @@
 # Changelog
 
+## DGscope 1.66 – 2026-12-12
+
+DGscope 1.66 puts the keys of the phone panel in cards of related functions.
+
+- **Cards**: the channels, the acquisition keys, the trigger, the analysis
+  keys, the screens and the display keys each sit in their own card with a
+  name on top.
+- **One key size**: the card widths follow the number of keys, so every key in
+  every card stays the same size. A row with one key less is centred, so the
+  card keeps its balance.
+
 ## DGscope 1.65 – 2026-12-12
 
 DGscope 1.65 gives the phone panel one key size and a line icon on every key
