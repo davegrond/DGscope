@@ -1,5 +1,18 @@
 # Changelog
 
+## DGscope 1.67 – 2026-12-12
+
+DGscope 1.67 refreshes the icons of the phone panel and the release pictures.
+
+- **Icons**: the generator key shows a screen with a wave, the virtual key
+  shows the chip of the desktop toolbar, and the multimeter key shows a needle
+  on an analog scale. The multimeter key now has the same colour as the other
+  keys.
+- **Knob labels**: the text under the four knobs sits 2 dp lower.
+- **Pictures**: the panel shot is taken at 1440 by 3120 and scaled to 1080
+  wide, and the settings shot is refreshed at the same size, for the README and
+  the release.
+
 ## DGscope 1.66 – 2026-12-12
 
 DGscope 1.66 puts the keys of the phone panel in cards of related functions.
