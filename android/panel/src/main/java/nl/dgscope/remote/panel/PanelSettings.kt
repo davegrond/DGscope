@@ -1,0 +1,237 @@
+package nl.dgscope.remote.panel
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import nl.dgscope.remote.Palette
+import nl.dgscope.remote.Palettes
+import nl.dgscope.remote.ScopeColors
+import nl.dgscope.remote.ScopeKey
+
+/**
+ * The settings of the app, in one scrollable screen with a block per subject.
+ * A new subject is one more block in the column, so the screen can grow.
+ */
+@Composable
+fun PanelSettings(
+    host: String,
+    version: String,
+    update: AppUpdate?,
+    checking: Boolean,
+    onTheme: (Int) -> Unit,
+    onConnect: () -> Unit,
+    onScan: () -> Unit,
+    onCheck: () -> Unit,
+    onOpen: () -> Unit,
+    onClose: () -> Unit,
+) {
+    Box(Modifier.fillMaxSize().background(ScopeColors.Background)) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 14.dp).padding(top = 12.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "SETTINGS",
+                    color = ScopeColors.Text,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.weight(1f))
+                ScopeKey(
+                    "CLOSE",
+                    onClick = onClose,
+                    height = 38.dp,
+                    fontSize = 11.sp,
+                    modifier = Modifier.width(96.dp),
+                )
+            }
+
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                // Theme: five sets, the one in use marked.
+                Block("THEME") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Palettes.forEachIndexed { index, palette ->
+                            ThemeSwatch(
+                                palette,
+                                index == ScopeColors.selected,
+                                Modifier.weight(1f),
+                            ) { onTheme(index) }
+                        }
+                    }
+                }
+
+                // Link: the address of the PC, or a code from its screen.
+                Block("LINK") {
+                    Text(
+                        host.ifEmpty { "No address yet" },
+                        color = ScopeColors.Text,
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ScopeKey(
+                            "CONNECT",
+                            onClick = onConnect,
+                            height = 40.dp,
+                            fontSize = 11.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        ScopeKey(
+                            "SCAN QR",
+                            onClick = onScan,
+                            height = 40.dp,
+                            fontSize = 11.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+
+                // About: the installed version and the newest release.
+                Block("ABOUT") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "This app: $version",
+                            color = ScopeColors.Text,
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            when {
+                                checking -> "Checking…"
+                                update != null -> "New: ${update.latest}"
+                                else -> "Latest version"
+                            },
+                            color = if (!checking && update != null) ScopeColors.Channel1 else ScopeColors.TextDim,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ScopeKey(
+                            "CHECK",
+                            onClick = onCheck,
+                            enabled = !checking,
+                            height = 40.dp,
+                            fontSize = 11.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (update != null) {
+                            ScopeKey(
+                                "OPEN RELEASE PAGE",
+                                onClick = onOpen,
+                                active = true,
+                                activeColor = ScopeColors.Accent,
+                                activeText = ScopeColors.ActiveText,
+                                activeEdge = ScopeColors.Accent,
+                                height = 40.dp,
+                                fontSize = 11.sp,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+
+                // More blocks go here: one Block per subject keeps the screen
+                // in the same shape as the app grows.
+            }
+        }
+    }
+}
+
+@Composable
+private fun Block(title: String, content: @Composable () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(ScopeColors.Panel)
+            .border(1.dp, ScopeColors.PanelEdge, RoundedCornerShape(8.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            title,
+            color = ScopeColors.TextDim,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.sp,
+        )
+        content()
+    }
+}
+
+/** One theme in the picker: its screen, both traces and its name. */
+@Composable
+private fun ThemeSwatch(
+    palette: Palette,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onPick: () -> Unit,
+) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(palette.screen)
+            .border(
+                if (selected) 2.dp else 1.dp,
+                if (selected) palette.channel1 else palette.panelEdge,
+                RoundedCornerShape(6.dp),
+            )
+            .clickable(onClick = onPick)
+            .padding(6.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Bar(palette.channel1, Modifier.weight(1f))
+            Bar(palette.channel2, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Bar(palette.key, Modifier.weight(1f))
+            Bar(palette.accent, Modifier.weight(1f))
+        }
+        Text(
+            palette.name,
+            color = palette.text,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun Bar(color: Color, modifier: Modifier = Modifier) {
+    Box(modifier.height(6.dp).clip(RoundedCornerShape(2.dp)).background(color))
+}

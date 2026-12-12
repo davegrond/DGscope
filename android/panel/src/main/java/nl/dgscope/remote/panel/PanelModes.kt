@@ -48,22 +48,22 @@ private data class DmmFunction(val label: String, val unit: String, val key: Str
 private val DmmFunctions = listOf(
     DmmFunction("V DC", "V"),
     DmmFunction("V AC", "V"),
-    DmmFunction("Weerstand", "Ω", "Ω"),
-    DmmFunction("Continuïteit", "Ω", "CONT"),
+    DmmFunction("Resistance", "Ω", "Ω"),
+    DmmFunction("Continuity", "Ω", "CONT"),
     DmmFunction("Diode", "V", "DIODE"),
-    DmmFunction("Capaciteit", "F", "CAP"),
+    DmmFunction("Capacitance", "F", "CAP"),
     DmmFunction("A DC", "A"),
     DmmFunction("A AC", "A"),
     DmmFunction("mV DC", "V"),
     DmmFunction("mV AC", "V"),
     DmmFunction("mA DC", "A"),
     DmmFunction("mA AC", "A"),
-    DmmFunction("Temperatuur", "°C", "TEMP"),
+    DmmFunction("Temperature", "°C", "TEMP"),
 )
 
 private val HealthText = listOf(
-    "", "GEEN DATA", "BEZIG", "ONGELDIGE WAARDE", "NIET ONDERSTEUND",
-    "ONGELDIG PAKKET", "OVERBELASTING", "VEROUDERD", "I/O-FOUT",
+    "", "NO DATA", "BUSY", "INVALID VALUE", "NOT SUPPORTED",
+    "INVALID PACKET", "OVERLOAD", "STALE", "I/O ERROR",
 )
 
 /**
@@ -106,7 +106,7 @@ fun PanelDmm(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("MULTIMETER", color = ScopeColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text(spec?.label ?: "wachten op de meter", color = ScopeColors.TextDim, fontSize = 11.sp)
+            Text(spec?.label ?: "waiting for the meter", color = ScopeColors.TextDim, fontSize = 11.sp)
             Spacer(Modifier.weight(1f))
             if (health.isNotEmpty()) {
                 Text(health, color = ScopeColors.Warning, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -215,7 +215,7 @@ fun PanelDmm(
         }
 
         Text(
-            message ?: "DMM op de meter. De functie, AUTO, HOLD en REL werken direct.",
+            message ?: "DMM on the meter. The function, AUTO, HOLD and REL work at once.",
             color = ScopeColors.TextDim,
             fontSize = 9.sp,
             lineHeight = 11.sp,
@@ -270,12 +270,12 @@ private fun Trend(values: List<Float>) {
 private data class GenFunction(val command: String, val label: String)
 
 private val GenFunctions = listOf(
-    GenFunction("SIN", "Sinus"),
-    GenFunction("SQU", "Blokgolf"),
-    GenFunction("TRI", "Driehoek"),
-    GenFunction("HALF", "Halve sinus"),
-    GenFunction("POS", "Positieve sinus"),
-    GenFunction("RAMP", "Zaagtand"),
+    GenFunction("SIN", "Sine"),
+    GenFunction("SQU", "Square"),
+    GenFunction("TRI", "Triangle"),
+    GenFunction("HALF", "Half sine"),
+    GenFunction("POS", "Positive sine"),
+    GenFunction("RAMP", "Sawtooth"),
 )
 
 /**
@@ -303,13 +303,13 @@ fun PanelGen(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("GENERATOR", color = ScopeColors.Run, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Text(
-                spec?.label ?: (shape ?: "wachten op de meter"),
+                spec?.label ?: (shape ?: "waiting for the meter"),
                 color = ScopeColors.TextDim,
                 fontSize = 11.sp,
             )
             Spacer(Modifier.weight(1f))
             Text(
-                if (output) "UITGANG AAN" else "UITGANG UIT",
+                if (output) "OUTPUT ON" else "OUTPUT OFF",
                 color = if (output) ScopeColors.Run else ScopeColors.TextDim,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
@@ -336,14 +336,14 @@ fun PanelGen(
         }
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("GOLF", color = ScopeColors.TextDim, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Text("WAVE", color = ScopeColors.TextDim, fontSize = 9.sp, fontWeight = FontWeight.Bold)
             Text(spec?.label ?: "–", color = ScopeColors.Text, fontSize = 12.sp)
             Spacer(Modifier.weight(1f))
             if (shape == "SQU" || shape == "SQUARE") {
                 Text("DUTY " + formatValue(duty, "%"), color = ScopeColors.TextDim, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
             }
             Text(
-                if (output) "AAN" else "UIT",
+                if (output) "ON" else "OFF",
                 color = if (output) ScopeColors.Run else ScopeColors.TextDim,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
@@ -363,7 +363,7 @@ fun PanelGen(
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ScopeKey(
-                "GOLF",
+                "SHAPE",
                 onClick = {
                     val index = GenFunctions.indexOfFirst { it.command == shape }
                     val next = GenFunctions[(index + 1).mod(GenFunctions.size)].command
@@ -394,7 +394,7 @@ fun PanelGen(
                 modifier = Modifier.weight(1f),
             )
             ScopeKey(
-                if (output) "UIT" else "AAN",
+                if (output) "OFF" else "ON",
                 onClick = { commands.command("generator.set", JSONObject().put("output", !output)) },
                 active = output,
                 activeColor = ScopeColors.Run,
@@ -406,7 +406,7 @@ fun PanelGen(
         }
 
         Text(
-            message ?: "De meter bevestigt elke instelling. Zet hem op de meter in SCOP voor de scoop.",
+            message ?: "The meter confirms every setting. Set it to SCOP on the meter for the scope.",
             color = ScopeColors.TextDim,
             fontSize = 9.sp,
             lineHeight = 11.sp,

@@ -109,8 +109,8 @@ fun ChalkBoard(onDone: () -> Unit, modifier: Modifier = Modifier) {
             ChalkKey("✎", tool == ChalkTool.Chalk) { tool = ChalkTool.Chalk }
             ChalkKey("⌫", tool == ChalkTool.Eraser) { tool = ChalkTool.Eraser }
             ChalkKey("×", false) { strokes = emptyList() }
-            Text("krijt · gum", color = ScopeColors.TextDim, fontSize = 9.sp, modifier = Modifier.padding(horizontal = 3.dp))
-            ChalkKey("KLAAR", false, width = 70.dp) { onDone() }
+            Text("chalk · eraser", color = ScopeColors.TextDim, fontSize = 9.sp, modifier = Modifier.padding(horizontal = 3.dp))
+            ChalkKey("DONE", false, width = 70.dp) { onDone() }
         }
     }
 }

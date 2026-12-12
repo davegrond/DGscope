@@ -89,7 +89,7 @@ fun PanelApp() {
     var backIndex by remember { mutableStateOf(0) }
     var update by remember { mutableStateOf<AppUpdate?>(null) }
     var checkingVersion by remember { mutableStateOf(true) }
-    var showVersion by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     val state = remember { RemoteState() }
     val rate = remember { FrameRate() }
     val history = remember { FrameHistory() }
@@ -154,7 +154,7 @@ fun PanelApp() {
         if (state.settings?.running == true && timebase != null)
             liveCommands.value.command("timebase.set", JSONObject().put("s_div", ladderStep(timebase, amount, TimeLadder)))
         else
-            state.message = "Druk START om de tijd/div te wijzigen."
+            state.message = "Press START to change the time/div."
     }
     // A hold and drag on the screen sends one position for the chosen channel
     // when the finger lifts; the plot already shows the trace under the finger.
@@ -322,15 +322,15 @@ fun PanelApp() {
             " · " + formatValue(markerTime?.takeIf { it != 0.0 }?.let { 1.0 / kotlin.math.abs(it) }, "Hz") +
             " · ΔV CH1 " + formatValue(deltaByChannel[1], "V") +
             " · CH2 " + formatValue(deltaByChannel[2], "V")
-        markersOn -> "A en B op het scherm"
-        else -> "markers uit"
+        markersOn -> "A and B on the screen"
+        else -> "markers off"
     }
     val statusText = buildList {
         add(
             state.message ?: state.notice
                 ?: if (testOn) "TEST · $markerText" else markerText
         )
-        update?.let { add("versie ${it.latest} beschikbaar") }
+        update?.let { add("version ${it.latest} available") }
     }.joinToString(" · ")
 
     // The meter picks scope, multimeter or generator. The phone follows it and
@@ -362,7 +362,7 @@ fun PanelApp() {
 
     BackHandler {
         when {
-            showVersion -> showVersion = false
+            showSettings -> showSettings = false
             notesOn -> notesOn = false
             backOn -> backOn = false
             else -> quit()
@@ -373,7 +373,7 @@ fun PanelApp() {
         if (!notesOn) {
             // A moving trace under the chalk is useless: stop the meter first.
             commands.command("stop")
-            state.notice = "Scope gestopt voor de notitie."
+            state.notice = "Scope stopped for the note."
         }
         notesOn = !notesOn
     }
@@ -422,7 +422,7 @@ fun PanelApp() {
                         PanelKnobs(state, commands, selectedChannel, stepVdiv, stepTime)
                         PanelKeys(
                             state, commands, selectedChannel, notesOn,
-                            { selectedChannel = it }, { showConnect = true }, { openNotes() },
+                            { selectedChannel = it }, { showSettings = true }, { openNotes() },
                             Modifier.padding(top = 10.dp),
                         )
                         PanelMarkers(
@@ -439,7 +439,7 @@ fun PanelApp() {
                             { testOn = !testOn },
                         )
                         PanelTools(
-                            persistOn, averageCount, backOn, update != null,
+                            persistOn, averageCount, backOn,
                             { persistOn = !persistOn },
                             { averageCount = if (averageCount >= 64) 1 else averageCount * 4 },
                             {
@@ -447,7 +447,6 @@ fun PanelApp() {
                                 backIndex = 0
                                 plotView = PlotView.Time
                             },
-                            { showVersion = true },
                         )
                         PanelReadings(state, selectedChannel)
                         Spacer(Modifier.weight(1f))
@@ -483,11 +482,24 @@ fun PanelApp() {
             )
         }
 
-        if (showVersion) {
-            PanelUpdate(
-                current = remember { UpdateCheck.installed(context) },
+        if (showSettings) {
+            PanelSettings(
+                host = host,
+                version = remember { UpdateCheck.installed(context) },
                 update = update,
                 checking = checkingVersion,
+                onTheme = { index ->
+                    ScopeColors.select(index)
+                    prefs.edit().putInt("theme", index).apply()
+                },
+                onConnect = {
+                    showSettings = false
+                    showConnect = true
+                },
+                onScan = {
+                    showSettings = false
+                    showScan = true
+                },
                 onCheck = {
                     checkingVersion = true
                     UpdateCheck.check(context) { found ->
@@ -502,7 +514,7 @@ fun PanelApp() {
                         }
                     }
                 },
-                onClose = { showVersion = false },
+                onClose = { showSettings = false },
             )
         }
 

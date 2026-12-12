@@ -32,11 +32,16 @@ written below.
 
 Version 1.53 gives RMS in place of V/div in the corner readout and keeps Vpp,
 frequency and RMS of CH1 in the left corner. 1.54 adds three things outside
-this list, because they change what a user can see at the bench: **nabeeld**
-(the last sweeps as fading lines), **middelen** (an exponential average over 4,
-16 or 64 sweeps) and **terugspoelen** (drag back through the last 80 frames).
+this list, because they change what a user can see at the bench: **persist**
+(the last sweeps as fading lines), **average** (an exponential average over 4,
+16 or 64 sweeps) and **history** (drag back through the last 80 frames).
 The same version adds a **version check**: the app asks GitHub for the newest
 release, shows one line in the strip and opens the release page from its card.
+
+Version 1.55 turns every label of the phone app into English, makes MENU into
+**SETTINGS** and gives that screen one block per subject. It ships five colour
+themes - Night, Amber, Green, Ocean and Mono - with the look of 1.52 to 1.54 as
+the default. A new setting is one more block in the same screen.
 
 ## 1. Markers by hand
 
@@ -210,6 +215,6 @@ the tile stops a running meter.
 
 ## Not in this list
 
-Accounts, cloud storage, a theme editor, firmware update, a browser of the
+Accounts, cloud storage, a theme builder, firmware update, a browser of the
 desktop screenshots, and a second app. The phone app stays one screen per job,
 with no hidden behaviour.

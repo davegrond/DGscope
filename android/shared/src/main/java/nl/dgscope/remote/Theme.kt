@@ -3,43 +3,225 @@ package nl.dgscope.remote
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 
-/** The colours the scope uses: a black screen, like the meter itself. */
+/**
+ * One colour set for the whole app: the screen, the grid, both traces, the keys
+ * and every label. A new set is one more entry in [Palettes]; nothing else has
+ * to change.
+ */
+class Palette(
+    val id: String,
+    val name: String,
+    val screen: Color = Color(0xFF000000),
+    val panel: Color = Color(0xFF0E1216),
+    val panelEdge: Color = Color(0xFF2A323D),
+    val frame: Color = Color(0xFF26303B),
+    val grid: Color = Color(0xFF1B2431),
+    val gridAxis: Color = Color(0xFF37475C),
+    val text: Color = Color(0xFFE5E7EB),
+    val textDim: Color = Color(0xFF9AA5B1),
+    val channel1: Color = Color(0xFFFACC15),
+    val channel2: Color = Color(0xFF2DD4BF),
+    val time: Color = Color(0xFFEEF8FF),
+    val trigger: Color = Color(0xFFFB923C),
+    val vdiv: Color = Color(0xFFE879C9),
+    val run: Color = Color(0xFF4ADE80),
+    val warning: Color = Color(0xFFF87171),
+    val accent: Color = Color(0xFFC4B5FD),
+    val button: Color = Color(0xFF1B222B),
+    val buttonEdge: Color = Color(0xFF2C3642),
+    val key: Color = Color(0xFF22303C),
+    val keyEdge: Color = Color(0xFF33475A),
+    val keyPressed: Color = Color(0xFF1B2836),
+    val keyOn: Color = Color(0xFF17566E),
+    val keyOnEdge: Color = Color(0xFF4AA8C6),
+    val keyOnText: Color = Color(0xFFEAFAFF),
+    val led: Color = Color(0xFF5AD0EF),
+    val active: Color = Color(0xFFC4B5FD),
+    val activeText: Color = Color(0xFF16121F),
+)
+
+/** The five sets that ship with the app. The first one is the default. */
+val Palettes: List<Palette> = listOf(
+    // The look of the desk scope: a black screen, yellow CH1 and teal CH2.
+    Palette(id = "night", name = "Night"),
+    Palette(
+        id = "amber",
+        name = "Amber",
+        screen = Color(0xFF0B0702),
+        panel = Color(0xFF16110A),
+        panelEdge = Color(0xFF3A2C18),
+        frame = Color(0xFF3A2C18),
+        grid = Color(0xFF2A2011),
+        gridAxis = Color(0xFF4C3A1D),
+        text = Color(0xFFF6E7C9),
+        textDim = Color(0xFFBDA476),
+        channel1 = Color(0xFFFFC24D),
+        channel2 = Color(0xFFFF7A45),
+        time = Color(0xFFFFF2DC),
+        trigger = Color(0xFFFF9E5E),
+        vdiv = Color(0xFFFFD0A1),
+        run = Color(0xFFD7E36B),
+        warning = Color(0xFFFF6B5B),
+        accent = Color(0xFFFFD79A),
+        button = Color(0xFF1F1810),
+        buttonEdge = Color(0xFF3C2E1B),
+        key = Color(0xFF2A2115),
+        keyEdge = Color(0xFF463522),
+        keyPressed = Color(0xFF211A11),
+        keyOn = Color(0xFF6B4A16),
+        keyOnEdge = Color(0xFFD7A347),
+        keyOnText = Color(0xFFFFF3DD),
+        led = Color(0xFFFFC861),
+        active = Color(0xFFFFD79A),
+        activeText = Color(0xFF1B1206),
+    ),
+    Palette(
+        id = "green",
+        name = "Green",
+        screen = Color(0xFF000A04),
+        panel = Color(0xFF08130D),
+        panelEdge = Color(0xFF1C3A2A),
+        frame = Color(0xFF1C3A2A),
+        grid = Color(0xFF12251A),
+        gridAxis = Color(0xFF235137),
+        text = Color(0xFFD9F7E5),
+        textDim = Color(0xFF8FB9A2),
+        channel1 = Color(0xFF86FF9E),
+        channel2 = Color(0xFFE8FF6B),
+        time = Color(0xFFE7FFF1),
+        trigger = Color(0xFFB6FF7A),
+        vdiv = Color(0xFF6FFFD0),
+        run = Color(0xFF7CFFB2),
+        warning = Color(0xFFFF8A6B),
+        accent = Color(0xFFA8FFC6),
+        button = Color(0xFF0E1D15),
+        buttonEdge = Color(0xFF25452F),
+        key = Color(0xFF14301F),
+        keyEdge = Color(0xFF2D5C3C),
+        keyPressed = Color(0xFF0F2317),
+        keyOn = Color(0xFF1C6B41),
+        keyOnEdge = Color(0xFF6BE39B),
+        keyOnText = Color(0xFFEFFFF5),
+        led = Color(0xFF7CFFB2),
+        active = Color(0xFFA8FFC6),
+        activeText = Color(0xFF06210F),
+    ),
+    Palette(
+        id = "ocean",
+        name = "Ocean",
+        screen = Color(0xFF00060E),
+        panel = Color(0xFF0A1522),
+        panelEdge = Color(0xFF243B52),
+        frame = Color(0xFF243B52),
+        grid = Color(0xFF122436),
+        gridAxis = Color(0xFF2E5478),
+        text = Color(0xFFE1ECF7),
+        textDim = Color(0xFF93A9BF),
+        channel1 = Color(0xFF5AD8FF),
+        channel2 = Color(0xFFFFD166),
+        time = Color(0xFFE6F6FF),
+        trigger = Color(0xFFFF9E5E),
+        vdiv = Color(0xFF9CB8FF),
+        run = Color(0xFF5CF2B4),
+        warning = Color(0xFFFF7A7A),
+        accent = Color(0xFF8FC2FF),
+        button = Color(0xFF0D1B29),
+        buttonEdge = Color(0xFF1F3A52),
+        key = Color(0xFF12283A),
+        keyEdge = Color(0xFF2A4E6C),
+        keyPressed = Color(0xFF0E2131),
+        keyOn = Color(0xFF155A78),
+        keyOnEdge = Color(0xFF54B8DE),
+        keyOnText = Color(0xFFEAF9FF),
+        led = Color(0xFF5AD8FF),
+        active = Color(0xFF8FC2FF),
+        activeText = Color(0xFF061420),
+    ),
+    Palette(
+        id = "mono",
+        name = "Mono",
+        screen = Color(0xFF050505),
+        panel = Color(0xFF101010),
+        panelEdge = Color(0xFF343434),
+        frame = Color(0xFF343434),
+        grid = Color(0xFF1E1E1E),
+        gridAxis = Color(0xFF4A4A4A),
+        text = Color(0xFFF2F2F2),
+        textDim = Color(0xFFA8A8A8),
+        channel1 = Color(0xFFFFFFFF),
+        channel2 = Color(0xFF9AA0A6),
+        time = Color(0xFFFFFFFF),
+        trigger = Color(0xFFD0D0D0),
+        vdiv = Color(0xFFBDBDBD),
+        run = Color(0xFFEDEDED),
+        warning = Color(0xFFFF9B9B),
+        accent = Color(0xFFD6D6D6),
+        button = Color(0xFF1A1A1A),
+        buttonEdge = Color(0xFF3A3A3A),
+        key = Color(0xFF232323),
+        keyEdge = Color(0xFF454545),
+        keyPressed = Color(0xFF1B1B1B),
+        keyOn = Color(0xFF4A4A4A),
+        keyOnEdge = Color(0xFFBDBDBD),
+        keyOnText = Color(0xFFFFFFFF),
+        led = Color(0xFFEDEDED),
+        active = Color(0xFFD6D6D6),
+        activeText = Color(0xFF111111),
+    ),
+)
+
+/**
+ * The colours the scope uses. Every part of the app reads them here, so one
+ * change of [palette] repaints the whole screen.
+ */
 object ScopeColors {
-    val Background = Color(0xFF000000)
-    val Panel = Color(0xFF0E1216)
-    val PanelEdge = Color(0xFF2A323D)
-    // The line around the screen: close to the black screen, so it shows the
-    // edge without drawing the eye away from the traces.
-    val Frame = Color(0xFF26303B)
-    val Grid = Color(0xFF1B2431)
-    val GridAxis = Color(0xFF37475C)
-    val Text = Color(0xFFE5E7EB)
-    val TextDim = Color(0xFF9AA5B1)
-    val Channel1 = Color(0xFFFACC15)
-    val Channel2 = Color(0xFF2DD4BF)
-    // Knob pointers: white for time, orange for the trigger and pink for
-    // V/div, the same accents the desktop front panel uses.
-    val Time = Color(0xFFEEF8FF)
-    val Trigger = Color(0xFFFB923C)
-    val Vdiv = Color(0xFFE879C9)
-    val Run = Color(0xFF4ADE80)
-    val Warning = Color(0xFFF87171)
-    val Accent = Color(0xFFC4B5FD)
-    val Button = Color(0xFF1B222B)
-    val ButtonEdge = Color(0xFF2C3642)
-    // Keys follow the desktop toolbar: a flat plate, one edge, a light
-    // line on top, and a teal face with a cyan LED when the key is on.
-    val Key = Color(0xFF22303C)
-    val KeyEdge = Color(0xFF33475A)
-    val KeyPressed = Color(0xFF1B2836)
-    val KeyOn = Color(0xFF17566E)
-    val KeyOnEdge = Color(0xFF4AA8C6)
-    val KeyOnText = Color(0xFFEAFAFF)
-    val Led = Color(0xFF5AD0EF)
-    val Active = Color(0xFFC4B5FD)
-    val ActiveText = Color(0xFF16121F)
+    var palette by mutableStateOf(Palettes.first())
+        private set
+
+    /** The place of the chosen set in [Palettes], kept in the app settings. */
+    val selected: Int get() = Palettes.indexOf(palette).coerceAtLeast(0)
+
+    fun select(index: Int) {
+        palette = Palettes[index.coerceIn(0, Palettes.lastIndex)]
+    }
+
+    fun select(id: String) {
+        val index = Palettes.indexOfFirst { it.id == id }
+        if (index >= 0) select(index)
+    }
+
+    val Background get() = palette.screen
+    val Panel get() = palette.panel
+    val PanelEdge get() = palette.panelEdge
+    val Frame get() = palette.frame
+    val Grid get() = palette.grid
+    val GridAxis get() = palette.gridAxis
+    val Text get() = palette.text
+    val TextDim get() = palette.textDim
+    val Channel1 get() = palette.channel1
+    val Channel2 get() = palette.channel2
+    val Time get() = palette.time
+    val Trigger get() = palette.trigger
+    val Vdiv get() = palette.vdiv
+    val Run get() = palette.run
+    val Warning get() = palette.warning
+    val Accent get() = palette.accent
+    val Button get() = palette.button
+    val ButtonEdge get() = palette.buttonEdge
+    val Key get() = palette.key
+    val KeyEdge get() = palette.keyEdge
+    val KeyPressed get() = palette.keyPressed
+    val KeyOn get() = palette.keyOn
+    val KeyOnEdge get() = palette.keyOnEdge
+    val KeyOnText get() = palette.keyOnText
+    val Led get() = palette.led
+    val Active get() = palette.active
+    val ActiveText get() = palette.activeText
 }
 
 @Composable

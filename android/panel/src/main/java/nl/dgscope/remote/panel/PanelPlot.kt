@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -424,11 +425,11 @@ fun PanelPlot(
                     // grab. The line answers over its whole height, so the
                     // exact hit point does not matter.
                     val handleFill = android.graphics.Paint().apply {
-                        color = 0xFFC4B5FD.toInt()
+                        color = ScopeColors.Accent.toArgb()
                         isAntiAlias = true
                     }
                     val handleInk = android.graphics.Paint().apply {
-                        color = 0xFF16121F.toInt()
+                        color = ScopeColors.ActiveText.toArgb()
                         textSize = 10.sp.toPx()
                         isAntiAlias = true
                         textAlign = android.graphics.Paint.Align.CENTER
@@ -506,8 +507,8 @@ fun PanelPlot(
             verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
             if (back != null) {
-                Text("TERUG", color = ScopeColors.Accent, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                Text(formatValue(back.age, "s") + " terug", color = ScopeColors.Text, fontSize = 11.sp, lineHeight = 13.sp, fontFamily = FontFamily.Monospace)
+                Text("HISTORY", color = ScopeColors.Accent, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                Text(formatValue(back.age, "s") + " ago", color = ScopeColors.Text, fontSize = 11.sp, lineHeight = 13.sp, fontFamily = FontFamily.Monospace)
                 Text("seq " + back.frame.seq, color = ScopeColors.TextDim, fontSize = 9.sp, lineHeight = 11.sp, fontFamily = FontFamily.Monospace)
             } else when (view) {
                 PlotView.Time -> {
@@ -525,7 +526,7 @@ fun PanelPlot(
                         fontFamily = FontFamily.Monospace,
                     )
                     Text(
-                        "PIEK " + formatValue(fft?.peakHz, "Hz"),
+                        "PEAK " + formatValue(fft?.peakHz, "Hz"),
                         color = ScopeColors.Text,
                         fontSize = 11.sp,
                         lineHeight = 13.sp,
@@ -569,9 +570,9 @@ fun PanelPlot(
         if (view != PlotView.Time) {
             Text(
                 if (view == PlotView.Spectrum)
-                    "Hann · 0–" + formatValue(fftViewHz, "Hz") + " · tik: " + (if (fftDb) "lin" else "dB")
+                    "Hann · 0–" + formatValue(fftViewHz, "Hz") + " · tap: " + (if (fftDb) "lin" else "dB")
                 else
-                    "tik: volgende math · CH1+CH2, CH1−CH2, −CH1",
+                    "tap: next math · CH1+CH2, CH1−CH2, −CH1",
                 color = ScopeColors.TextDim,
                 fontSize = 9.sp,
                 lineHeight = 11.sp,
@@ -639,7 +640,7 @@ fun PanelPlot(
 
         if (back != null) {
             Text(
-                "tik: terug naar nu",
+                "tap: back to live",
                 color = ScopeColors.TextDim,
                 fontSize = 9.sp,
                 lineHeight = 11.sp,

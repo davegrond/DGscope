@@ -65,10 +65,10 @@ fun PanelStrip(state: RemoteState, text: String?, rate: FrameRate) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            StripLabel("BRON")
+            StripLabel("SOURCE")
             StripRate(rate.source)
             Text("·", color = ScopeColors.TextDim, fontSize = 9.sp, lineHeight = 11.sp)
-            StripLabel("ONTVANGEN")
+            StripLabel("RECEIVED")
             StripRate(rate.received)
         }
         Text(
@@ -157,7 +157,7 @@ private fun Reading(label: String, value: String, selected: Boolean, modifier: M
         Text(label, color = ScopeColors.TextDim, fontSize = 8.sp, lineHeight = 10.sp, textAlign = TextAlign.Center)
         Text(
             value,
-            color = if (selected) Color(0xFF63D8FF) else Color(0xFF8FA9B8),
+            color = if (selected) ScopeColors.Led else ScopeColors.TextDim,
             fontSize = 15.sp,
             lineHeight = 17.sp,
             fontFamily = FontFamily.Monospace,
@@ -203,7 +203,7 @@ fun PanelMarkers(
             modifier = Modifier.weight(1f),
         )
         ScopeKey(
-            "PLAATS",
+            "PLACE",
             onClick = onPlace,
             height = 44.dp,
             fontSize = 9.sp,

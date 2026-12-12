@@ -60,14 +60,14 @@ fun PanelKnobs(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PanelKnob("V/DIV", ladderFraction(VdivLadder, channel?.vdiv), ScopeColors.Vdiv, onVdiv)
-        PanelKnob("POSITIE", levelFraction(channel?.offset, channel?.vdiv), channelColor) { step ->
+        PanelKnob("POSITION", levelFraction(channel?.offset, channel?.vdiv), channelColor) { step ->
             commands.command(
                 "channel.set",
                 JSONObject().put("channel", selected)
                     .put("offset", (channel?.offset ?: 0.0) + step * (channel?.vdiv ?: 0.5) / 5.0),
             )
         }
-        PanelKnob("TIJD", ladderFraction(TimeLadder, settings?.timebase), ScopeColors.Time, onTime)
+        PanelKnob("TIME", ladderFraction(TimeLadder, settings?.timebase), ScopeColors.Time, onTime)
         PanelKnob("TRIGGER", levelFraction(settings?.trigger?.level, sourceChannel?.vdiv ?: 0.5), ScopeColors.Trigger) { step ->
             commands.command(
                 "trigger.set",
@@ -129,12 +129,12 @@ private fun PanelKnob(label: String, fraction: Float, accent: Color, onStep: (In
     ) {
         Canvas(Modifier.size(64.dp)) {
             val radius = size.minDimension / 2f
-            drawCircle(Color(0xFF11181F), radius = radius)
-            drawCircle(Color(0xFF33475A), radius = radius - 1f, style = Stroke(2.dp.toPx()))
+            drawCircle(ScopeColors.Key, radius = radius)
+            drawCircle(ScopeColors.KeyEdge, radius = radius - 1f, style = Stroke(2.dp.toPx()))
             for (tick in 0..10) {
                 rotate(-135f + 27f * tick) {
                     drawLine(
-                        Color(0xFF4B5D6B),
+                        ScopeColors.TextDim.copy(alpha = 0.55f),
                         Offset(center.x, 2.dp.toPx()),
                         Offset(center.x, 7.dp.toPx()),
                         strokeWidth = 1.dp.toPx(),
@@ -143,7 +143,7 @@ private fun PanelKnob(label: String, fraction: Float, accent: Color, onStep: (In
             }
             drawCircle(
                 Brush.radialGradient(
-                    listOf(Color(0xFF43535F), Color(0xFF1B252D)),
+                    listOf(ScopeColors.KeyEdge, ScopeColors.Key),
                     center = center,
                     radius = radius * 0.75f,
                 ),

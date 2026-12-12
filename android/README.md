@@ -28,8 +28,15 @@ The app hides the system bars and keeps the screen on.
   screen move the chosen trace up or down: the trace follows the finger, and
   the position is sent when the finger lifts. A hold blocks the tap, so the
   two never fight.
-- **Keys**: MENU, CH1, CH2, AUTO, ENKEL, NORM, TRIG CH1, TRIG CH2,
-  START/STOP, MID, HELLING and the chalk key.
+- **Keys**: SETTINGS, CH1, CH2, AUTO, SINGLE, NORM, TRIG CH1, TRIG CH2,
+  START/STOP, CENTER, SLOPE and the chalk key. Every label is in English.
+- **Settings**: SETTINGS opens one screen with a block per subject: the colour
+  theme, the link (the address, CONNECT and SCAN QR) and ABOUT (the installed
+  version, CHECK and the release page). The screen scrolls, so a new block is
+  all a later setting needs.
+- **Themes**: five colour sets ship with the app: Night (the default), Amber,
+  Green, Ocean and Mono. A theme repaints the screen, the grid, both traces,
+  the keys and the knobs, and the choice is kept in the app settings.
 - **Readouts**: Vpp, RMS and FREQ for CH1 and CH2, one line each. The tag of
   the chosen channel is bright and the other tag is grey, so it is never a
   guess which channel the knobs work on.
@@ -57,16 +64,16 @@ The app hides the system bars and keeps the screen on.
   linear scale. CH1/CH2 picks the source.
 - **Math**: the MATH key draws CH1+CH2, CH1−CH2 or −CH1 with its own V/div that
   fits the trace. A tap walks through the three traces.
-- **Nabeeld**: NABEELD keeps the last eight sweeps of the chosen channel on the
+- **Persist**: PERSIST keeps the last eight sweeps of the chosen channel on the
   screen as fading lines, so a short event shows even when the newer frame has
   replaced it.
-- **Middelen**: MIDDEL steps through 1, 4, 16 and 64. Above 1 the live trace is
+- **Average**: AVERAGE steps through 1, 4, 16 and 64. Above 1 the live trace is
   dimmed and an exponential average over that many sweeps is drawn in the colour
   of the channel, so noise calms down without a jump.
-- **Terugspoelen**: TERUG holds the last 80 frames. A drag on the screen walks
+- **History**: HISTORY holds the last 80 frames. A drag on the screen walks
   back through them, and the plot shows the frame with its seq and its age. A
   tap or the LIVE key returns to the running trace.
-- **Version**: VERSIE asks GitHub for the newest release. When a newer version
+- **Version**: SETTINGS asks GitHub for the newest release. When a newer version
   exists, one line in the strip says so and the key is lit. The card shows the
   installed and the new version, and OPEN DOWNLOAD opens the release page.
 - **DMM**: the DMM key switches the meter to DMM and turns the scope screen
@@ -150,6 +157,8 @@ the FFT on a readable range around the peak, and adds the DMM key that switches
 the meter and the phone together. The DMM screen stays up while the link
 restarts after the mode change. 1.53 gives RMS in place of V/div in the corner
 readout and keeps Vpp, frequency and RMS of CH1 in the left corner. 1.54 adds
-the tools row: nabeeld, middelen, terugspoelen and the version check.
+the tools row: persist, average, history and the version check. 1.55 turns
+every label into English, makes MENU into SETTINGS and adds five colour
+themes, with the look of 1.54 as the default.
 
 Not checked yet: a real phone and a real meter.

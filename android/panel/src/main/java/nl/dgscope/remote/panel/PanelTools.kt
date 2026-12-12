@@ -14,18 +14,16 @@ import nl.dgscope.remote.ScopeKey
 
 /**
  * The second key row: the fading picture of the last sweeps, the average over a
- * number of sweeps, the roll-back of the last seconds and the version check.
+ * number of sweeps, and the roll-back of the last seconds.
  */
 @Composable
 fun PanelTools(
     persist: Boolean,
     average: Int,
     back: Boolean,
-    updateReady: Boolean,
     onPersist: () -> Unit,
     onAverage: () -> Unit,
     onBack: () -> Unit,
-    onVersion: () -> Unit,
 ) {
     Row(
         Modifier
@@ -36,7 +34,7 @@ fun PanelTools(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         ScopeKey(
-            "NABEELD",
+            "PERSIST",
             onClick = onPersist,
             active = persist,
             activeColor = ScopeColors.Channel1,
@@ -47,7 +45,7 @@ fun PanelTools(
             modifier = Modifier.weight(1f),
         )
         ScopeKey(
-            if (average > 1) "MIDDEL $average" else "MIDDEL",
+            if (average > 1) "AVERAGE $average" else "AVERAGE",
             onClick = onAverage,
             active = average > 1,
             activeColor = ScopeColors.Accent,
@@ -58,23 +56,12 @@ fun PanelTools(
             modifier = Modifier.weight(1f),
         )
         ScopeKey(
-            if (back) "LIVE" else "TERUG",
+            if (back) "LIVE" else "HISTORY",
             onClick = onBack,
             active = back,
             activeColor = ScopeColors.Run,
             activeText = ScopeColors.ActiveText,
             activeEdge = ScopeColors.Run,
-            height = 40.dp,
-            fontSize = 9.sp,
-            modifier = Modifier.weight(1f),
-        )
-        ScopeKey(
-            "VERSIE",
-            onClick = onVersion,
-            active = updateReady,
-            activeColor = ScopeColors.Accent,
-            activeText = ScopeColors.ActiveText,
-            activeEdge = ScopeColors.Accent,
             height = 40.dp,
             fontSize = 9.sp,
             modifier = Modifier.weight(1f),

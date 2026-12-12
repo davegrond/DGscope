@@ -7,6 +7,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import nl.dgscope.remote.DgscopeTheme
+import nl.dgscope.remote.ScopeColors
 
 /**
  * The phone as the front panel of the meter: portrait, no system bars, and
@@ -18,6 +19,9 @@ class MainActivity : ComponentActivity() {
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
+        // The chosen colours come back before the first frame is drawn.
+        val prefs = getSharedPreferences("dgscope", MODE_PRIVATE)
+        ScopeColors.select(prefs.getInt("theme", 0))
         setContent {
             DgscopeTheme {
                 PanelApp()

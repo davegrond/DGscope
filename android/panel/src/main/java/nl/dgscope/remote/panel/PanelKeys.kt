@@ -37,13 +37,13 @@ fun PanelKeys(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         KeyRow {
-            Key("MENU", Modifier.weight(1f), onClick = onMenu)
+            Key("SETTINGS", Modifier.weight(1f), fontSize = 10.sp, onClick = onMenu)
             Key("CH1", Modifier.weight(1f), active = selected == 1, onClick = { onSelect(1) })
             Key("CH2", Modifier.weight(1f), active = selected == 2, onClick = { onSelect(2) })
             Key("AUTO", Modifier.weight(1f)) { commands.command("autoscale") }
         }
         KeyRow {
-            Key("ENKEL", Modifier.weight(1f)) { commands.command("single") }
+            Key("SINGLE", Modifier.weight(1f)) { commands.command("single") }
             Key("NORM", Modifier.weight(1f), active = trigger?.sweep == "normal") {
                 commands.command("trigger.set", JSONObject().put("sweep", "normal"))
             }
@@ -62,8 +62,8 @@ fun PanelKeys(
                 activeColor = ScopeColors.Warning,
                 textColor = if (running) ScopeColors.Warning else null,
             ) { commands.command(if (running) "stop" else "run") }
-            Key("MID", Modifier.weight(1f)) { commands.command("center") }
-            Key("HELLING", Modifier.weight(1f)) {
+            Key("CENTER", Modifier.weight(1f)) { commands.command("center") }
+            Key("SLOPE", Modifier.weight(1f)) {
                 commands.command(
                     "trigger.set",
                     JSONObject().put("slope", if (trigger?.slope == "falling") "rising" else "falling"),

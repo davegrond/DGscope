@@ -64,7 +64,7 @@ fun PanelHeader(
             Text(
                 when {
                     virtual -> "VIRTUAL"
-                    !state.connected -> "GEEN LINK"
+                    !state.connected -> "NO LINK"
                     mode == MeterMode.Dmm -> "DMM"
                     mode == MeterMode.Gen -> "GEN"
                     else -> "LIVE"
