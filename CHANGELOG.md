@@ -1,5 +1,24 @@
 # Changelog
 
+## DGscope 1.65 – 2026-12-12
+
+DGscope 1.65 gives the phone panel one key size and a line icon on every key
+except CH1 and CH2.
+
+- **Line icons**: each key draws an icon of its function on the same 16 by 16
+  grid as the desktop toolbar: settings, auto, run, single, normal sweep, both
+  trigger sources, center, slope, generator, marker, place, FFT, math, DMM,
+  virtual, persist, average and history. CH1 and CH2 keep their text, because
+  the colour and the number say more than a glyph. The function name stays
+  available to TalkBack.
+- **One key size**: all four rows hold six keys, so the small keys are gone and
+  every key matches the FFT row. The icon fills 80% of the key height.
+- **New order**: settings, channels, auto, run and single come first; the
+  normal sweep and the trigger keys follow; then the marker, view and virtual
+  keys; the persist, average and history keys close the panel.
+- **Free space**: the 6 dp and 4 dp gaps between the keys stay the same, so the
+  room that the shorter key block frees stays open at the bottom.
+
 ## DGscope 1.64 – 2026-12-12
 
 DGscope 1.64 gives the GEN key on the phone panel the same look as the keys
