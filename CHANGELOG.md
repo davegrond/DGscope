@@ -1,5 +1,17 @@
 # Changelog
 
+## DGscope 1.81 – 2026-12-13
+
+DGscope 1.81 keeps the generator probe and the scope channel together in the
+panel app.
+
+- **Probe picks the channel**: a tap on CH1 or CH2 in the generator now also
+  selects that channel for the scope. V/div and position change the trace that
+  follows the generator output, not the other channel.
+- **Same choice on return**: opening the generator with one coupled probe
+  selects that probe, so the amplitude keys keep working on the right trace
+  after the user returns to the scope.
+
 ## DGscope 1.80 – 2026-12-13
 
 DGscope 1.80 gives the panel app a new generator screen.
