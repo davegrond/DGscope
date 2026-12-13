@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
@@ -38,10 +39,19 @@ import nl.dgscope.remote.FrameRate
 import nl.dgscope.remote.RemoteState
 import nl.dgscope.remote.ScopeColors
 
-private const val PlotAspect = 1.25f
+internal const val PanelPlotAspect = 1.25f
 private val StatusHeight = 24.dp
 
-/** The plot and its rulers use the space available above the fixed controls. */
+/**
+ * The height the scope screen needs for a full-width plot with square
+ * divisions. The plot keeps 10 by 8 divisions. The 12 dp is the bezel and
+ * side padding; the 67 dp is the header, the status strip, the time ruler
+ * and the padding above the plot.
+ */
+internal fun panelScopeHeight(width: Dp): Dp =
+    (width - 12.dp) / PanelPlotAspect + 67.dp
+
+/** The plot fills the width; its height follows from the 10 by 8 divisions. */
 @Composable
 internal fun PanelScopeScreen(
     state: RemoteState,
@@ -57,9 +67,9 @@ internal fun PanelScopeScreen(
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 5.dp)) {
             val showRuler = view == PlotView.Time && span > 0.0 && span.isFinite()
             val rulerHeight = if (showRuler) 13.dp else 0.dp
-            val plotWidth = minOf(maxWidth, (maxHeight - rulerHeight - 3.dp).coerceAtLeast(1.dp) * PlotAspect)
+            val plotWidth = minOf(maxWidth, (maxHeight - rulerHeight - 3.dp).coerceAtLeast(1.dp) * PanelPlotAspect)
             Column(Modifier.align(Alignment.TopCenter).width(plotWidth).padding(top = 3.dp)) {
-                Box(Modifier.fillMaxWidth().aspectRatio(PlotAspect), content = content)
+                Box(Modifier.fillMaxWidth().aspectRatio(PanelPlotAspect), content = content)
                 if (showRuler) TimeScale(span)
             }
             if (!notice.isNullOrBlank()) {

@@ -417,7 +417,12 @@ fun PanelApp() {
             val availableScreen = maxHeight - PanelHeaderHeight - PanelDialsHeight -
                 PanelKeysHeight - PanelMeasurementsHeight - PanelGap * 4
             val minimumScreen = 190.dp
-            val compact = mode == MeterMode.Scope && availableScreen < minimumScreen
+            // A full-width plot keeps its 10 by 8 divisions square. Give the
+            // scope that height; if the page becomes taller than the window,
+            // scroll instead of shrinking the plot and leaving side margins.
+            val scopeScreenHeight =
+                maxOf(availableScreen, panelScopeHeight(maxWidth)).coerceAtLeast(minimumScreen)
+            val compact = mode == MeterMode.Scope && availableScreen < scopeScreenHeight
             val scroll = if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier
             Column(Modifier.fillMaxSize().then(scroll), verticalArrangement = Arrangement.spacedBy(PanelGap)) {
                 PanelHeader(
@@ -449,7 +454,7 @@ fun PanelApp() {
                     MeterMode.Scope -> {
                         PanelScopeScreen(
                             state, rate, plotView, span, if (notesOn) null else panelNotice,
-                            Modifier.height(availableScreen.coerceAtLeast(minimumScreen)),
+                            Modifier.height(scopeScreenHeight),
                         ) {
                             PanelPlot(
                                 state, selectedChannel, plotView, mathKind, fftDb, place, markerTime,
