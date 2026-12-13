@@ -2,6 +2,8 @@ package nl.dgscope.remote.panel
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,9 +15,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,87 +30,119 @@ import androidx.compose.ui.unit.sp
 import nl.dgscope.remote.ScopeColors
 import nl.dgscope.remote.ScopeKey
 
-private data class HelpKey(val name: String, val icon: Glyph? = null, val short: String = name)
+private data class HelpEntry(
+    val name: String,
+    val text: String,
+    val icon: Glyph? = null,
+    val short: String = name,
+)
 
-private data class HelpGroup(val title: String, val keys: List<HelpKey>)
+private data class HelpGroup(val title: String, val entries: List<HelpEntry>)
 
 private val helpGroups = listOf(
     HelpGroup(
-        "CHANNEL",
-        listOf(HelpKey("CH1"), HelpKey("CH2")),
-    ),
-    HelpGroup(
-        "ACQUIRE",
+        "TOP BAR",
         listOf(
-            HelpKey("START / STOP", PanelIcons.Start),
-            HelpKey("SINGLE", PanelIcons.Single),
-            HelpKey("AUTO", PanelIcons.Auto),
-        ),
-    ),
-    HelpGroup("APP", listOf(HelpKey("SETTINGS", PanelIcons.Settings))),
-    HelpGroup(
-        "TRIGGER",
-        listOf(
-            HelpKey("NORM", PanelIcons.Norm),
-            HelpKey("TRIG CH1", PanelIcons.Trigger1),
-            HelpKey("TRIG CH2", PanelIcons.Trigger2),
-            HelpKey("CENTER", PanelIcons.Center),
-            HelpKey("SLOPE", PanelIcons.SlopeUp),
-            HelpKey("50% LEVEL", short = "50%"),
+            HelpEntry("NOTES", "Stop the trace and write on the screen.", PanelIcons.Notes),
+            HelpEntry("HELP", "Open this page.", PanelIcons.Help),
+            HelpEntry("POWER", "Close the app.", PanelIcons.Power),
         ),
     ),
     HelpGroup(
-        "ANALYSIS",
+        "SCREEN",
         listOf(
-            HelpKey("MARKER", PanelIcons.Marker),
-            HelpKey("PLACE", PanelIcons.Place),
-            HelpKey("FFT", PanelIcons.Fft),
-            HelpKey("MATH", PanelIcons.Math),
-            HelpKey("MEASURE", PanelIcons.Measure),
-            HelpKey("SCREENSHOT", PanelIcons.Shot),
-        ),
-    ),
-    HelpGroup(
-        "MODE",
-        listOf(
-            HelpKey("GEN", PanelIcons.Generator),
-            HelpKey("DMM", PanelIcons.Dmm),
-            HelpKey("VIRTUAL", PanelIcons.Virtual),
-        ),
-    ),
-    HelpGroup(
-        "DISPLAY",
-        listOf(
-            HelpKey("PERSIST", PanelIcons.Persist),
-            HelpKey("AVERAGE", PanelIcons.Average),
-            HelpKey("HISTORY", PanelIcons.History),
+            HelpEntry("TAP LEFT / RIGHT", "Step the time base one place.", short = "TAP"),
+            HelpEntry("TAP TOP / BOTTOM", "Step the selected channel's V/div one place.", short = "TAP"),
+            HelpEntry("HOLD + DRAG", "Move the selected trace up or down.", short = "DRAG"),
+            HelpEntry("DRAG A / B", "Move the A or B marker line.", short = "A/B"),
         ),
     ),
     HelpGroup(
         "KNOBS",
         listOf(
-            HelpKey("V/DIV", PanelIcons.Knob),
-            HelpKey("POSITION", PanelIcons.Knob),
-            HelpKey("TIME", PanelIcons.Knob),
-            HelpKey("TRIGGER", PanelIcons.Knob),
+            HelpEntry("V/DIV", "Change the vertical scale of the selected channel.", PanelIcons.Knob),
+            HelpEntry("POSITION", "Move the selected trace up or down.", PanelIcons.Knob),
+            HelpEntry("TIME/DIV", "Change the time base. Only while the meter runs.", PanelIcons.Knob),
+            HelpEntry("TRIGGER", "Set the trigger level.", PanelIcons.Knob),
+        ),
+    ),
+    HelpGroup(
+        "CHANNEL",
+        listOf(
+            HelpEntry("CH1", "Select channel 1 for the knobs, markers and steps."),
+            HelpEntry("CH2", "Select channel 2 for the knobs, markers and steps."),
+        ),
+    ),
+    HelpGroup(
+        "ACQUIRE",
+        listOf(
+            HelpEntry("START / STOP", "Start a free-running sweep, or stop on the current frame.", PanelIcons.Start),
+            HelpEntry("SINGLE", "Arm one sweep; the meter stops after the next trigger.", PanelIcons.Single),
+            HelpEntry("AUTO", "Fit both traces and the time base to the screen.", PanelIcons.Auto),
+        ),
+    ),
+    HelpGroup(
+        "APP",
+        listOf(
+            HelpEntry("SETTINGS", "Open the theme, grid, link and version settings.", PanelIcons.Settings),
+        ),
+    ),
+    HelpGroup(
+        "TRIGGER",
+        listOf(
+            HelpEntry("NORM", "Wait for a trigger before each sweep.", PanelIcons.Norm),
+            HelpEntry("TRIG CH1", "Use channel 1 as the trigger source.", PanelIcons.Trigger1),
+            HelpEntry("TRIG CH2", "Use channel 2 as the trigger source.", PanelIcons.Trigger2),
+            HelpEntry("CENTER", "Move the trigger point back to the centre of the screen.", PanelIcons.Center),
+            HelpEntry("SLOPE", "Trigger on the rising or falling edge. Tap to switch.", PanelIcons.SlopeUp),
+            HelpEntry("50% LEVEL", "Set the trigger level halfway between low and high.", short = "50%"),
+        ),
+    ),
+    HelpGroup(
+        "ANALYSIS",
+        listOf(
+            HelpEntry("MARKER", "Show or hide the A and B time markers.", PanelIcons.Marker),
+            HelpEntry("PLACE", "Place the markers at useful points on the trace.", PanelIcons.Place),
+            HelpEntry("MEASURE", "Open the measurement table for both channels.", PanelIcons.Measure),
+            HelpEntry("FFT", "Show the frequency spectrum instead of the trace.", PanelIcons.Fft),
+            HelpEntry("MATH", "Show CH1+CH2, CH1−CH2 or −CH1. Tap the plot to change it.", PanelIcons.Math),
+            HelpEntry("SCREENSHOT", "Save a picture of the panel and share it.", PanelIcons.Shot),
+        ),
+    ),
+    HelpGroup(
+        "MODE",
+        listOf(
+            HelpEntry("GEN", "Open the generator controls.", PanelIcons.Generator),
+            HelpEntry("DMM", "Open the multimeter.", PanelIcons.Dmm),
+            HelpEntry("VIRTUAL", "Run the app's own test meter without a real instrument.", PanelIcons.Virtual),
+        ),
+    ),
+    HelpGroup(
+        "DISPLAY",
+        listOf(
+            HelpEntry("PERSIST", "Keep older sweeps on the screen as fading lines.", PanelIcons.Persist),
+            HelpEntry("AVERAGE", "Average 4, 16 or 64 sweeps. Tap again to change the count.", PanelIcons.Average),
+            HelpEntry("HISTORY", "Freeze the trace and step through the last frames. Tap the screen to go live.", PanelIcons.History),
         ),
     ),
 )
 
-/** The help page: every key of the panel on one screen, per section. */
+/** The help page: every key and knob per section, with one line on its use. */
 @Composable
 fun PanelHelp(onClose: () -> Unit) {
+    val blank = remember { MutableInteractionSource() }
     Column(
         Modifier
             .fillMaxSize()
             .background(ScopeColors.Background)
+            .clickable(interactionSource = blank, indication = null) {}
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("HELP", color = ScopeColors.Text, fontSize = 18.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "Every key per section.",
+                    "Every key per section, and what it does.",
                     color = ScopeColors.TextDim,
                     fontSize = 8.sp,
                     lineHeight = 10.sp,
@@ -120,7 +157,10 @@ fun PanelHelp(onClose: () -> Unit) {
             )
         }
         Spacer(Modifier.height(8.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(
+            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             for (group in helpGroups)
                 HelpCard(group)
         }
@@ -137,7 +177,7 @@ private fun HelpCard(group: HelpGroup) {
             .background(ScopeColors.Panel)
             .border(1.dp, ScopeColors.PanelEdge, shape)
             .padding(horizontal = 9.dp, vertical = 7.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Text(
             group.title,
@@ -147,25 +187,17 @@ private fun HelpCard(group: HelpGroup) {
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.sp,
         )
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            for (row in group.keys.chunked(3)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (key in row)
-                        HelpEntry(key, Modifier.weight(1f))
-                    for (i in row.size until 3)
-                        Spacer(Modifier.weight(1f))
-                }
-            }
-        }
+        for (entry in group.entries)
+            HelpRow(entry)
     }
 }
 
 @Composable
-private fun HelpEntry(key: HelpKey, modifier: Modifier = Modifier) {
+private fun HelpRow(entry: HelpEntry) {
     Row(
-        modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         val shape = RoundedCornerShape(6.dp)
         Box(
@@ -176,11 +208,11 @@ private fun HelpEntry(key: HelpKey, modifier: Modifier = Modifier) {
                 .border(1.dp, ScopeColors.KeyEdge, shape),
             contentAlignment = Alignment.Center,
         ) {
-            if (key.icon != null)
-                PanelGlyph(key.icon, ScopeColors.Text, Modifier.fillMaxSize(0.7f))
+            if (entry.icon != null)
+                PanelGlyph(entry.icon, ScopeColors.Text, Modifier.fillMaxSize(0.7f))
             else
                 Text(
-                    key.short,
+                    entry.short,
                     color = ScopeColors.Text,
                     fontSize = 8.sp,
                     lineHeight = 10.sp,
@@ -188,12 +220,21 @@ private fun HelpEntry(key: HelpKey, modifier: Modifier = Modifier) {
                     maxLines = 1,
                 )
         }
-        Text(
-            key.name,
-            color = ScopeColors.Text,
-            fontSize = 9.sp,
-            lineHeight = 11.sp,
-            maxLines = 1,
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                entry.name,
+                color = ScopeColors.Text,
+                fontSize = 9.5.sp,
+                lineHeight = 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+            Text(
+                entry.text,
+                color = ScopeColors.TextDim,
+                fontSize = 9.sp,
+                lineHeight = 11.5.sp,
+            )
+        }
     }
 }
