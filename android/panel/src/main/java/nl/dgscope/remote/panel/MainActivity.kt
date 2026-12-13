@@ -1,7 +1,9 @@
 package nl.dgscope.remote.panel
 
 import android.content.pm.ActivityInfo
+import android.os.Build
 import android.os.Bundle
+import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -22,9 +24,13 @@ class MainActivity : ComponentActivity() {
         // The panel owns the whole screen, also the strip where the status bar
         // sits. The bars stay hidden and come back on a swipe.
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        extendIntoCutout()
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
+        // The window has no focus yet on the first call; repeat it after the
+        // first layout so the bars do not stay on screen at the start.
+        window.decorView.post { hideSystemBars() }
         // The chosen colours come back before the first frame is drawn.
         val prefs = getSharedPreferences("dgscope", MODE_PRIVATE)
         ScopeColors.select(prefs.getInt("theme", 0))
@@ -39,9 +45,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        hideSystemBars()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemBars()
+    }
+
+    /** Let the panel draw in the strip of the camera hole at the top edge. */
+    private fun extendIntoCutout() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
     }
 
     /** A stored ARGB colour, or null for the colour of the theme. */
@@ -52,5 +72,16 @@ class MainActivity : ComponentActivity() {
         bars.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         bars.hide(WindowInsetsCompat.Type.systemBars())
+        // Some phones keep the bars when only the modern call is used. The
+        // sticky flags bring the same immersive mode back there.
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                or View.SYSTEM_UI_FLAG_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            )
     }
 }

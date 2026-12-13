@@ -24,6 +24,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -410,9 +411,12 @@ fun PanelApp() {
 
     CrtScreen(crt, Modifier.fillMaxSize()) {
         BoxWithConstraints(
+            // The housing fills the screen, also the strip of the camera
+            // cutout; the padding only moves the content at the sides and
+            // the bottom.
             Modifier.fillMaxSize().background(ScopeColors.Background)
-                .panelCutoutPadding()
-                .padding(3.dp).panelHousing().padding(7.dp),
+                .padding(3.dp).panelHousing()
+                .panelCutoutPadding().padding(7.dp),
         ) {
             val availableScreen = maxHeight - PanelHeaderHeight - PanelDialsHeight -
                 PanelKeysHeight - PanelMeasurementsHeight - PanelGap * 4
@@ -421,8 +425,15 @@ fun PanelApp() {
             // gives the scope a little less height, so its divisions become
             // slightly lower but the page still fits without scrolling; only
             // a window below the minimum scrolls.
-            val scopeScreenHeight =
-                minOf(availableScreen, panelScopeHeight(maxWidth)).coerceAtLeast(minimumScreen)
+            //
+            // The plot has eight vertical divisions. One more pixel for each
+            // of them uses the room that the full screen wins, as long as the
+            // clamp below still keeps the page free of scrolling.
+            val onePixelPerDivision = with(LocalDensity.current) { 8f.toDp() }
+            val scopeScreenHeight = minOf(
+                availableScreen,
+                panelScopeHeight(maxWidth) + onePixelPerDivision,
+            ).coerceAtLeast(minimumScreen)
             val compact = mode == MeterMode.Scope && availableScreen < scopeScreenHeight
             val scroll = if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier
             Column(Modifier.fillMaxSize().then(scroll), verticalArrangement = Arrangement.spacedBy(PanelGap)) {

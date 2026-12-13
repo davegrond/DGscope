@@ -1,6 +1,5 @@
 package nl.dgscope.remote.panel
 
-import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -20,9 +19,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -42,22 +38,16 @@ internal val PanelGap = 5.dp
 internal val PanelMono = FontFamily.Monospace
 private val PanelSegments = FontFamily(Font(R.font.zoyi_segments))
 
-/** Leave the centre of a wide header free for a centred camera hole. */
+/**
+ * The panel face fills the top edge, also under a camera hole. Only a cutout
+ * at the side or the bottom keeps the content clear; the header already leaves
+ * its middle free for a hole at the top.
+ */
 @Composable
-internal fun Modifier.panelCutoutPadding(): Modifier {
-    val cutout = WindowInsets.displayCutout
-    val density = LocalDensity.current
-    val widthDp = LocalConfiguration.current.screenWidthDp
-    val width = with(density) { widthDp.dp.toPx() }
-    val top = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && cutout.getTop(density) > 0) {
-        LocalView.current.rootWindowInsets?.displayCutout?.boundingRects?.filter { it.top == 0 }
-    } else null
-    val centred = widthDp >= 392 && top?.size == 1 &&
-        top[0].left >= width * 0.43f && top[0].right <= width * 0.57f
-    return windowInsetsPadding(
-        if (centred) cutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom) else cutout,
+internal fun Modifier.panelCutoutPadding(): Modifier =
+    windowInsetsPadding(
+        WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
     )
-}
 
 /** Reflect light from the upper edge of the housing and leave a dark lower edge. */
 internal fun Modifier.panelHousing(): Modifier {
