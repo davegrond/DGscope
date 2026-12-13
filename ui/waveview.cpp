@@ -34,7 +34,43 @@ constexpr int kTraceGapMs = 120;
 
 // Plot margins: left CH1/CH2 markers, right trigger marker + voltage,
 // top time scale + trigger T triangle.
-constexpr int kLeft = 65, kRight = 58, kTop = 14, kBottom = 20;
+constexpr int kLeft = 76, kRight = 63, kTop = 16, kBottom = 23;
+constexpr int kTagWidth = 19;
+
+QBrush scopeGlass(int height)
+{
+    const QColor base = theme::color(theme::kScopePlotBackground);
+    QLinearGradient glass(0, 0, 0, qMax(1, height));
+    glass.setColorAt(0, base.darker(110));
+    glass.setColorAt(0.10, base);
+    glass.setColorAt(1, base.darker(base.lightness() > 128 ? 103 : 145));
+    return QBrush(glass);
+}
+
+// Anchor the point to the exact voltage, regardless of which side it is on.
+void drawVoltageTag(QPainter &p, double x, double y, const QColor &accent,
+                    const QString &label, bool left)
+{
+    const QRectF box(left ? x - kTagWidth : x + 5, y - 7, kTagWidth - 5, 14);
+    p.save();
+    p.translate(x, y);
+    p.scale(left ? -1 : 1, 1);
+    QPainterPath tag;
+    tag.moveTo(0, 0);
+    tag.lineTo(5, -6);
+    tag.quadTo(6, -7, 8, -7);
+    tag.lineTo(kTagWidth - 3, -7);
+    tag.quadTo(kTagWidth, -7, kTagWidth, -4);
+    tag.lineTo(kTagWidth, 4);
+    tag.quadTo(kTagWidth, 7, kTagWidth - 3, 7);
+    tag.lineTo(8, 7);
+    tag.quadTo(6, 7, 5, 6);
+    tag.closeSubpath();
+    p.fillPath(tag, accent);
+    p.restore();
+    p.setPen(qGray(accent.rgb()) >= 128 ? QColor(4, 12, 19) : QColor(Qt::white));
+    p.drawText(box, Qt::AlignCenter, label);
+}
 
 class TimeAxisLabels {
 public:
@@ -998,7 +1034,11 @@ int WaveView::tagAt(const QPoint &pos) const
     const Grid g = grid();
     if (pos.x() < 0 || pos.x() > g.x + 2)
         return -1;
-    // CH2 is drawn last (on top), so it wins a tie.
+    // Coincident ground tags sit side by side so both remain draggable.
+    if (m_frame.ch[0].valid && m_frame.ch[1].valid
+        && std::abs(tagY(0, g) - tagY(1, g)) < 15.0 && pos.x() <= g.x - kTagWidth
+        && std::abs(pos.y() - tagY(0, g)) <= 10.0)
+        return 0;
     for (int c = 1; c >= 0; --c) {
         if (m_frame.ch[c].valid && std::abs(pos.y() - tagY(c, g)) <= 10.0)
             return c;
@@ -1362,7 +1402,7 @@ void WaveView::drawTraces(QPainter &p, const Grid &g)
 
         // Glow pass then crisp pass.
         QColor glowC = theme::channel(c);
-        glowC.setAlpha(0x32);
+        glowC.setAlpha(34);
         // A busy polyline (many tall segments) is slow to stroke with wide
         // AA pens: one draw took 1.8 s on a zoom-in at about 1 px per
         // sample (test run 9). Past a total vertical travel of 20 plot
@@ -1413,11 +1453,15 @@ void WaveView::drawTraces(QPainter &p, const Grid &g)
             p.setPen(Qt::NoPen);
             if (m_traceGlow) {
                 QColor outerGlow = glowC;
-                outerGlow.setAlpha(0x14);
+                outerGlow.setAlpha(10);
                 p.setBrush(outerGlow);
-                p.drawPolygon(thickLineBand(poly, 3.2, step));
+                p.drawPolygon(thickLineBand(poly, 4.0, step));
                 p.setBrush(glowC);
-                p.drawPolygon(thickLineBand(poly, 1.65, step));
+                p.drawPolygon(thickLineBand(poly, 2.0, step));
+                QColor innerGlow = glowC;
+                innerGlow.setAlpha(64);
+                p.setBrush(innerGlow);
+                p.drawPolygon(thickLineBand(poly, 1.2, step));
             }
             p.setBrush(theme::channel(c));
             p.drawPolygon(thickLineBand(poly, 0.8, step));
@@ -1606,7 +1650,14 @@ void WaveView::paintEvent(QPaintEvent *event)
     paintClock.start();
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
-    p.fillRect(rect(), theme::color(theme::kScopePlotBackground));
+    p.fillRect(rect(), scopeGlass(height()));
+    // A slim inner lip stays outside the calibrated grid.
+    QLinearGradient lip(0, 0, 0, 6);
+    lip.setColorAt(0, QColor(0, 0, 0, 86));
+    lip.setColorAt(0.35, QColor(0, 0, 0, 38));
+    lip.setColorAt(1, Qt::transparent);
+    p.fillRect(0, 0, width(), 6, lip);
+    p.fillRect(1, 0, width() - 2, 1, QColor(206, 232, 255, 43));
 
     const Grid g = grid();
     const int cx = g.x + g.w / 2;
@@ -1638,7 +1689,7 @@ void WaveView::paintEvent(QPaintEvent *event)
         p.setPen(zeroPen);
         p.drawLine(QPointF(g.x, zeroY), QPointF(g.x + g.w, zeroY));
     }
-    constexpr int tickHalfLength = 4;
+    constexpr int tickHalfLength = 5;
     const QPen smallTicks(theme::color(0x3b, 0x50, 0x6e, 125 * m_gridBrightness / 100), 1.0);
     p.setPen(smallTicks);
     if (zeroVisible) {
@@ -1657,12 +1708,15 @@ void WaveView::paintEvent(QPaintEvent *event)
         p.drawLine(QPointF(cx - tickHalfLength, y), QPointF(cx + tickHalfLength, y));
     }
 
-    const QRect zeroLabel(2, qRound(zeroY) - 7, g.x - 23, 14);
+    const bool paired = m_have && m_frame.ch[0].valid && m_frame.ch[1].valid
+                        && std::abs(tagY(0, g) - tagY(1, g)) < 15.0;
+    const int tagSpace = (paired ? 2 : 1) * kTagWidth + 5;
+    const QRect zeroLabel(2, qRound(zeroY) - 8, g.x - tagSpace - 2, 16);
     const QString zeroText = QStringLiteral("0 V");
     constexpr auto labelAlignment = Qt::AlignVCenter | Qt::AlignRight;
     if (axisChannel < 0) {
         QFont axisFont(theme::monoFamily());
-        axisFont.setPixelSize(10);
+        axisFont.setPixelSize(11);
         p.setFont(axisFont);
         p.setPen(theme::color("#94a3b8"));
         p.drawText(zeroLabel, labelAlignment, zeroText);
@@ -1720,7 +1774,7 @@ void WaveView::paintEvent(QPaintEvent *event)
 
     if (voltageAxis) {
         QFont axisFont(theme::monoFamily());
-        axisFont.setPixelSize(10);
+        axisFont.setPixelSize(11);
         p.setFont(axisFont);
         p.setPen(theme::channel(axisChannel, axisChannel == 0 ? "#e6bc42" : "#56cceb"));
         for (int division = 0; division <= 8; ++division) {
@@ -1728,8 +1782,9 @@ void WaveView::paintEvent(QPaintEvent *event)
             if (zeroVisible && std::abs(y - zeroY) < 13.0)
                 continue;
             const double volts = (4 - division) * voltsPerDivision - chanOffs(axisChannel);
-            p.drawText(QRect(2, y - 7, g.x - 16, 14), Qt::AlignVCenter | Qt::AlignRight,
-                       fmt::volts(volts));
+            const bool nearTag = m_frame.ch[1].valid && std::abs(tagY(1, g) - y) < 15.0;
+            const int right = g.x - (nearTag ? tagSpace : 8);
+            p.drawText(QRect(1, y - 8, right - 1, 16), labelAlignment, fmt::volts(volts));
         }
         if (zeroVisible)
             p.drawText(zeroLabel, labelAlignment, zeroText);
@@ -1740,17 +1795,9 @@ void WaveView::paintEvent(QPaintEvent *event)
         if (!m_frame.ch[c].valid)
             continue;
         const double ty = tagY(c, g);
-        QPolygonF tag;
-        tag.append(QPointF(g.x, ty));
-        tag.append(QPointF(g.x - 8, ty - 5));
-        tag.append(QPointF(g.x - 8, ty + 5));
-        p.setPen(Qt::NoPen);
-        p.setBrush(theme::channel(c));
-        p.drawPolygon(tag);
-        p.setPen(theme::channel(c));
+        const int tip = g.x - (paired && c == 0 ? kTagWidth + 1 : 0);
         p.setFont(tagFont);
-        p.drawText(QRectF(0, ty - 7, g.x - 10, 14),
-                   Qt::AlignVCenter | Qt::AlignRight, QString::number(c + 1));
+        drawVoltageTag(p, tip, ty, theme::channel(c), QString::number(c + 1), true);
     }
 
     // Trigger level: faint dotted line across the grid
@@ -1766,23 +1813,15 @@ void WaveView::paintEvent(QPaintEvent *event)
         }
         const double ty = qBound(double(g.y), ly, double(g.y + g.h));
         const QColor tc = theme::color(0xfb, 0x92, 0x3c);
-        QPolygonF tag;
-        tag.append(QPointF(g.x + g.w, ty));
-        tag.append(QPointF(g.x + g.w + 8, ty - 5));
-        tag.append(QPointF(g.x + g.w + 8, ty + 5));
-        p.setPen(Qt::NoPen);
-        p.setBrush(tc);
-        p.drawPolygon(tag);
-        p.setPen(tc);
         p.setFont(tagFont);
-        p.drawText(QRectF(g.x + g.w + 10, ty - 7, kRight - 12, 14),
-                   Qt::AlignVCenter | Qt::AlignLeft, QStringLiteral("T"));
+        drawVoltageTag(p, g.x + g.w, ty, tc, QStringLiteral("T"), false);
         QFont vFont(theme::monoFamily());
-        vFont.setPixelSize(9);
+        vFont.setPixelSize(10);
         p.setFont(vFont);
-        const double vy = qMin(ty + 6.0, double(height() - 12));
-        p.drawText(QRectF(g.x + g.w + 4, vy, kRight - 6, 12),
-                   Qt::AlignTop | Qt::AlignLeft, fmt::volts(trigLevel()));
+        p.setPen(tc);
+        const double vy = ty + 22 <= height() ? ty + 8 : ty - 22;
+        p.drawText(QRectF(g.x + g.w + 3, vy, kRight - 5, 14),
+                   Qt::AlignVCenter | Qt::AlignLeft, fmt::volts(trigLevel()));
     }
 
     // Bottom-axis time scale (Item D): Roll = -10*div .. 0 at right (fixed
@@ -1793,7 +1832,7 @@ void WaveView::paintEvent(QPaintEvent *event)
         const bool roll = rollActive();
         const TimeAxisLabels formatter(div);
         QFont axFont(theme::monoFamily());
-        axFont.setPixelSize(10);
+        axFont.setPixelSize(11);
         p.setFont(axFont);
         const QFontMetrics fm(axFont);
         QString labels[11];
@@ -2006,7 +2045,7 @@ void WaveView::drawScopeReadouts(QPainter &p, const Grid &g)
     p.save();
     p.setClipRect(QRect(g.x, g.y, g.w, g.h));
     p.setFont(font);
-    const QColor textBackground = theme::color(theme::kScopePlotBackground);
+    const QBrush textBackground = scopeGlass(height());
     const auto drawLabel = [&](const QString &text, int x, int baseline) {
         const QRect ink = metrics.tightBoundingRect(text).translated(x, baseline);
         p.fillRect(ink.adjusted(-2, -1, 2, 1), textBackground);
@@ -2016,11 +2055,21 @@ void WaveView::drawScopeReadouts(QPainter &p, const Grid &g)
         const unsigned mask = m_scopeReadoutMask[c];
         if (!mask)
             continue;
-        int valueWidth = 0;
-        for (const auto kind : kinds)
-            if (mask & (1u << kind))
-                valueWidth = qMax(valueWidth, metrics.horizontalAdvance(valueFor(c, kind)));
-        valueWidth = qMin(valueWidth, maximumValueWidth);
+        // A shared unit column keeps Hz, kHz, V and mV aligned. Measure
+        // only enabled rows so a hidden frequency counter takes no space.
+        int digitsWidth = 0, unitWidth = 0;
+        for (const auto kind : kinds) {
+            if (!(mask & (1u << kind)))
+                continue;
+            const QString &value = valueFor(c, kind);
+            const int split = value.lastIndexOf(QLatin1Char(' '));
+            digitsWidth = qMax(digitsWidth, metrics.horizontalAdvance(value.left(split)));
+            if (split >= 0)
+                unitWidth = qMax(unitWidth, metrics.horizontalAdvance(value.mid(split)));
+        }
+        unitWidth = qMin(unitWidth, maximumValueWidth - metrics.horizontalAdvance(noValue));
+        digitsWidth = qMin(digitsWidth, maximumValueWidth - unitWidth);
+        const int valueWidth = digitsWidth + unitWidth;
         const int blockWidth = tagWidth + gap + valueWidth;
         const int x = c == 0 ? g.x + inset : g.x + g.w - inset - blockWidth;
         int baseline = g.y + inset + (rowHeight - metrics.height()) / 2 + metrics.ascent();
@@ -2031,22 +2080,17 @@ void WaveView::drawScopeReadouts(QPainter &p, const Grid &g)
             const QString tag = kind == meas::Fc ? QStringLiteral("FC%1").arg(c + 1)
                                                  : tr(meas::tag(kind));
             const QString &value = valueFor(c, kind);
-            QString text = value;
-            if (metrics.horizontalAdvance(text) > valueWidth) {
-                const int unitStart = kind == meas::Fc ? text.lastIndexOf(QLatin1Char(' ')) : -1;
-                const QString unit = unitStart >= 0 ? text.mid(unitStart) : QString();
-                const int numberWidth = valueWidth - metrics.horizontalAdvance(unit);
-                text = numberWidth >= metrics.horizontalAdvance(QStringLiteral("…"))
-                    ? metrics.elidedText(text.left(unitStart < 0 ? text.size() : unitStart),
-                                         Qt::ElideRight, numberWidth) + unit
-                    : metrics.elidedText(text, Qt::ElideLeft, valueWidth);
-            }
+            const int split = value.lastIndexOf(QLatin1Char(' '));
+            const QString digits = metrics.elidedText(value.left(split), Qt::ElideRight, digitsWidth);
+            const int unitX = x + tagWidth + gap + digitsWidth;
             drawLabel(tag, x, baseline);
-            drawLabel(text, x + tagWidth + gap, baseline);
-            if (!text.isEmpty() && (text.at(0) == QLatin1Char('>') || text.at(0) == QLatin1Char('<')
-                                    || text.at(0) == QLatin1Char('?'))) {
+            drawLabel(digits, unitX - metrics.horizontalAdvance(digits), baseline);
+            if (split >= 0 && unitWidth > 0)
+                drawLabel(metrics.elidedText(value.mid(split), Qt::ElideLeft, unitWidth), unitX, baseline);
+            const QChar prefix = value.at(0);
+            if (prefix == QLatin1Char('>') || prefix == QLatin1Char('<') || prefix == QLatin1Char('?')) {
                 const QRect row(x, baseline - metrics.ascent(), blockWidth, metrics.height());
-                m_scopeReadoutTips.append({row.intersected(QRect(g.x, g.y, g.w, g.h)), text.at(0)});
+                m_scopeReadoutTips.append({row.intersected(QRect(g.x, g.y, g.w, g.h)), prefix});
             }
             baseline += rowHeight;
         }
@@ -2902,6 +2946,20 @@ void WaveView::drawLogicBadges(QPainter &p, const Grid &g)
     p.setFont(badgeFont);
     p.setClipRect(QRect(g.x, g.y, g.w + 1, g.h + 1));
     QVector<QRectF> placed;
+    // Keep logic badges out of the two measurement columns. The normal
+    // placement pass can still put a badge on the other side of a plateau.
+    QFont readoutFont(theme::monoFamily());
+    readoutFont.setPixelSize(theme::kScopeReadoutPixels);
+    const QFontMetrics readoutMetrics(readoutFont);
+    for (int c = 0; c < 2; ++c) {
+        int rows = 0;
+        for (auto kind : {meas::Vpp, meas::Fc, meas::Rms})
+            rows += (m_scopeReadoutMask[c] >> kind) & 1u;
+        if (rows > 0) {
+            const int w = qMin(g.w / 2, readoutMetrics.horizontalAdvance(QStringLiteral("FC1 999.999999 MHz")) + 15);
+            placed.append(QRectF(c ? g.x + g.w - w : g.x, g.y, w, 10 + rows * (readoutMetrics.height() + 5)));
+        }
+    }
     for (const LogicMark &mark : m_logic.marks) {
         if (mark.text.isEmpty())
             continue;

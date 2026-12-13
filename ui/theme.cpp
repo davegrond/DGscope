@@ -319,6 +319,21 @@ QString segmentFamily()
     return family;
 }
 
+// Compute the stops after palette substitution. This keeps the specular
+// highlight visible even in themes that map several greys to the same shade.
+static QString keyFace(const char *base, bool lit = false)
+{
+    const QColor face = color(base);
+    const auto shade = [&](int amount) {
+        const int tint = amount > 0 ? 255 : 0;
+        const auto blend = [&](int value) { return value + (tint - value) * qAbs(amount) / 100; };
+        return QColor(blend(face.red()), blend(face.green()), blend(face.blue())).name();
+    };
+    return QStringLiteral("qlineargradient(x1:0,y1:0,x2:0,y2:1,"
+                          "stop:0 %1,stop:0.09 %2,stop:0.48 %3,stop:0.86 %4,stop:1 %5)")
+        .arg(shade(27), shade(14), face.name(), shade(-12), shade(lit ? 16 : -44));
+}
+
 QString stylesheet()
 {
     const QString mono = monoFamily();
@@ -355,24 +370,25 @@ QLabel#scopeBrand {
     font-size: 11px;
 }
 QWidget#topbar QPushButton {
-    background: #222d36;
-    border: 1px solid #334651;
-    border-top-color: #4b5a64;
+    background: %KEY%;
+    border: 1px solid #4b5a64;
+    border-top-color: #748590;
+    border-bottom-color: #111a22;
     border-radius: 7px;
     padding: 2px;
     color: #eef5fa;
     font-size: 11px;
 }
-QWidget#topbar QPushButton:hover { background: #2a3943; border-color: #4e6879; }
+QWidget#topbar QPushButton:hover { background: %KEY_HOVER%; border-color: #4e6879; }
 QWidget#topbar QPushButton:pressed {
     background: #162631;
     border-color: #4b5a64;
 }
 QWidget#topbar QPushButton:checked {
-    background: #19485c;
+    background: %KEY_BLUE%;
     border-color: #60b4ce;
 }
-QWidget#topbar QPushButton[cls="primary"] { background: #15583f; color: #aaf2c9; }
+QWidget#topbar QPushButton[cls="primary"] { background: %KEY_GREEN%; border-color: %KEY_GREEN_EDGE%; color: #aaf2c9; }
 QWidget#topbar QPushButton:disabled {
     background: #293a46;
     border-color: #3a4b56;
@@ -406,14 +422,21 @@ QWidget#controlDock[frontPanel="true"] {
     border-bottom-color: #111a22;
     border-radius: 6px;
 }
+QWidget#controlDock[frontPanel="true"] QFrame#scopeAcquisition,
 QWidget#controlDock[frontPanel="true"] QWidget#horiz,
 QWidget#controlDock[frontPanel="true"] QFrame#frontTriggerCard,
 QWidget#controlDock[frontPanel="true"] QFrame#card {
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #111b22,stop:0.14 #17222b,stop:0.80 #161f27,stop:1 #101e28);
+    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #111a22,stop:0.05 #17222b,stop:0.65 #161f27,stop:0.98 #101e28,stop:1 #24313a);
     border: 1px solid #495a65;
-    border-top-color: #334651;
-    border-bottom-color: #536775;
-    border-radius: 5px;
+    border-top-color: #111a22;
+    border-bottom-color: #637681;
+    border-radius: 6px;
+}
+QWidget#controlDock[frontPanel="true"] QFrame#card[channelNumber="1"] {
+    border-top-color: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #334651,stop:0.09 %CH1_HEADER%,stop:0.58 #334651);
+}
+QWidget#controlDock[frontPanel="true"] QFrame#card[channelNumber="2"] {
+    border-top-color: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #334651,stop:0.09 %CH2_HEADER%,stop:0.58 #334651);
 }
 QWidget#controlDock[frontPanel="true"] QFrame#scopeDetailCard {
     background: #0c1b27;
@@ -435,7 +458,7 @@ QWidget#controlDock[frontPanel="true"] QComboBox {
 }
 QWidget#controlDock[frontPanel="true"] QComboBox::drop-down { width: 12px; }
 QWidget#controlDock[frontPanel="true"] QFrame#genPanel QPushButton[cls="primary"] {
-    background: #16634b;
+    background: %KEY_GREEN%; border-color: %KEY_GREEN_EDGE%;
     color: #e7fff0;
 }
 QSplitter#scopePanelSplitter::handle:vertical {
@@ -483,9 +506,10 @@ QWidget#analysisPanel QPushButton,
 QWidget#decoderDock QPushButton,
 QPushButton#overviewTraceMode,
 QPushButton#measurementBarButton {
-    background: #222d36;
-    border: 1px solid #334651;
-    border-top-color: #4b5a64;
+    background: %KEY%;
+    border: 1px solid #4b5a64;
+    border-top-color: #748590;
+    border-bottom-color: #111a22;
     border-radius: 7px;
     padding: 2px 6px;
     font-size: 11px;
@@ -501,17 +525,18 @@ QWidget#controlDock[frontPanel="true"] QPushButton:pressed {
 QWidget#analysisPanel QPushButton:checked,
 QWidget#decoderDock QPushButton:checked,
 QPushButton#overviewTraceMode:checked,
-QPushButton#measurementBarButton:checked { background: #16634b; color: #e7fff0; }
+QPushButton#measurementBarButton:checked { background: %KEY_GREEN%; border-color: %KEY_GREEN_EDGE%; color: #e7fff0; }
 QWidget#controlDock[frontPanel="true"] QPushButton {
     padding: 4px 5px;
     font-size: 11px;
-    background: #222d36;
-    border: 1px solid #334651;
-    border-top-color: #4b5a64;
+    background: %KEY%;
+    border: 1px solid #4b5a64;
+    border-top-color: #748590;
+    border-bottom-color: #111a22;
     border-radius: 7px;
 }
 QWidget#controlDock[frontPanel="true"] QPushButton:hover {
-    background: #2a3943;
+    background: %KEY_HOVER%;
     border-color: #4e6879;
 }
 QWidget#controlDock[frontPanel="true"] QPushButton[cls="arrow"],
@@ -597,7 +622,7 @@ QWidget#topbar QPushButton#eyeButton:checked,
 QWidget#topbar QPushButton#traceGlowButton:checked,
 QWidget#topbar QPushButton#logicLevelsButton:checked,
 QWidget#topbar QPushButton#rippleButton:checked {
-    background: #16634b;
+    background: %KEY_GREEN%; border-color: %KEY_GREEN_EDGE%;
     color: #e7fff0;
 }
 QWidget#controlDock[frontPanel="true"] QFrame[channelCard="true"] QLabel[cls="val"] {
@@ -613,11 +638,11 @@ QWidget#controlDock[frontPanel="true"] QFrame[channelCard="true"] QLabel[dialVal
 QWidget#controlDock[frontPanel="true"] QPushButton[functionIcon="true"] { padding: 0; }
 QWidget#controlDock[frontPanel="true"] QPushButton[functionIcon="true"]:hover,
 QWidget#controlDock[frontPanel="true"] QPushButton[functionIcon="true"]:focus { border-color: #487da2; }
-QWidget#controlDock[frontPanel="true"] QPushButton:checked { background: #16634b; }
+QWidget#controlDock[frontPanel="true"] QPushButton:checked { background: %KEY_GREEN%; border-color: %KEY_GREEN_EDGE%; }
 QWidget#controlDock[frontPanel="true"] QPushButton[pageSelector="true"]:checked {
-    background: #245b80;
+    background: %KEY_BLUE%;
     color: #eef8ff;
-    border-color: #487da2;
+    border-color: #6ccce5;
 }
 QWidget#controlDock[frontPanel="true"] QPushButton:disabled { color: #8c9aa8; }
 QWidget#controlDock[frontPanel="true"] QPushButton[cls="switch"] {
@@ -627,23 +652,22 @@ QWidget#controlDock[frontPanel="true"] QPushButton[cls="switch"] {
     color: #dce8ee;
 }
 QWidget#controlDock[frontPanel="true"] QPushButton[cls="switch"]:checked {
-    background: #16634b;
+    background: %KEY_GREEN%; border-color: %KEY_GREEN_EDGE%;
     color: #e7fff0;
 }
 QFrame#scopeAcquisition QPushButton[instrumentShortcut="true"]:enabled {
-    background: #245b80;
+    background: %KEY_BLUE%;
     border-color: #487da2;
 }
 QFrame#scopeAcquisition QPushButton[instrumentShortcut="true"]:enabled:hover { background: #355a6b; }
 QFrame#scopeAcquisition QPushButton[instrumentShortcut="true"]:checked:enabled {
-    background: #16634b;
-    border-color: #63899c;
+    background: %KEY_GREEN%; border-color: %KEY_GREEN_EDGE%;
 }
 QFrame#scopeAcquisition QPushButton[instrumentShortcut="true"]:enabled:pressed { background: #172a39; }
 QFrame#scopeAcquisition QPushButton#scopeAutoscale {
     border: 1px solid #ff7581;
     border-radius: 7px;
-    background: #9c333b;
+    background: %KEY_RED%;
     color: #fff1f1;
     font-size: 10px;
     font-weight: bold;
@@ -984,27 +1008,28 @@ QFrame[instrumentCard="true"] QComboBox {
 QFrame[instrumentCard="true"] QComboBox:disabled { color: #8c9aa8; }
 QFrame[instrumentCard="true"] QPushButton,
 QFrame#instrumentScreenHeader QPushButton {
-    background: #222d36;
-    border: 1px solid #334651;
-    border-top-color: #4b5a64;
+    background: %KEY%;
+    border: 1px solid #4b5a64;
+    border-top-color: #748590;
+    border-bottom-color: #111a22;
     border-radius: 7px;
     padding: 3px 8px;
     color: #eef5fa;
     font-size: 12px;
 }
 QFrame[instrumentCard="true"] QPushButton:hover,
-QFrame#instrumentScreenHeader QPushButton:hover { background: #2a3943; border-color: #4e6879; }
+QFrame#instrumentScreenHeader QPushButton:hover { background: %KEY_HOVER%; border-color: #4e6879; }
 QFrame[instrumentCard="true"] QPushButton:checked {
-    background: #16634b;
+    background: %KEY_GREEN%; border-color: %KEY_GREEN_EDGE%;
     color: #e7fff0;
 }
 QFrame[instrumentCard="true"] QPushButton[pageSelector="true"]:checked {
-    background: #245b80;
-    border-color: #487da2;
+    background: %KEY_BLUE%;
+    border-color: #6ccce5;
     color: #eef8ff;
 }
 QFrame[instrumentCard="true"] QPushButton[cls="primary"] {
-    background: #16634b;
+    background: %KEY_GREEN%; border-color: %KEY_GREEN_EDGE%;
     color: #e7fff0;
 }
 QFrame[instrumentCard="true"] QPushButton:pressed,
@@ -1095,18 +1120,19 @@ QWidget#bottomRow QLabel#scopeSummaryCh2 { color: %CH2_SUMMARY%; }
 QWidget#bottomRow QPushButton { font-size: 11px; padding: 3px 7px; }
 /* Marker buttons sit with the measurement values, not in the toolbar. */
 QWidget#bottomRow QPushButton[markerButton="true"] {
-    background: #222d36;
-    border: 1px solid #334651;
-    border-top-color: #4b5a64;
+    background: %KEY%;
+    border: 1px solid #4b5a64;
+    border-top-color: #748590;
+    border-bottom-color: #111a22;
     border-radius: 7px;
     padding: 1px;
 }
 QWidget#bottomRow QPushButton[markerButton="true"]:hover {
-    background: #2a3943;
+    background: %KEY_HOVER%;
     border-color: #4e6879;
 }
 QWidget#bottomRow QPushButton[markerButton="true"]:checked {
-    background: #19485c;
+    background: %KEY_BLUE%;
     border-color: #60b4ce;
 }
 QPushButton[cls="measMath"] {
@@ -1120,9 +1146,9 @@ QPushButton[cls="measMath"] {
 }
 QPushButton[cls="measMath"]:hover { color: #e2e8f0; border-color: #3b557f; }
 QPushButton[cls="measMath"]:checked {
-    color: #eaf6ff;
-    border-color: #4f86b0;
-    background: #1b3b52;
+    color: #eef8ff;
+    border-color: #6ccce5;
+    background: %KEY_BLUE%;
 }
 QFrame#measCard {
     background: #132034;
@@ -1256,7 +1282,7 @@ QFrame[instrumentCard="true"] QPushButton[mainAction="true"]:enabled {
     border-left-color: #487da2;
     border-right-color: #487da2;
 }
-QPushButton#generatorSet:enabled { background: #245b80; border-color: #487da2; }
+QPushButton#generatorSet:enabled { background: %KEY_BLUE%; border-color: #487da2; }
 QPushButton#generatorSet:enabled:hover { background: #355a6b; border-color: #7a929f; }
 QPushButton#generatorSet:enabled:pressed { background: #172a39; }
 QWidget#controlDock[frontPanel="true"] QPushButton[functionIcon="true"]:disabled,
@@ -1287,6 +1313,12 @@ QToolTip {
         .replace(QStringLiteral("%MONO%"), mono)
         .replace(QStringLiteral("%SEGMENT%"), segmentFamily())
         .replace(QStringLiteral("%SCOPE_READOUT_PX%"), QString::number(kScopeReadoutPixels)))
+        .replace(QStringLiteral("%KEY%"), keyFace("#2a3943"))
+        .replace(QStringLiteral("%KEY_HOVER%"), keyFace("#394d5a"))
+        .replace(QStringLiteral("%KEY_BLUE%"), keyFace("#245b80", true))
+        .replace(QStringLiteral("%KEY_GREEN%"), keyFace("#16634b", true))
+        .replace(QStringLiteral("%KEY_RED%"), keyFace("#9c333b", true))
+        .replace(QStringLiteral("%KEY_GREEN_EDGE%"), color("#34d399").name())
         .replace(QStringLiteral("%DISPLAY_BORDER_TOP%"), selected() == Mode::Standard
             ? QStringLiteral("#487da2") : color("#3c7b9f").lighter(120).name());
 }

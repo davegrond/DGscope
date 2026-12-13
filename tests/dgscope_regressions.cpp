@@ -1147,6 +1147,23 @@ void checkFunctionPanels()
         }
     }
 
+    auto *audio = window.findChild<QLabel *>(QStringLiteral("scopeAudioVolumeValue"));
+    auto *system = window.findChild<QWidget *>(QStringLiteral("scopeAcquisition"));
+    auto *time = window.findChild<QWidget *>(QStringLiteral("horiz"));
+    auto *dial = window.findChild<QWidget *>(QStringLiteral("scopeScaleDial1"));
+    require(audio && system && time && dial, "the responsive control stack is present");
+    const int compactHeight = window.minimumHeight();
+    for (int height : {compactHeight, 1200, compactHeight}) {
+        window.resize(window.width(), height);
+        QApplication::processEvents();
+        require(audio->height() == theme::kScopeDisplayHeight && system->height() < 150
+                    && time->height() < 200, "the audio LCD and controls stay bounded on a tall display");
+        require(dial->width() == (height == 1200 ? 60 : 56),
+                "dials expand and return to compact size when the window shrinks");
+    }
+    window.resize(1600, 960);
+    QApplication::processEvents();
+
     // The function card and the detail card that reserved its height are gone.
     require(!window.findChild<QWidget *>(QStringLiteral("scopeDetails"))
                 && !window.findChild<QLabel *>(QStringLiteral("activeScopeFunction")),

@@ -1368,10 +1368,11 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         auto *card = new QFrame(m_controls);
         card->setObjectName(QStringLiteral("card"));
         auto *layout = new QVBoxLayout(card);
-        layout->setContentsMargins(8, 4, 8, 5);
-        layout->setSpacing(4);
+        layout->setContentsMargins(theme::kScopeCardMargins);
+        layout->setSpacing(theme::kScopeCardSpacing);
         if (!title.isEmpty()) {
             auto *label = new QLabel(title, card);
+            label->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
             label->setProperty("cls", QStringLiteral("cardTitle"));
             layout->addWidget(label);
         }
@@ -1462,8 +1463,9 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     audioRow->addWidget(audioVolume, 1);
     auto *audioValue = new QLabel(QStringLiteral("%1%").arg(audioVolume->value()), acquisition);
     audioValue->setProperty("cls", QStringLiteral("val"));
-    audioValue->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    audioValue->setMinimumWidth(30);
+    audioValue->setObjectName(QStringLiteral("scopeAudioVolumeValue"));
+    audioValue->setAlignment(Qt::AlignCenter);
+    audioValue->setFixedSize(43, theme::kScopeDisplayHeight);
     audioRow->addWidget(audioValue);
     qobject_cast<QVBoxLayout *>(acquisition->layout())->addLayout(audioRow);
     m_audio.setChannel(audioChannel->currentIndex());
@@ -2752,8 +2754,23 @@ void MainWindow::paintEvent(QPaintEvent *event)
     painter.fillRect(event->rect(), Qt::transparent);
     painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
 
+    // A small repeatable satin texture on the case only. Reuse it across
+    // repaints, including partial exposes and changes of colour scheme.
+    static const QBrush grain = [] {
+        QImage tile(96, 64, QImage::Format_ARGB32_Premultiplied);
+        quint32 seed = 12345;
+        for (int y = 0; y < tile.height(); ++y) {
+            for (int x = 0; x < tile.width(); ++x) {
+                seed = seed * 1664525u + 1013904223u;
+                const int v = int(seed >> 28) - 8;
+                tile.setPixel(x, y, v > 0 ? qRgba(v, v, v, v) : qRgba(0, 0, 0, -v));
+            }
+        }
+        return QBrush(tile);
+    }();
     if (!hasRoundedCase()) {
         painter.fillRect(event->rect(), theme::color("#27323c"));
+        painter.fillRect(event->rect(), grain);
         return;
     }
 
@@ -2770,6 +2787,9 @@ void MainWindow::paintEvent(QPaintEvent *event)
     rim.setColorAt(1.0, theme::color("#111a22"));
     painter.setBrush(caseFinish);
     painter.setPen(QPen(QBrush(rim), 1.0));
+    painter.drawRoundedRect(body, kCaseRadius, kCaseRadius);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(grain);
     painter.drawRoundedRect(body, kCaseRadius, kCaseRadius);
 }
 

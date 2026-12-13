@@ -26,7 +26,6 @@
 namespace {
 
 constexpr meas::Kind kScopeReadoutKinds[] = {meas::Vpp, meas::Fc, meas::Rms};
-constexpr QMargins kDialCardMargins = theme::kScopeCardMargins + QMargins(0, 0, 0, 3);
 
 // Glyphs as escapes: source files stay ASCII.
 const QChar kMicro(0x00B5);
@@ -122,7 +121,7 @@ ControlDock::ControlDock(QWidget *parent)
     setAttribute(Qt::WA_StyledBackground, true);
     auto *lay = new QVBoxLayout(this);
     lay->setContentsMargins(8, 6, 8, 6);
-    lay->setSpacing(4);
+    lay->setSpacing(theme::kScopePanelGap);
 
     m_toggleBtn = new QPushButton(QStringLiteral("\u00AB ") + tr("Bediening"), this);
     m_toggleBtn->setProperty("cls", QStringLiteral("collapseTab"));
@@ -137,19 +136,19 @@ ControlDock::ControlDock(QWidget *parent)
     m_fullBox = new QWidget(this);
     m_frontLayout = new QVBoxLayout(m_fullBox);
     m_frontLayout->setContentsMargins(0, 0, 0, 0);
-    m_frontLayout->setSpacing(4);
+    m_frontLayout->setSpacing(theme::kScopePanelGap);
     m_channelBox = new QWidget(m_fullBox);
     auto *channels = new QVBoxLayout(m_channelBox);
     channels->setContentsMargins(0, 0, 0, 0);
-    channels->setSpacing(4);
+    channels->setSpacing(theme::kScopePanelGap);
     channels->addWidget(buildCard(0));
     channels->addWidget(buildCard(1));
-    m_frontLayout->addWidget(m_channelBox);
+    m_frontLayout->addWidget(m_channelBox, 224);
     auto *triggerFrame = new QFrame(m_fullBox);
     triggerFrame->setObjectName(QStringLiteral("frontTriggerCard"));
-    triggerFrame->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    triggerFrame->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     auto *triggerLayout = new QVBoxLayout(triggerFrame);
-    triggerLayout->setContentsMargins(kDialCardMargins);
+    triggerLayout->setContentsMargins(theme::kScopeCardMargins);
     triggerLayout->setSpacing(theme::kScopeCardSpacing);
     auto *heading = new QHBoxLayout;
     heading->setSpacing(theme::kScopeCardSpacing);
@@ -173,10 +172,11 @@ ControlDock::ControlDock(QWidget *parent)
     triggerLayout->addLayout(heading);
 
     m_triggerCard = new QStackedWidget(triggerFrame);
+    m_triggerCard->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
     m_triggerPage = buildTrigCard();
     m_triggerCard->addWidget(m_triggerPage);
     triggerLayout->addWidget(m_triggerCard);
-    m_frontLayout->addWidget(triggerFrame);
+    m_frontLayout->addWidget(triggerFrame, 180);
     // The readout card now sits in the MATH popover. Build it here so the
     // state updates keep filling its check boxes.
     m_readoutCard = buildScopeReadoutCard();
@@ -203,8 +203,13 @@ void ControlDock::setFrontSections(QWidget *acquisition, QWidget *horizontal)
     // Order: system buttons, channel cards, time base, trigger. The function
     // buttons moved to the toolbar and the measurement row.
     m_toggleBtn->hide();
-    m_frontLayout->insertWidget(0, acquisition);
-    m_frontLayout->insertWidget(2, horizontal);
+    // Give each section a share proportional to its rows. Cap the whole
+    // stack on very tall screens so a single row never becomes a blank panel.
+    m_frontLayout->insertWidget(0, acquisition, 95);
+    m_frontLayout->insertWidget(2, horizontal, 142);
+    m_fullBox->setMaximumHeight(824);
+    layout()->addItem(new QSpacerItem(0, 0, QSizePolicy::Minimum, QSizePolicy::Expanding));
+    m_fullBox->installEventFilter(this);
 }
 
 void ControlDock::addTriggerControls(QWidget *controls, QHBoxLayout *actions)
@@ -402,6 +407,16 @@ void ControlDock::setCollapsed(bool collapsed)
 
 bool ControlDock::eventFilter(QObject *o, QEvent *e)
 {
+    if (o == m_fullBox && e->type() == QEvent::Resize) {
+        const bool roomy = m_fullBox->height() >= 750;
+        const int gap = roomy ? 8 : theme::kScopePanelGap;
+        if (m_frontLayout->spacing() != gap) {
+            m_frontLayout->setSpacing(gap);
+            m_channelBox->layout()->setSpacing(gap);
+            for (auto *dial : m_fullBox->findChildren<QDial *>())
+                dial->setFixedSize(roomy ? QSize(60, 66) : QSize(56, 62));
+        }
+    }
     if (e->type() == QEvent::MouseButtonRelease) {
         auto *me = static_cast<QMouseEvent *>(e);
         if (me->button() == Qt::LeftButton && o->objectName() == QLatin1String("sumCard")) {
@@ -419,8 +434,9 @@ QWidget *ControlDock::buildCard(int c)
     auto *card = new QFrame(this);
     card->setObjectName(QStringLiteral("card"));
     card->setProperty("channelCard", true);
+    card->setProperty("channelNumber", ch);
     auto *v = new QVBoxLayout(card);
-    v->setContentsMargins(kDialCardMargins);
+    v->setContentsMargins(theme::kScopeCardMargins);
     v->setSpacing(theme::kScopeCardSpacing);
 
     auto *header = new QHBoxLayout;
@@ -910,7 +926,7 @@ HorizBar::HorizBar(ScopeDial *timeDial, QPushButton *center, QWidget *parent)
     setObjectName(QStringLiteral("horiz"));
     setAttribute(Qt::WA_StyledBackground, true);
     auto *column = new QVBoxLayout(this);
-    column->setContentsMargins(kDialCardMargins);
+    column->setContentsMargins(theme::kScopeCardMargins);
     column->setSpacing(theme::kScopeCardSpacing);
     auto *heading = new QLabel(this);
     theme::setRichText(heading, QStringLiteral("<span style=\"color:#eef8ff\">&#9632;</span> %1")

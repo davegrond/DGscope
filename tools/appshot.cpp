@@ -136,6 +136,7 @@ WaveFrame makeFrame(double span, int count, qint64 stampMs, int seq)
         channel.vdiv = 0.1;
         channel.offs = 0.0;
         channel.yinc = channel.vdiv / (80.0 / 3.0);
+        setVerticalOrigin(channel);
         channel.v.resize(count);
         for (int i = 0; i < count; ++i) {
             const double t = channel.xorig + i * channel.xinc;
@@ -190,7 +191,7 @@ int main(int argc, char **argv)
     const QCommandLineOption widthOption({QStringLiteral("w"), QStringLiteral("width")},
                                          QStringLiteral("Window width in pixels."),
                                          QStringLiteral("px"), QStringLiteral("1440"));
-    const QCommandLineOption heightOption({QStringLiteral("h"), QStringLiteral("height")},
+    const QCommandLineOption heightOption({QStringLiteral("H"), QStringLiteral("height")},
                                           QStringLiteral("Window height in pixels."),
                                           QStringLiteral("px"), QStringLiteral("960"));
     const QCommandLineOption logicOption({QStringLiteral("logic")},
@@ -251,6 +252,12 @@ int main(int argc, char **argv)
     WaveFrame shown = makeFrame(0.005, 4000, 1000, 41);
     WaveFrame record = makeFrame(0.020, 20000, 1000, 41);
     record.full = true;
+    for (int c = 0; c < 2; ++c) {
+        if (offChannels.contains(QString::number(c + 1))) {
+            record.ch[c].valid = false;
+            shown.ch[c].valid = false;
+        }
+    }
     view->setRecord(record);
     view->setFrame(shown);
     view->setTrigger(1, 0.0, true);
@@ -312,7 +319,7 @@ int main(int argc, char **argv)
 
     bar->setOnline(true);
     bar->setFrame(shown);
-    bar->setCounter(true, 1000.0, 0, 1);
+    bar->setCounter(shown.ch[0].valid, 1000.0, 0, 1);
 
     dock->setOnline(true);
     dock->setState(simulatedState(rippleShot ? QStringList{QStringLiteral("2")} : offChannels,
@@ -365,6 +372,12 @@ int main(int argc, char **argv)
     }
 
     waitMs(400);
+    // Injected frames bypass the pump's live clock. Label them as a demo
+    // instead of showing the timer's disconnected warning beside COM6.
+    if (!virtualMode) {
+        if (auto *mark = window.findChild<QLabel *>(QStringLiteral("linkMark")))
+            mark->setText(QStringLiteral("DEMO"));
+    }
 
     const QString file = parser.value(out);
     QDir().mkpath(QFileInfo(file).absolutePath());
