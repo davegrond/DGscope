@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -67,9 +66,12 @@ internal fun PanelScopeScreen(
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 5.dp)) {
             val showRuler = view == PlotView.Time && span > 0.0 && span.isFinite()
             val rulerHeight = if (showRuler) 13.dp else 0.dp
-            val plotWidth = minOf(maxWidth, (maxHeight - rulerHeight - 3.dp).coerceAtLeast(1.dp) * PanelPlotAspect)
-            Column(Modifier.align(Alignment.TopCenter).width(plotWidth).padding(top = 3.dp)) {
-                Box(Modifier.fillMaxWidth().aspectRatio(PanelPlotAspect), content = content)
+            // Full width first: the height follows from the room that is left
+            // over, so a short window lowers the divisions instead of adding
+            // side margins or a scroll bar.
+            val plotHeight = (maxHeight - rulerHeight - 3.dp).coerceAtLeast(1.dp)
+            Column(Modifier.fillMaxWidth().padding(top = 3.dp)) {
+                Box(Modifier.fillMaxWidth().height(plotHeight), content = content)
                 if (showRuler) TimeScale(span)
             }
             if (!notice.isNullOrBlank()) {
