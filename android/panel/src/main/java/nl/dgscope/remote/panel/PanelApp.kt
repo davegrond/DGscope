@@ -332,6 +332,15 @@ fun PanelApp() {
         commands.command("mode.set", JSONObject().put("mode", name))
     }
 
+    // A coupled probe is the trace the user works on in the generator. Keep
+    // the scope on that channel, so V/div and position change that trace when
+    // the user returns to the scope. With both probes coupled, the last tap
+    // above still decides.
+    LaunchedEffect(mode, coupledChannels) {
+        if (mode == MeterMode.Gen && coupledChannels.size == 1)
+            selectedChannel = coupledChannels.first()
+    }
+
     val quit: () -> Unit = {
         scope.launch {
             client.stop()
@@ -437,6 +446,10 @@ fun PanelApp() {
                         coupledChannels =
                             if (on) coupledChannels + channel else coupledChannels - channel
                         meter.setCoupled(channel, on)
+                        // The probe tap also chooses that channel for the scope.
+                        // V/div and position then work on the trace that follows
+                        // the generator, not on the other channel.
+                        selectedChannel = channel
                     },
                     onScope = { selectMode(MeterMode.Scope) },
                     modifier = Modifier.weight(1f),
