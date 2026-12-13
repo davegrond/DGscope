@@ -1,5 +1,11 @@
 # Changelog
 
+## DGscope 1.86 – 2026-12-13
+
+The Android help page is now a real guide. Every key and knob has a short
+English description, grouped by the panel sections, and the screen gestures
+are listed at the end. The page scrolls and the CLOSE key stays on top.
+
 ## DGscope 1.85 – 2026-12-13
 
 The Android panel fills the whole screen in immersive mode. The status bar
