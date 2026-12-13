@@ -1,5 +1,20 @@
 # Changelog
 
+## DGscope 1.78 – 2026-12-13
+
+DGscope 1.78 keeps the panel app working when the PC is away.
+
+- **Own meter at start**: when the saved server does not answer a few seconds
+  after launch, the panel app switches to its own meter (VIRTUAL). The screen
+  shows traces and the keys work without a PC.
+- **Back to the server**: while VIRTUAL is on, the app checks the saved address
+  every five seconds. The moment the PC answers, it leaves VIRTUAL and opens
+  the link again.
+- **Manual choice**: a tap on VIRTUAL stops the automatic switch. CONNECT or a
+  scanned code also leaves VIRTUAL, so a chosen server wins.
+- **Docs**: one script makes the panel and settings screenshots at the same
+  size, with the installed version.
+
 ## DGscope 1.77 – 2026-12-13
 
 DGscope 1.77 installs the panel update from the app.
