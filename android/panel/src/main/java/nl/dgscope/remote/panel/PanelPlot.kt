@@ -721,14 +721,6 @@ private fun ChannelReadout(
         verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
         Text(
-            "CH$channel",
-            color = ink,
-            fontSize = 10.sp,
-            lineHeight = 12.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace,
-        )
-        Text(
             "Vpp " + formatValue(values?.get("vpp"), "V"),
             color = ink,
             fontSize = 10.sp,
