@@ -1,5 +1,11 @@
 # Changelog
 
+## DGscope 1.87 – 2026-12-13
+
+The corner readouts on the scope screen no longer repeat the channel name. The
+colour of the values already shows the channel, so the reading takes less room
+over the trace.
+
 ## DGscope 1.86 – 2026-12-13
 
 The Android help page is now a real guide. Every key and knob has a short
