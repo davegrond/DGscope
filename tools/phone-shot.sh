@@ -99,26 +99,97 @@ sys.exit(0 if height > width else 1)
 PY
 }
 
-# The apps show START while the meter is still. A UI dump gives its centre.
-tap_start() {
-    "$ADB" shell uiautomator dump /sdcard/dgscope.xml >/dev/null 2>&1 || return 0
-    "$ADB" pull /sdcard/dgscope.xml "$TMPUI" >/dev/null 2>&1 || return 0
-    xy=$(python - "$TMPUI" <<'PY'
+# A UI dump gives the place of a key. The device path needs the exclusion,
+# because this shell would turn /sdcard into a Windows path.
+dump_ui() {
+    MSYS2_ARG_CONV_EXCL='*' "$ADB" shell uiautomator dump /sdcard/dgscope.xml >/dev/null 2>&1 || return 1
+    # Only the device path needs the exclusion: the local temp path must be
+    # turned into a Windows path, or adb writes outside the temp folder.
+    MSYS2_ARG_CONV_EXCL='/sdcard' "$ADB" pull /sdcard/dgscope.xml "$TMPUI" >/dev/null 2>&1 || return 1
+}
+
+# The centre of the first node with this text or description.
+ui_center() {
+    dump_ui || return 0
+    python - "$TMPUI" "$1" <<'PY'
 import re
 import sys
 
 text = open(sys.argv[1], encoding="utf-8").read()
-for match in re.finditer(r'text="START"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', text):
-    x = (int(match.group(1)) + int(match.group(3))) // 2
-    y = (int(match.group(2)) + int(match.group(4))) // 2
-    print(x, y)
-    break
-PY
+label = re.escape(sys.argv[2])
+match = re.search(
+    r'(?:text|content-desc)="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % label,
+    text,
 )
+if match:
+    print((int(match.group(1)) + int(match.group(3))) // 2,
+          (int(match.group(2)) + int(match.group(4))) // 2)
+PY
+}
+
+# The address box of the connect dialog.
+ui_field_center() {
+    dump_ui || return 0
+    python - "$TMPUI" <<'PY'
+import re
+import sys
+
+text = open(sys.argv[1], encoding="utf-8").read()
+match = re.search(
+    r'class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
+    text,
+)
+if match:
+    print((int(match.group(1)) + int(match.group(3))) // 2,
+          (int(match.group(2)) + int(match.group(4))) // 2)
+PY
+}
+
+# A fresh install has no address, so the app opens the connect dialog. Fill in
+# the stand and press CONNECT; the app keeps the address and closes the dialog.
+close_connect() {
+    xy=$(ui_field_center)
+    [ -n "$xy" ] || return 0
+    "$ADB" shell input tap $xy
+    sleep 1
+    "$ADB" shell input text "127.0.0.1:$PORT"
+    sleep 1
+    # The dialog writes the label as "Connect", the settings key as "CONNECT".
+    xy=$(ui_center Connect)
+    [ -n "$xy" ] || return 0
+    "$ADB" shell input tap $xy
+    sleep 3
+}
+
+# VIRTUAL runs the meter that the app makes itself, so the shot shows a
+# measurement without a PC or a stand.
+tap_virtual() {
+    xy=$(ui_center VIRTUAL)
+    [ -n "$xy" ] || return 0
+    "$ADB" shell input tap $xy
+    sleep 3
+}
+
+# The apps show START while the meter is still. A UI dump gives its centre.
+tap_start() {
+    xy=$(ui_center START)
     if [ -n "$xy" ]; then
         "$ADB" shell input tap $xy
         sleep 2
     fi
+}
+
+# Only a shot of the panel with the virtual meter is useful: a dialog or an
+# empty screen must not replace the picture in the README and the release.
+panel_ok() {
+    dump_ui || return 1
+    python - "$TMPUI" <<'PY'
+import sys
+
+text = open(sys.argv[1], encoding="utf-8").read()
+ok = "VIRTUAL" in text and "Connect to DGscope" not in text
+sys.exit(0 if ok else 1)
+PY
 }
 
 # Start one app, make the traces move and write the picture.
@@ -129,11 +200,13 @@ capture() {
     "$ADB" shell am force-stop "$package" >/dev/null 2>&1 || true
     "$ADB" shell am start -n "$package/$activity" >/dev/null 2>&1 || true
     sleep 5
+    close_connect
+    tap_virtual
     tap_start
     sleep 3
     for try in 1 2 3 4 5; do
         "$ADB" exec-out screencap -p > "$TMP"
-        if png_ok "$TMP" && [ "$(wc -c < "$TMP")" -gt 100000 ]; then
+        if png_ok "$TMP" && [ "$(wc -c < "$TMP")" -gt 100000 ] && panel_ok; then
             scale_shot "$TMP" "$TMP2"
             mv "$TMP2" "$out"
             TMP=$(mktemp)
