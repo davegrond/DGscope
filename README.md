@@ -37,9 +37,16 @@ The app plays a short tube effect when it starts and when it closes: a dot becom
 
 **Settings and themes** · **SETTINGS** opens one screen with the colour theme, the brightness of the grid and the axis, the link and the version. Five themes ship with the app: Night (the default), Amber, Green, Ocean and Mono. The chosen theme repaints the whole screen and stays after a restart. The grid and the X and Y axis have their own brightness, from 50% to 250% in steps of ten; the default is 130%. The screen is a list of blocks, so more settings fit later.
 
-| Panel | Settings |
-| --- | --- |
-| [<img src="docs/beta/android-panel.png" width="320" alt="The panel app: a screen, four knobs, the keys and the readouts">](docs/beta/android-panel.png) | [<img src="docs/beta/android-settings.png" width="320" alt="The settings screen with five colour themes, the grid and axis brightness, the link and the version">](docs/beta/android-settings.png) |
+<table>
+<tr>
+<th width="50%">Panel</th>
+<th width="50%">Settings</th>
+</tr>
+<tr>
+<td width="50%"><a href="docs/beta/android-panel.png"><img src="docs/beta/android-panel.png" width="320" alt="The panel app: a screen, four knobs, the keys and the readouts"></a></td>
+<td width="50%"><a href="docs/beta/android-settings.png"><img src="docs/beta/android-settings.png" width="320" alt="The settings screen with five colour themes, the grid and axis brightness, the link and the version"></a></td>
+</tr>
+</table>
 
 | Signal generator | Multimeter |
 | --- | --- |

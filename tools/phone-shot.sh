@@ -13,6 +13,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
 PANEL=docs/beta/android-panel.png
+SETTINGS=docs/beta/android-settings.png
 # The shot is taken at the screen resolution of a modern phone; the file in
 # docs/ is scaled down, because the README and the release show it small.
 DOCS_WIDTH=${PHONE_DOCS_WIDTH:-1080}
@@ -192,6 +193,43 @@ sys.exit(0 if ok else 1)
 PY
 }
 
+# The settings screen needs the same check: it must be open and it must show
+# the installed version.
+settings_ok() {
+    dump_ui || return 1
+    python - "$TMPUI" <<'PY'
+import sys
+
+text = open(sys.argv[1], encoding="utf-8").read()
+ok = "SETTINGS" in text and "ABOUT" in text and "This app:" in text
+ok = ok and "Connect to DGscope" not in text
+sys.exit(0 if ok else 1)
+PY
+}
+
+# Open SETTINGS and write the screen at the same size as the panel shot.
+capture_settings() {
+    out=$1
+    xy=$(ui_center SETTINGS)
+    [ -n "$xy" ] || return 1
+    "$ADB" shell input tap $xy
+    sleep 2
+    for try in 1 2 3; do
+        "$ADB" exec-out screencap -p > "$TMP"
+        if png_ok "$TMP" && [ "$(wc -c < "$TMP")" -gt 100000 ] && settings_ok; then
+            scale_shot "$TMP" "$TMP2"
+            mv "$TMP2" "$out"
+            TMP=$(mktemp)
+            TMP2=$(mktemp)
+            echo "phone-shot: wrote $out"
+            return 0
+        fi
+        sleep 2
+    done
+    echo "phone-shot: no usable shot for $out; keeping the old one" >&2
+    return 1
+}
+
 # Start one app, make the traces move and write the picture.
 capture() {
     package=$1
@@ -248,3 +286,4 @@ fi
 
 size_shot
 capture nl.dgscope.remote.panel .MainActivity "$PANEL" || true
+capture_settings "$SETTINGS" || true

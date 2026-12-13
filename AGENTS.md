@@ -107,7 +107,9 @@ This section is the handover for the follow-up thread **dgscope followup**.
   the app's own meter (VIRTUAL) and the readouts. `make phone-shot` starts the
   app itself, fills in the address when the connect dialog shows, switches to
   VIRTUAL and writes that file. It keeps the old picture when the screen shows
-  no measurement.
+  no measurement. It then opens SETTINGS and writes
+  `docs/beta/android-settings.png` at the same size, so the two pictures in the
+  README match.
 
 ## Release trap
 
