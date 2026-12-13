@@ -1,5 +1,11 @@
 # Changelog
 
+## DGscope 1.83 – 2026-12-13
+
+DGscope 1.83 lets the Android oscilloscope grid use the full available width
+with square divisions. On shorter screens, scroll the front panel to reach the
+controls and measurements while keeping the grid at full width.
+
 ## DGscope 1.82 – 2026-12-13
 
 DGscope 1.82 brings the new oscilloscope front panel to Android.
