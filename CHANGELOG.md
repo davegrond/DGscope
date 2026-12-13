@@ -1,5 +1,11 @@
 # Changelog
 
+## DGscope 1.84 – 2026-12-13
+
+The Android panel now uses the whole screen. The empty strip of the status bar
+is gone, and the oscilloscope grid keeps the full width with slightly lower
+divisions, so the panel and its measurements fit without scrolling.
+
 ## DGscope 1.83 – 2026-12-13
 
 DGscope 1.83 lets the Android oscilloscope grid use the full available width
