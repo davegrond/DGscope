@@ -297,12 +297,12 @@ fun PanelApp() {
     val panelNotice = state.message ?: state.notice ?: linkNotice ?: update?.let { "Version " + it.latest + " available" }
 
     // The meter picks scope, multimeter or generator. The phone follows it and
-    // shows the screen that belongs to the mode; only a live scope has knobs.
+    // shows the screen that belongs to the mode.
     // The DMM key also switches the meter; the local pick holds the screen
     // while the link restarts, and the meter takes over once it confirms.
     val instrumentMode = state.instrument?.mode ?: MeterMode.Scope
     val mode = localMode ?: instrumentMode
-    LaunchedEffect(instrumentMode) {
+    LaunchedEffect(instrumentMode, localMode) {
         if (localMode == instrumentMode) localMode = null
     }
     val selectMode: (MeterMode) -> Unit = { target ->
@@ -393,7 +393,7 @@ fun PanelApp() {
             showMeasure -> showMeasure = false
             showHelp -> showHelp = false
             showSettings -> showSettings = false
-            mode == MeterMode.Gen -> selectMode(MeterMode.Scope)
+            mode != MeterMode.Scope -> selectMode(MeterMode.Scope)
             notesOn -> notesOn = false
             backOn -> backOn = false
             else -> quit()
@@ -439,17 +439,17 @@ fun PanelApp() {
             Column(Modifier.fillMaxSize().then(scroll), verticalArrangement = Arrangement.spacedBy(PanelGap)) {
                 PanelHeader(
                     state, testOn, mode, notesOn, mode == MeterMode.Scope,
-                    { openNotes() }, { showHelp = true }, quit,
+                    { openNotes() }, { showSettings = true }, { showHelp = true }, quit,
                 )
                 when (mode) {
                     MeterMode.Dmm -> PanelDmm(
-                        state.instrument, commands,
+                        state.instrument?.takeIf { it.mode == MeterMode.Dmm }, commands,
                         state.message ?: state.notice,
                         { selectMode(MeterMode.Scope) },
                         Modifier.weight(1f),
                     )
                     MeterMode.Gen -> PanelGenerator(
-                        state.instrument?.gen, testOn, coupledChannels,
+                        state.instrument?.takeIf { it.mode == MeterMode.Gen }?.gen, testOn, coupledChannels,
                         state.message ?: state.notice, commands,
                         onCouple = { channel, on ->
                             coupledChannels =
@@ -560,7 +560,7 @@ fun PanelApp() {
         }
 
         if (showHelp) {
-            PanelHelp { showHelp = false }
+            PanelHelp(mode) { showHelp = false }
         }
 
         if (showSettings) {

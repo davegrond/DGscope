@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -56,6 +57,7 @@ internal fun PanelControlKey(
     badge: String? = null,
     autoscale: Boolean = false,
     inset: Dp = 0.dp,
+    enabled: Boolean = true,
 ) {
     val haptic = LocalHapticFeedback.current
     val interactions = remember { MutableInteractionSource() }
@@ -78,11 +80,13 @@ internal fun PanelControlKey(
 
     Box(
         modifier
+            .then(if (enabled) Modifier else Modifier.alpha(0.44f))
             .semantics {
                 contentDescription = description
                 if (active) selected = true
             }
             .clickable(
+                enabled = enabled,
                 interactionSource = interactions,
                 indication = null,
                 role = Role.Button,

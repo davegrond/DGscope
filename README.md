@@ -31,11 +31,17 @@ The scope, overview and analysis plots share a recessed display. The channel, ti
 
 These screenshots show the English interface with example measurements. The app also includes a Dutch interface. [Browse the Dutch screenshots](docs/beta/nl)
 
-**Phone app** · The Android app turns the phone into the front of the meter in portrait: the screen, four knobs, three rows of keys and the Vpp, RMS and FREQ readouts of the chosen channel. Every label is in English. The knob pointers carry the colour of what they change: pink for V/div, yellow for CH1, blue for CH2, white for time and orange for the trigger. A tap on a knob steps one place and a short drag turns it step by step; the whole label area answers. A tap on the left or right half of the screen steps the time base, and a tap above or below the middle steps the V/div of the chosen channel. It remembers the PC and scans the QR code. When the saved PC does not answer at start, or the link drops while the app is open, the app shows its own meter (VIRTUAL) and checks the address every five seconds; it switches back as soon as the PC answers. The generator screen keeps a small preview on top and puts the waveform, frequency, duty, output and probe keys in fixed cards below, so a key stays in its place when a setting changes. The wide landscape app was dropped in 1.40, so a release carries one APK.
+**Phone app** · The Android app turns your phone into a portrait front panel. The scope, multimeter and generator share a recessed screen, illuminated keys and a strip of digital readouts. Tap **GEN** or **DMM** to switch instruments. Tap **SCOPE** or use Android Back to return. The help key opens the controls for the instrument in use.
+
+- **Oscilloscope.** Both channels have Vpp, RMS and frequency readouts. Tap the left or right side of a dial to step it, or drag vertically to turn it. On the plot, tap left or right for the time base and above or below the centre for the selected channel’s V/div.
+- **Multimeter.** All 13 functions are one tap away. The trend, minimum, average and maximum use the last 180 valid readings. HOLD pauses the graph. Changing function or switching REL starts a fresh series.
+- **Generator.** Choose from six waveforms and preview two cycles. Adjust frequency and square-wave duty with the dials or the separate − and + keys. The output indicator follows the meter. In VIRTUAL mode, connect CH1 or CH2 to view the generated signal on the scope.
+
+Scan the QR code to save the PC address. If the PC is unavailable at startup or the link drops, the app switches to its own VIRTUAL meter and checks for the PC every five seconds. It reconnects automatically when the PC answers.
 
 The app plays a short tube effect when it starts and when it closes: a dot becomes a line, the line opens into the picture, and on the way out it falls back to a line and a dot. The chalk key (✎) stops the meter and opens a white chalk layer over the plot, with an eraser, a clear key and a done key.
 
-**Settings and themes** · **SETTINGS** opens one screen with the colour theme, the brightness of the grid and the axis, the link and the version. Five themes ship with the app: Night (the default), Amber, Green, Ocean and Mono. The chosen theme repaints the whole screen and stays after a restart. The grid and the X and Y axis have their own brightness, from 50% to 250% in steps of ten; the default is 130%. The screen is a list of blocks, so more settings fit later.
+**Settings and themes** · **SETTINGS** opens one screen with the colour theme, the brightness of the grid and the axis, the link and the version. Choose from eight themes. Night is the default, alongside Amber, Green, Ocean and Mono. OLED combines a black background with mint and cyan, Plum uses violet highlights and Ember adds warm coral accents. The chosen theme repaints the whole screen and stays after a restart. The grid and the X and Y axis have their own brightness, from 50% to 250% in steps of ten; the default is 130%. The screen is a list of blocks, so more settings fit later.
 
 <table>
 <tr>
@@ -44,7 +50,15 @@ The app plays a short tube effect when it starts and when it closes: a dot becom
 </tr>
 <tr>
 <td width="50%"><a href="docs/beta/android-panel.png"><img src="docs/beta/android-panel.png" width="320" alt="The panel app: a screen, four knobs, the keys and the readouts"></a></td>
-<td width="50%"><a href="docs/beta/android-settings.png"><img src="docs/beta/android-settings.png" width="320" alt="The settings screen with five colour themes, the grid and axis brightness, the link and the version"></a></td>
+<td width="50%"><a href="docs/beta/android-settings.png"><img src="docs/beta/android-settings.png" width="320" alt="The settings screen with eight colour themes, the grid and axis brightness, the link and the version"></a></td>
+</tr>
+<tr>
+<th>Android multimeter</th>
+<th>Android generator</th>
+</tr>
+<tr>
+<td><a href="docs/beta/android-dmm.png"><img src="docs/beta/android-dmm.png" width="320" alt="AC voltage with a held trend and all thirteen multimeter functions"></a></td>
+<td><a href="docs/beta/android-generator.png"><img src="docs/beta/android-generator.png" width="320" alt="Square-wave preview with two dials, output and virtual probes"></a></td>
 </tr>
 </table>
 

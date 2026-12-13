@@ -24,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -90,15 +92,15 @@ fun PanelSettings(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                // Theme: five sets, the one in use marked.
                 Block("THEME") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Palettes.forEachIndexed { index, palette ->
-                            ThemeSwatch(
-                                palette,
-                                index == ScopeColors.selected,
-                                Modifier.weight(1f),
-                            ) { onTheme(index) }
+                    for (indices in Palettes.indices.chunked(4)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for (index in indices) {
+                                ThemeSwatch(Palettes[index], index == ScopeColors.selected, Modifier.weight(1f)) {
+                                    onTheme(index)
+                                }
+                            }
+                            repeat(4 - indices.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
@@ -298,8 +300,9 @@ private fun ThemeSwatch(
                 if (selected) palette.channel1 else palette.panelEdge,
                 RoundedCornerShape(6.dp),
             )
+            .semantics { this.selected = selected }
             .clickable(onClick = onPick)
-            .padding(6.dp),
+            .padding(7.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {

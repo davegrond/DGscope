@@ -132,7 +132,7 @@ fun PanelKeyCards(
 }
 
 @Composable
-private fun KeyCard(
+internal fun KeyCard(
     title: String,
     modifier: Modifier,
     content: @Composable ColumnScope.() -> Unit,
@@ -150,12 +150,12 @@ private fun KeyCard(
 }
 
 @Composable
-private fun ColumnScope.KeyRow(content: @Composable RowScope.() -> Unit) {
+internal fun ColumnScope.KeyRow(content: @Composable RowScope.() -> Unit) {
     Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(PanelGap), content = content)
 }
 
 @Composable
-private fun RowScope.Key(
+internal fun RowScope.Key(
     description: String,
     icon: Glyph? = null,
     label: String = description,
@@ -165,11 +165,12 @@ private fun RowScope.Key(
     badge: String? = null,
     channel: Boolean = false,
     autoscale: Boolean = false,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     PanelControlKey(
         description, onClick, Modifier.weight(1f).fillMaxHeight(),
         icon = icon, label = label, active = active, accent = accent,
-        symbol = symbol, badge = badge, channel = channel, autoscale = autoscale,
+        symbol = symbol, badge = badge, channel = channel, autoscale = autoscale, enabled = enabled,
     )
 }

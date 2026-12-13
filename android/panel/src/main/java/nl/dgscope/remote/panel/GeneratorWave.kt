@@ -14,12 +14,12 @@ val GeneratorShapes = listOf("SIN", "SQU", "TRI", "HALF", "POS", "RAMP")
  */
 fun generatorWave(shape: String?, duty: Double, phase: Double): Double {
     val p = ((phase % 1.0) + 1.0) % 1.0
-    val share = (duty / 100.0).coerceIn(0.01, 0.99)
+    val share = (duty / 100.0).coerceIn(0.0, 1.0)
     return when (shape) {
         "SQU" -> if (p < share) 1.0 else 0.0
         "TRI" -> 1.0 - abs(2.0 * p - 1.0)
         "HALF" -> maxOf(0.0, sin(2.0 * PI * p))
-        "POS" -> 0.5 + 0.5 * sin(2.0 * PI * p)
+        "POS" -> sin(PI * p)
         "RAMP" -> p
         else -> 0.5 + 0.5 * sin(2.0 * PI * p)
     }

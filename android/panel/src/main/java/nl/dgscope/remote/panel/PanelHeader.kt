@@ -34,6 +34,7 @@ fun PanelHeader(
     notesOn: Boolean,
     notesEnabled: Boolean,
     onNotes: () -> Unit,
+    onSettings: () -> Unit,
     onHelp: () -> Unit,
     onPower: () -> Unit,
 ) {
@@ -80,6 +81,8 @@ fun PanelHeader(
             val target = Modifier.size(48.dp)
             if (notesEnabled) {
                 PanelControlKey("NOTES", onNotes, target, icon = PanelIcons.Notes, label = null, active = notesOn, inset = 4.dp)
+            } else {
+                PanelControlKey("SETTINGS", onSettings, target, icon = PanelIcons.Settings, label = null, inset = 4.dp)
             }
             PanelControlKey("HELP", onHelp, target, icon = PanelIcons.Help, label = null, inset = 4.dp)
             PanelControlKey("POWER", onPower, target, icon = PanelIcons.Power, label = null, inset = 4.dp)

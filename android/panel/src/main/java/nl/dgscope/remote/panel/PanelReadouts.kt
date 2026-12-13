@@ -136,7 +136,7 @@ private fun ScopeStatus(state: RemoteState, rate: FrameRate) {
     }
 }
 
-private fun Modifier.scopeStrip() = background(Brush.verticalGradient(listOf(
+internal fun Modifier.scopeStrip() = background(Brush.verticalGradient(listOf(
     lerp(ScopeColors.Panel, ScopeColors.Background, 0.16f),
     lerp(ScopeColors.Panel, ScopeColors.Background, 0.50f),
 )))
@@ -145,7 +145,7 @@ private fun rateText(value: Double): String =
     if (!value.isFinite()) "–" else String.format(Locale.US, "%.1f fps", value)
 
 @Composable
-private fun StripText(text: String, ink: Color = ScopeColors.TextDim) {
+internal fun StripText(text: String, ink: Color = ScopeColors.TextDim) {
     Text(
         text, color = ink, fontSize = 9.sp, lineHeight = 11.sp, fontFamily = PanelMono,
         maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,

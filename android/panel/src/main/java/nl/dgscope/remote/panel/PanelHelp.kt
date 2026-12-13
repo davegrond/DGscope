@@ -24,9 +24,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import nl.dgscope.remote.MeterMode
 import nl.dgscope.remote.ScopeColors
 import nl.dgscope.remote.ScopeKey
 
@@ -129,7 +131,7 @@ private val helpGroups = listOf(
 
 /** The help page: every key and knob per section, with one line on its use. */
 @Composable
-fun PanelHelp(onClose: () -> Unit) {
+fun PanelHelp(mode: MeterMode, onClose: () -> Unit) {
     val blank = remember { MutableInteractionSource() }
     Column(
         Modifier
@@ -161,6 +163,23 @@ fun PanelHelp(onClose: () -> Unit) {
             Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            if (mode != MeterMode.Scope) {
+                val back = HelpEntry("SCOPE", stringResource(R.string.instrument_help_scope), PanelIcons.Scope)
+                if (mode == MeterMode.Dmm) {
+                    HelpCard(HelpGroup("MULTIMETER", listOf(
+                        HelpEntry("TREND", stringResource(R.string.meter_help_trend), PanelIcons.Dmm),
+                        HelpEntry("AUTO / HOLD / REL", stringResource(R.string.meter_help_flags), PanelIcons.Hold),
+                        back,
+                    )))
+                } else {
+                    HelpCard(HelpGroup("GENERATOR", listOf(
+                        HelpEntry("FREQUENCY / DUTY", stringResource(R.string.gen_help_dials), PanelIcons.Knob),
+                        HelpEntry("OUTPUT", stringResource(R.string.gen_help_preview), PanelIcons.Power),
+                        HelpEntry("VIRTUAL PROBE", stringResource(R.string.gen_help_virtual), PanelIcons.Virtual),
+                        back,
+                    )))
+                }
+            }
             for (group in helpGroups)
                 HelpCard(group)
         }

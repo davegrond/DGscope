@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="meter_voltage">VOLTAGE</string>
+    <string name="meter_current">CURRENT</string>
+    <string name="meter_components">COMPONENTS AND TEMPERATURE</string>
+    <string name="meter_measure">MEASURE</string>
+    <string name="meter_mean">AVG</string>
+    <string name="gen_shape">WAVEFORM</string>
+    <string name="gen_period">PERIOD</string>
+    <string name="gen_width">PULSE WIDTH</string>
+    <string name="gen_scale">TIME/DIV</string>
+    <string name="meter_help_trend">The graph and MIN, AVG and MAX use the last 180 valid readings. Changing the function starts a new graph.</string>
+    <string name="meter_help_flags">AUTO selects the range automatically. HOLD pauses the reading and graph. REL measures the difference from a reference.</string>
+    <string name="gen_help_dials">Tap − or +, tap either side of the dial or slide up and down. DUTY adjusts the square wave only.</string>
+    <string name="gen_help_preview">The preview shows two cycles even when the output is off. Use OUTPUT to switch the signal on or off.</string>
+    <string name="gen_help_virtual">In VIRTUAL, tap CH1 or CH2 to connect that probe to the generator. Tap again to disconnect.</string>
+    <string name="instrument_help_scope">Tap SCOPE or use Android Back to return to the oscilloscope.</string>
+</resources>

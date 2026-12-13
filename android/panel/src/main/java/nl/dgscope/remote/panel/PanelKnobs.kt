@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -40,6 +41,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -82,7 +84,7 @@ fun PanelKnobs(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PanelKnob("V/DIV", compactPanelReading(channel?.vdiv, "V"),
-            ladderFraction(VdivLadder, channel?.vdiv), ScopeColors.Vdiv, onVdiv)
+            ladderFraction(VdivLadder, channel?.vdiv), ScopeColors.Vdiv, onStep = onVdiv)
         val divisions = channel?.takeIf { it.vdiv > 0.0 }?.let { it.offset / it.vdiv }
         PanelKnob("POSITION", formatDivisions(divisions), levelFraction(channel?.offset, channel?.vdiv), channelColor) { step ->
             commands.command(
@@ -92,7 +94,7 @@ fun PanelKnobs(
             )
         }
         PanelKnob("TIME/DIV", compactPanelReading(settings?.timebase, "s"),
-            ladderFraction(TimeLadder, settings?.timebase), ScopeColors.Time, onTime)
+            ladderFraction(TimeLadder, settings?.timebase), ScopeColors.Time, onStep = onTime)
         PanelKnob("TRIGGER", compactPanelReading(settings?.trigger?.level, "V"),
             levelFraction(settings?.trigger?.level, sourceChannel?.vdiv ?: 0.5), ScopeColors.Trigger) { step ->
             commands.command(
@@ -104,7 +106,10 @@ fun PanelKnobs(
 }
 
 @Composable
-private fun RowScope.PanelKnob(label: String, value: String, fraction: Float, accent: Color, onStep: (Int) -> Unit) {
+internal fun RowScope.PanelKnob(
+    label: String, value: String, fraction: Float, accent: Color,
+    enabled: Boolean = true, onStep: (Int) -> Unit,
+) {
     val haptic = LocalHapticFeedback.current
     val current = rememberUpdatedState(onStep)
     val angle = -135f + 270f * fraction.coerceIn(0f, 1f)
@@ -118,15 +123,17 @@ private fun RowScope.PanelKnob(label: String, value: String, fraction: Float, ac
         Modifier
             .weight(1f)
             .fillMaxHeight()
+            .then(if (enabled) Modifier else Modifier.alpha(0.44f))
             .semantics(mergeDescendants = true) {
                 contentDescription = label
                 stateDescription = value
-                customActions = listOf(
+                if (!enabled) disabled() else customActions = listOf(
                     CustomAccessibilityAction("Decrease") { step(-1); true },
                     CustomAccessibilityAction("Increase") { step(1); true },
                 )
             }
-            .pointerInput(Unit) {
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
                 val stepPx = 12.dp.toPx()
                 awaitEachGesture {
                     val down = awaitFirstDown()
@@ -208,7 +215,7 @@ private fun RowScope.PanelKnob(label: String, value: String, fraction: Float, ac
     }
 }
 
-private fun ladderFraction(ladder: List<Double>, value: Double?): Float {
+internal fun ladderFraction(ladder: List<Double>, value: Double?): Float {
     if (value == null || ladder.isEmpty()) return 0.5f
     val index = ladder.indices.minByOrNull { kotlin.math.abs(ladder[it] - value) } ?: 0
     return index.toFloat() / (ladder.size - 1).coerceAtLeast(1)

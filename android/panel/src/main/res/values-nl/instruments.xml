@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="meter_voltage">SPANNING</string>
+    <string name="meter_current">STROOM</string>
+    <string name="meter_components">COMPONENTEN EN TEMPERATUUR</string>
+    <string name="meter_measure">METING</string>
+    <string name="meter_mean">GEM</string>
+    <string name="gen_shape">GOLFVORM</string>
+    <string name="gen_period">PERIODE</string>
+    <string name="gen_width">PULSBREEDTE</string>
+    <string name="gen_scale">TIJD/DIV</string>
+    <string name="meter_help_trend">De grafiek en MIN, GEM en MAX gebruiken de laatste 180 geldige metingen. Bij een andere meetfunctie begint een nieuwe grafiek.</string>
+    <string name="meter_help_flags">AUTO kiest het bereik automatisch. HOLD pauzeert de uitlezing en grafiek. REL meet het verschil met een referentie.</string>
+    <string name="gen_help_dials">Tik op − of +, tik links of rechts op de knop of sleep omhoog en omlaag. DUTY regelt de pulsbreedte van de blokgolf.</string>
+    <string name="gen_help_preview">Het voorbeeld toont twee perioden, ook als de uitgang uit staat. Schakel het signaal aan of uit met OUTPUT.</string>
+    <string name="gen_help_virtual">Tik in VIRTUAL op CH1 of CH2 om dat kanaal met de generator te verbinden. Tik nogmaals om los te koppelen.</string>
+    <string name="instrument_help_scope">Tik op SCOPE of gebruik de terugknop van Android om naar de oscilloscoop te gaan.</string>
+</resources>

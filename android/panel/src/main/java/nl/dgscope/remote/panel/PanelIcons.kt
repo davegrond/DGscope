@@ -44,6 +44,35 @@ private fun arc(cx: Float, cy: Float, r: Float, from: Float, to: Float, steps: I
  * 16 grid, no fill and round ends, so both apps look like one product.
  */
 object PanelIcons {
+    val Scope: Glyph = listOf(
+        line(1f, 3f, 15f, 3f, 15f, 13f, 1f, 13f, 1f, 3f),
+        wave(3f, 13f, 8f, 2.5f, 1f),
+    )
+    val Dc: Glyph = listOf(
+        line(2f, 6f, 14f, 6f), line(2f, 10f, 4f, 10f),
+        line(7f, 10f, 9f, 10f), line(12f, 10f, 14f, 10f),
+    )
+    val Ac: Glyph = listOf(wave(1f, 15f, 8f, 4f, 1f))
+    val Ohm: Glyph = listOf(
+        line(2f, 13f, 6f, 13f), arc(8f, 8f, 5.3f, 112f, 428f), line(10f, 13f, 14f, 13f),
+    )
+    val Continuity: Glyph = listOf(
+        circle(3f, 8f, 0.6f), arc(3f, 8f, 4f, -40f, 40f),
+        arc(3f, 8f, 7f, -40f, 40f), arc(3f, 8f, 10f, -40f, 40f),
+    )
+    val Diode: Glyph = listOf(
+        line(1f, 8f, 5f, 8f), line(5f, 4f, 11f, 8f, 5f, 12f, 5f, 4f),
+        line(11f, 4f, 11f, 12f), line(11f, 8f, 15f, 8f),
+    )
+    val Capacitor: Glyph = listOf(
+        line(1f, 8f, 6f, 8f), line(6f, 3f, 6f, 13f),
+        line(10f, 3f, 10f, 13f), line(10f, 8f, 15f, 8f),
+    )
+    val Hold: Glyph = listOf(line(5f, 3f, 5f, 13f), line(11f, 3f, 11f, 13f))
+    val Relative: Glyph = listOf(line(8f, 2f, 14f, 13f, 2f, 13f, 8f, 2f))
+    val Plus: Glyph = listOf(line(3f, 8f, 13f, 8f), line(8f, 3f, 8f, 13f))
+    val Minus: Glyph = listOf(line(3f, 8f, 13f, 8f))
+
     val Settings: Glyph = listOf(
         line(2f, 4f, 14f, 4f),
         line(2f, 8f, 14f, 8f),
