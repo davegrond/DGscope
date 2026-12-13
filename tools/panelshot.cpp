@@ -116,6 +116,8 @@ int main(int argc, char **argv)
     theme::apply(themeNames().value(themeName, theme::saved()));
 
     ControlDock dock;
+    // This channel preview runs without MainWindow and its trigger controls.
+    dock.setTriggerCardVisible(false);
     dock.setObjectName(QStringLiteral("controlDock"));
     dock.setProperty("frontPanel", true);
     dock.setAttribute(Qt::WA_DontShowOnScreen, true);

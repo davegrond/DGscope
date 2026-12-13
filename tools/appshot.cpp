@@ -194,12 +194,16 @@ int main(int argc, char **argv)
     const QCommandLineOption heightOption({QStringLiteral("H"), QStringLiteral("height")},
                                           QStringLiteral("Window height in pixels."),
                                           QStringLiteral("px"), QStringLiteral("960"));
+    const QCommandLineOption cardsOption({QStringLiteral("cards")},
+        QStringLiteral("Capture just the time base and trigger cards."));
+    const QCommandLineOption triggerOption({QStringLiteral("trigger-settings")},
+        QStringLiteral("Show the advanced trigger controls."));
     const QCommandLineOption logicOption({QStringLiteral("logic")},
         QStringLiteral("Show the logic-level badges: a 3.3 V square on CH1 and a 1.8 V square on CH2, at different frequencies."));
     const QCommandLineOption rippleOption({QStringLiteral("ripple")},
         QStringLiteral("Show the ripple overlay: a 100 mV ripple on a 5 V rail with its Vpp badge."));
     parser.addOptions({out, off, themeOption, languageOption, widthOption, heightOption, virtualOption,
-                       logicOption, rippleOption});
+                       logicOption, rippleOption, triggerOption, cardsOption});
     parser.process(app);
 
     language::EnglishTranslator english;
@@ -324,6 +328,12 @@ int main(int argc, char **argv)
     dock->setOnline(true);
     dock->setState(simulatedState(rippleShot ? QStringList{QStringLiteral("2")} : offChannels,
                                  dockScal, dockOffs, rippleShot));
+    if (parser.isSet(triggerOption)) {
+        auto *config = window.findChild<QPushButton *>(QStringLiteral("triggerTypeButton"));
+        if (!config)
+            return 2;
+        config->click();
+    }
     horiz->setOnline(true);
     horiz->setHoriz(0.0005, 0.0);
     horiz->setRecordDepth(65536, 2);
@@ -381,7 +391,18 @@ int main(int argc, char **argv)
 
     const QString file = parser.value(out);
     QDir().mkpath(QFileInfo(file).absolutePath());
-    const QImage image = window.grab().toImage();
+    QRect capture = window.rect();
+    if (parser.isSet(cardsOption)) {
+        auto *time = window.findChild<HorizBar *>();
+        auto *trigger = window.findChild<QWidget *>(QStringLiteral("frontTriggerCard"));
+        if (!time || !trigger)
+            return 2;
+        const auto bounds = [&window](QWidget *card) {
+            return QRect(card->mapTo(&window, QPoint()), card->size());
+        };
+        capture = bounds(time).united(bounds(trigger)).adjusted(-6, -4, 6, 4);
+    }
+    const QImage image = window.grab(capture).toImage();
     if (!image.save(file, "PNG")) {
         std::fprintf(stderr, "appshot: cannot write %s\n", qPrintable(file));
         return 2;

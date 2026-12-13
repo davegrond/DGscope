@@ -25,6 +25,7 @@
 #include "core/eyediagram.h"
 #include "core/audiotracer.h"
 #include "ui/connectioncheckdialog.h"
+#include "ui/controldock.h"
 #include "core/firmwaredrive.h"
 #include "core/openoscimage.h"
 #include "ui/feedbackdialog.h"
@@ -1152,14 +1153,51 @@ void checkFunctionPanels()
     auto *time = window.findChild<QWidget *>(QStringLiteral("horiz"));
     auto *dial = window.findChild<QWidget *>(QStringLiteral("scopeScaleDial1"));
     require(audio && system && time && dial, "the responsive control stack is present");
+    auto *dock = window.findChild<ControlDock *>();
+    auto *trigger = window.findChild<QWidget *>(QStringLiteral("frontTriggerCard"));
+    auto *probe = window.findChild<QComboBox *>(QStringLiteral("scopeProbe1"));
+    auto *buffer = window.findChild<QComboBox *>(QStringLiteral("recordDepth"));
+    auto *roll = window.findChild<QPushButton *>(QStringLiteral("scopeRoll"));
+    auto *center = window.findChild<QPushButton *>(QStringLiteral("scopeTimeCenter"));
+    auto *config = window.findChild<QPushButton *>(QStringLiteral("triggerTypeButton"));
+    auto *zero = window.findChild<QPushButton *>(QStringLiteral("triggerZeroButton"));
+    auto *field = window.findChild<QComboBox *>(QStringLiteral("advancedTriggerField"));
+    auto *value = window.findChild<QComboBox *>(QStringLiteral("advancedTriggerValue"));
+    require(dock && trigger && probe && buffer && roll && center && config && zero && field && value,
+            "the time base and both trigger views have their controls");
+    const auto bounds = [dock](QWidget *w) { return QRect(w->mapTo(dock, QPoint()), w->size()); };
     const int compactHeight = window.minimumHeight();
     for (int height : {compactHeight, 1200, compactHeight}) {
         window.resize(window.width(), height);
         QApplication::processEvents();
+        // Crossing the dial size threshold posts a second layout request.
+        QApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
         require(audio->height() == theme::kScopeDisplayHeight && system->height() < 150
                     && time->height() < 200, "the audio LCD and controls stay bounded on a tall display");
         require(dial->width() == (height == 1200 ? 60 : 56),
                 "dials expand and return to compact size when the window shrinks");
+        const QRect channel = bounds(dial->parentWidget());
+        require(qAbs(bounds(time).height() - channel.height()) <= 3,
+                "time base and channel cards share the same two-row height");
+        const int right = bounds(roll).right();
+        require(bounds(buffer).right() == bounds(probe).right()
+                    && right == bounds(center).right() && right == bounds(config).right()
+                    && right == bounds(zero).right()
+                    && bounds(trigger).right() - right >= theme::kScopeCardMargins.right()
+                    && bounds(config).top() - bounds(trigger).top() >= theme::kScopeCardMargins.top(),
+                "time and trigger actions align with an inset from the frame");
+        const QRect before = bounds(config);
+        const QRect level = bounds(zero);
+        dock->showTriggerSettings(true);
+        QApplication::processEvents();
+        require(field->isVisible() && value->isVisible() && bounds(config) == before && bounds(zero) == level
+                    && bounds(trigger).contains(bounds(field)) && bounds(trigger).contains(bounds(value))
+                    && !bounds(field).intersects(before),
+                "advanced settings fit the card without shifting the reset or back button");
+        dock->showTriggerSettings(false);
+        QApplication::processEvents();
+        require(!field->isVisible() && !value->isVisible() && bounds(config) == before,
+                "returning from trigger settings restores the same layout");
     }
     window.resize(1600, 960);
     QApplication::processEvents();

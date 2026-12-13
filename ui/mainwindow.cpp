@@ -61,7 +61,6 @@
 #include <QFileDialog>
 #include <QFontMetrics>
 #include <QButtonGroup>
-#include <QFormLayout>
 #include <QStackedWidget>
 #include <QSplitter>
 #include <QActionGroup>
@@ -1503,11 +1502,11 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     levelValue->setAlignment(Qt::AlignCenter);
     triggerGrid->addWidget(levelValue, 0, 2, Qt::AlignLeft);
     auto *triggerActions = new QHBoxLayout;
-    triggerActions->setContentsMargins(0, 2, 0, 0);
-    triggerActions->setSpacing(theme::kScopeCardSpacing - 1);
+    triggerGrid->addWidget(new QLabel(tr("Acties"), triggerControls), 1, 1);
+    triggerActions->setSpacing(theme::kScopeButtonGroupGap);
     for (auto *button : {m_force, stableTrigger})
         triggerActions->addWidget(button);
-    triggerGrid->addLayout(triggerActions, 1, 2);
+    triggerGrid->addLayout(triggerActions, 1, 2, 1, 2);
     m_controls->addTriggerControls(triggerControls, triggerActions);
     const auto dialSteps = [](ScopeDial *dial, std::function<void(int)> step) {
         QObject::connect(dial, &QDial::valueChanged, dial,
@@ -2303,35 +2302,29 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         }
     });
     connect(m_pump, &FramePump::reply, this, &MainWindow::onPumpReply);
-    auto *triggerSettings = section(QString());
-    triggerSettings->setObjectName(QString());
-    triggerSettings->layout()->setContentsMargins(0, 0, 0, 0);
-    auto *form = new QFormLayout;
-    form->setHorizontalSpacing(5);
-    form->setVerticalSpacing(4);
+    auto *triggerSettings = new QWidget(m_controls);
     auto *field = new QComboBox(triggerSettings);
     field->setObjectName(QStringLiteral("advancedTriggerField"));
+    field->setAccessibleName(tr("Instelling"));
+    field->setToolTip(tr("Instelling"));
     auto *value = new QComboBox(triggerSettings);
     value->setObjectName(QStringLiteral("advancedTriggerValue"));
+    value->setAccessibleName(tr("Waarde"));
+    value->setToolTip(tr("Waarde"));
     auto *save = new QPushButton(triggerSettings);
     setScopeIconButton(save, tr("Toepassen"), scopeIcon({{{3,8},{7,12},{13,4}}}));
     save->setProperty("mainAction", true);
     auto *status = new QLabel(triggerSettings);
-    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    form->addRow(tr("Instelling"), field);
-    form->addRow(tr("Waarde"), value);
-    save->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
-    field->setFixedHeight(21);
-    value->setFixedHeight(21);
     status->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    auto *actionsRow = new QHBoxLayout;
-    actionsRow->setSpacing(4);
+    auto *actionsRow = new QHBoxLayout(triggerSettings);
+    actionsRow->setContentsMargins(0, 0, 0, 0);
+    actionsRow->setSpacing(theme::kScopeCardSpacing);
     actionsRow->addWidget(status, 1);
+    value->setFixedSize(3 * theme::kScopeButtonWidth + 2 * theme::kScopeCardSpacing,
+                        theme::kScopeButtonHeight);
+    actionsRow->addWidget(value);
     actionsRow->addWidget(save);
-    auto *triggerSettingsLayout = qobject_cast<QVBoxLayout *>(triggerSettings->layout());
-    triggerSettingsLayout->addLayout(form);
-    triggerSettingsLayout->addLayout(actionsRow);
-    m_controls->addTriggerSettings(triggerSettings);
+    m_controls->addTriggerSettings(field, triggerSettings);
     const auto add = [field](const QString &label, const char *path, const char *options = "") {
         field->addItem(label, QString::fromLatin1(path));
         field->setItemData(field->count() - 1,

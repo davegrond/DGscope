@@ -27,7 +27,7 @@ public:
     explicit ControlDock(QWidget *parent = nullptr);
     void setFrontSections(QWidget *acquisition, QWidget *horizontal);
     void addTriggerControls(QWidget *controls, QHBoxLayout *actions);
-    void addTriggerSettings(QWidget *page);
+    void addTriggerSettings(QComboBox *field, QWidget *page);
     void showTriggerSettings(bool advanced);
     bool triggerSettingsShown() const;
     void setTriggerCardVisible(bool visible);
@@ -108,6 +108,7 @@ private:
     QPushButton *m_triggerType = nullptr;
     QPushButton *m_triggerZero = nullptr;
     QPushButton *m_triggerAlign = nullptr;
+    QStackedWidget *m_triggerHeader = nullptr;
     QStackedWidget *m_triggerCard = nullptr;
     QVBoxLayout *m_frontLayout = nullptr;
     QWidget *m_sumBox = nullptr;
