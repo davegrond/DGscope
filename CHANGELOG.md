@@ -1,5 +1,13 @@
 # Changelog
 
+## DGscope 1.85 – 2026-12-13
+
+The Android panel fills the whole screen in immersive mode. The status bar
+stays hidden, the camera cutout gets no empty strip, and the panel face runs to
+the top edge. The scope uses that room for one more pixel per vertical
+division, so the volts/div grid is slightly taller while the measurements
+still fit without scrolling.
+
 ## DGscope 1.84 – 2026-12-13
 
 The Android panel now uses the whole screen. The empty strip of the status bar
