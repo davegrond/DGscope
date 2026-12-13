@@ -61,6 +61,9 @@ fun PanelApp() {
     var mathKind by remember { mutableStateOf(MathKind.Sum) }
     var fftDb by remember { mutableStateOf(true) }
     var testOn by remember { mutableStateOf(false) }
+    // True when VIRTUAL was chosen because the saved server did not answer.
+    // Only then does the app switch back on its own.
+    var autoVirtual by remember { mutableStateOf(false) }
     var coupledChannels by remember { mutableStateOf(emptySet<Int>()) }
     var localMode by remember { mutableStateOf<MeterMode?>(null) }
     var persistOn by remember { mutableStateOf(false) }
@@ -137,6 +140,28 @@ fun PanelApp() {
     }
 
     val inBackground = rememberPanelLink(client, host, testOn, rate)
+    val backgroundNow = rememberUpdatedState(inBackground)
+
+    // A saved server that does not answer leaves the screen empty. The app
+    // then runs its own meter and keeps asking for the server; the moment it
+    // answers, VIRTUAL goes off and the link returns.
+    LaunchedEffect(host) {
+        if (host.isEmpty()) return@LaunchedEffect
+        delay(6000)
+        if (!state.connected && !testOn) {
+            testOn = true
+            autoVirtual = true
+            state.notice = "No link. VIRTUAL is on; looking for the server."
+        }
+        while (autoVirtual) {
+            delay(5000)
+            if (autoVirtual && !backgroundNow.value && serverReachable(host)) {
+                autoVirtual = false
+                testOn = false
+                state.notice = "Link is back."
+            }
+        }
+    }
 
     LaunchedEffect(state.message) {
         if (state.message != null) {
@@ -413,7 +438,10 @@ fun PanelApp() {
                             onFft = { plotView = if (plotView == PlotView.Spectrum) PlotView.Time else PlotView.Spectrum },
                             onMath = { plotView = if (plotView == PlotView.Math) PlotView.Time else PlotView.Math },
                             onDmm = { selectMode(MeterMode.Dmm) },
-                            onTest = { testOn = !testOn },
+                            onTest = {
+                                testOn = !testOn
+                                autoVirtual = false
+                            },
                             onPersist = { persistOn = !persistOn },
                             onAverage = { averageCount = if (averageCount >= 64) 1 else averageCount * 4 },
                             onBack = {
@@ -441,6 +469,8 @@ fun PanelApp() {
                 onConnect = {
                     prefs.edit().putString("host", host).apply()
                     showConnect = false
+                    testOn = false
+                    autoVirtual = false
                     client.start(host)
                 },
                 onOpenScan = { showScan = true },
@@ -450,6 +480,8 @@ fun PanelApp() {
                     prefs.edit().putString("host", scanned).apply()
                     showScan = false
                     showConnect = false
+                    testOn = false
+                    autoVirtual = false
                     client.start(scanned)
                 },
                 onCloseScan = { showScan = false },

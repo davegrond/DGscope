@@ -13,9 +13,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import nl.dgscope.remote.FrameRate
 import nl.dgscope.remote.RemoteClient
+import java.net.InetSocketAddress
+import java.net.Socket
 
 /**
  * Opens the link at launch and again when the app returns, and closes it when
@@ -71,4 +75,21 @@ fun rememberPanelLink(
     }
 
     return leftApp.value
+}
+
+/**
+ * True when the address answers a TCP connect within a second. No stream is
+ * opened: this only asks whether the server is there, so the app can leave
+ * VIRTUAL the moment the PC is back.
+ */
+suspend fun serverReachable(host: String): Boolean = withContext(Dispatchers.IO) {
+    val text = host.trim().removePrefix("http://").removePrefix("https://").trimEnd('/')
+    if (text.isEmpty()) return@withContext false
+    val withPort = text.count { it == ':' } == 1
+    val name = if (withPort) text.substringBeforeLast(':') else text
+    val port = if (withPort) text.substringAfterLast(':').toIntOrNull() ?: 8731 else 8731
+    if (name.isEmpty() || port !in 1..65535) return@withContext false
+    runCatching {
+        Socket().use { socket -> socket.connect(InetSocketAddress(name, port), 1000) }
+    }.isSuccess
 }
