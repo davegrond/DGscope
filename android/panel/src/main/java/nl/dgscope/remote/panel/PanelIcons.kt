@@ -1,7 +1,6 @@
 package nl.dgscope.remote.panel
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -12,8 +11,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import nl.dgscope.remote.ScopeColors
-import nl.dgscope.remote.ScopeKey
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -77,6 +74,18 @@ object PanelIcons {
     val Power: Glyph = listOf(
         arc(8f, 9f, 5f, 300f, 600f),
         line(8f, 2f, 8f, 8f),
+    )
+
+    val Notes: Glyph = listOf(
+        line(3f, 10.5f, 10.5f, 3f, 13f, 5.5f, 5.5f, 13f, 2f, 14f, 3f, 10.5f),
+        line(8.5f, 5f, 11f, 7.5f),
+        line(3f, 10.5f, 5.5f, 13f),
+    )
+
+    val Help: Glyph = listOf(
+        circle(8f, 8f, 6f),
+        line(5.9f, 6f, 6.4f, 4.7f, 8.1f, 4.3f, 9.6f, 4.8f, 10f, 6.2f, 8f, 8.2f, 8f, 9.1f),
+        circle(8f, 11.4f, 0.3f),
     )
 
     val Single: Glyph = listOf(line(2f, 11f, 5f, 11f, 5f, 5f, 11f, 5f, 11f, 11f, 14f, 11f))
@@ -248,34 +257,4 @@ fun PanelGlyph(
             )
         }
     }
-}
-
-/** One key with a drawn icon. The description stays available to TalkBack. */
-@Composable
-fun PanelIconKey(
-    icon: Glyph,
-    description: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    active: Boolean = false,
-    activeColor: Color = ScopeColors.KeyOn,
-    activeText: Color = ScopeColors.KeyOnText,
-    activeEdge: Color? = null,
-    textColor: Color? = null,
-    height: Dp = 40.dp,
-    badge: String? = null,
-) {
-    ScopeKey(
-        description,
-        onClick = onClick,
-        modifier = modifier,
-        active = active,
-        activeColor = activeColor,
-        activeText = activeText,
-        activeEdge = activeEdge,
-        height = height,
-        textColor = textColor,
-        icon = { color -> PanelGlyph(icon, color, Modifier.fillMaxSize()) },
-        badge = badge,
-    )
 }

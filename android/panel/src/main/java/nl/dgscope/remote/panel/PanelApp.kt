@@ -6,13 +6,14 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,7 +36,6 @@ import nl.dgscope.remote.ScopeColors
 import nl.dgscope.remote.ScopeCommands
 import nl.dgscope.remote.TimeLadder
 import nl.dgscope.remote.VdivLadder
-import nl.dgscope.remote.formatValue
 import nl.dgscope.remote.ladderStep
 import nl.dgscope.remote.rememberCrtPower
 import org.json.JSONObject
@@ -292,26 +292,8 @@ fun PanelApp() {
 
     val place = markers
     val markerTime = place?.let { if (span > 0.0) (it.b - it.a) * span else null }
-    val deltaByChannel: Map<Int, Double?> = if (place == null) emptyMap() else mapOf(
-        1 to markerDelta(state.frame, 1, place),
-        2 to markerDelta(state.frame, 2, place),
-    )
-
-    val markerText = when {
-        place != null -> "ΔT " + formatValue(markerTime, "s") +
-            " · " + formatValue(markerTime?.takeIf { it != 0.0 }?.let { 1.0 / kotlin.math.abs(it) }, "Hz") +
-            " · ΔV CH1 " + formatValue(deltaByChannel[1], "V") +
-            " · CH2 " + formatValue(deltaByChannel[2], "V")
-        markersOn -> "A and B on the screen"
-        else -> "markers off"
-    }
-    val statusText = buildList {
-        add(
-            state.message ?: state.notice
-                ?: if (testOn) "VIRTUAL · $markerText" else markerText
-        )
-        update?.let { add("version ${it.latest} available") }
-    }.joinToString(" · ")
+    val linkNotice = state.status.takeIf { !testOn && !state.connected && it.isNotBlank() }
+    val panelNotice = state.message ?: state.notice ?: linkNotice ?: update?.let { "Version " + it.latest + " available" }
 
     // The meter picks scope, multimeter or generator. The phone follows it and
     // shows the screen that belongs to the mode; only a live scope has knobs.
@@ -427,56 +409,67 @@ fun PanelApp() {
     }
 
     CrtScreen(crt, Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().background(ScopeColors.Background).padding(bottom = 10.dp)) {
-            PanelHeader(
-                state, testOn, mode, notesOn, mode == MeterMode.Scope,
-                { openNotes() }, { showHelp = true }, quit,
-            )
-            when (mode) {
-                MeterMode.Dmm -> PanelDmm(
-                    state.instrument, commands,
-                    state.message ?: state.notice,
-                    { selectMode(MeterMode.Scope) },
-                    Modifier.weight(1f),
+        BoxWithConstraints(
+            Modifier.fillMaxSize().background(ScopeColors.Background)
+                .panelCutoutPadding()
+                .padding(3.dp).panelHousing().padding(7.dp),
+        ) {
+            val availableScreen = maxHeight - PanelHeaderHeight - PanelDialsHeight -
+                PanelKeysHeight - PanelMeasurementsHeight - PanelGap * 4
+            val minimumScreen = 190.dp
+            val compact = mode == MeterMode.Scope && availableScreen < minimumScreen
+            val scroll = if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier
+            Column(Modifier.fillMaxSize().then(scroll), verticalArrangement = Arrangement.spacedBy(PanelGap)) {
+                PanelHeader(
+                    state, testOn, mode, notesOn, mode == MeterMode.Scope,
+                    { openNotes() }, { showHelp = true }, quit,
                 )
-                MeterMode.Gen -> PanelGenerator(
-                    state.instrument?.gen, testOn, coupledChannels,
-                    state.message ?: state.notice, commands,
-                    onCouple = { channel, on ->
-                        coupledChannels =
-                            if (on) coupledChannels + channel else coupledChannels - channel
-                        meter.setCoupled(channel, on)
-                        // The probe tap also chooses that channel for the scope.
-                        // V/div and position then work on the trace that follows
-                        // the generator, not on the other channel.
-                        selectedChannel = channel
-                    },
-                    onScope = { selectMode(MeterMode.Scope) },
-                    modifier = Modifier.weight(1f),
-                )
-                MeterMode.Scope -> {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                        PanelPlot(
-                            state, selectedChannel, plotView, mathKind, fftDb, place, markerTime,
-                            persistOn, averageLine, backView,
-                            onMarkers = { markers = it },
-                            onToggleFftScale = { fftDb = !fftDb },
-                            onNextMath = { mathKind = MathKind.values()[(mathKind.ordinal + 1) % MathKind.values().size] },
-                            onTimeStep = stepTime,
-                            onVdivStep = stepVdiv,
-                            onOffset = stepOffset,
-                            onBackStep = stepBack,
-                            onLive = { backOn = false },
-                            modifier = Modifier.fillMaxWidth().aspectRatio(1.25f),
-                        )
-                        if (notesOn)
-                            ChalkBoard(
-                                onDone = { notesOn = false },
-                                modifier = Modifier.fillMaxWidth().aspectRatio(1.25f),
+                when (mode) {
+                    MeterMode.Dmm -> PanelDmm(
+                        state.instrument, commands,
+                        state.message ?: state.notice,
+                        { selectMode(MeterMode.Scope) },
+                        Modifier.weight(1f),
+                    )
+                    MeterMode.Gen -> PanelGenerator(
+                        state.instrument?.gen, testOn, coupledChannels,
+                        state.message ?: state.notice, commands,
+                        onCouple = { channel, on ->
+                            coupledChannels =
+                                if (on) coupledChannels + channel else coupledChannels - channel
+                            meter.setCoupled(channel, on)
+                            // The probe tap also chooses that channel for the scope.
+                            // V/div and position then work on the trace that follows
+                            // the generator, not on the other channel.
+                            selectedChannel = channel
+                        },
+                        onScope = { selectMode(MeterMode.Scope) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    MeterMode.Scope -> {
+                        PanelScopeScreen(
+                            state, rate, plotView, span, if (notesOn) null else panelNotice,
+                            Modifier.height(availableScreen.coerceAtLeast(minimumScreen)),
+                        ) {
+                            PanelPlot(
+                                state, selectedChannel, plotView, mathKind, fftDb, place, markerTime,
+                                persistOn, averageLine, backView,
+                                onMarkers = { markers = it },
+                                onToggleFftScale = { fftDb = !fftDb },
+                                onNextMath = { mathKind = MathKind.values()[(mathKind.ordinal + 1) % MathKind.values().size] },
+                                onTimeStep = stepTime,
+                                onVdivStep = stepVdiv,
+                                onOffset = stepOffset,
+                                onBackStep = stepBack,
+                                onLive = { backOn = false },
+                                modifier = Modifier.fillMaxSize(),
                             )
-                    }
-                    PanelStrip(state, statusText, rate)
-                    Column(Modifier.weight(1f).fillMaxWidth().padding(bottom = 4.dp)) {
+                            if (notesOn)
+                                ChalkBoard(
+                                    onDone = { notesOn = false },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                        }
                         PanelKnobs(state, commands, selectedChannel, stepVdiv, stepTime)
                         PanelKeyCards(
                             state, commands, selectedChannel,
@@ -512,7 +505,6 @@ fun PanelApp() {
                             onShot = shot,
                         )
                         PanelReadings(state, selectedChannel)
-                        Spacer(Modifier.weight(1f))
                     }
                 }
             }
@@ -586,8 +578,8 @@ fun PanelApp() {
                 state = state,
                 markersOn = markersOn,
                 markerTime = markerTime,
-                delta1 = deltaByChannel[1],
-                delta2 = deltaByChannel[2],
+                delta1 = place?.let { markerDelta(state.frame, 1, it) },
+                delta2 = place?.let { markerDelta(state.frame, 2, it) },
                 onClose = { showMeasure = false },
             )
         }

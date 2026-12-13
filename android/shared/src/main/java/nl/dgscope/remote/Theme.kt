@@ -47,8 +47,32 @@ class Palette(
 
 /** The five sets that ship with the app. The first one is the default. */
 val Palettes: List<Palette> = listOf(
-    // The look of the desk scope: a black screen, yellow CH1 and teal CH2.
-    Palette(id = "night", name = "Night"),
+    // The desktop-inspired front panel: a blue-black screen and metal keys.
+    Palette(
+        id = "night",
+        name = "Night",
+        screen = Color(0xFF070F18),
+        panel = Color(0xFF1B2A36),
+        panelEdge = Color(0xFF425563),
+        frame = Color(0xFF39505E),
+        grid = Color(0xFF1D303E),
+        gridAxis = Color(0xFF425C6C),
+        text = Color(0xFFE6EEF5),
+        textDim = Color(0xFFA9BECF),
+        channel1 = Color(0xFFFFD550),
+        channel2 = Color(0xFF45DAFA),
+        time = Color(0xFFE6F4FF),
+        trigger = Color(0xFFFF9A51),
+        vdiv = Color(0xFFE498CC),
+        run = Color(0xFF67E5A5),
+        accent = Color(0xFFC4A8F4),
+        button = Color(0xFF263846),
+        buttonEdge = Color(0xFF425563),
+        key = Color(0xFF263846),
+        keyEdge = Color(0xFF506574),
+        keyPressed = Color(0xFF1D2D3A),
+        led = Color(0xFFB6E8FA),
+    ),
     Palette(
         id = "amber",
         name = "Amber",

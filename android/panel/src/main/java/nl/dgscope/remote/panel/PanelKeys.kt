@@ -1,18 +1,17 @@
 package nl.dgscope.remote.panel
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -20,15 +19,9 @@ import androidx.compose.ui.unit.sp
 import nl.dgscope.remote.RemoteState
 import nl.dgscope.remote.ScopeColors
 import nl.dgscope.remote.ScopeCommands
-import nl.dgscope.remote.ScopeKey
 import org.json.JSONObject
 
-/**
- * The keys under the knobs, in cards of related functions: the channels, the
- * acquisition keys, the trigger, the analysis keys, the screens and the display
- * keys. Every card holds one, two or three keys on a row; the card weights
- * follow the number of keys, so every key in every card is the same size.
- */
+/** All 24 instrument keys stay on the front panel, with their original actions. */
 @Composable
 fun PanelKeyCards(
     state: RemoteState,
@@ -60,275 +53,123 @@ fun PanelKeyCards(
     val running = settings?.running == true
     val trigger = settings?.trigger
 
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp)
-            .padding(top = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            KeyCard("CHANNEL", Modifier.weight(cardWeight(2))) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PanelGap)) {
+        Row(Modifier.fillMaxWidth().height(70.dp), horizontalArrangement = Arrangement.spacedBy(PanelGap)) {
+            KeyCard("CHANNEL", Modifier.weight(2f)) {
                 KeyRow {
-                    Key(
-                        "CH1",
-                        Modifier.weight(1f),
-                        active = selected == 1,
-                        activeColor = ScopeColors.Channel1,
-                        activeText = ScopeColors.ActiveText,
-                    ) { onSelect(1) }
-                    Key(
-                        "CH2",
-                        Modifier.weight(1f),
-                        active = selected == 2,
-                        activeColor = ScopeColors.Channel2,
-                        activeText = ScopeColors.ActiveText,
-                    ) { onSelect(2) }
+                    Key("CH1", active = selected == 1, accent = ScopeColors.Channel1, channel = true) { onSelect(1) }
+                    Key("CH2", active = selected == 2, accent = ScopeColors.Channel2, channel = true) { onSelect(2) }
                 }
             }
-            KeyCard("ACQUIRE", Modifier.weight(cardWeight(3))) {
+            KeyCard("ACQUIRE", Modifier.weight(3f)) {
                 KeyRow {
-                    PanelIconKey(
-                        if (running) PanelIcons.Stop else PanelIcons.Start,
-                        if (running) "STOP" else "START",
-                        { commands.command(if (running) "stop" else "run") },
-                        Modifier.weight(1f),
-                        active = running,
-                        activeColor = ScopeColors.Warning,
-                        activeText = ScopeColors.ActiveText,
-                        activeEdge = ScopeColors.Warning,
-                        textColor = if (running) ScopeColors.Warning else null,
-                    )
-                    PanelIconKey(
-                        PanelIcons.Single,
-                        "SINGLE",
-                        { commands.command("single") },
-                        Modifier.weight(1f),
-                    )
-                    PanelIconKey(
-                        PanelIcons.Auto,
-                        "AUTO",
-                        { commands.command("autoscale") },
-                        Modifier.weight(1f),
-                    )
+                    Key(if (running) "STOP" else "START", if (running) PanelIcons.Stop else PanelIcons.Start) {
+                        commands.command(if (running) "stop" else "run")
+                    }
+                    Key("SINGLE", PanelIcons.Single) { commands.command("single") }
+                    Key("AUTO", PanelIcons.Auto, autoscale = true) { commands.command("autoscale") }
                 }
             }
-            KeyCard("APP", Modifier.weight(cardWeight(1))) {
-                KeyRow {
-                    PanelIconKey(PanelIcons.Settings, "SETTINGS", onSettings, Modifier.weight(1f))
-                }
+            KeyCard("APP", Modifier.weight(1.12f)) {
+                KeyRow { Key("SETTINGS", PanelIcons.Settings, onClick = onSettings) }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().height(124.dp), horizontalArrangement = Arrangement.spacedBy(PanelGap)) {
             KeyCard("TRIGGER", Modifier.weight(1f)) {
                 KeyRow {
-                    PanelIconKey(
-                        PanelIcons.Norm,
-                        "NORM",
-                        { commands.command("trigger.set", JSONObject().put("sweep", "normal")) },
-                        Modifier.weight(1f),
-                        active = trigger?.sweep == "normal",
-                    )
-                    PanelIconKey(
-                        PanelIcons.Trigger1,
-                        "TRIG CH1",
-                        { commands.command("trigger.set", JSONObject().put("source", 1)) },
-                        Modifier.weight(1f),
-                        active = trigger?.source == 1,
-                        activeColor = ScopeColors.Channel1,
-                        activeText = ScopeColors.ActiveText,
-                        activeEdge = ScopeColors.Channel1,
-                    )
-                    PanelIconKey(
-                        PanelIcons.Trigger2,
-                        "TRIG CH2",
-                        { commands.command("trigger.set", JSONObject().put("source", 2)) },
-                        Modifier.weight(1f),
-                        active = trigger?.source == 2,
-                        activeColor = ScopeColors.Channel2,
-                        activeText = ScopeColors.ActiveText,
-                        activeEdge = ScopeColors.Channel2,
-                    )
+                    Key("NORM", PanelIcons.Norm, active = trigger?.sweep == "normal") {
+                        commands.command("trigger.set", JSONObject().put("sweep", "normal"))
+                    }
+                    Key("TRIG CH1", PanelIcons.Trigger1, label = "TRIG 1",
+                        active = trigger?.source == 1, accent = ScopeColors.Trigger) {
+                        commands.command("trigger.set", JSONObject().put("source", 1))
+                    }
+                    Key("TRIG CH2", PanelIcons.Trigger2, label = "TRIG 2",
+                        active = trigger?.source == 2, accent = ScopeColors.Trigger) {
+                        commands.command("trigger.set", JSONObject().put("source", 2))
+                    }
                 }
                 KeyRow {
-                    PanelIconKey(
-                        PanelIcons.Center,
-                        "CENTER",
-                        { commands.command("center") },
-                        Modifier.weight(1f),
-                    )
-                    PanelIconKey(
-                        if (trigger?.slope == "falling") PanelIcons.SlopeDown else PanelIcons.SlopeUp,
-                        "SLOPE",
-                        {
-                            commands.command(
-                                "trigger.set",
-                                JSONObject().put("slope", if (trigger?.slope == "falling") "rising" else "falling"),
-                            )
-                        },
-                        Modifier.weight(1f),
-                    )
-                    Key("50%", Modifier.weight(1f)) { onFifty() }
+                    Key("CENTER", PanelIcons.Center) { commands.command("center") }
+                    val falling = trigger?.slope == "falling"
+                    Key("SLOPE", if (falling) PanelIcons.SlopeDown else PanelIcons.SlopeUp) {
+                        commands.command("trigger.set", JSONObject().put("slope", if (falling) "rising" else "falling"))
+                    }
+                    Key("50%", label = "LEVEL", symbol = "50%", onClick = onFifty)
                 }
             }
             KeyCard("ANALYSIS", Modifier.weight(1f)) {
                 KeyRow {
-                    PanelIconKey(
-                        PanelIcons.Marker,
-                        "MARKER",
-                        onMarkers,
-                        Modifier.weight(1f),
-                        active = markersOn,
-                        activeColor = ScopeColors.Accent,
-                        activeText = ScopeColors.ActiveText,
-                        activeEdge = ScopeColors.Accent,
-                    )
-                    PanelIconKey(PanelIcons.Place, "PLACE", onPlace, Modifier.weight(1f))
-                    PanelIconKey(PanelIcons.Measure, "MEASURE", onMeasure, Modifier.weight(1f))
+                    Key("MARKER", PanelIcons.Marker, active = markersOn, onClick = onMarkers)
+                    Key("PLACE", PanelIcons.Place, onClick = onPlace)
+                    Key("MEASURE", PanelIcons.Measure, onClick = onMeasure)
                 }
                 KeyRow {
-                    PanelIconKey(
-                        PanelIcons.Fft,
-                        "FFT",
-                        onFft,
-                        Modifier.weight(1f),
-                        active = view == PlotView.Spectrum,
-                        activeColor = ScopeColors.Accent,
-                        activeText = ScopeColors.ActiveText,
-                        activeEdge = ScopeColors.Accent,
-                    )
-                    PanelIconKey(
-                        PanelIcons.Math,
-                        "MATH",
-                        onMath,
-                        Modifier.weight(1f),
-                        active = view == PlotView.Math,
-                        activeColor = ScopeColors.Run,
-                        activeText = ScopeColors.ActiveText,
-                        activeEdge = ScopeColors.Run,
-                    )
-                    PanelIconKey(PanelIcons.Shot, "SCREENSHOT", onShot, Modifier.weight(1f))
+                    Key("FFT", PanelIcons.Fft, active = view == PlotView.Spectrum, onClick = onFft)
+                    Key("MATH", PanelIcons.Math, active = view == PlotView.Math, accent = ScopeColors.Run, onClick = onMath)
+                    Key("SCREENSHOT", PanelIcons.Shot, label = "SHOT", onClick = onShot)
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().height(70.dp), horizontalArrangement = Arrangement.spacedBy(PanelGap)) {
             KeyCard("MODE", Modifier.weight(1f)) {
                 KeyRow {
-                    PanelIconKey(PanelIcons.Generator, "GEN", onGenerator, Modifier.weight(1f))
-                    PanelIconKey(PanelIcons.Dmm, "DMM", onDmm, Modifier.weight(1f))
-                    PanelIconKey(
-                        PanelIcons.Virtual,
-                        "VIRTUAL",
-                        onTest,
-                        Modifier.weight(1f),
-                        active = testOn,
-                        activeColor = ScopeColors.Run,
-                        activeText = ScopeColors.ActiveText,
-                        activeEdge = ScopeColors.Run,
-                    )
+                    Key("GEN", PanelIcons.Generator, onClick = onGenerator)
+                    Key("DMM", PanelIcons.Dmm, onClick = onDmm)
+                    Key("VIRTUAL", PanelIcons.Virtual, active = testOn, onClick = onTest)
                 }
             }
             KeyCard("DISPLAY", Modifier.weight(1f)) {
                 KeyRow {
-                    PanelIconKey(
-                        PanelIcons.Persist,
-                        "PERSIST",
-                        onPersist,
-                        Modifier.weight(1f),
-                        active = persist,
-                        activeColor = ScopeColors.Channel1,
-                        activeText = ScopeColors.ActiveText,
-                        activeEdge = ScopeColors.Channel1,
-                    )
-                    PanelIconKey(
-                        PanelIcons.Average,
-                        "AVERAGE",
-                        onAverage,
-                        Modifier.weight(1f),
-                        active = average > 1,
-                        activeColor = ScopeColors.Accent,
-                        activeText = ScopeColors.ActiveText,
-                        activeEdge = ScopeColors.Accent,
-                        badge = if (average > 1) average.toString() else null,
-                    )
-                    PanelIconKey(
-                        PanelIcons.History,
-                        "HISTORY",
-                        onBack,
-                        Modifier.weight(1f),
-                        active = back,
-                        activeColor = ScopeColors.Run,
-                        activeText = ScopeColors.ActiveText,
-                        activeEdge = ScopeColors.Run,
-                    )
+                    Key("PERSIST", PanelIcons.Persist, active = persist, accent = ScopeColors.Channel1, onClick = onPersist)
+                    Key("AVERAGE", PanelIcons.Average, active = average > 1, badge = if (average > 1) average.toString() else null,
+                        onClick = onAverage)
+                    Key("HISTORY", PanelIcons.History, active = back, accent = ScopeColors.Run, onClick = onBack)
                 }
             }
         }
     }
 }
 
-/**
- * A card frame with its name on top. The fill sits between the screen and the
- * keys, so a group reads as one block without a line between the keys.
- */
 @Composable
 private fun KeyCard(
     title: String,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
+    modifier: Modifier,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(10.dp)
     Column(
-        modifier
-            .clip(shape)
-            .background(ScopeColors.Panel)
-            .border(1.dp, ScopeColors.PanelEdge, shape)
-            .padding(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier.fillMaxHeight().panelBezel(8.dp).padding(horizontal = 5.dp, vertical = 4.dp),
     ) {
         Text(
-            title,
-            color = ScopeColors.TextDim,
-            fontSize = 8.sp,
-            lineHeight = 9.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.sp,
-            modifier = Modifier.padding(start = 2.dp),
+            title, Modifier.height(14.dp).padding(start = 1.dp),
+            color = ScopeColors.TextDim, fontSize = 9.sp, lineHeight = 11.sp,
+            fontWeight = FontWeight.Bold, letterSpacing = 1.15.sp,
         )
-        content()
+        Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(PanelGap), content = content)
     }
 }
 
-/** One row of keys in a card. */
 @Composable
-private fun KeyRow(content: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) { content() }
+private fun ColumnScope.KeyRow(content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(PanelGap), content = content)
 }
 
-/**
- * The share of a card row for a card with [columns] keys. The fixed part pays
- * for the card padding and the gaps, so the keys themselves keep one width.
- */
-private fun cardWeight(columns: Int): Float = columns * 56f + 6f
-
-/** A key with text instead of an icon, for the channels and 50%. */
 @Composable
-private fun Key(
-    text: String,
-    modifier: Modifier = Modifier,
+private fun RowScope.Key(
+    description: String,
+    icon: Glyph? = null,
+    label: String = description,
     active: Boolean = false,
-    activeColor: Color = ScopeColors.KeyOn,
-    activeText: Color = ScopeColors.KeyOnText,
+    accent: Color = ScopeColors.Accent,
+    symbol: String? = null,
+    badge: String? = null,
+    channel: Boolean = false,
+    autoscale: Boolean = false,
     onClick: () -> Unit,
 ) {
-    ScopeKey(
-        text,
-        onClick = onClick,
-        modifier = modifier,
-        active = active,
-        activeColor = activeColor,
-        activeText = activeText,
-        height = 40.dp,
-        fontSize = 12.sp,
+    PanelControlKey(
+        description, onClick, Modifier.weight(1f).fillMaxHeight(),
+        icon = icon, label = label, active = active, accent = accent,
+        symbol = symbol, badge = badge, channel = channel, autoscale = autoscale,
     )
 }

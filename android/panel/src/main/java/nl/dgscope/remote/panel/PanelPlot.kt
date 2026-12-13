@@ -2,6 +2,7 @@ package nl.dgscope.remote.panel
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,6 +21,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -304,6 +307,11 @@ fun PanelPlot(
             if (width <= 0f || height <= 0f) return@Canvas
             val heightPerDiv = height / ROWS
             val widthPerDiv = width / COLUMNS
+            val axisVdiv = (trace?.vdiv ?: channel?.vdiv ?: 0.5).let { if (it > 0) it else 0.5 }
+            val axisOffset = (trace?.offset ?: channel?.offset ?: 0.0) + shift
+            val zeroY = height / 2f - (axisOffset / axisVdiv).toFloat() * heightPerDiv
+            val zeroVisible = timeView && zeroY in 0f..height
+            val axisX = width / 2f
 
             for (i in 0..COLUMNS) {
                 val x = i * widthPerDiv
@@ -311,20 +319,34 @@ fun PanelPlot(
                     if (i == COLUMNS / 2) ScopeColors.GridAxis else ScopeColors.Grid,
                     Offset(x, 0f),
                     Offset(x, height),
-                    strokeWidth = if (i == COLUMNS / 2) 1.4f else 1f,
+                    strokeWidth = (if (i == COLUMNS / 2) 0.8.dp else 0.6.dp).toPx(),
                 )
             }
             for (j in 0..ROWS) {
                 val y = j * heightPerDiv
                 drawLine(
-                    if (j == ROWS / 2) ScopeColors.GridAxis else ScopeColors.Grid,
+                    if (j == ROWS / 2 && !zeroVisible) ScopeColors.GridAxis else ScopeColors.Grid,
                     Offset(0f, y),
                     Offset(width, y),
-                    strokeWidth = if (j == ROWS / 2) 1.4f else 1f,
+                    strokeWidth = 0.6.dp.toPx(),
                 )
             }
 
             if (timeView) {
+                val tick = 1.35.dp.toPx()
+                val tickStroke = 0.55.dp.toPx()
+                for (i in 1 until ROWS * 5) {
+                    val y = i * heightPerDiv / 5
+                    drawLine(ScopeColors.GridAxis, Offset(axisX - tick, y), Offset(axisX + tick, y), tickStroke)
+                }
+                if (zeroVisible) {
+                    drawLine(ScopeColors.GridAxis, Offset(0f, zeroY), Offset(width, zeroY), 0.8.dp.toPx())
+                    for (i in 1 until COLUMNS * 5) {
+                        val x = i * widthPerDiv / 5
+                        drawLine(ScopeColors.GridAxis, Offset(x, zeroY - tick), Offset(x, zeroY + tick), tickStroke)
+                    }
+                }
+
                 if (persist && back == null) {
                     ghosts.each { ghost, alpha ->
                         val vdiv = if (ghost.vdiv > 0f) ghost.vdiv else 0.5f
@@ -361,11 +383,14 @@ fun PanelPlot(
                         val high = height / 2f - (line.high[i] + base) * scale
                         val low = height / 2f - (line.low[i] + base) * scale
                         if (high - low > 1.5f)
-                            drawLine(color, Offset(x, high), Offset(x, low), strokeWidth = 1.2f)
+                            drawLine(color.copy(alpha = color.alpha * 0.60f),
+                                Offset(x, high), Offset(x, low), strokeWidth = 0.6.dp.toPx())
                         val middle = (high + low) / 2f
                         if (i == 0) path.moveTo(x, middle) else path.lineTo(x, middle)
                     }
-                    drawPath(path, color, style = Stroke(width = 2f))
+                    drawPath(path, color.copy(alpha = color.alpha * 0.14f), style = Stroke(width = 4.5.dp.toPx()))
+                    drawPath(path, color.copy(alpha = color.alpha * 0.24f), style = Stroke(width = 2.6.dp.toPx()))
+                    drawPath(path, color, style = Stroke(width = 1.5.dp.toPx()))
                 }
 
                 // The average line sits on top of the dimmed live trace, in the
@@ -397,14 +422,25 @@ fun PanelPlot(
                     if (vdiv > 0f) {
                         val slide = if (settings.trigger.source == selectedChannel) shift else 0.0
                         val offset = ((sourceTrace?.offset ?: sourceChannel?.offset ?: 0.0) + slide).toFloat()
-                        val y = (height / 2f - (settings.trigger.level.toFloat() + offset) * (heightPerDiv / vdiv))
-                            .coerceIn(7f, height - 7f)
-                        val color = if (source == 1) ScopeColors.Channel1 else ScopeColors.Channel2
+                        val levelY = height / 2f - (settings.trigger.level.toFloat() + offset) * (heightPerDiv / vdiv)
+                        val tip = 3.dp.toPx()
+                        val y = levelY.coerceIn(tip, height - tip)
+                        val color = ScopeColors.Trigger
+                        if (levelY in 0f..height) {
+                            drawLine(color.copy(alpha = 0.58f), Offset(0f, y), Offset(width, y), 0.7.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.4.dp.toPx(), 2.4.dp.toPx())))
+                        }
                         val left = Path().apply {
-                            moveTo(2f, y - 6f); lineTo(10f, y); lineTo(2f, y + 6f); close()
+                            moveTo(0f, y - tip)
+                            lineTo(tip, y)
+                            lineTo(0f, y + tip)
+                            close()
                         }
                         val right = Path().apply {
-                            moveTo(width - 2f, y - 6f); lineTo(width - 10f, y); lineTo(width - 2f, y + 6f); close()
+                            moveTo(width, y - tip)
+                            lineTo(width - tip, y)
+                            lineTo(width, y + tip)
+                            close()
                         }
                         drawPath(left, color)
                         drawPath(right, color)
@@ -414,24 +450,17 @@ fun PanelPlot(
                 if (markers != null && back == null) {
                     val xa = markers.a.coerceIn(0f, 1f) * width
                     val xb = markers.b.coerceIn(0f, 1f) * width
-                    drawRect(
-                        color = ScopeColors.Accent.copy(alpha = 0.07f),
-                        topLeft = Offset(minOf(xa, xb), 0f),
-                        size = Size(abs(xb - xa), height),
-                    )
-                    val dash = PathEffect.dashPathEffect(floatArrayOf(7f, 6f), 0f)
-                    drawLine(ScopeColors.Accent, Offset(xa, 0f), Offset(xa, height), 1.2f, pathEffect = dash)
-                    drawLine(ScopeColors.Accent, Offset(xb, 0f), Offset(xb, height), 1.2f, pathEffect = dash)
-                    // A round handle in the middle of each line says where to
-                    // grab. The line answers over its whole height, so the
-                    // exact hit point does not matter.
+                    val dash = PathEffect.dashPathEffect(floatArrayOf(2.4.dp.toPx(), 2.4.dp.toPx()))
+                    drawLine(ScopeColors.Accent, Offset(xa, 0f), Offset(xa, height), 0.9.dp.toPx(), pathEffect = dash)
+                    drawLine(ScopeColors.Accent, Offset(xb, 0f), Offset(xb, height), 0.9.dp.toPx(), pathEffect = dash)
+                    // Tag the bottom of the guides, clear of the readout cards.
                     val handleFill = android.graphics.Paint().apply {
-                        color = ScopeColors.Accent.toArgb()
+                        color = ScopeColors.Background.toArgb()
                         isAntiAlias = true
                     }
                     val handleInk = android.graphics.Paint().apply {
-                        color = ScopeColors.ActiveText.toArgb()
-                        textSize = 10.sp.toPx()
+                        color = ScopeColors.Accent.toArgb()
+                        textSize = 8.sp.toPx()
                         isAntiAlias = true
                         textAlign = android.graphics.Paint.Align.CENTER
                         typeface = android.graphics.Typeface.create(
@@ -439,12 +468,38 @@ fun PanelPlot(
                             android.graphics.Typeface.BOLD,
                         )
                     }
-                    val mid = height / 2f
-                    val radius = 10.sp.toPx()
+                    val y = height - 16.dp.toPx()
+                    val tag = 12.dp.toPx()
                     for ((text, x) in listOf("A" to xa, "B" to xb)) {
-                        drawContext.canvas.nativeCanvas.drawCircle(x, mid, radius, handleFill)
-                        drawContext.canvas.nativeCanvas.drawText(text, x, mid + 3.5.sp.toPx(), handleInk)
+                        val at = x.coerceIn(tag / 2f, width - tag / 2f)
+                        val left = at - tag / 2f
+                        drawContext.canvas.nativeCanvas.drawRect(left, y, left + tag, y + tag, handleFill)
+                        drawRect(ScopeColors.Accent.copy(alpha = 0.75f), Offset(left, y), Size(tag, tag),
+                            style = Stroke(0.6.dp.toPx()))
+                        val baseline = y + tag / 2f - (handleInk.ascent() + handleInk.descent()) / 2f
+                        drawContext.canvas.nativeCanvas.drawText(text, at, baseline, handleInk)
                     }
+                }
+                val tip = 4.dp.toPx()
+                val timeOrigin = Path().apply {
+                    moveTo(axisX - tip, 0f)
+                    lineTo(axisX + tip, 0f)
+                    lineTo(axisX, tip * 1.5f)
+                    close()
+                }
+                drawPath(timeOrigin, ScopeColors.Trigger)
+                val axisInk = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    textSize = 8.sp.toPx()
+                    typeface = android.graphics.Typeface.MONOSPACE
+                }
+                for (division in 0..ROWS step 2) {
+                    val value = (ROWS / 2 - division) * axisVdiv - axisOffset
+                    val volts = if (abs(value) < axisVdiv * 0.001) 0.0 else value
+                    val label = (if (volts > 0) "+" else "") + compactPanelReading(volts, "V").replace('-', '−')
+                    val y = (division * heightPerDiv).coerceIn(6.dp.toPx(), height - 6.dp.toPx())
+                    axisInk.color = (if (volts == 0.0) accent else ScopeColors.TextDim).toArgb()
+                    drawContext.canvas.nativeCanvas.drawText(label, 4.dp.toPx(),
+                        y - (axisInk.ascent() + axisInk.descent()) / 2f, axisInk)
                 }
             } else if (fft != null) {
                 val count = fft.amplitude.size
@@ -503,7 +558,7 @@ fun PanelPlot(
             // or bottom edge stops at the border and never covers the panel
             // under it.
             drawRect(
-                color = accent.copy(alpha = 0.45f),
+                color = ScopeColors.Frame,
                 topLeft = Offset(1f, 1f),
                 size = Size((width - 2f).coerceAtLeast(0f), (height - 2f).coerceAtLeast(0f)),
                 style = Stroke(width = 2f),
@@ -528,13 +583,13 @@ fun PanelPlot(
                 channel = 1,
                 values = state.measures[1],
                 alignment = Alignment.Start,
-                modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                modifier = Modifier.align(Alignment.TopStart).padding(start = 22.dp, top = 8.dp),
             )
             ChannelReadout(
                 channel = 2,
                 values = state.measures[2],
                 alignment = Alignment.End,
-                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                modifier = Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = 8.dp),
             )
         } else {
             Column(
@@ -612,7 +667,11 @@ fun PanelPlot(
         if (timeView && back == null && markers != null) {
             // The marker numbers keep the bottom left corner.
             Column(
-                Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 4.dp),
+                Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 23.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(ScopeColors.Background.copy(alpha = 0.95f))
+                    .border(0.7.dp, ScopeColors.Accent.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 5.dp, vertical = 3.dp),
                 verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
                 Text(
@@ -643,16 +702,6 @@ fun PanelPlot(
             )
         }
 
-        if (view == PlotView.Time && back == null) {
-            Text(
-                "CH$selectedChannel " + formatValue(channel?.vdiv, "V/div") + " · " + formatValue(settings?.timebase, "s"),
-                color = ScopeColors.TextDim,
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
-                fontFamily = FontFamily.Monospace,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 8.dp, vertical = 4.dp),
-            )
-        }
     }
 }
 
@@ -666,7 +715,8 @@ private fun ChannelReadout(
 ) {
     val ink = if (channel == 1) ScopeColors.Channel1 else ScopeColors.Channel2
     Column(
-        modifier,
+        modifier.clip(RoundedCornerShape(4.dp)).background(ScopeColors.Background.copy(alpha = 0.92f))
+            .padding(horizontal = 5.dp, vertical = 3.dp),
         horizontalAlignment = alignment,
         verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
@@ -683,13 +733,7 @@ private fun ChannelReadout(
             color = ink,
             fontSize = 10.sp,
             lineHeight = 12.sp,
-            fontFamily = FontFamily.Monospace,
-        )
-        Text(
-            formatValue(values?.get("frequency"), "Hz"),
-            color = ink,
-            fontSize = 10.sp,
-            lineHeight = 12.sp,
+            fontWeight = FontWeight.SemiBold,
             fontFamily = FontFamily.Monospace,
         )
         Text(
@@ -697,6 +741,15 @@ private fun ChannelReadout(
             color = ink,
             fontSize = 10.sp,
             lineHeight = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = FontFamily.Monospace,
+        )
+        Text(
+            scopeReading(values?.get("frequency"), "Hz"),
+            color = ink,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            fontWeight = FontWeight.SemiBold,
             fontFamily = FontFamily.Monospace,
         )
     }

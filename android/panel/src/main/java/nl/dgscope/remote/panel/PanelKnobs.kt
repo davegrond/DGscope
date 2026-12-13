@@ -1,30 +1,48 @@
 package nl.dgscope.remote.panel
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import nl.dgscope.remote.RemoteState
@@ -32,6 +50,7 @@ import nl.dgscope.remote.ScopeColors
 import nl.dgscope.remote.ScopeCommands
 import nl.dgscope.remote.TimeLadder
 import nl.dgscope.remote.VdivLadder
+import nl.dgscope.remote.formatDivisions
 import org.json.JSONObject
 
 /**
@@ -57,20 +76,25 @@ fun PanelKnobs(
     val channelColor = if (selected == 1) ScopeColors.Channel1 else ScopeColors.Channel2
 
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        Modifier.fillMaxWidth().height(PanelDialsHeight).panelBezel(9.dp, recessed = true)
+            .padding(horizontal = 3.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PanelKnob("V/DIV", ladderFraction(VdivLadder, channel?.vdiv), ScopeColors.Vdiv, onVdiv)
-        PanelKnob("POSITION", levelFraction(channel?.offset, channel?.vdiv), channelColor) { step ->
+        PanelKnob("V/DIV", compactPanelReading(channel?.vdiv, "V"),
+            ladderFraction(VdivLadder, channel?.vdiv), ScopeColors.Vdiv, onVdiv)
+        val divisions = channel?.takeIf { it.vdiv > 0.0 }?.let { it.offset / it.vdiv }
+        PanelKnob("POSITION", formatDivisions(divisions), levelFraction(channel?.offset, channel?.vdiv), channelColor) { step ->
             commands.command(
                 "channel.set",
                 JSONObject().put("channel", selected)
                     .put("offset", (channel?.offset ?: 0.0) + step * (channel?.vdiv ?: 0.5) / 5.0),
             )
         }
-        PanelKnob("TIME", ladderFraction(TimeLadder, settings?.timebase), ScopeColors.Time, onTime)
-        PanelKnob("TRIGGER", levelFraction(settings?.trigger?.level, sourceChannel?.vdiv ?: 0.5), ScopeColors.Trigger) { step ->
+        PanelKnob("TIME/DIV", compactPanelReading(settings?.timebase, "s"),
+            ladderFraction(TimeLadder, settings?.timebase), ScopeColors.Time, onTime)
+        PanelKnob("TRIGGER", compactPanelReading(settings?.trigger?.level, "V"),
+            levelFraction(settings?.trigger?.level, sourceChannel?.vdiv ?: 0.5), ScopeColors.Trigger) { step ->
             commands.command(
                 "trigger.set",
                 JSONObject().put("level", (settings?.trigger?.level ?: 0.0) + step * (sourceChannel?.vdiv ?: 0.5) / 5.0),
@@ -80,7 +104,7 @@ fun PanelKnobs(
 }
 
 @Composable
-private fun PanelKnob(label: String, fraction: Float, accent: Color, onStep: (Int) -> Unit) {
+private fun RowScope.PanelKnob(label: String, value: String, fraction: Float, accent: Color, onStep: (Int) -> Unit) {
     val haptic = LocalHapticFeedback.current
     val current = rememberUpdatedState(onStep)
     val angle = -135f + 270f * fraction.coerceIn(0f, 1f)
@@ -92,7 +116,16 @@ private fun PanelKnob(label: String, fraction: Float, accent: Color, onStep: (In
 
     Column(
         Modifier
-            .width(78.dp)
+            .weight(1f)
+            .fillMaxHeight()
+            .semantics(mergeDescendants = true) {
+                contentDescription = label
+                stateDescription = value
+                customActions = listOf(
+                    CustomAccessibilityAction("Decrease") { step(-1); true },
+                    CustomAccessibilityAction("Increase") { step(1); true },
+                )
+            }
             .pointerInput(Unit) {
                 val stepPx = 12.dp.toPx()
                 awaitEachGesture {
@@ -128,42 +161,50 @@ private fun PanelKnob(label: String, fraction: Float, accent: Color, onStep: (In
                 }
             },
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
     ) {
-        Canvas(Modifier.size(64.dp)) {
-            val radius = size.minDimension / 2f
-            drawCircle(ScopeColors.Key, radius = radius)
-            drawCircle(ScopeColors.KeyEdge, radius = radius - 1f, style = Stroke(2.dp.toPx()))
-            for (tick in 0..10) {
-                rotate(-135f + 27f * tick) {
+        Box(Modifier.size(68.dp, 60.dp)) {
+            Image(
+                painterResource(R.drawable.dial_cap), contentDescription = null,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp)
+                    .size(50.dp, 52.dp).shadow(3.dp, CircleShape, clip = false),
+            )
+            Canvas(Modifier.fillMaxSize()) {
+                val pivot = Offset(center.x, 32.dp.toPx())
+                for (tick in 0..10) {
+                    val major = tick % 5 == 0
+                    rotate(-135f + 27f * tick, pivot) {
+                        drawLine(
+                            ScopeColors.TextDim.copy(alpha = if (major) 0.92f else 0.65f),
+                            Offset(pivot.x, pivot.y - 26.dp.toPx()),
+                            Offset(pivot.x, pivot.y - (if (major) 31.dp else 29.dp).toPx()),
+                            strokeWidth = (if (major) 1.1.dp else 0.8.dp).toPx(),
+                        )
+                    }
+                }
+                rotate(angle, pivot) {
+                    val start = Offset(pivot.x, pivot.y - 21.dp.toPx())
+                    val end = Offset(pivot.x, pivot.y - 9.dp.toPx())
+                    drawLine(accent.copy(alpha = 0.24f), start, end, 4.dp.toPx(), cap = StrokeCap.Round)
                     drawLine(
-                        ScopeColors.TextDim.copy(alpha = 0.55f),
-                        Offset(center.x, 2.dp.toPx()),
-                        Offset(center.x, 7.dp.toPx()),
-                        strokeWidth = 1.dp.toPx(),
+                        accent, start, end, strokeWidth = 2.35.dp.toPx(), cap = StrokeCap.Round,
                     )
                 }
             }
-            drawCircle(
-                Brush.radialGradient(
-                    listOf(ScopeColors.KeyEdge, ScopeColors.Key),
-                    center = center,
-                    radius = radius * 0.75f,
-                ),
-                radius = radius * 0.72f,
-            )
-            rotate(angle) {
-                drawLine(
-                    accent,
-                    Offset(center.x, center.y - radius * 0.62f),
-                    Offset(center.x, center.y - radius * 0.22f),
-                    strokeWidth = 3.dp.toPx(),
-                )
-            }
         }
-        // The gap sits between the knob and the label, not in the line under
-        // the text, so the label moves away from the knob.
-        Spacer(Modifier.height(2.dp))
-        Text(label, color = ScopeColors.TextDim, fontSize = 10.sp, lineHeight = 10.sp)
+        Text(label, color = ScopeColors.Text, fontSize = 8.7.sp, lineHeight = 10.sp,
+            fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp, maxLines = 1, softWrap = false)
+        val shape = RoundedCornerShape(4.dp)
+        Box(
+            Modifier.width(65.dp).height(18.dp).clip(shape)
+                .background(Brush.verticalGradient(listOf(
+                    ScopeColors.Background, lerp(ScopeColors.Background, ScopeColors.Panel, 0.36f),
+                )))
+                .border(1.dp, ScopeColors.PanelEdge, shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            SegmentValue(value, ScopeColors.Led, figureSize = 15.sp, unitSize = 8.5.sp)
+        }
     }
 }
 
