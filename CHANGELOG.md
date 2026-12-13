@@ -1,5 +1,19 @@
 # Changelog
 
+## DGscope 1.82 – 2026-12-13
+
+DGscope 1.82 brings the new oscilloscope front panel to Android.
+
+- **Full panel at a glance.** The 24 scope keys, four dials and three header
+  keys fit together on a Galaxy S25 Ultra-sized portrait display. The labeled
+  keys keep their existing direct actions.
+- **Instrument styling.** Knurled dial caps, color-coded pointers, recessed
+  seven-segment readouts and a graduated time and voltage grid follow the
+  design mock-up.
+- **Active keys glow all the way around.** The status light and illuminated
+  outline make the selected channel, trigger, markers and display modes easy
+  to spot.
+
 ## DGscope 1.81 – 2026-12-13
 
 DGscope 1.81 keeps the generator probe and the scope channel together in the
