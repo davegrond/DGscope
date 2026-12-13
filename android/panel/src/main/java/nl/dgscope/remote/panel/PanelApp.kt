@@ -69,6 +69,10 @@ fun PanelApp() {
     var backIndex by remember { mutableStateOf(0) }
     var update by remember { mutableStateOf<AppUpdate?>(null) }
     var checkingVersion by remember { mutableStateOf(true) }
+    // The download runs from the settings screen: its percent shows in the
+    // key, and a note says what still blocks the install.
+    var installPercent by remember { mutableStateOf<Int?>(null) }
+    var installNote by remember { mutableStateOf<String?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
     var showMeasure by remember { mutableStateOf(false) }
@@ -268,6 +272,48 @@ fun PanelApp() {
         }
     }
 
+    // The update downloads inside the app and goes straight to the installer.
+    // Android asks once to allow installs from this app; a release without an
+    // APK file still opens its page.
+    val installUpdate: () -> Unit = {
+        val found = update
+        val act = activity
+        if (found != null && act != null && installPercent == null) {
+            installNote = null
+            when {
+                found.apkUrl == null -> runCatching {
+                    act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(found.url)))
+                }
+                !AppInstall.allowed(act) -> {
+                    installNote = "Allow installs from this app, then press INSTALL again."
+                    AppInstall.askPermission(act)
+                }
+                else -> {
+                    installPercent = 0
+                    AppInstall.download(
+                        act,
+                        found,
+                        onProgress = { percent -> installPercent = percent },
+                        onDone = { result ->
+                            installPercent = null
+                            when (result) {
+                                is InstallResult.Ready -> AppInstall.install(act, result.file)
+                                InstallResult.NeedsPermission -> {
+                                    installNote = "Allow installs from this app, then press INSTALL again."
+                                    AppInstall.askPermission(act)
+                                }
+                                InstallResult.BadHash ->
+                                    installNote = "The download is damaged. Try again."
+                                InstallResult.Failed ->
+                                    installNote = "Could not download the update."
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+
     // The screenshot key copies the window as it stands and shares the picture.
     val shot: () -> Unit = {
         val act = activity
@@ -419,6 +465,8 @@ fun PanelApp() {
                 host = host,
                 update = update,
                 checking = checkingVersion,
+                installing = installPercent,
+                installNote = installNote,
                 onCheck = {
                     checkingVersion = true
                     UpdateCheck.check(context) { found ->
@@ -426,13 +474,7 @@ fun PanelApp() {
                         checkingVersion = false
                     }
                 },
-                onOpen = {
-                    update?.let { found ->
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(found.url)))
-                        }
-                    }
-                },
+                onInstall = installUpdate,
                 onConnect = {
                     showSettings = false
                     showConnect = true

@@ -7,8 +7,19 @@ import org.json.JSONObject
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
-/** A newer release on GitHub, with the page that holds its files. */
-class AppUpdate(val current: String, val latest: String, val url: String)
+/**
+ * A newer release on GitHub: its version, its page, and the APK that the app
+ * can fetch itself. The hash comes from the release, so the download can be
+ * checked before the installer sees it.
+ */
+class AppUpdate(
+    val current: String,
+    val latest: String,
+    val url: String,
+    val apkUrl: String?,
+    val sha256: String?,
+    val bytes: Long,
+)
 
 /**
  * The app is installed by hand, so nothing else tells the user that a new
@@ -57,7 +68,28 @@ object UpdateCheck {
         val url = json.optString("html_url")
         val latest = tag.substringBefore('-').trim()
         if (url.isEmpty() || latest.isEmpty() || number(latest) <= number(current)) return null
-        return AppUpdate(current, latest, url)
+        val apk = apkAsset(json)
+        return AppUpdate(current, latest, url, apk?.url, apk?.sha256, apk?.bytes ?: 0L)
+    }
+
+    private class ApkAsset(val url: String, val sha256: String?, val bytes: Long)
+
+    /** The release carries the panel APK next to the Windows file. */
+    private fun apkAsset(json: JSONObject): ApkAsset? {
+        val assets = json.optJSONArray("assets") ?: return null
+        for (i in 0 until assets.length()) {
+            val asset = assets.optJSONObject(i) ?: continue
+            if (!asset.optString("name").endsWith(".apk", ignoreCase = true)) continue
+            val href = asset.optString("browser_download_url")
+            if (href.isEmpty()) continue
+            val digest = asset.optString("digest").removePrefix("sha256:")
+            return ApkAsset(
+                href,
+                digest.takeIf { it.length == 64 },
+                asset.optLong("size"),
+            )
+        }
+        return null
     }
 
     /** 1.54 becomes 1054, so two versions compare as whole numbers. */

@@ -78,7 +78,11 @@ The app hides the system bars and keeps the screen on.
   tap or the LIVE key returns to the running trace.
 - **Version**: SETTINGS asks GitHub for the newest release. When a newer version
   exists, one line in the strip says so and the key is lit. The card shows the
-  installed and the new version, and OPEN DOWNLOAD opens the release page.
+  installed and the new version, and INSTALL downloads the APK with a percent
+  on the key and opens the system installer. Android asks once to allow
+  installs from this app; the card says so. The file is checked against the
+  SHA-256 of the release before the installer sees it. A release without an APK
+  file still opens its page.
 - **DMM**: the DMM key switches the meter to DMM and turns the scope screen
   into the digital display. The phone follows the meter's mode too and keeps
   the DMM screen up while the link restarts. It shows one large reading with

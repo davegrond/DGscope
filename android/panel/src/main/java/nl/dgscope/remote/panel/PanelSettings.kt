@@ -48,6 +48,8 @@ fun PanelSettings(
     version: String,
     update: AppUpdate?,
     checking: Boolean,
+    installing: Int?,
+    installNote: String?,
     onTheme: (Int) -> Unit,
     grid: Int,
     axis: Int,
@@ -59,7 +61,7 @@ fun PanelSettings(
     onConnect: () -> Unit,
     onScan: () -> Unit,
     onCheck: () -> Unit,
-    onOpen: () -> Unit,
+    onInstall: () -> Unit,
     onClose: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize().background(ScopeColors.Background)) {
@@ -175,9 +177,13 @@ fun PanelSettings(
                         )
                         if (update != null) {
                             ScopeKey(
-                                "OPEN RELEASE PAGE",
-                                onClick = onOpen,
-                                active = true,
+                                when {
+                                    installing != null -> "DOWNLOAD $installing%"
+                                    else -> "INSTALL ${update.latest}"
+                                },
+                                onClick = onInstall,
+                                enabled = installing == null,
+                                active = installing == null,
                                 activeColor = ScopeColors.Accent,
                                 activeText = ScopeColors.ActiveText,
                                 activeEdge = ScopeColors.Accent,
@@ -186,6 +192,14 @@ fun PanelSettings(
                                 modifier = Modifier.weight(1f),
                             )
                         }
+                    }
+                    if (installNote != null) {
+                        Text(
+                            installNote,
+                            color = ScopeColors.Channel1,
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                        )
                     }
                 }
 

@@ -50,8 +50,10 @@ fun PanelSettingsOverlay(
     host: String,
     update: AppUpdate?,
     checking: Boolean,
+    installing: Int?,
+    installNote: String?,
     onCheck: () -> Unit,
-    onOpen: () -> Unit,
+    onInstall: () -> Unit,
     onConnect: () -> Unit,
     onScan: () -> Unit,
     onClose: () -> Unit,
@@ -64,6 +66,8 @@ fun PanelSettingsOverlay(
         version = remember { UpdateCheck.installed(context) },
         update = update,
         checking = checking,
+        installing = installing,
+        installNote = installNote,
         onTheme = { index ->
             ScopeColors.select(index)
             prefs.edit().putInt("theme", index).apply()
@@ -88,7 +92,7 @@ fun PanelSettingsOverlay(
         onConnect = onConnect,
         onScan = onScan,
         onCheck = onCheck,
-        onOpen = onOpen,
+        onInstall = onInstall,
         onClose = onClose,
     )
 }
