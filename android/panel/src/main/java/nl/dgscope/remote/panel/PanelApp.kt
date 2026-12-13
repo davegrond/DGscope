@@ -64,6 +64,12 @@ fun PanelApp() {
     // True when VIRTUAL was chosen because the saved server did not answer.
     // Only then does the app switch back on its own.
     var autoVirtual by remember { mutableStateOf(false) }
+    // True once the link has answered. A drop after that puts the meter back
+    // in VIRTUAL, also long after launch.
+    var linkUp by remember { mutableStateOf(false) }
+    // A manual tap on VIRTUAL, CONNECT or SCAN keeps the app from switching
+    // on its own until the link answers again.
+    var autoHold by remember { mutableStateOf(false) }
     var coupledChannels by remember { mutableStateOf(emptySet<Int>()) }
     var localMode by remember { mutableStateOf<MeterMode?>(null) }
     var persistOn by remember { mutableStateOf(false) }
@@ -142,23 +148,60 @@ fun PanelApp() {
     val inBackground = rememberPanelLink(client, host, testOn, rate)
     val backgroundNow = rememberUpdatedState(inBackground)
 
-    // A saved server that does not answer leaves the screen empty. The app
-    // then runs its own meter and keeps asking for the server; the moment it
-    // answers, VIRTUAL goes off and the link returns.
+    // A link that is gone leaves the screen empty. The app then runs its own
+    // meter and keeps asking for the server; the moment it answers, VIRTUAL
+    // goes off and the link returns. The watch covers the start and a link
+    // that drops while the app is in use.
     LaunchedEffect(host) {
         if (host.isEmpty()) return@LaunchedEffect
-        delay(6000)
-        if (!state.connected && !testOn) {
-            testOn = true
-            autoVirtual = true
-            state.notice = "No link. VIRTUAL is on; looking for the server."
-        }
-        while (autoVirtual) {
-            delay(5000)
-            if (autoVirtual && !backgroundNow.value && serverReachable(host)) {
-                autoVirtual = false
-                testOn = false
-                state.notice = "Link is back."
+        var wait = 0
+        var probe = 0
+        linkUp = false
+        while (true) {
+            delay(1000)
+            if (testOn) {
+                wait = 0
+                if (autoVirtual && !backgroundNow.value) {
+                    probe++
+                    if (probe >= 5) {
+                        probe = 0
+                        if (serverReachable(host)) {
+                            autoVirtual = false
+                            testOn = false
+                            state.notice = "Link is back."
+                        }
+                    }
+                }
+                continue
+            }
+            probe = 0
+            if (backgroundNow.value) {
+                // No switch while the app is not on screen.
+                linkUp = false
+                wait = 0
+                continue
+            }
+            if (state.connected) {
+                linkUp = true
+                autoHold = false
+                wait = 0
+                continue
+            }
+            // A link that was live and is gone: keep the meter on screen and
+            // look for the server from here on.
+            if (linkUp) {
+                linkUp = false
+                testOn = true
+                autoVirtual = true
+                state.notice = "Link lost. VIRTUAL is on; looking for the server."
+                continue
+            }
+            if (autoHold) continue
+            wait++
+            if (wait >= 6) {
+                testOn = true
+                autoVirtual = true
+                state.notice = "No link. VIRTUAL is on; looking for the server."
             }
         }
     }
@@ -441,6 +484,8 @@ fun PanelApp() {
                             onTest = {
                                 testOn = !testOn
                                 autoVirtual = false
+                                autoHold = true
+                                linkUp = false
                             },
                             onPersist = { persistOn = !persistOn },
                             onAverage = { averageCount = if (averageCount >= 64) 1 else averageCount * 4 },
@@ -471,6 +516,8 @@ fun PanelApp() {
                     showConnect = false
                     testOn = false
                     autoVirtual = false
+                    autoHold = true
+                    linkUp = false
                     client.start(host)
                 },
                 onOpenScan = { showScan = true },
@@ -482,6 +529,8 @@ fun PanelApp() {
                     showConnect = false
                     testOn = false
                     autoVirtual = false
+                    autoHold = true
+                    linkUp = false
                     client.start(scanned)
                 },
                 onCloseScan = { showScan = false },

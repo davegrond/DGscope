@@ -37,6 +37,9 @@ class RemoteClient(private val listener: Listener) : ScopeCommands {
     private val streaming = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS)
+        // A silent network loss leaves the socket open without a read timeout.
+        // A ping every five seconds makes the client notice and report it.
+        .pingInterval(5, TimeUnit.SECONDS)
         .build()
 
     private var socket: WebSocket? = null
