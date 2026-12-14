@@ -187,6 +187,7 @@ int main(int argc, char **argv)
                                           QStringLiteral("px"), QStringLiteral("960"));
     const QCommandLineOption lineOption(QStringLiteral("video-line"));
     const QCommandLineOption labOption(QStringLiteral("monitors"));
+    const QCommandLineOption toolsetOption(QStringLiteral("toolset"), QStringLiteral("Tool index"), QStringLiteral("index"));
     const QCommandLineOption videoOption(QStringLiteral("video"));
     const QCommandLineOption ntscOption(QStringLiteral("ntsc"));
     const QCommandLineOption spectrumOption({QStringLiteral("spectrum")},
@@ -200,7 +201,7 @@ int main(int argc, char **argv)
     const QCommandLineOption rippleOption({QStringLiteral("ripple")},
         QStringLiteral("Show the ripple overlay: a 100 mV ripple on a 5 V rail with its Vpp badge."));
     parser.addOptions({out, off, themeOption, languageOption, widthOption, heightOption, virtualOption,
-                       logicOption, rippleOption, triggerOption, cardsOption, spectrumOption, videoOption, ntscOption, labOption, lineOption});
+                       logicOption, rippleOption, triggerOption, cardsOption, spectrumOption, videoOption, ntscOption, labOption, lineOption, toolsetOption});
     parser.process(app);
 
     language::EnglishTranslator english;
@@ -408,6 +409,15 @@ int main(int argc, char **argv)
             mark->setText(QStringLiteral("DEMO"));
     }
 
+    if (parser.isSet(toolsetOption)) {
+        auto *key = window.findChild<QPushButton *>(QStringLiteral("toolsetButton"));
+        auto *tool = window.findChild<QPushButton *>(QStringLiteral("toolKey") + parser.value(toolsetOption));
+        if (!key || !tool)
+            return 2;
+        key->click();
+        tool->click();
+        waitMs(150);
+    }
     if (parser.isSet(videoOption)) {
         window.findChild<QPushButton *>(QStringLiteral("videoButton"))->click();
         if (virtualMode) {

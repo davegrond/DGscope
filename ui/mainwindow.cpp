@@ -3,6 +3,7 @@
 #include "settle.h"
 #include "theme.h"
 #include "videopanel.h"
+#include "toolset.h"
 #include "paneldetail.h"
 
 #include "core/framepump.h"
@@ -591,7 +592,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         tr("Forceer direct één trigger"));
     connect(m_force, &QPushButton::clicked, this, [this] { emit wantSet(QStringLiteral("TFOR")); });
     m_autoscale = new ToolbarButton(QStringLiteral("AUTO"), this);
-    m_autoscale->setIcon(scopeIcon({{{2,11},{2,5},{5,2},{11,2},{14,5},{14,11}}, {{5,14},{5,9},{11,9},{11,14}}}));
+    m_autoscale->setIcon(scopeIcon({{{1,5},{1,1},{5,1}}, {{11,1},{15,1},{15,5}},
+        {{1,11},{1,15},{5,15}}, {{11,15},{15,15},{15,11}}, {{2,8},{5,8},{7,4},{9,12},{11,8},{14,8}}}));
     m_autoscale->setObjectName(QStringLiteral("scopeAutoscale"));
     m_autoscale->setAccessibleName(tr("Auto schalen"));
     m_autoscale->setFixedSize(theme::kScopeButtonWidth, theme::kScopeButtonHeight);
@@ -1450,8 +1452,32 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     };
     panelKey(m_run, tr("Start"));
     panelKey(m_arm, tr("Eenmalig"));
+    auto *singleLed = InstrumentLed::onButton(m_arm, InstrumentLed::Accent::Active, false);
+    connect(m_arm, &QPushButton::pressed, singleLed, [singleLed] { singleLed->setLit(true); });
+    connect(m_arm, &QPushButton::released, singleLed, [singleLed] { singleLed->setLit(false); });
     panelKey(m_autoscale, QStringLiteral("AUTO"));
-    for (auto *key : {m_run, m_arm, m_autoscale})
+    QPushButton *toolKey = new ToolbarButton(this);
+    toolKey->setObjectName(QStringLiteral("toolsetButton"));
+    toolKey->setCheckable(true);
+    toolKey->setToolTip(tr("Elektronica-rekenhulpen"));
+    toolKey->setIcon(scopeIcon({{{2,1},{14,1},{14,15},{2,15},{2,1}}, {{5,4},{11,4}},
+        {{5,8},{6,8}}, {{10,8},{11,8}}, {{5,12},{6,12}}, {{10,12},{11,12}}}));
+    panelKey(toolKey, QStringLiteral("Toolset"));
+    InstrumentLed::onButton(toolKey);
+    m_toolset = makeToolset(m_scopeStack, [toolKey] { toolKey->click(); });
+    // The full-height calculator must not constrain the scope/analysis splitter.
+    m_toolset->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    m_scopeStack->addWidget(m_toolset);
+    connect(toolKey, &QPushButton::clicked, this, [this](bool open) {
+        if (open)
+            m_beforeToolset = m_scopeStack->currentWidget();
+        m_scopeStack->setCurrentWidget(open ? m_toolset : m_beforeToolset);
+    });
+    connect(m_scopeStack, &QStackedWidget::currentChanged, toolKey, [this, toolKey] {
+        toolKey->setChecked(m_scopeStack->currentWidget() == m_toolset);
+        updateLowerPanels();
+    });
+    for (auto *key : {m_run, m_arm, toolKey, m_autoscale})
         acqRow->addWidget(key, 1);
 
     m_generatorButton = iconButton(instrumentRow, "generatorButton", tr("Generator"),
@@ -3199,8 +3225,8 @@ void MainWindow::showInstrumentPanel()
     else if (m_modeWant == QLatin1String("SCOP") && m_scopeStack->currentWidget() != m_meterThemeScreen)
         screen = m_scopeStack->currentWidget();
 
-    else if (m_scopeStack->currentWidget() == m_video)
-        screen = m_video;
+    else if (m_scopeStack->currentWidget() == m_video || m_scopeStack->currentWidget() == m_toolset)
+        screen = m_scopeStack->currentWidget();
     if (screen != m_meterSettingsScreen)
         m_meterSettingsOpen = false;
     m_meterSettingsButton->setChecked(screen == m_meterSettingsScreen);
@@ -4175,7 +4201,7 @@ void MainWindow::updateLowerPanels()
     const bool bode = m_bodeAct->isEnabled() && m_bodeAct->isChecked();
     const bool eye = m_eyeAct->isEnabled() && m_eyeAct->isChecked();
     const bool analysis = !m_clean && scope && !m_meterSettingsOpen && !m_meterThemeOpen && m_online
-                          && (spectrum || bode || eye);
+                          && m_scopeStack->currentWidget() != m_toolset && (spectrum || bode || eye);
     const bool decoder = !analysis && !m_clean && (scope || !m_online) && m_decoderAct->isChecked()
                          && m_scopeStack->currentWidget() == m_view->parentWidget();
     if (analysis)

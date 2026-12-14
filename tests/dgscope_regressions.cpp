@@ -62,6 +62,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
+#include <QLineEdit>
+#include <QStackedWidget>
 #include <QMouseEvent>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -1386,6 +1388,42 @@ void checkMeasurementHelp(const QString &lowerBound, const QString &uncertain)
             }
         }
     }
+}
+
+void checkToolset()
+{
+    MainWindow window(QString(), false, nullptr, false);
+    auto *key = window.findChild<QPushButton *>("toolsetButton");
+    auto *tools = window.findChild<QStackedWidget *>("toolPages");
+    require(key && key->isEnabled() && tools, "toolset available offline");
+    key->click();
+    require(key->isChecked() && tools->count() == 6, "six built-in calculators");
+    for (int i = 6; i < 24; ++i) {
+        auto *reserved = window.findChild<QPushButton *>(QStringLiteral("toolKey%1").arg(i));
+        require(reserved && !reserved->isEnabled() && reserved->text() == QString(QChar('A'+i))
+                && reserved->minimumHeight() == 40, "matching placeholder keys G through X");
+    }
+    auto *r = tools->findChild<QLabel *>("resistorValue");
+    require(r && r->text().startsWith("4.7 kΩ"), "four-band default");
+    tools->findChild<QComboBox *>("bandCount")->setCurrentIndex(1);
+    require(r->text().startsWith("47 kΩ"), "five-band calculation");
+    auto *factor = tools->findChild<QComboBox *>("band3");
+    factor->setCurrentIndex(factor->findData(11));
+    require(r->text().startsWith("4.7 Ω"), "silver multiplier");
+    const QStringList expected = {"", "12 mA", "3.33333 V", "300 Ω", "1.59155 kHz", "2 kΩ"};
+    for (int i = 1; i < tools->count(); ++i) {
+        window.findChild<QPushButton *>(QStringLiteral("toolKey%1").arg(i))->click();
+        auto *page = tools->currentWidget();
+        auto *result = page->findChild<QLabel *>("result0");
+        require(tools->currentIndex() == i && result && result->text() == expected[i], "calculator result");
+        auto *input = page->findChild<QLineEdit *>();
+        input->setText("0");
+        require(result->text() == "—", "invalid input clears result");
+        input->setText("1,5");
+        require((result->text() == "—") == (i == 3), "decimal comma and invalid LED voltage");
+    }
+    window.findChild<QPushButton *>("toolsetScreenClose")->click();
+    require(!key->isChecked(), "close toolset");
 }
 
 void checkComposite()
@@ -3793,6 +3831,7 @@ int main(int argc, char **argv)
     checkHardwarePriority();
     checkMathAndReference();
     checkMathAutoScale();
+    checkToolset();
     checkComposite();
     checkInteractiveReadouts();
     checkScopeControlsGrip();

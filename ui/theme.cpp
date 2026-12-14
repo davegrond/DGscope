@@ -1066,6 +1066,16 @@ QFrame#scopeSettingGroup {
     border-radius: 4px;
 }
 QLabel#scopeSettingLabel { font-size: 12px; }
+QWidget#toolsetPage QLineEdit, QLabel[toolDisplay="true"] {
+    background: #0d1726;
+    color: #e2edf5;
+    border: 1px solid #4e6879;
+    border-radius: 6px;
+    padding: 8px;
+    font-size: 19px;
+}
+QWidget#toolsetPage QLineEdit:focus { border-color: #6ccce5; }
+QLabel[toolDisplay="true"] { font-size: 26px; font-weight: bold; }
 QFrame#scopeSettingGroup QLineEdit {
     background: #0d1726;
     border: 1px solid #4e6879;
@@ -1083,6 +1093,7 @@ QFrame[instrumentCard="true"] QComboBox {
     min-height: 20px;
 }
 QFrame[instrumentCard="true"] QComboBox:disabled { color: #8c9aa8; }
+QWidget#toolsetPage QPushButton[reservedTool="true"]:disabled,
 QFrame[instrumentCard="true"] QPushButton,
 QFrame#instrumentScreenHeader QPushButton {
     background: %KEY%;

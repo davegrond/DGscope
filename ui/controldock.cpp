@@ -578,6 +578,7 @@ QWidget *ControlDock::buildCard(int c)
     setScopeIconButton(k.on, tr("Kanaal %1 aan of uit").arg(ch),
         scopeIcon({{{8,2},{8,8}}, {{5,4},{3,6},{3,10},{5,13},{8,14},{11,13},{13,10},{13,6},{11,4}}}));
     k.on->setCheckable(true);
+    k.on->setProperty("largeLamp", true);
     InstrumentLed::onButton(k.on);
 
     connect(k.on, &QPushButton::clicked, this,

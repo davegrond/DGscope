@@ -229,6 +229,8 @@ private:
     QWidget *m_lowerPane = nullptr;
     VideoPanel *m_video = nullptr;
     QStackedWidget *m_scopeStack = nullptr;
+    QWidget *m_toolset = nullptr;
+    QWidget *m_beforeToolset = nullptr;
     QWidget *m_generatorScreen = nullptr;
     QWidget *m_multimeterScreen = nullptr;
     QWidget *m_meterSettingsScreen = nullptr;
