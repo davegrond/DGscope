@@ -10,6 +10,7 @@ class QPushButton;
 class QSlider;
 class QTimer;
 class VideoCanvas;
+class VideoLab;
 
 class VideoPanel final : public QWidget {
 public:
@@ -33,6 +34,9 @@ private:
     void finish(const QString &message);
     void full();
     VideoCanvas *canvas;
+    VideoLab *lab;
+    QComboBox *fault;
+    QSlider *strength;
     QLabel *notice;
     QPushButton *capture, *save;
     QComboBox *source, *format, *quality, *pattern;

@@ -1418,6 +1418,23 @@ void checkComposite()
                 fields.add(two, 1) && fields.progress(1) == 100,
                 "separate interlaced fields combine into one still");
     }
+    for (auto s : {Pal, Ntsc}) {
+        const auto clean = simulate(s, Bars);
+        const auto test = [s](Fault effect, int strength) {
+            return simulate(s, Bars, {}, 0, 1, 12.5e6, effect, strength);
+        };
+        for (auto effect : {Echo, Hum, WeakSync, ColourLoss}) {
+            require(test(effect, 0).volts == clean.volts, "zero impairment preserves every voltage");
+            const auto impaired = test(effect, 100);
+            require(impaired.volts != clean.volts, "video faults modify the signal before decoding");
+            const auto decoded = decode(impaired);
+            require(decoded.standard == s && decoded.validLines > 0, "test fault retains field lock");
+            if (effect == ColourLoss)
+                require(decoded.colourLines == 0, "full colour loss suppresses the burst");
+            if (effect == WeakSync)
+                require(decoded.validLines < decoded.image.height(), "weak sync reports missing lines");
+        }
+    }
     require(!decode({QVector<float>(500000, 0.f), 12.5e6}).validLines, "flat input never locks");
     std::puts("PASS: composite still frames with PAL and NTSC timing");
 }
@@ -1995,6 +2012,13 @@ void checkVirtualMeterLink()
         QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
     require(status->text().contains("CH1") && status->text().contains("576/576"),
             "switching a live virtual probe to PAL sends a whole PM5544 through the pump");
+    for (int i : {1,2,3,4,5,0}) {
+        auto *mode = window.findChild<QPushButton *>("videoMode"+QString::number(i));
+        require(mode, "video lab mode is present");
+        mode->click();
+        require(mode->isChecked() && status->text().contains("576/576"),
+                "changing video layout preserves the captured frame");
+    }
     dialog->findChild<QPushButton *>("virtualCh1Sine")->click();
 
     QMetaObject::invokeMethod(&window, "toggleConnect");

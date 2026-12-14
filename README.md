@@ -119,6 +119,18 @@ The converter supports JPEG, PNG and BMP. See the [original OpenOSC Image Conver
 
 **Turn a scope capture into a still picture.** DGscope finds horizontal and vertical sync in the recorded voltages and combines the fields line by line. Click a line to inspect its sync pulse, colour burst and active video in the waveform below. Zoom with the wheel, drag to pan, or double-click for full screen. Save a clean PNG without the line marker.
 
+### Video Analysis Lab
+
+**LAB** keeps the picture and selected line on the left with three instruments on the right. Choose **2×2** for equal panels or select **PICTURE**, **WAVE**, **VECTOR** or **RGB** to focus on one view. Click a monitor to enlarge it and click again to return.
+
+| Instrument | What to look for |
+| --- | --- |
+| Waveform | All available composite lines overlaid in IRE. The back porch sets zero and 700 mV represents 100 IRE. The plot uses the latest raw samples for each line. |
+| Vectorscope | Decoded Cb/Cr colour distribution with six 75% targets. Neutral greys fall at the centre. |
+| RGB Parade | Red, green and blue levels across the picture from 0 to 100%. Compare the three traces to check colour balance. |
+
+In **TEST**, add an echo, mains hum, colour loss or weak horizontal sync. Adjust strength and noise to see how the decoder reacts. Try full colour loss and watch the vectorscope collapse towards the centre. Brightness, contrast and colour controls affect the decoded picture and colour monitors only.
+
 ### Try the Philips PM5544 on a virtual probe
 
 1. Open **Simulator** and leave generator coupling off for the probe you want to use.
@@ -132,7 +144,7 @@ Both screenshots below use the ordinary virtual scope acquisition path. The deco
 
 [![PAL measurement on CH1 with the Philips PM5544 and its composite line waveform](docs/beta/video-pal.png)](docs/beta/video-pal.png)
 
-**CH2 · NTSC 480i** — the same test card at NTSC timing, with 480 active lines.
+**CH2 · NTSC 480i** — the same card with 480 active lines in the 2×2 layout.
 
 [![NTSC measurement on CH2 with the Philips PM5544 and selected line](docs/beta/video-ntsc.png)](docs/beta/video-ntsc.png)
 

@@ -31,7 +31,7 @@ QRgb patternPixel(Pattern pattern, int x, int y, int h, const QImage &custom)
 struct Line { int start; int row; C burst; double black; };
 }
 
-Signal simulate(Standard s, Pattern pattern, const QImage &custom, int noise, unsigned seed, double rate)
+Signal simulate(Standard s, Pattern pattern, const QImage &custom, int noise, unsigned seed, double rate, Fault fault, int strength)
 {
     if (pattern == Custom && custom.isNull())
         return {};
@@ -42,6 +42,8 @@ Signal simulate(Standard s, Pattern pattern, const QImage &custom, int noise, un
     const double step = tau * carrier(s) / rate;
     const int broad = n ? 6 : 5;
     const double start = n ? 9.5 : 10.4;
+    const double amount = qBound(0, strength, 100)*.01;
+    const double chromaGain = fault == ColourLoss ? 1.-amount : 1.;
     Signal out;
     out.rate = rate;
     // Include pre-equalisation and a second field. No image metadata travels
@@ -66,7 +68,7 @@ Signal simulate(Standard s, Pattern pattern, const QImage &custom, int noise, un
             const int sign = (l & 1) ? -1 : 1;
             const bool pal = s != Ntsc && s != P240;
             if (us >= 5.55 && us < 7.95) {
-                v = 0.15 * std::sin(phase + tau * (pal ? sign * 0.375 : 0.5));
+                v = chromaGain * 0.15 * std::sin(phase + tau * (pal ? sign * 0.375 : 0.5));
             } else if (us >= start && us < start + 52) {
                 const int line = l - int(std::ceil(f * field)) - first(n);
                 if (line >= 0 && line < active(n)) {
@@ -74,13 +76,24 @@ Signal simulate(Standard s, Pattern pattern, const QImage &custom, int noise, un
                     const QRgb pix = patternPixel(pattern, int((us - start) * width / 52), y, h, custom);
                     const double r = qRed(pix)/255., g = qGreen(pix)/255., b = qBlue(pix)/255.;
                     const double lum = .299*r + .587*g + .114*b;
-                    v = .7 * (lum + .492*(b-lum)*std::sin(phase)
-                             + .877*(r-lum)*std::cos(phase)*(pal ? sign : 1));
+                    v = .7 * (lum + chromaGain*(.492*(b-lum)*std::sin(phase)
+                             + .877*(r-lum)*std::cos(phase)*(pal ? sign : 1)));
                 }
             }
         }
+        // Reduce groups of horizontal sync pulses without moving active video.
+        if (fault == WeakSync && l >= 0 && half >= broad*2 && local < field-broad*.5 &&
+            us < 4.7 && (l%36) < qRound(12*amount))
+            v *= .15;
+        if (fault == Hum)
+            v += .105*amount*std::sin(tau*(n ? 60 : 50)*i/rate);
         seed = 1664525u * seed + 1013904223u;
         out.volts[i] = float(v + noise * 0.001 * ((seed >> 16) / 32768. - 1));
+    }
+    if (fault == Echo) {
+        const int delay = qMax(1, qRound(rate*1.6e-6));
+        for (int i = int(out.volts.size())-1; i >= delay; --i)
+            out.volts[i] += float(.45*amount*out.volts[i-delay]);
     }
     return out;
 }

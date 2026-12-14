@@ -1,4 +1,6 @@
 #include "videopanel.h"
+#include "videolab.h"
+#include <QButtonGroup>
 #include "theme.h"
 
 #include <QBuffer>
@@ -70,7 +72,7 @@ public:
         }
         const auto bounds = std::minmax_element(samples.cbegin(), samples.cend());
         const double lo = *bounds.first - .04, hi = *bounds.second + .04;
-        for (int i = 0; i <= 4; ++i) {
+        for (int i = 0; i <= 4; i += box.height() < 70 ? 2 : 1) {
             const double y = box.top()+i*box.height()/4.;
             p.setPen(theme::color("#334651"));
             p.drawLine(QPointF(box.left(),y), QPointF(box.right(),y));
@@ -147,10 +149,26 @@ VideoPanel::VideoPanel(QWidget *parent) : QWidget(parent)
     notice->setObjectName("videoStatus");
     notice->setMinimumWidth(0);
     notice->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
-    layout->addWidget(notice);
+    auto *statusRow = new QHBoxLayout;
+    statusRow->addWidget(notice,1);
+    layout->addLayout(statusRow);
+    auto *modes = new QButtonGroup(this);
+    const QStringList labels = {"LAB","2×2","PICTURE","WAVE","VECTOR","RGB"};
+    for (int i=0; i<labels.size(); ++i) {
+        auto *b = new QPushButton(labels[i],this);
+        b->setProperty("cls",QStringLiteral("measMath"));
+        b->setCheckable(true);
+        b->setChecked(!i);
+        b->setObjectName("videoMode"+QString::number(i));
+        modes->addButton(b,i);
+        statusRow->addWidget(b);
+    }
     canvas = new VideoCanvas(this);
     canvas->setToolTip(tr("Klik op een lijn. Zoom met het wiel, sleep om te verschuiven. Dubbelklik voor volledig scherm."));
-    layout->addWidget(canvas,1);
+    lab = new VideoLab(canvas,this);
+    lab->selectMode = [modes](int index) { modes->button(index)->click(); };
+    connect(modes,&QButtonGroup::idClicked,lab,&VideoLab::setMode);
+    layout->addWidget(lab,1);
     auto *controls = new QHBoxLayout;
     layout->addLayout(controls);
     const auto slider = [this,controls](const QString &text,int min,int max,int value) {
@@ -169,7 +187,53 @@ VideoPanel::VideoPanel(QWidget *parent) : QWidget(parent)
     light = slider(tr("Licht"),-100,100,0);
     contrast = slider(tr("Contrast"),0,200,100);
     sat = slider(tr("Kleur"),0,200,100);
-    noise = slider(tr("Ruis"),0,50,0);
+    auto *effects = new QHBoxLayout;
+    effects->addWidget(new QLabel("TEST",this));
+    fault = new QComboBox(this);
+    fault->setObjectName("videoFault");
+    fault->addItems({tr("Geen storing"),tr("Reflectie"),tr("Brom"),tr("Kleurverlies"),tr("Zwakke sync")});
+    effects->addWidget(fault);
+    strength = new QSlider(Qt::Horizontal,this);
+    strength->setRange(0,100);
+    strength->setValue(65);
+    strength->setAccessibleName(tr("Sterkte"));
+    strength->setEnabled(false);
+    effects->addWidget(strength,1);
+    auto *percent = new QLabel("—",this);
+    percent->setMinimumWidth(48);
+    effects->addWidget(percent);
+    effects->addWidget(new QLabel(tr("Ruis"),this));
+    noise = new QSlider(Qt::Horizontal,this);
+    noise->setAccessibleName(tr("Ruis"));
+    noise->setRange(0,50);
+    effects->addWidget(noise,1);
+    auto *mv = new QLabel("0 mV",this);
+    mv->setMinimumWidth(55);
+    effects->addWidget(mv);
+    connect(strength,&QSlider::valueChanged,percent,[this,percent](int v){if (fault->currentIndex()) percent->setText(QString::number(v)+"%");});
+    connect(noise,&QSlider::valueChanged,mv,[mv](int v){mv->setText(QString::number(v)+" mV");});
+    connect(fault,&QComboBox::currentIndexChanged,this,[this,percent](int index) {
+        percent->setText(index ? QString::number(strength->value())+"%" : QStringLiteral("—"));
+        start();
+    });
+    auto *applyTest = new QTimer(this);
+    applyTest->setSingleShot(true);
+    connect(applyTest,&QTimer::timeout,this,[this] {
+        if (isVisible() && !capturing && !source->currentIndex()) start();
+    });
+    for (auto *s : {strength,noise}) {
+        connect(s,&QSlider::valueChanged,this,[s,applyTest] {
+            if (!s->isSliderDown()) applyTest->start(200);
+        });
+        connect(s,&QSlider::sliderReleased,this,[applyTest] { applyTest->start(0); });
+        connect(s,&QSlider::sliderPressed,applyTest,&QTimer::stop);
+    }
+    connect(capture,&QPushButton::clicked,applyTest,&QTimer::stop);
+    connect(source,&QComboBox::currentIndexChanged,applyTest,&QTimer::stop);
+    auto *effectRow = new QWidget(this);
+    effects->setContentsMargins(0,0,0,0);
+    effectRow->setLayout(effects);
+    layout->addWidget(effectRow);
     noise->setToolTip(tr("Testruis in mV. Maak een nieuwe opname om toe te passen."));
     auto *mono = new QPushButton("MONO",this);
     mono->setCheckable(true);
@@ -179,6 +243,13 @@ VideoPanel::VideoPanel(QWidget *parent) : QWidget(parent)
     connect(reset,&QPushButton::clicked,this,[=] {
         light->setValue(0); contrast->setValue(100); sat->setValue(100);
         mono->setChecked(false); canvas->reset();
+        if (!source->currentIndex() && !capturing) {
+            strength->setValue(65);
+            noise->setValue(0);
+            applyTest->stop();
+            if (fault->currentIndex()) fault->setCurrentIndex(0);
+            else start();
+        }
     });
     connect(mono,&QPushButton::toggled,this,[this](bool on) { sat->setDisabled(on); render(); });
     for (auto *s : {light,contrast,sat})
@@ -203,7 +274,9 @@ VideoPanel::VideoPanel(QWidget *parent) : QWidget(parent)
         }
         start();
     });
-    connect(source,&QComboBox::currentIndexChanged,this,[this](int i) {
+    connect(source,&QComboBox::currentIndexChanged,this,[this,effectRow](int i) {
+        effectRow->setVisible(!i);
+        lab->setFrame({},{});
         pattern->setEnabled(!i);
         noise->setEnabled(!i);
         canvas->picture = {};
@@ -285,6 +358,9 @@ void VideoPanel::start()
     target = 1 << (2*quality->currentIndex());
     for (auto *w : {source,pattern,quality,format}) w->setEnabled(false);
     noise->setEnabled(false);
+    fault->setEnabled(false);
+    strength->setEnabled(false);
+    lab->setFrame({},{});
     capture->setText(tr("Stop"));
     save->setEnabled(false);
     stack = {};
@@ -307,7 +383,8 @@ void VideoPanel::next()
     const int i = pattern->currentIndex();
     static const QImage card(":/displays/pm5544.png");
     consume(simulate(Standard(format->currentIndex()), i==0 || i==4 ? Custom : Pattern(i-1),
-                     i==0 ? card : custom, noise->value(), attempts+1));
+                     i==0 ? card : custom, noise->value(), attempts+1, 12.5e6,
+                     Fault(fault->currentIndex()),strength->value()));
 }
 
 void VideoPanel::receive(const WaveFrame &record)
@@ -343,7 +420,7 @@ void VideoPanel::consume(const Signal &signal)
         .arg(result.image.height()).arg(pct).arg(result.rate/1e6,0,'g',5)
         .arg(result.colourLines ? tr("Kleur") : "MONO");
     notice->setText(info);
-    if (pct==100 || attempts>=target*6 || (source->currentIndex() && stopped.full)) {
+    if (pct==100 || attempts >= (source->currentIndex() ? target*6 : target) || (source->currentIndex() && stopped.full)) {
         finish(info + (pct==100 ? "   LOCK" : tr("   Onvolledig")));
     } else {
         resume->start(15);
@@ -359,6 +436,8 @@ void VideoPanel::finish(const QString &message)
     for (auto *w : {source,quality,format}) w->setEnabled(true);
     pattern->setEnabled(!source->currentIndex());
     noise->setEnabled(!source->currentIndex());
+    fault->setEnabled(!source->currentIndex());
+    strength->setEnabled(!source->currentIndex() && fault->currentIndex());
     capture->setText(tr("Opnemen"));
     save->setEnabled(!canvas->picture.isNull());
     notice->setText(message);
@@ -386,6 +465,7 @@ void VideoPanel::render()
         }
     }
     canvas->picture=image;
+    lab->setFrame(result,image);
     canvas->samples=result.lines.value(line->value()-1);
     canvas->row=line->value()-1;
     canvas->rate=result.rate;
