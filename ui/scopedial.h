@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QDial>
+#include <QPointer>
+#include <QVariantAnimation>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPixmap>
@@ -9,6 +11,33 @@
 #include "theme.h"
 
 #include <cmath>
+
+// A transparent child keeps the LCD style and its text layout untouched.
+class DialLight final : public QWidget {
+public:
+    explicit DialLight(QWidget *display) : QWidget(display) {
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        hide();
+    }
+    void illuminate(QColor color) {
+        m_color = color;
+        setGeometry(parentWidget()->rect());
+        setVisible(color.alpha() > 0);
+        update();
+    }
+protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QPen(m_color, 1.5));
+        QColor tint = m_color;
+        tint.setAlpha(tint.alpha() / 6);
+        p.setBrush(tint);
+        p.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), 4, 4);
+    }
+private:
+    QColor m_color;
+};
 
 class ScopeDial : public QDial {
 public:
@@ -21,12 +50,34 @@ public:
         setWrapping(true);
         setValue(30);
         setCursor(Qt::PointingHandCursor);
+        m_fade.setDuration(420);
+        m_fade.setStartValue(160);
+        m_fade.setEndValue(0);
+        m_fade.setEasingCurve(QEasingCurve::OutQuad);
+        connect(&m_fade, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
+            setLight(v.toInt());
+        });
+        connect(this, &QDial::valueChanged, this, [this] {
+            if (m_feedback && isVisible() && isEnabled()) {
+                m_fade.stop();
+                setLight(160);
+                m_fade.start();
+            }
+        });
     }
 
     // A tall panel must still be able to shrink back to the compact layout.
     QSize sizeHint() const override { return maximumSize(); }
     QSize minimumSizeHint() const override { return minimumSize(); }
 
+    void linkDisplay(QWidget *display) { m_display = new DialLight(display); }
+    void setFeedback(bool enabled) {
+        m_feedback = enabled;
+        if (!enabled) {
+            m_fade.stop();
+            setLight(0);
+        }
+    }
     void setChannel(int channel) { m_channel = channel; }
     void setTriggerAccent() { m_triggerAccent = true; }
     // The meter's Left/Right work the other way round than a knob: left is
@@ -184,6 +235,15 @@ protected:
         p.setPen(QPen(accent, 2.55, Qt::SolidLine, Qt::RoundCap));
         p.drawLine(pointer);
         p.restore();
+        if (m_light.alpha() > 0) {
+            p.setBrush(Qt::NoBrush);
+            QColor halo = m_light;
+            halo.setAlpha(m_light.alpha() / 4);
+            p.setPen(QPen(halo, 5));
+            p.drawEllipse(QPointF(), rimRadius, rimRadius);
+            p.setPen(QPen(m_light, 1.4));
+            p.drawEllipse(QPointF(), rimRadius, rimRadius);
+        }
         if (hasFocus()) {
             p.setPen(QPen(theme::color("#6ccce5"), 1));
             p.setBrush(Qt::NoBrush);
@@ -214,6 +274,18 @@ private:
         }
     }
 
+    void setLight(int alpha) {
+        m_light = m_channel >= 0 ? theme::channel(m_channel)
+                                : theme::color(m_triggerAccent ? "#fb923c" : "#6ccce5");
+        m_light.setAlpha(alpha);
+        if (m_display)
+            m_display->illuminate(m_light);
+        update();
+    }
+    QPointer<DialLight> m_display;
+    QVariantAnimation m_fade;
+    QColor m_light = Qt::transparent;
+    bool m_feedback = true;
     QPointF m_pressPosition;
     qreal m_dragY = 0;
     bool m_dragged = false;

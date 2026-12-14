@@ -16,12 +16,14 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMouseEvent>
+#include <QMenu>
 #include <QPushButton>
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QStyle>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -333,17 +335,26 @@ QWidget *ControlDock::buildScopeReadoutCard()
         layout->addWidget(heading, c + 1, 0);
         const QString key = QStringLiteral("trace/readouts/%1").arg(channel);
         m_scopeReadoutMask[c] = QSettings().value(key, defaults).toUInt() & defaults;
+        // Visibility remains keyed by the original slots for existing settings.
+        const auto saved = QSettings().value(key + QStringLiteral("/kinds")).toList();
+        unsigned used = 0;
+        for (const QVariant &entry : saved) {
+            bool ok = false;
+            const int k = entry.toInt(&ok);
+            if (!ok || k < 0 || k >= meas::Count || k == meas::Off || (used & (1u << k))) {
+                used = 0;
+                break;
+            }
+            used |= 1u << k;
+        }
         int row = 0;
         for (const auto kind : kScopeReadoutKinds) {
+            m_readoutKinds[c][row] = saved.size() == 3 && used ? meas::Kind(saved[row].toInt()) : kind;
             const QString label = tr(meas::tag(kind));
-            if (c == 0)
-                layout->addWidget(new QLabel(label, card), 0, row + 1, Qt::AlignCenter);
             auto *check = new QCheckBox(card);
             m_scopeReadoutChecks[c][row] = check;
             check->setObjectName(QStringLiteral("scopeReadout_%1_%2").arg(channel, label));
-            check->setAccessibleName(QStringLiteral("%1 %2").arg(channel, label));
-            if (kind == meas::Fc)
-                check->setToolTip(tr("De frequentieteller van de meter is beschikbaar op het triggerkanaal."));
+            check->setText(tr(meas::tag(m_readoutKinds[c][row])));
             const unsigned bit = 1u << kind;
             connect(check, &QCheckBox::toggled, this, [this, c, bit, key](bool on) {
                 m_scopeReadoutMask[c] = on ? m_scopeReadoutMask[c] | bit : m_scopeReadoutMask[c] & ~bit;
@@ -359,17 +370,60 @@ QWidget *ControlDock::buildScopeReadoutCard()
     return card;
 }
 
+void ControlDock::chooseReadout(int c, meas::Kind current, QPoint global)
+{
+    if (!(m_visibleScopeReadoutMask[c] & (1u << current)))
+        return;
+    auto *menu = new QMenu(this);
+    menu->setObjectName(QStringLiteral("scopeReadoutMenu"));
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->addSection(QStringLiteral("CH%1 · %2").arg(c + 1).arg(tr(meas::name(current))));
+    for (int i = 0; i < meas::Count; ++i) {
+        const auto kind = meas::Kind(i);
+        if (kind == meas::Off)
+            continue;
+        auto *action = menu->addAction(tr(meas::name(kind)));
+        action->setData(i);
+        action->setCheckable(true);
+        action->setChecked(kind == current);
+        action->setEnabled(kind == current || !(m_visibleScopeReadoutMask[c] & (1u << kind)));
+        connect(action, &QAction::triggered, this, [this, c, current, kind] {
+            auto &rows = m_readoutKinds[c];
+            const auto row = std::find(rows.begin(), rows.end(), current);
+            if (row == rows.end() || current == kind)
+                return;
+            const auto other = std::find(rows.begin(), rows.end(), kind);
+            if (other != rows.end())
+                *other = current;
+            *row = kind;
+            QVariantList saved;
+            for (auto k : rows)
+                saved.append(int(k));
+            QSettings().setValue(QStringLiteral("trace/readouts/CH%1/kinds").arg(c + 1), saved);
+            refreshScopeReadouts(c);
+        });
+    }
+    menu->popup(global);
+}
+
 void ControlDock::refreshScopeReadouts(int c)
 {
     const ChannelState &channel = m_state.ch[c];
     const bool on = m_online && (channel.known & (1 << DeviceState::Disp)) && channel.disp;
-    const unsigned shown = on ? m_scopeReadoutMask[c] : 0u;
-    int row = 0;
-    for (const auto kind : kScopeReadoutKinds) {
-        auto *check = m_scopeReadoutChecks[c][row++];
+    unsigned shown = 0;
+    for (int row = 0; row < 3; ++row) {
+        const auto kind = m_readoutKinds[c][row];
+        const bool checked = on && (m_scopeReadoutMask[c] & (1u << kScopeReadoutKinds[row]));
+        if (checked)
+            shown |= 1u << kind;
+        auto *check = m_scopeReadoutChecks[c][row];
         const QSignalBlocker block(check);
+        check->setText(tr(meas::tag(kind)));
+        check->setAccessibleName(QStringLiteral("CH%1 %2").arg(c + 1).arg(tr(meas::name(kind))));
+        check->setToolTip(kind == meas::Fc
+            ? tr("De frequentieteller van de meter is beschikbaar op het triggerkanaal.") : tr(meas::name(kind)));
         check->setEnabled(on);
-        check->setChecked(shown & (1u << kind));
+        check->setChecked(checked);
     }
     if (m_visibleScopeReadoutMask[c] != shown) {
         m_visibleScopeReadoutMask[c] = shown;
@@ -555,6 +609,7 @@ QWidget *ControlDock::buildCard(int c)
     scaleLabel->setAlignment(Qt::AlignCenter);
     controls->addWidget(scaleLabel, 0, 2, Qt::AlignHCenter | Qt::AlignBottom);
     k.scale = value(card);
+    k.scaleDial->linkDisplay(k.scale);
     k.scale->setProperty("dialValue", true);
     k.scale->setObjectName(QStringLiteral("scopeScaleValue%1").arg(ch));
     k.scale->setFixedSize(110, 30);
@@ -994,6 +1049,7 @@ HorizBar::HorizBar(ScopeDial *timeDial, QPushButton *center, QWidget *parent)
     timeLabel->setFixedSize(theme::kScopeControlLabelWidth, theme::kScopeDisplayHeight);
     settings->addWidget(timeLabel, 0, 2);
     m_tb = value(this);
+    timeDial->linkDisplay(m_tb);
     m_tb->setObjectName(QStringLiteral("scopeTimeDialValue"));
     m_tb->setProperty("dialValue", true);
     m_tb->setFixedSize(theme::kScopeDisplayWidth, theme::kScopeDisplayHeight);

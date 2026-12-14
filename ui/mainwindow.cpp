@@ -1563,6 +1563,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     auto *levelValue = new QLabel(QStringLiteral("\u2014"), triggerControls);
     levelValue->setProperty("cls", QStringLiteral("val"));
     levelValue->setProperty("dialValue", true);
+    levelDial->linkDisplay(levelValue);
     levelValue->setObjectName(QStringLiteral("scopeLevelDialValue"));
     levelValue->setFixedSize(theme::kScopeDisplayWidth, theme::kScopeDisplayHeight);
     levelValue->setAlignment(Qt::AlignCenter);
@@ -1863,6 +1864,18 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         QSettings().setValue(QStringLiteral("scope/autoKeepZero"), on);
     });
     graphGrid->addWidget(keepZero, 3, 0, 1, 3);
+    auto *feedback = new QCheckBox(tr("Knoppen en displays kort verlichten"), graphPage);
+    feedback->setObjectName(QStringLiteral("dialFeedback"));
+    const QString feedbackKey = QStringLiteral("appearance/dialFeedback");
+    feedback->setChecked(QSettings().value(feedbackKey, true).toBool());
+    graphGrid->addWidget(feedback, 4, 0, 1, 3);
+    for (auto *dial : {timeDial, levelDial, m_controls->scaleDial(0), m_controls->scaleDial(1)}) {
+        dial->setFeedback(feedback->isChecked());
+        connect(feedback, &QCheckBox::toggled, dial, &ScopeDial::setFeedback);
+    }
+    connect(feedback, &QCheckBox::toggled, this, [feedbackKey](bool on) {
+        QSettings().setValue(feedbackKey, on);
+    });
     restoreBrightness();
     const QStringList themeNames = {tr("Standaard"), tr("Zwart"), tr("Wit"), tr("Donkerblauw"),
                                     tr("Donkergrijs"), tr("Donkergroen"), tr("Donkerpaars"), tr("Warm licht"), tr("Dark mode"),
@@ -2695,10 +2708,16 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(m_view, &WaveView::virtualMeterRequested, this, &MainWindow::startVirtualMeter);
     auto *cancelCursor = new QShortcut(QKeySequence(Qt::Key_Escape), m_view);
     connect(cancelCursor, &QShortcut::activated, m_view, &WaveView::cancelCursorPlacement);
-    connect(m_controls, &ControlDock::scopeReadoutMaskChanged, m_view, &WaveView::setScopeReadoutMask);
+    connect(m_view, &WaveView::readoutClicked, m_controls, &ControlDock::chooseReadout);
     connect(m_meas, &MeasBar::scopeReadoutChanged, m_view, &WaveView::setScopeReadout);
+    const auto syncReadouts = [this](int ch, unsigned mask) {
+        m_view->setReadoutKinds(ch, m_controls->readoutKinds(ch));
+        m_view->setScopeReadoutMask(ch, mask);
+        m_meas->setReadoutMask(ch, mask);
+    };
+    connect(m_controls, &ControlDock::scopeReadoutMaskChanged, this, syncReadouts);
     for (int ch = 0; ch < 2; ++ch)
-        m_view->setScopeReadoutMask(ch, m_controls->scopeReadoutMask(ch));
+        syncReadouts(ch, m_controls->scopeReadoutMask(ch));
     connect(m_view, &WaveView::cursorsChanged, m_controls, &ControlDock::setCursorReadout);
     m_view->restoreCursors();
     connect(m_view, &WaveView::triggerLevelRequested, m_pump, [this](double v) {

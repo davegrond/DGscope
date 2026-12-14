@@ -1,6 +1,7 @@
 #pragma once
 
 #include <optional>
+#include <array>
 
 #include <QElapsedTimer>
 #include <QPixmap>
@@ -81,6 +82,7 @@ public:
     void setMaskTolerance(double volts);
     double maskTolerance() const { return m_maskTolerance; }
     std::optional<double> referenceValue(double time) const;
+    void setReadoutKinds(int ch, const std::array<meas::Kind, 3> &kinds) { m_readoutKinds[ch] = kinds; }
     void setScopeReadoutMask(int ch, unsigned mask);
     void setScopeReadout(int ch, meas::Kind kind, const QString &value);
     // Whole raw record. Always feeds the overview strip. A stopped one
@@ -196,6 +198,7 @@ signals:
     void virtualMeterRequested(); // empty plot: start the internal meter
     void cursorsChanged(int mode, double tA, double tB, double vA, double vB, int ch);
     void cursorPlacementChanged(int marker);
+    void readoutClicked(int channel, meas::Kind kind, QPoint global);
     void cursorNotice(const QString &message);
     void recordChanged();                 // a new whole record arrived
     void centerRequested();               // running: TIM:OFFS 0
@@ -384,6 +387,17 @@ private:
     void drawReadout(QPainter &p, const Grid &g); // crosshair t / V box
     void drawScopeReadouts(QPainter &p, const Grid &g);
     void drawComparison(QPainter &p, const Grid &g) const;
+    struct ReadoutHit { QRect rect; int channel; meas::Kind kind; };
+    QList<ReadoutHit> m_readoutHits;
+    std::array<meas::Kind, 3> m_readoutKinds[2] = {{meas::Vpp, meas::Fc, meas::Rms},
+                                                  {meas::Vpp, meas::Fc, meas::Rms}};
+    int m_corner[2] = {0, 1}; // bit 0: right, bit 1: bottom
+    int m_readoutPress = -1;
+    meas::Kind m_pressedKind = meas::Off;
+    QPoint m_readoutStart;
+    bool m_movingReadout = false;
+    int readoutAt(QPoint pos) const;
+    int cornerAt(QPoint pos) const;
     unsigned m_scopeReadoutMask[2] = {};
     QString m_scopeReadouts[2][meas::Count];
     QList<QPair<QRect, QChar>> m_scopeReadoutTips;

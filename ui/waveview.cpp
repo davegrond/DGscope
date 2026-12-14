@@ -13,6 +13,7 @@
 #include <QFont>
 #include <QHelpEvent>
 #include <QMenu>
+#include <QApplication>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -214,6 +215,11 @@ WaveView::WaveView(QWidget *parent)
     // itself shows), plain polyline as an option; phosphor-style intensity
     // fade on by default. All persisted.
     QSettings s;
+    const int corners = s.value(QStringLiteral("trace/readoutCorners"), 4).toInt();
+    if ((corners & 3) != ((corners >> 2) & 3)) {
+        m_corner[0] = corners & 3;
+        m_corner[1] = (corners >> 2) & 3;
+    }
     m_renderSinc = s.value(QStringLiteral("trace/sinc"), true).toBool();
     m_persist = s.value(QStringLiteral("trace/persist"), true).toBool();
     m_infinite = s.value(QStringLiteral("trace/infinite"), false).toBool();
@@ -589,6 +595,11 @@ void WaveView::clearReference()
 
 void WaveView::setScopeReadoutMask(int ch, unsigned mask)
 {
+    if (m_readoutPress == ch && !(mask & (1u << m_pressedKind))) {
+        m_readoutPress = -1;
+        m_movingReadout = false;
+        setCursor(Qt::CrossCursor);
+    }
     m_scopeReadoutMask[ch] = mask;
     update();
 }
@@ -1573,6 +1584,12 @@ bool WaveView::event(QEvent *event)
             return true;
         }
     }
+    const int hit = readoutAt(help->pos());
+    if (hit >= 0) {
+        QToolTip::showText(help->globalPos(), tr("Klik om de meting te kiezen. Sleep naar een hoek om het kanaalblok te verplaatsen."),
+                           this, m_readoutHits[hit].rect);
+        return true;
+    }
     QToolTip::hideText();
     event->ignore();
     return true;
@@ -1630,7 +1647,9 @@ void WaveView::drawSimulationTag(QPainter &p, const Grid &g)
     const QFontMetrics metrics(font);
     const QString text = tr("SIMULATIE");
     const int textWidth = metrics.horizontalAdvance(text);
-    const int x = g.x + g.w - textWidth - 10;
+    const bool occupied = (m_corner[0] == 3 && m_scopeReadoutMask[0])
+                       || (m_corner[1] == 3 && m_scopeReadoutMask[1]);
+    const int x = occupied ? g.x + (g.w - textWidth) / 2 : g.x + g.w - textWidth - 10;
     const int baseline = g.y + g.h - 9;
     const QColor accent = theme::color("#f59e0b");
     p.setPen(Qt::NoPen);
@@ -1645,6 +1664,7 @@ void WaveView::paintEvent(QPaintEvent *event)
 {
     Q_UNUSED(event);
     m_scopeReadoutTips.clear();
+    m_readoutHits.clear();
     m_emptyVirtualButton = QRectF();
     QElapsedTimer paintClock;
     paintClock.start();
@@ -1888,7 +1908,8 @@ void WaveView::paintEvent(QPaintEvent *event)
     drawScopeReadouts(p, g);
 
     // Crosshair with its t / V readout.
-    if (m_mouseIn && !m_dragging && m_curDrag < 0 && m_mouse.x() >= g.x
+    if (m_mouseIn && !m_dragging && m_curDrag < 0 && m_readoutPress < 0
+        && readoutAt(m_mouse) < 0 && m_mouse.x() >= g.x
         && m_mouse.x() <= g.x + g.w && m_mouse.y() >= g.y && m_mouse.y() <= g.y + g.h) {
         QPen cp(theme::color(0x3b, 0x50, 0x6e), 1.0);
         cp.setDashPattern({2.0, 4.0});
@@ -2033,9 +2054,13 @@ void WaveView::drawScopeReadouts(QPainter &p, const Grid &g)
         return int(std::ceil(precise.horizontalAdvance(text)));
     };
     const int rowHeight = metrics.height() + 5;
-    const int tagWidth = metrics.horizontalAdvance(QStringLiteral("FC2"));
+    int tagWidth = widthOf(QStringLiteral("FC2"));
+    for (int c = 0; c < 2; ++c)
+        for (auto k : m_readoutKinds[c])
+            if (m_scopeReadoutMask[c] & (1u << k))
+                tagWidth = qMax(tagWidth, widthOf(tr(meas::tag(k))));
     constexpr int gap = 7;
-    constexpr meas::Kind kinds[] = {meas::Vpp, meas::Fc, meas::Rms};
+
     const int maximumValueWidth = available - tagWidth - gap;
     const QString noValue = QStringLiteral("--");
     if (maximumValueWidth < metrics.horizontalAdvance(noValue))
@@ -2056,17 +2081,19 @@ void WaveView::drawScopeReadouts(QPainter &p, const Grid &g)
         p.drawText(x, baseline, text);
     };
     for (int c = 0; c < 2; ++c) {
+        const auto &kinds = m_readoutKinds[c];
         const unsigned mask = m_scopeReadoutMask[c];
         if (!mask)
             continue;
         // A shared unit column keeps Hz, kHz, V and mV aligned. Measure
         // only enabled rows so a hidden frequency counter takes no space.
-        int digitsWidth = 0, unitWidth = 0;
+        int digitsWidth = 0, unitWidth = 0, rows = 0;
         for (const auto kind : kinds) {
             if (!(mask & (1u << kind)))
                 continue;
             const QString &value = valueFor(c, kind);
             const int split = value.lastIndexOf(QLatin1Char(' '));
+            ++rows;
             digitsWidth = qMax(digitsWidth, widthOf(value.left(split)));
             if (split >= 0)
                 unitWidth = qMax(unitWidth, widthOf(value.mid(split + 1)));
@@ -2080,8 +2107,18 @@ void WaveView::drawScopeReadouts(QPainter &p, const Grid &g)
         digitsWidth = qMin(digitsWidth, budget);
         const int valueWidth = digitsWidth + unitGap + unitWidth;
         const int blockWidth = tagWidth + gap + valueWidth;
-        const int x = c == 0 ? g.x + inset : g.x + g.w - inset - blockWidth;
-        int baseline = g.y + inset + (rowHeight - metrics.height()) / 2 + metrics.ascent();
+        const int corner = m_corner[c];
+        const int x = corner & 1 ? g.x + g.w - inset - blockWidth : g.x + inset;
+        const int y = corner & 2 ? g.y + g.h - inset - rows * rowHeight : g.y + inset;
+        int baseline = y + (rowHeight - metrics.height()) / 2 + metrics.ascent();
+        if (m_movingReadout && c == m_readoutPress) {
+            const int target = cornerAt(m_mouse);
+            const int tx = target & 1 ? g.x + g.w - inset - blockWidth : g.x + inset;
+            const int ty = target & 2 ? g.y + g.h - inset - rows * rowHeight : g.y + inset;
+            p.setPen(QPen(theme::channel(c), 1, Qt::DashLine));
+            p.setBrush(Qt::NoBrush);
+            p.drawRoundedRect(QRect(tx, ty, blockWidth, rows * rowHeight).adjusted(-4, -2, 4, 2), 4, 4);
+        }
         p.setPen(theme::channel(c));
         for (const auto kind : kinds) {
             if (!(mask & (1u << kind)))
@@ -2098,6 +2135,7 @@ void WaveView::drawScopeReadouts(QPainter &p, const Grid &g)
             drawLabel(digits, digitsEnd - widthOf(digits), baseline);
             if (split >= 0)
                 drawLabel(value.mid(split + 1), digitsEnd + unitGap, baseline);
+            m_readoutHits.append(ReadoutHit{QRect(x, baseline - metrics.ascent() - 2, blockWidth, rowHeight), c, kind});
             const QChar prefix = value.at(0);
             if (prefix == QLatin1Char('>') || prefix == QLatin1Char('<') || prefix == QLatin1Char('?')) {
                 const QRect row(x, baseline - metrics.ascent(), blockWidth, metrics.height());
@@ -2379,6 +2417,20 @@ void WaveView::zoomAt(int dir, double frac)
     update();
 }
 
+int WaveView::readoutAt(QPoint pos) const
+{
+    for (int i = 0; i < m_readoutHits.size(); ++i)
+        if (m_readoutHits[i].rect.contains(pos))
+            return i;
+    return -1;
+}
+
+int WaveView::cornerAt(QPoint pos) const
+{
+    const Grid g = grid();
+    return (pos.x() >= g.x + g.w / 2 ? 1 : 0) | (pos.y() >= g.y + g.h / 2 ? 2 : 0);
+}
+
 void WaveView::mousePressEvent(QMouseEvent *event)
 {
     if (event->button() == Qt::LeftButton && !m_have
@@ -2408,6 +2460,15 @@ void WaveView::mousePressEvent(QMouseEvent *event)
                 emit cursorPlacementChanged(-1);
             }
         }
+        event->accept();
+        return;
+    }
+    const int hit = readoutAt(event->pos());
+    if (event->button() == Qt::LeftButton && hit >= 0) {
+        m_readoutPress = m_readoutHits[hit].channel;
+        m_pressedKind = m_readoutHits[hit].kind;
+        m_readoutStart = event->pos();
+        m_movingReadout = false;
         event->accept();
         return;
     }
@@ -2454,6 +2515,15 @@ void WaveView::mouseMoveEvent(QMouseEvent *event)
 {
     m_mouse = event->pos();
     m_mouseIn = true;
+    if (m_readoutPress >= 0) {
+        if ((m_mouse - m_readoutStart).manhattanLength() >= QApplication::startDragDistance()) {
+            m_movingReadout = true;
+            setCursor(Qt::ClosedHandCursor);
+        }
+        update();
+        event->accept();
+        return;
+    }
     const bool overEmpty = !m_have && m_emptyVirtualButton.contains(event->pos());
     if (overEmpty != m_emptyHover) {
         m_emptyHover = overEmpty;
@@ -2519,7 +2589,7 @@ void WaveView::mouseMoveEvent(QMouseEvent *event)
     }
     if (!m_dragging) {
         const int cur = cursorAt(event->pos());
-        setCursor(overEmpty ? Qt::PointingHandCursor
+        setCursor(overEmpty || readoutAt(event->pos()) >= 0 ? Qt::PointingHandCursor
                   : cur >= 0 ? (cur < 2 ? Qt::SizeHorCursor : Qt::SizeVerCursor)
                   : tagAt(event->pos()) >= 0 || trigTagAt(event->pos()) ? Qt::SizeVerCursor
                                                                         : Qt::CrossCursor);
@@ -2549,6 +2619,26 @@ void WaveView::mouseMoveEvent(QMouseEvent *event)
 
 void WaveView::mouseReleaseEvent(QMouseEvent *event)
 {
+    if (m_readoutPress >= 0 && event->button() == Qt::LeftButton) {
+        const int c = m_readoutPress;
+        m_readoutPress = -1;
+        const bool dragged = m_movingReadout ||
+            (event->pos() - m_readoutStart).manhattanLength() >= QApplication::startDragDistance();
+        m_movingReadout = false;
+        setCursor(Qt::CrossCursor);
+        if (dragged) {
+            const int target = cornerAt(event->pos());
+            if (m_corner[1 - c] == target)
+                m_corner[1 - c] = m_corner[c];
+            m_corner[c] = target;
+            QSettings().setValue(QStringLiteral("trace/readoutCorners"), m_corner[0] | (m_corner[1] << 2));
+        } else {
+            emit readoutClicked(c, m_pressedKind, mapToGlobal(event->pos()));
+        }
+        update();
+        event->accept();
+        return;
+    }
     if (event->button() == Qt::LeftButton && m_curDrag >= 0) {
         saveCursorPositions();
         m_curDrag = -1;
@@ -2964,11 +3054,13 @@ void WaveView::drawLogicBadges(QPainter &p, const Grid &g)
     const QFontMetrics readoutMetrics(readoutFont);
     for (int c = 0; c < 2; ++c) {
         int rows = 0;
-        for (auto kind : {meas::Vpp, meas::Fc, meas::Rms})
+        for (auto kind : m_readoutKinds[c])
             rows += (m_scopeReadoutMask[c] >> kind) & 1u;
         if (rows > 0) {
             const int w = qMin(g.w / 2, readoutMetrics.horizontalAdvance(QStringLiteral("FC1 999.999999  MHz")) + 15);
-            placed.append(QRectF(c ? g.x + g.w - w : g.x, g.y, w, 10 + rows * (readoutMetrics.height() + 5)));
+            const int h = 10 + rows * (readoutMetrics.height() + 5);
+            placed.append(QRectF(m_corner[c] & 1 ? g.x + g.w - w : g.x,
+                                 m_corner[c] & 2 ? g.y + g.h - h : g.y, w, h));
         }
     }
     for (const LogicMark &mark : m_logic.marks) {

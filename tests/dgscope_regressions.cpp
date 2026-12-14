@@ -26,6 +26,7 @@
 #include "core/audiotracer.h"
 #include "ui/connectioncheckdialog.h"
 #include "ui/controldock.h"
+#include "ui/scopedial.h"
 #include "core/firmwaredrive.h"
 #include "core/openoscimage.h"
 #include "ui/feedbackdialog.h"
@@ -1348,7 +1349,9 @@ void checkMeasurementHelp(const QString &lowerBound, const QString &uncertain)
     result.clipHigh = false;
     bar.setFirmwareMeas(0, result);
     scope.grab();
-    require(!showTip(QPoint(90, 30)), "unmarked values do not show a clipping tooltip");
+    require(showTip(QPoint(90, 30)) && !QToolTip::text().startsWith(lowerBound)
+                && !QToolTip::text().startsWith(uncertain),
+            "unmarked values show the click and drag hint instead of a clipping warning");
     QToolTip::hideText();
 
     // Changing only the prefix must be visible even when the number is
@@ -1373,6 +1376,73 @@ void checkMeasurementHelp(const QString &lowerBound, const QString &uncertain)
             }
         }
     }
+}
+
+void checkInteractiveReadouts()
+{
+    const QString key = QStringLiteral("trace/readoutCorners");
+    const QString kinds = QStringLiteral("trace/readouts/CH1/kinds");
+    QSettings settings;
+    settings.remove(key);
+    settings.remove(kinds);
+    WaveView scope;
+    scope.resize(800, 420);
+    scope.setAttribute(Qt::WA_DontShowOnScreen);
+    scope.show();
+    scope.setFrame(sineCapture(true, 1));
+    scope.setScopeReadoutMask(0, 1u << meas::Vpp);
+    scope.setScopeReadoutMask(1, 1u << meas::Rms);
+    scope.grab();
+    int clicks = 0;
+    QObject::connect(&scope, &WaveView::readoutClicked, &scope, [&](int ch, meas::Kind kind, QPoint) {
+        require(ch == 0 && kind == meas::Vpp, "the click identifies the correct channel and measurement");
+        ++clicks;
+    });
+    const auto move = [&](QPoint from, QPoint to) {
+        sendMouse(scope, QEvent::MouseButtonPress, from, Qt::LeftButton, Qt::LeftButton);
+        sendMouse(scope, QEvent::MouseMove, to, Qt::NoButton, Qt::LeftButton);
+        sendMouse(scope, QEvent::MouseButtonRelease, to, Qt::LeftButton, Qt::NoButton);
+        scope.grab();
+    };
+    move({90, 30}, {92, 31});
+    require(clicks == 1 && !settings.contains(key), "small movements still open measurement selection");
+    move({90, 30}, {690, 30});
+    require(clicks == 1 && settings.value(key).toInt() == 1, "dropping on CH2 swaps corners without a click");
+    move({90, 30}, {90, 350});
+    require(clicks == 1 && settings.value(key).toInt() == 9, "CH2 moves independently to the bottom left");
+    settings.remove(key);
+
+    ControlDock dock;
+    DeviceState state;
+    state.ch[0].disp = true;
+    state.ch[0].known = 1 << DeviceState::Disp;
+    dock.setOnline(true);
+    dock.setState(state);
+    dock.chooseReadout(0, meas::Vpp, QPoint(100, 100));
+    auto *menu = dock.findChild<QMenu *>(QStringLiteral("scopeReadoutMenu"));
+    require(menu != nullptr, "a readout has a direct selection menu");
+    for (auto *action : menu->actions())
+        if (action->data().toInt() == meas::Period)
+            action->trigger();
+    menu->close();
+    require(dock.readoutKinds(0)[0] == meas::Period && dock.scopeReadoutMask(0) & (1u << meas::Period)
+                && dock.scopeReadoutMask(1) == 0, "selection updates only the enabled channel");
+    ControlDock restored;
+    require(restored.readoutKinds(0)[0] == meas::Period, "measurement selection survives reopening");
+    settings.remove(kinds);
+
+    QWidget display;
+    ScopeDial dial(nullptr);
+    dial.linkDisplay(&display);
+    dial.setAttribute(Qt::WA_DontShowOnScreen);
+    dial.show();
+    dial.setValue(31);
+    auto *light = display.findChild<QWidget *>();
+    require(light && !light->isHidden(), "turning a dial lights its display");
+    dial.setFeedback(false);
+    dial.setValue(32);
+    require(light->isHidden(), "disabling feedback stops and suppresses lighting");
+    std::puts("PASS: clickable measurements, corner swapping and dial feedback");
 }
 
 void checkScopeControlsGrip()
@@ -3615,6 +3685,7 @@ int main(int argc, char **argv)
     checkHardwarePriority();
     checkMathAndReference();
     checkMathAutoScale();
+    checkInteractiveReadouts();
     checkScopeControlsGrip();
     checkMeasurementStats();
     checkMeasurementLog();

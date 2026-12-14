@@ -33,6 +33,10 @@ public:
 
     explicit MeasBar(QWidget *parent = nullptr);
 
+    void setReadoutMask(int channel, unsigned mask) {
+        m_readoutMask[channel] = mask;
+        paintValues();
+    }
     unsigned options(int channel, meas::Kind kind) const;
     void setOptions(int channel, meas::Kind kind, unsigned flags);
 
@@ -57,6 +61,8 @@ protected:
     bool eventFilter(QObject *o, QEvent *e) override;
 
 private:
+    static constexpr unsigned defaultMask = (1u << meas::Vpp) | (1u << meas::Rms);
+    unsigned m_readoutMask[2] = {defaultMask, defaultMask};
     struct Slot {
         Slot() = default;
         Slot(meas::Kind k, unsigned o)

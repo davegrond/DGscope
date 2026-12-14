@@ -503,7 +503,10 @@ void MeasBar::itemMenu(int ch, meas::Kind kind, QWidget *anchor)
 void MeasBar::paintValues()
 {
     for (int c = 0; c < 2; ++c) {
-        for (const auto k : {meas::Vpp, meas::Rms}) {
+        for (int i = 0; i < meas::Count; ++i) {
+            const auto k = meas::Kind(i);
+            if (k == meas::Off || k == meas::Fc || !(m_readoutMask[c] & (1u << i)))
+                continue;
             QString mark;
             const QString val = m_on[c] ? meas::text(m_res[c], k, &mark) : QStringLiteral("--");
             emit scopeReadoutChanged(c, k, mark + val);

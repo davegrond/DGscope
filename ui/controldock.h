@@ -7,6 +7,8 @@
 #include <QWidget>
 
 #include "core/devicestate.h"
+#include "core/measure.h"
+#include <array>
 
 class QCheckBox;
 class QStackedWidget;
@@ -32,9 +34,12 @@ public:
     bool triggerSettingsShown() const;
     void setTriggerCardVisible(bool visible);
     void stepLevel(int dir);
+    ScopeDial *scaleDial(int ch) const { return m_card[ch].scaleDial; }
     // The readout card lives in a popover now, outside the front panel.
     QWidget *scopeReadoutCard() const { return m_readoutCard; }
     bool isCollapsed() const { return m_collapsed; }
+    const std::array<meas::Kind, 3> &readoutKinds(int ch) const { return m_readoutKinds[ch]; }
+    void chooseReadout(int ch, meas::Kind current, QPoint global);
     unsigned scopeReadoutMask(int ch) const { return m_visibleScopeReadoutMask[ch]; }
 
 public slots:
@@ -69,6 +74,7 @@ private:
     QWidget *buildScopeReadoutCard();
     QWidget *m_readoutCard = nullptr;
     void refreshScopeReadouts(int ch);
+    std::array<meas::Kind, 3> m_readoutKinds[2];
     unsigned m_scopeReadoutMask[2] = {};
     unsigned m_visibleScopeReadoutMask[2] = {};
     QCheckBox *m_scopeReadoutChecks[2][3] = {};
