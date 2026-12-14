@@ -2027,7 +2027,11 @@ void WaveView::drawScopeReadouts(QPainter &p, const Grid &g)
         return;
     QFont font(theme::monoFamily());
     font.setPixelSize(theme::kScopeReadoutPixels);
-    const QFontMetrics metrics(font);
+    const QFontMetrics metrics(font, p.device());
+    const QFontMetricsF precise(font, p.device());
+    const auto widthOf = [&](const QString &text) {
+        return int(std::ceil(precise.horizontalAdvance(text)));
+    };
     const int rowHeight = metrics.height() + 5;
     const int tagWidth = metrics.horizontalAdvance(QStringLiteral("FC2"));
     constexpr int gap = 7;
@@ -2063,13 +2067,18 @@ void WaveView::drawScopeReadouts(QPainter &p, const Grid &g)
                 continue;
             const QString &value = valueFor(c, kind);
             const int split = value.lastIndexOf(QLatin1Char(' '));
-            digitsWidth = qMax(digitsWidth, metrics.horizontalAdvance(value.left(split)));
+            digitsWidth = qMax(digitsWidth, widthOf(value.left(split)));
             if (split >= 0)
-                unitWidth = qMax(unitWidth, metrics.horizontalAdvance(value.mid(split)));
+                unitWidth = qMax(unitWidth, widthOf(value.mid(split + 1)));
         }
-        unitWidth = qMin(unitWidth, maximumValueWidth - metrics.horizontalAdvance(noValue));
-        digitsWidth = qMin(digitsWidth, maximumValueWidth - unitWidth);
-        const int valueWidth = digitsWidth + unitWidth;
+        // Keep the separator outside the text. Rounding fractional glyph
+        // advances down can otherwise elide an intact unit at scaled DPI.
+        const int unitGap = unitWidth ? widthOf(QStringLiteral("0")) + 2 : 0;
+        const int budget = maximumValueWidth - unitGap - unitWidth;
+        if (budget < widthOf(noValue))
+            continue;
+        digitsWidth = qMin(digitsWidth, budget);
+        const int valueWidth = digitsWidth + unitGap + unitWidth;
         const int blockWidth = tagWidth + gap + valueWidth;
         const int x = c == 0 ? g.x + inset : g.x + g.w - inset - blockWidth;
         int baseline = g.y + inset + (rowHeight - metrics.height()) / 2 + metrics.ascent();
@@ -2081,12 +2090,14 @@ void WaveView::drawScopeReadouts(QPainter &p, const Grid &g)
                                                  : tr(meas::tag(kind));
             const QString &value = valueFor(c, kind);
             const int split = value.lastIndexOf(QLatin1Char(' '));
-            const QString digits = metrics.elidedText(value.left(split), Qt::ElideRight, digitsWidth);
-            const int unitX = x + tagWidth + gap + digitsWidth;
+            QString digits = value.left(split);
+            if (widthOf(digits) > digitsWidth)
+                digits = metrics.elidedText(digits, Qt::ElideRight, digitsWidth);
+            const int digitsEnd = x + tagWidth + gap + digitsWidth;
             drawLabel(tag, x, baseline);
-            drawLabel(digits, unitX - metrics.horizontalAdvance(digits), baseline);
-            if (split >= 0 && unitWidth > 0)
-                drawLabel(metrics.elidedText(value.mid(split), Qt::ElideLeft, unitWidth), unitX, baseline);
+            drawLabel(digits, digitsEnd - widthOf(digits), baseline);
+            if (split >= 0)
+                drawLabel(value.mid(split + 1), digitsEnd + unitGap, baseline);
             const QChar prefix = value.at(0);
             if (prefix == QLatin1Char('>') || prefix == QLatin1Char('<') || prefix == QLatin1Char('?')) {
                 const QRect row(x, baseline - metrics.ascent(), blockWidth, metrics.height());
@@ -2956,7 +2967,7 @@ void WaveView::drawLogicBadges(QPainter &p, const Grid &g)
         for (auto kind : {meas::Vpp, meas::Fc, meas::Rms})
             rows += (m_scopeReadoutMask[c] >> kind) & 1u;
         if (rows > 0) {
-            const int w = qMin(g.w / 2, readoutMetrics.horizontalAdvance(QStringLiteral("FC1 999.999999 MHz")) + 15);
+            const int w = qMin(g.w / 2, readoutMetrics.horizontalAdvance(QStringLiteral("FC1 999.999999  MHz")) + 15);
             placed.append(QRectF(c ? g.x + g.w - w : g.x, g.y, w, 10 + rows * (readoutMetrics.height() + 5)));
         }
     }

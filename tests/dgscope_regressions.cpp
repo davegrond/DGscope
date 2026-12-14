@@ -1350,6 +1350,29 @@ void checkMeasurementHelp(const QString &lowerBound, const QString &uncertain)
     scope.grab();
     require(!showTip(QPoint(90, 30)), "unmarked values do not show a clipping tooltip");
     QToolTip::hideText();
+
+    // Changing only the prefix must be visible even when the number is
+    // wider than its column. Exercise both corners and both unit lengths.
+    for (int width : {800, 440}) {
+        scope.resize(width, 420);
+        for (auto kind : {meas::Vpp, meas::Fc, meas::Rms}) {
+            const auto render = [&](const QString &unit) {
+                for (int c = 0; c < 2; ++c) {
+                    scope.setScopeReadoutMask(c, 1u << kind);
+                    scope.setScopeReadout(c, kind, QStringLiteral("999.813303 ") + unit);
+                }
+                return scope.grab().toImage();
+            };
+            const bool fc = kind == meas::Fc;
+            const QImage first = render(fc ? QStringLiteral("MHz") : QStringLiteral("mV"));
+            const QImage second = render(fc ? QStringLiteral("kHz") : QStringLiteral("µV"));
+            for (int c = 0; c < 2; ++c) {
+                const QRect corner(c * first.width() / 2, 0, first.width() / 2, first.height() / 4);
+                require(first.copy(corner) != second.copy(corner),
+                        "both scope readouts retain the unit prefix at narrow widths");
+            }
+        }
+    }
 }
 
 void checkScopeControlsGrip()

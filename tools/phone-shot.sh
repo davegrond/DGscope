@@ -204,11 +204,11 @@ text = open(sys.argv[1], encoding="utf-8").read()
 ok = all(label in text for label in ("SETTINGS", "THEMES", "DISPLAY", "SYSTEM", "Standard", "Ember", "Dark mode"))
 import xml.etree.ElementTree as ET
 root = ET.fromstring(text)
-navy = any(node.get("text") == "Dark blue"
+night = any(node.get("text") == "Night"
            for swatch in root.iter("node")
            if swatch.get("checked") == "true" or swatch.get("selected") == "true"
            for node in swatch.iter("node"))
-ok = ok and navy and "Connect to DGscope" not in text
+ok = ok and night and "Connect to DGscope" not in text
 sys.exit(0 if ok else 1)
 PY
 }
@@ -315,8 +315,8 @@ if [ "$("$ADB" shell getprop ro.kernel.qemu | tr -d '\r')" = 1 ]; then
     preview white docs/beta/android-theme-light.png
     preview darkmode docs/beta/android-theme-dark-mode.png
     # Keep the README, release and instrument captures in the same palette.
-    preview navy "$PANEL"
-    cp "$PANEL" docs/beta/android-theme-navy.png
+    preview navy docs/beta/android-theme-navy.png
+    preview night "$PANEL"
     tap_key GEN
     tap_key SQUARE
     save_preview docs/beta/android-generator.png
@@ -349,11 +349,11 @@ fi
 
 size_shot
 # A physical phone uses the owner's saved palette. Only replace the pair
-# when the settings screen confirms Dark blue, without changing preferences.
+# when the settings screen confirms Night, without changing preferences.
 candidate=$(mktemp)
 if capture nl.dgscope.remote.panel .MainActivity "$candidate" && capture_settings "$SETTINGS"; then
     mv "$candidate" "$PANEL"
 else
     rm -f "$candidate"
-    echo "phone-shot: Dark blue not confirmed; keeping the existing pictures" >&2
+    echo "phone-shot: Night not confirmed; keeping the existing pictures" >&2
 fi
