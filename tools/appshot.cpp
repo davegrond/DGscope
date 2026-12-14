@@ -185,6 +185,7 @@ int main(int argc, char **argv)
     const QCommandLineOption heightOption({QStringLiteral("H"), QStringLiteral("height")},
                                           QStringLiteral("Window height in pixels."),
                                           QStringLiteral("px"), QStringLiteral("960"));
+    const QCommandLineOption lineOption(QStringLiteral("video-line"));
     const QCommandLineOption labOption(QStringLiteral("monitors"));
     const QCommandLineOption videoOption(QStringLiteral("video"));
     const QCommandLineOption ntscOption(QStringLiteral("ntsc"));
@@ -199,7 +200,7 @@ int main(int argc, char **argv)
     const QCommandLineOption rippleOption({QStringLiteral("ripple")},
         QStringLiteral("Show the ripple overlay: a 100 mV ripple on a 5 V rail with its Vpp badge."));
     parser.addOptions({out, off, themeOption, languageOption, widthOption, heightOption, virtualOption,
-                       logicOption, rippleOption, triggerOption, cardsOption, spectrumOption, videoOption, ntscOption, labOption});
+                       logicOption, rippleOption, triggerOption, cardsOption, spectrumOption, videoOption, ntscOption, labOption, lineOption});
     parser.process(app);
 
     language::EnglishTranslator english;
@@ -416,6 +417,11 @@ int main(int argc, char **argv)
             if (!status->text().contains("LOCK")) return 3;
         } else if (parser.isSet(ntscOption))
             window.findChild<QComboBox *>(QStringLiteral("videoFormat"))->setCurrentIndex(2);
+        if (parser.isSet(lineOption)) {
+            auto *line = window.findChild<QPushButton *>(QStringLiteral("videoLine"));
+            if (!line) return 5;
+            line->setChecked(true);
+        }
         if (parser.isSet(labOption)) {
             for (int i=0; i<3; ++i)
                 window.findChild<QPushButton *>("videoMonitor"+QString::number(i))->click();

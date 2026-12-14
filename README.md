@@ -140,13 +140,13 @@ In **TEST**, add an echo, mains hum, colour loss or weak horizontal sync. Adjust
 
 Both screenshots below use the ordinary virtual scope acquisition path. The decoder reconstructs the picture from digitized voltage samples alone.
 
-**CH1 · PAL 576i** — 576 active lines from two fields. The default view gives the picture the full display area.
+**CH1 · PAL 576i** — The dashed marker highlights line 215. The graph below shows its composite signal, from the sync pulse through the colour burst to the active picture.
 
 [![PAL measurement on CH1 with the Philips PM5544 and its composite line waveform](docs/beta/video-pal.png)](docs/beta/video-pal.png)
 
-**CH2 · NTSC 480i** — the same card with 480 active lines, the selected line and three floating monitors.
+**CH2 · NTSC 480i** — the same card with 480 active lines and three floating monitors.
 
-[![NTSC measurement on CH2 with the Philips PM5544 and selected line](docs/beta/video-ntsc.png)](docs/beta/video-ntsc.png)
+[![NTSC measurement on CH2 with the Philips PM5544 and three floating monitors](docs/beta/video-ntsc.png)](docs/beta/video-ntsc.png)
 
 ### More ways to capture
 

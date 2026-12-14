@@ -151,9 +151,9 @@ $(APPSHOT_TARGET): $(APPSHOT_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) $(MOC_OB
 
 # The complete scope window: the hero shot and the three theme images.
 app-shot: $(APPSHOT_TARGET)
-	./$(APPSHOT_TARGET) --out docs/beta/video-pal.png --lang en --theme night --virtual --video
+	./$(APPSHOT_TARGET) --out docs/beta/video-pal.png --lang en --theme night --virtual --video --video-line
 	./$(APPSHOT_TARGET) --out docs/beta/video-ntsc.png --lang en --theme night --virtual --video --ntsc --monitors
-	./$(APPSHOT_TARGET) --out docs/beta/nl/video-pal.png --lang nl --theme night --virtual --video
+	./$(APPSHOT_TARGET) --out docs/beta/nl/video-pal.png --lang nl --theme night --virtual --video --video-line
 	./$(APPSHOT_TARGET) --out docs/beta/nl/video-ntsc.png --lang nl --theme night --virtual --video --ntsc --monitors
 	./$(APPSHOT_TARGET) --out docs/beta/oscilloscope.png --lang en --theme night
 	./$(APPSHOT_TARGET) --out docs/beta/nl/oscilloscope.png --lang nl --theme night
