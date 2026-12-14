@@ -1,5 +1,9 @@
 # Changelog
 
+## DGscope 1.97 – 2026-12-14
+
+DGscope 1.97 removes the bright dots at grid intersections on the Windows oscilloscope. The grid lines, highlighted axes and scale ticks stay in place.
+
 ## DGscope 1.96 – 2026-12-14
 
 DGscope 1.96 refreshes the Windows front panel while keeping the familiar controls in place.
