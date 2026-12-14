@@ -1,5 +1,16 @@
 # Changelog
 
+## DGscope 1.99 – 2026-12-14
+
+The desktop **Video Analysis Lab** combines a composite picture, a selected scan line and three monitors.
+
+- VIDEO opens with the full picture. Click to inspect a line and toggle **Line** to reclaim the space.
+- Toggle Waveform, Vectorscope and RGB Parade independently. Move or resize each floating monitor without shrinking the picture.
+- Inspect the composite signal in IRE, compare decoded colours with 75% reference targets and check RGB levels.
+- Choose TEST to simulate echoes, hum, colour loss, weak sync and noise before decoding. Probe captures remain unchanged.
+
+The README includes PAL and NTSC screenshots from the virtual probes. Physical video inputs remain experimental.
+
 ## DGscope 1.98 – 2026-12-14
 
 DGscope 1.98 adds a composite video analyzer for still images and two virtual video probes.
