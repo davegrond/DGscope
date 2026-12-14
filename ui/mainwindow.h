@@ -16,6 +16,7 @@
 #include "core/screenshotcache.h"
 #include "core/virtualmeter.h"
 
+class VideoPanel;
 class QComboBox;
 class QNetworkAccessManager;
 class RecordDepthBox;
@@ -67,6 +68,7 @@ public:
     void showServerDialog();
 
 signals:
+    void wantVideoRecord(bool on);
     void closeAccepted();
     void languageChangeRequested(bool english, const QString &reconnectPort);
     void continuityChanged(bool closed);
@@ -225,6 +227,7 @@ private:
     QLabel *m_scopeNotice = nullptr;
     ScopePanelSplitter *m_scopeSplitter = nullptr;
     QWidget *m_lowerPane = nullptr;
+    VideoPanel *m_video = nullptr;
     QStackedWidget *m_scopeStack = nullptr;
     QWidget *m_generatorScreen = nullptr;
     QWidget *m_multimeterScreen = nullptr;

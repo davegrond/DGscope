@@ -81,7 +81,7 @@ The app plays a short tube effect when it starts and when it closes: a dot becom
 
 **Virtual meter** · Simulated signals on both channels, without an instrument.
 
-[![Virtual meter dialog with a sine and a square wave channel](docs/beta/virtual-meter.png)](docs/beta/virtual-meter.png)
+[![Virtual meter with a Philips PAL signal on CH1 and a square wave on CH2](docs/beta/virtual-meter.png)](docs/beta/virtual-meter.png)
 
 ## Themes
 
@@ -114,6 +114,35 @@ The converter supports JPEG, PNG and BMP. See the [original OpenOSC Image Conver
 | Wave Sketch | Instrument Theme Editor |
 | --- | --- |
 | [![English waveform editor with a stepped-amplitude sine wave](docs/beta/wave-sketch.png)](docs/beta/wave-sketch.png) | [![English instrument theme editor with a live colour preview](docs/beta/instrument-theme-editor.png)](docs/beta/instrument-theme-editor.png) |
+
+## Composite video analyzer
+
+**Turn a scope capture into a still picture.** DGscope finds horizontal and vertical sync in the recorded voltages and combines the fields line by line. Click a line to inspect its sync pulse, colour burst and active video in the waveform below. Zoom with the wheel, drag to pan, or double-click for full screen. Save a clean PNG without the line marker.
+
+### Try the Philips PM5544 on a virtual probe
+
+1. Open **Simulator** and leave generator coupling off for the probe you want to use.
+2. Select **Video PAL** on CH1 or **Video NTSC** on CH2. Start the virtual meter and keep that channel enabled.
+3. Inspect the composite waveform in the scope. Try **10 µs/div** to see a complete line. A 512K record at 12.5 MS/s keeps the whole frame available as you zoom in.
+4. Click **VIDEO** in the measurement row. DGscope selects the video probe and captures automatically. If both probes carry video, it starts with CH1. Select the other input and press **Capture** to switch.
+
+Both screenshots below use the ordinary virtual scope acquisition path. The decoder reconstructs the picture from digitized voltage samples alone.
+
+**CH1 · PAL 576i** — 576 active lines from two fields. The dashed marker selects the line plotted below the colour bars.
+
+[![PAL measurement on CH1 with the Philips PM5544 and its composite line waveform](docs/beta/video-pal.png)](docs/beta/video-pal.png)
+
+**CH2 · NTSC 480i** — the same test card at NTSC timing, with 480 active lines.
+
+[![NTSC measurement on CH2 with the Philips PM5544 and selected line](docs/beta/video-ntsc.png)](docs/beta/video-ntsc.png)
+
+### More ways to capture
+
+- **TEST** generates samples inside the analyzer. Try the Philips card, colour bars, grey steps, checkerboard or a local PNG/JPEG. Add noise and compare 1×, 4×, 16× and 64× averaging.
+- **Physical inputs** are experimental. Start with one active channel, RUN, 512K and about 12.5 MS/s. Keep the scene static so complementary fields can be combined. Missing rows remain black. The percentage tracks coverage across all requested captures.
+- **Android** can display the picture and request another capture. Leave VIDEO open on the connected desktop, then choose **Measure → Video** on the phone.
+
+The simulator runs entirely in software. It does not drive the instrument's physical generator output.
 
 ## Getting started
 
@@ -202,5 +231,7 @@ VERSION=1.0` to fetch those files again without a new release. Use
 `make screenshots` or `make release-links` for those steps on their own.
 
 ## Credits and license
+
+The embedded [Philips PM5544 test card by Ebnz](https://commons.wikimedia.org/wiki/File:Philips_PM5544.svg) is used under [CC BY 2.5](https://creativecommons.org/licenses/by/2.5/). DGscope uses the Wikimedia Commons PNG rasterization and simulates composite encoding and decoding, which changes the reproduced image.
 
 DGscope is a fork of [fletto2/zoyi_gui](https://github.com/fletto2/zoyi_gui) and uses [OpenOSC firmware by bve and contributors](https://github.com/bve/OpenOSC). This repository is distributed under the [MIT License](LICENSE).

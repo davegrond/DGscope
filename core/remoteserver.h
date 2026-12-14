@@ -34,6 +34,7 @@ public:
 
     void setMcp(McpServer *mcp) { m_mcp = mcp; }
     void setApi(RemoteApi *api) { m_api = api; }
+    void setVideoProvider(std::function<QJsonObject(bool)> provider) { m_video = std::move(provider); }
     void setScreenshots(const ScreenshotCache *shots) { m_shots = shots; }
     // Device model and firmware for /api/v1/info; called on this thread.
     void setInfoProvider(std::function<QJsonObject()> provider) { m_info = std::move(provider); }
@@ -69,6 +70,7 @@ private:
     QTcpServer m_tcp;
     McpServer *m_mcp = nullptr;
     RemoteApi *m_api = nullptr;
+    std::function<QJsonObject(bool)> m_video;
     const ScreenshotCache *m_shots = nullptr;
     std::function<QJsonObject()> m_info;
     QHostAddress m_address = QHostAddress(QHostAddress::LocalHost);

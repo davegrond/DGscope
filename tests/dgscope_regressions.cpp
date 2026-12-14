@@ -27,6 +27,8 @@
 #include "ui/connectioncheckdialog.h"
 #include "ui/controldock.h"
 #include "ui/scopedial.h"
+#include "core/composite.h"
+#include "ui/videopanel.h"
 #include "core/firmwaredrive.h"
 #include "core/openoscimage.h"
 #include "ui/feedbackdialog.h"
@@ -1386,6 +1388,40 @@ void checkMeasurementHelp(const QString &lowerBound, const QString &uncertain)
     }
 }
 
+void checkComposite()
+{
+    using namespace composite;
+    const QImage card(QStringLiteral(":/displays/pm5544.png"));
+    require(!card.isNull(), "the PM5544 test card is embedded");
+    for (auto s : {Pal, Ntsc, Pal60, P288, P240}) {
+        auto signal = simulate(s, Custom, card, 5);
+        auto frame = decode(signal);
+        const int rows = s == Pal ? 576 : s == P288 ? 288 : s == P240 ? 240 : 480;
+        std::printf("video %d standard %d: %d / %d colour %d\n", int(s), int(frame.standard), frame.validLines, rows, frame.colourLines);
+        require(frame.standard == s && frame.validLines == rows && frame.colourLines == rows,
+                "composite decoder locks to the full test pattern from voltage samples alone");
+        for (int y : {rows * 2 / 5, rows * 2 / 5 + 1}) {
+            const auto red = frame.image.pixelColor(480, y);
+            require(red.red() > 140 && red.blue() < 55 && red.green() < 55, "red bar survives burst decoding on both lines");
+        }
+        Stack stack;
+        require(stack.add(frame, 2) && stack.progress(2) == 50 && stack.add(frame, 2)
+                && stack.progress(2) == 100, "still frame averaging counts each row");
+    }
+    for (auto s : {Pal, Ntsc}) {
+        const auto input = simulate(s, Custom, card);
+        const int samples = s == Pal ? 250000 : 208542;
+        const auto one = decode({input.volts.mid(0, samples+3000), input.rate});
+        const auto two = decode({input.volts.mid(samples), input.rate});
+        Stack fields;
+        require(fields.add(one, 1) && fields.progress(1) == 50 &&
+                fields.add(two, 1) && fields.progress(1) == 100,
+                "separate interlaced fields combine into one still");
+    }
+    require(!decode({QVector<float>(500000, 0.f), 12.5e6}).validLines, "flat input never locks");
+    std::puts("PASS: composite still frames with PAL and NTSC timing");
+}
+
 void checkInteractiveReadouts()
 {
     const QString key = QStringLiteral("trace/readoutCorners");
@@ -1944,6 +1980,22 @@ void checkVirtualMeterLink()
     for (float volts : frame.ch[0].v)
         peak = qMax(peak, std::abs(double(volts)));
     require(std::abs(peak - 1.0) < 0.08, "CH1 keeps its configured amplitude");
+
+    auto *pal = dialog->findChild<QPushButton *>("virtualCh1Pal");
+    auto *video = window.findChild<QPushButton *>("videoButton");
+    auto *status = window.findChild<QLabel *>("videoStatus");
+    require(pal && video && status, "the simulator and measurement row offer video");
+    pal->click();
+    clock.restart();
+    while (view->frame().recN != 524288 && clock.elapsed() < 5000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    video->click();
+    clock.restart();
+    while (!status->text().contains("LOCK") && clock.elapsed() < 6000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    require(status->text().contains("CH1") && status->text().contains("576/576"),
+            "switching a live virtual probe to PAL sends a whole PM5544 through the pump");
+    dialog->findChild<QPushButton *>("virtualCh1Sine")->click();
 
     QMetaObject::invokeMethod(&window, "toggleConnect");
     clock.restart();
@@ -2506,6 +2558,14 @@ void checkPhoneApi()
     shots.set(QByteArrayLiteral("VIEW-PNG"), QByteArrayLiteral("WINDOW-PNG"));
     RemoteServer server;
     server.setApi(api);
+    VideoPanel video(nullptr);
+    server.setVideoProvider([&video](bool capture) {
+        if (capture) video.start();
+        QJsonObject result;
+        result.insert("busy", video.busy());
+        if (!capture) result.insert("png", QString::fromLatin1(video.png().toBase64()));
+        return result;
+    });
     server.setScreenshots(&shots);
     server.setInfoProvider([] {
         QJsonObject device;
@@ -2535,8 +2595,9 @@ void checkPhoneApi()
         QString error;
     };
     const auto request = [](const QUrl &url, bool post, const QByteArray &body,
-                            const QByteArray &token) {
+                            const QByteArray &token, bool videoRequest = false) {
         QNetworkRequest network(url);
+        if (videoRequest) network.setRawHeader("X-DGscope-Video", "1");
         if (!body.isEmpty())
             network.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
         if (!token.isEmpty())
@@ -2562,6 +2623,14 @@ void checkPhoneApi()
         return done();
     };
 
+    const QUrl endpoint(base + QStringLiteral("api/v1/video"));
+    require(request(endpoint, true, {}, {}).status == 403, "video requires the app header");
+    require(request(endpoint, true, {}, {}, true).status == 200, "phone can request a still");
+    const auto still = request(endpoint, false, {}, {}, true);
+    const auto encoded = QJsonDocument::fromJson(still.body).object().value("png").toString();
+    const auto decoded = QImage::fromData(QByteArray::fromBase64(encoded.toLatin1()));
+    require(still.status == 200 && decoded.size() == QSize(768,576),
+            "phone receives a square-pixel 4:3 PAL still");
     const Result info = request(QUrl(base + QStringLiteral("api/v1/info")), false, {}, {});
     require(info.status == 200, "api/v1/info answers without a token");
     require(QJsonDocument::fromJson(info.body)
@@ -3693,6 +3762,7 @@ int main(int argc, char **argv)
     checkHardwarePriority();
     checkMathAndReference();
     checkMathAutoScale();
+    checkComposite();
     checkInteractiveReadouts();
     checkScopeControlsGrip();
     checkMeasurementStats();

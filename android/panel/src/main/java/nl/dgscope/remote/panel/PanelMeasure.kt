@@ -37,6 +37,7 @@ import kotlin.math.abs
  */
 @Composable
 fun PanelMeasure(
+    host: String,
     state: RemoteState,
     markersOn: Boolean,
     markerTime: Double?,
@@ -44,6 +45,11 @@ fun PanelMeasure(
     delta2: Double?,
     onClose: () -> Unit,
 ) {
+    val video = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (video.value) {
+        PanelVideo(host) { video.value = false }
+        return
+    }
     Column(
         Modifier
             .fillMaxSize()
@@ -60,6 +66,9 @@ fun PanelMeasure(
                     lineHeight = 10.sp,
                 )
             }
+            ScopeKey("VIDEO", { video.value = true }, height = 32.dp, fontSize = 11.sp,
+                modifier = Modifier.width(68.dp))
+            Spacer(Modifier.width(6.dp))
             ScopeKey(
                 "CLOSE",
                 onClose,

@@ -38,6 +38,7 @@ private:
         QPushButton *sine = nullptr;
         QPushButton *square = nullptr;
         QPushButton *triangle = nullptr;
+        QPushButton *pal = nullptr, *ntsc = nullptr;
         QPushButton *sawtooth = nullptr;
         QDoubleSpinBox *amplitude = nullptr;
         QDoubleSpinBox *frequency = nullptr;

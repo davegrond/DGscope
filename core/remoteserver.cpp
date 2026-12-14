@@ -26,6 +26,13 @@ RemoteServer::RemoteServer(QObject *parent)
                  [this](const QHttpServerRequest &request) { return handlePage(request); });
     m_http.route("/api/v1/info", QHttpServerRequest::Method::Get,
                  [this](const QHttpServerRequest &request) { return handleInfo(request); });
+    m_http.route("/api/v1/video", QHttpServerRequest::Method::Get | QHttpServerRequest::Method::Post,
+                 [this](const QHttpServerRequest &request) {
+        const bool capture = request.method() == QHttpServerRequest::Method::Post;
+        if (!m_api || !m_video || request.value("X-DGscope-Video") != "1")
+            return jsonError(QHttpServerResponse::StatusCode::Forbidden, QStringLiteral("Video unavailable"));
+        return jsonReply(m_video(capture));
+    });
     m_http.route("/api/v1/screenshot.png", QHttpServerRequest::Method::Get,
                  [this](const QHttpServerRequest &request) { return handleScreenshot(request); });
     m_http.addWebSocketUpgradeVerifier(this, [this](const QHttpServerRequest &request) {

@@ -2,6 +2,7 @@
 #include "mainwindow.h"
 #include "settle.h"
 #include "theme.h"
+#include "videopanel.h"
 #include "paneldetail.h"
 
 #include "core/framepump.h"
@@ -1105,6 +1106,21 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     summary->addWidget(m_eyeButton);
     summary->addSpacing(2);
     summary->addWidget(m_bodeButton);
+    auto *videoButton = new QPushButton(QStringLiteral("VIDEO"), bottom);
+    videoButton->setObjectName(QStringLiteral("videoButton"));
+    videoButton->setProperty("cls", QStringLiteral("measMath"));
+    videoButton->setToolTip(tr("Composietvideo als stilstaand beeld"));
+    summary->addSpacing(2);
+    summary->addWidget(videoButton);
+    m_video = new VideoPanel(m_scopeStack);
+    m_scopeStack->addWidget(m_video);
+    connect(videoButton, &QPushButton::clicked, this, [this] {
+        m_scopeStack->setCurrentWidget(m_video);
+        if (m_virtual && (m_virtualSource[0].video() || m_virtualSource[1].video())) {
+            m_video->openProbe(m_virtualSource[0].video() ? 1 : 2);
+        } else if (m_video->status().isEmpty())
+            m_video->start();
+    });
     summary->addStretch();
     const auto bottomIcon = [bottom](QHBoxLayout *row, const char *name,
                                      const QString &label, const QIcon &icon) {
@@ -2255,6 +2271,18 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_server->setMcp(m_mcp);
     m_server->setApi(m_api);
     m_server->setScreenshots(&m_shots);
+    m_server->setVideoProvider([this](bool capture) {
+        QJsonObject result;
+        if (!m_video->isVisible())
+            return result;
+        if (capture && !m_video->busy())
+            m_video->start();
+        result.insert("status", m_video->status());
+        result.insert("busy", m_video->busy());
+        if (!capture && !m_video->busy())
+            result.insert("png", QString::fromLatin1(m_video->png().toBase64()));
+        return result;
+    });
     m_server->setInfoProvider([this] {
         QJsonObject device;
         device.insert(QStringLiteral("model"), m_firmwareModel);
@@ -2318,6 +2346,17 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty()
             && m_xy && m_xy->isVisible())
             m_xy->setFrame(frame);
+    });
+    m_video->live = [this] {
+        return m_online && m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty();
+    };
+    m_video->request = [this](bool on) { emit wantVideoRecord(on); };
+    connect(this, &MainWindow::wantVideoRecord, m_pump, &FramePump::requestVideoRecord);
+    connect(m_pump, &FramePump::videoRecord, m_video, &VideoPanel::receive);
+    connect(m_pump, &FramePump::record, m_video, &VideoPanel::held);
+    connect(m_pump, &FramePump::frame, m_video, [this](const WaveFrame &frame) {
+        if (frame.running)
+            m_video->held({});
     });
     connect(m_pump, &FramePump::record, m_view, [this](const WaveFrame &record) {
         if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty())
@@ -3160,6 +3199,8 @@ void MainWindow::showInstrumentPanel()
     else if (m_modeWant == QLatin1String("SCOP") && m_scopeStack->currentWidget() != m_meterThemeScreen)
         screen = m_scopeStack->currentWidget();
 
+    else if (m_scopeStack->currentWidget() == m_video)
+        screen = m_video;
     if (screen != m_meterSettingsScreen)
         m_meterSettingsOpen = false;
     m_meterSettingsButton->setChecked(screen == m_meterSettingsScreen);
@@ -3235,7 +3276,8 @@ void MainWindow::loadVirtualSources()
         source.enabled = settings.value(base + QStringLiteral("enabled"), true).toBool();
         // waveform arrived in Beta 1.27; an older setting only had square true/false.
         const int waveform = settings.value(base + QStringLiteral("waveform"), -1).toInt();
-        if (waveform >= VirtualSource::Sine && waveform <= VirtualSource::Sawtooth) {
+        if ((waveform >= VirtualSource::Sine && waveform <= VirtualSource::Sawtooth)
+            || waveform == VirtualSource::VideoPal || waveform == VirtualSource::VideoNtsc) {
             source.waveform = VirtualSource::Waveform(waveform);
         } else {
             source.waveform = settings.value(base + QStringLiteral("square"), c == 1).toBool()
@@ -3269,6 +3311,7 @@ void MainWindow::applyVirtualSource(int channel, const VirtualSource &source)
 {
     if (channel < 1 || channel > 2)
         return;
+    const auto previous = m_virtualSource[channel - 1];
     m_virtualSource[channel - 1] = source;
     QSettings settings;
     const QString base = QStringLiteral("virtual/ch%1/").arg(channel);
@@ -3282,6 +3325,10 @@ void MainWindow::applyVirtualSource(int channel, const VirtualSource &source)
     settings.setValue(base + QStringLiteral("phase"), source.phase);
     settings.setValue(base + QStringLiteral("generatorCoupled"), source.generatorCoupled);
     emit wantVirtualSource(channel, source);
+    if (m_virtual && (previous.video() || source.video())) {
+        m_video->held({});
+        QMetaObject::invokeMethod(m_pump, &FramePump::refreshVirtualRecord, Qt::QueuedConnection);
+    }
 }
 
 void MainWindow::checkForUpdates()
@@ -3807,6 +3854,7 @@ void MainWindow::onClosed()
         updateConnectionCheck();
     }
     m_online = false;
+    m_video->held({});
     m_virtual = false;
     m_virtualPending = false;
     clearLogicLevels();

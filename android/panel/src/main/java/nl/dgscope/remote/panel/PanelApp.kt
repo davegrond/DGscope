@@ -592,6 +592,7 @@ fun PanelApp(preview: Boolean = false) {
 
         if (showMeasure) {
             PanelMeasure(
+                host = if (!testOn && state.connected) host else "",
                 state = state,
                 markersOn = markersOn,
                 markerTime = markerTime,

@@ -183,6 +183,8 @@ int main(int argc, char **argv)
     const QCommandLineOption heightOption({QStringLiteral("H"), QStringLiteral("height")},
                                           QStringLiteral("Window height in pixels."),
                                           QStringLiteral("px"), QStringLiteral("960"));
+    const QCommandLineOption videoOption(QStringLiteral("video"));
+    const QCommandLineOption ntscOption(QStringLiteral("ntsc"));
     const QCommandLineOption spectrumOption({QStringLiteral("spectrum")},
         QStringLiteral("Show a 1 kHz square and 500 Hz sine with the spectrum panel."));
     const QCommandLineOption cardsOption({QStringLiteral("cards")},
@@ -194,7 +196,7 @@ int main(int argc, char **argv)
     const QCommandLineOption rippleOption({QStringLiteral("ripple")},
         QStringLiteral("Show the ripple overlay: a 100 mV ripple on a 5 V rail with its Vpp badge."));
     parser.addOptions({out, off, themeOption, languageOption, widthOption, heightOption, virtualOption,
-                       logicOption, rippleOption, triggerOption, cardsOption, spectrumOption});
+                       logicOption, rippleOption, triggerOption, cardsOption, spectrumOption, videoOption, ntscOption});
     parser.process(app);
 
     language::EnglishTranslator english;
@@ -211,6 +213,11 @@ int main(int argc, char **argv)
     if (spectrum)
         QSettings().setValue(QStringLiteral("analysis/waterfall"), false);
     const bool virtualMode = parser.isSet(virtualOption);
+    if (virtualMode && parser.isSet(videoOption)) {
+        const bool ntsc = parser.isSet(ntscOption);
+        QSettings().setValue(ntsc ? "virtual/ch2/waveform" : "virtual/ch1/waveform",
+                             int(ntsc ? VirtualSource::VideoNtsc : VirtualSource::VideoPal));
+    }
     MainWindow window(QString(), false, nullptr, false);
     // No meter is attached: keep the UI's outgoing requests out of the client
     // thread so the simulated online state cannot flip back to offline. The
@@ -397,6 +404,17 @@ int main(int argc, char **argv)
             mark->setText(QStringLiteral("DEMO"));
     }
 
+    if (parser.isSet(videoOption)) {
+        window.findChild<QPushButton *>(QStringLiteral("videoButton"))->click();
+        if (virtualMode) {
+            auto *status = window.findChild<QLabel *>(QStringLiteral("videoStatus"));
+            for (int i = 0; i < 100 && !status->text().contains("LOCK"); ++i) waitMs(100);
+            std::fprintf(stderr, "Video probe %s\n", qPrintable(status->text()));
+            if (!status->text().contains("LOCK")) return 3;
+        } else if (parser.isSet(ntscOption))
+            window.findChild<QComboBox *>(QStringLiteral("videoFormat"))->setCurrentIndex(2);
+        waitMs(200);
+    }
     const QString file = parser.value(out);
     QDir().mkpath(QFileInfo(file).absolutePath());
     QRect capture = window.rect();

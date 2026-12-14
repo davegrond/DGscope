@@ -2,6 +2,7 @@
     <qresource prefix="/displays">
         <file>zoyi-segments.ttf</file>
         <file>dial-cap.png</file>
+        <file>pm5544.png</file>
         <file>english.json</file>
         <file alias="palettes.json">../android/shared/src/main/resources/dgscope-palettes.json</file>
         <file>phone.html</file>

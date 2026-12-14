@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QVector>
 #include <QMetaType>
 #include <QObject>
 #include <QString>
@@ -10,7 +11,10 @@
 // frequency is independent of the timebase, like a real source. ac mirrors
 // CHANx:COUP: an AC-coupled channel loses its DC level.
 struct VirtualSource {
-    enum Waveform { Sine = 0, Square, Triangle, Sawtooth, HalfSine, PositiveSine, Ramp, Arbitrary };
+    enum Waveform { Sine = 0, Square, Triangle, Sawtooth, HalfSine, PositiveSine, Ramp, Arbitrary, VideoPal, VideoNtsc };
+    bool video() const {
+        return enabled && !generatorCoupled && (waveform == VideoPal || waveform == VideoNtsc);
+    }
     bool enabled = true;
     Waveform waveform = Sine;
     double amplitude = 1.0; // V, 0-peak
@@ -58,7 +62,14 @@ private slots:
     void flush();
 
 private:
+    struct SourceMetrics {
+        bool live = false;
+        double frequency = 0.0, mean = 0.0, acRms = 0.0, rms = 0.0;
+        double min = 0.0, max = 0.0, duty = 50.0;
+    };
     struct Channel {
+        QVector<float> video;
+        SourceMetrics videoMetrics;
         bool disp = true;
         double vdiv = 0.5; // V/div
         double offs = 0.0; // V
@@ -70,16 +81,6 @@ private:
         int first = 0;  // 0-based raw record index
         int stride = 1;
         int count = 0;
-    };
-    struct SourceMetrics {
-        bool live = false;
-        double frequency = 0.0;
-        double mean = 0.0;
-        double acRms = 0.0;
-        double rms = 0.0;
-        double min = 0.0;
-        double max = 0.0;
-        double duty = 50.0;
     };
     struct GeneratorSignal {
         double low = 0.0;
@@ -124,6 +125,8 @@ private:
     static QString number(double value);
     static QByteArray block(const QByteArray &payload);
 
+    bool videoActive() const { return m_ch[0].src.video() || m_ch[1].src.video(); }
+    int depth() const { return videoActive() ? 524288 : m_depth; }
     Channel m_ch[2];
     int m_trigSrc = 1;
     bool m_rising = true;

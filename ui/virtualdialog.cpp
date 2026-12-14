@@ -169,8 +169,14 @@ QWidget *VirtualDialog::buildCard(int channel)
     c.square->setObjectName(QStringLiteral("virtualCh%1Square").arg(channel + 1));
     c.triangle->setObjectName(QStringLiteral("virtualCh%1Triangle").arg(channel + 1));
     c.sawtooth->setObjectName(QStringLiteral("virtualCh%1Sawtooth").arg(channel + 1));
-    QPushButton *shapeButtons[4] = {c.sine, c.square, c.triangle, c.sawtooth};
-    for (int i = 0; i < 4; ++i) {
+    c.pal = new QPushButton(QStringLiteral("Video PAL"), shape);
+    c.ntsc = new QPushButton(QStringLiteral("Video NTSC"), shape);
+    c.pal->setObjectName(QStringLiteral("virtualCh%1Pal").arg(channel + 1));
+    c.ntsc->setObjectName(QStringLiteral("virtualCh%1Ntsc").arg(channel + 1));
+    c.pal->setToolTip(QStringLiteral("Philips PM5544 · PAL 576i · 15.625 kHz"));
+    c.ntsc->setToolTip(QStringLiteral("Philips PM5544 · NTSC 480i · 15.734 kHz"));
+    QPushButton *shapeButtons[] = {c.sine, c.square, c.triangle, c.sawtooth, c.pal, c.ntsc};
+    for (int i = 0; i < 6; ++i) {
         shapeButtons[i]->setCheckable(true);
         shapeButtons[i]->setAutoExclusive(true);
         shapeGrid->addWidget(shapeButtons[i], i / 2, i % 2);
@@ -248,7 +254,11 @@ QWidget *VirtualDialog::buildCard(int channel)
 
     connect(c.enabled, &QCheckBox::toggled, this, [this, channel] { emitCard(channel); });
     for (QPushButton *button : shapeButtons)
-        connect(button, &QPushButton::toggled, this, [this, channel] { emitCard(channel); });
+        connect(button, &QPushButton::toggled, this, [this, channel](bool checked) {
+            if (!checked) return;
+            updateCardEnabled(channel);
+            emitCard(channel);
+        });
     connect(c.amplitude, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
             [this, channel] { emitCard(channel); });
     connect(c.frequency, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
@@ -278,12 +288,14 @@ void VirtualDialog::setSources(const VirtualSource &ch1, const VirtualSource &ch
         const QSignalBlocker generatorBlock(m_generatorCh[c]);
         m_generatorCh[c]->setChecked(src.generatorCoupled);
         card.enabled->setChecked(src.enabled);
-        QPushButton *shapes[4] = {card.sine, card.square, card.triangle, card.sawtooth};
+        QPushButton *shapes[] = {card.sine, card.square, card.triangle, card.sawtooth, card.pal, card.ntsc};
         for (QPushButton *button : shapes)
             button->blockSignals(true);
         card.sine->setChecked(src.waveform == VirtualSource::Sine);
         card.square->setChecked(src.waveform == VirtualSource::Square);
         card.triangle->setChecked(src.waveform == VirtualSource::Triangle);
+        card.pal->setChecked(src.waveform == VirtualSource::VideoPal);
+        card.ntsc->setChecked(src.waveform == VirtualSource::VideoNtsc);
         card.sawtooth->setChecked(src.waveform == VirtualSource::Sawtooth);
         for (QPushButton *button : shapes)
             button->blockSignals(false);
@@ -308,6 +320,8 @@ void VirtualDialog::updateCardEnabled(int channel)
                             static_cast<QWidget *>(card.sine),
                             static_cast<QWidget *>(card.square),
                             static_cast<QWidget *>(card.triangle),
+                            static_cast<QWidget *>(card.pal),
+                            static_cast<QWidget *>(card.ntsc),
                             static_cast<QWidget *>(card.sawtooth),
                             static_cast<QWidget *>(card.amplitude),
                             static_cast<QWidget *>(card.frequency),
@@ -316,17 +330,22 @@ void VirtualDialog::updateCardEnabled(int channel)
         if (widget)
             widget->setEnabled(!coupled);
     }
+    const bool manual = !coupled && !card.pal->isChecked() && !card.ntsc->isChecked();
     for (QDoubleSpinBox *spin : {card.amplitude, card.frequency, card.dc, card.phase}) {
         if (!spin)
             continue;
+        spin->setEnabled(manual);
         if (auto *down = card.enabled->parentWidget()->findChild<QPushButton *>(
                 spin->objectName() + QStringLiteral("Down")))
-            down->setEnabled(!coupled);
+            down->setEnabled(manual);
         if (auto *up = card.enabled->parentWidget()->findChild<QPushButton *>(
                 spin->objectName() + QStringLiteral("Up")))
-            up->setEnabled(!coupled);
+            up->setEnabled(manual);
     }
-    card.generatorStatus->setVisible(coupled);
+    card.generatorStatus->setText(coupled ? tr("Volgt de generatoruitgang.")
+        : card.pal->isChecked() ? QStringLiteral("Philips PM5544 · PAL 576i · 15.625 kHz")
+                                : QStringLiteral("Philips PM5544 · NTSC 480i · 15.734 kHz"));
+    card.generatorStatus->setVisible(!manual);
 }
 
 void VirtualDialog::setState(const DeviceState &state)
@@ -374,7 +393,11 @@ void VirtualDialog::emitCard(int channel)
     Card &card = m_card[channel];
     VirtualSource source;
     source.enabled = card.enabled->isChecked();
-    if (card.square->isChecked())
+    if (card.pal->isChecked())
+        source.waveform = VirtualSource::VideoPal;
+    else if (card.ntsc->isChecked())
+        source.waveform = VirtualSource::VideoNtsc;
+    else if (card.square->isChecked())
         source.waveform = VirtualSource::Square;
     else if (card.triangle->isChecked())
         source.waveform = VirtualSource::Triangle;

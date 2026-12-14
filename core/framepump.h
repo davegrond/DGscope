@@ -108,6 +108,7 @@ signals:
     // once a second for the overview strip. When stopped it is the deep
     // fetch (running == false): the view then zooms and pans in it locally.
     void record(const WaveFrame &rec);
+    void videoRecord(const WaveFrame &rec);
     void status(const QString &trigStat); // raw TRIG:STAT? answer (TD/WAIT/RUN/AUTO/STOP)
     void autoScaleState(bool busy, bool confirmed);
     void fftFrame(const WaveFrame &frame);
@@ -170,6 +171,8 @@ public slots:
     void sendFirmwareWrite(const QString &cmd, const QByteArray &data);
     void uploadGeneratorWave(const QByteArray &codes);
     void autoScale();
+    void refreshVirtualRecord() { if (m_active && !m_bode.active) resyncSetup(); }
+    void requestVideoRecord(bool on) { m_videoDue = on; }
     void setDesktopFft(bool on) { m_desktopFft = on; }
     void setOverviewLine(bool on);
     void startBode(double firstHz, double lastHz, int points);
@@ -231,7 +234,7 @@ private:
     void recoverTrigger(); // software edge trigger for a live Auto frame
     double recordStart(double preT0, int count, double xinc); // PRE xorig 0 fallback
     void onStatus(const QString &answer, bool barrier); // RStat / SRun answers
-    enum class RecordPurpose { Overview, Spectrum, Both };
+    enum class RecordPurpose { Overview, Spectrum, Both, Video };
     void startRecordFetch(bool deep, RecordPurpose purpose = RecordPurpose::Overview);
     void finishRecord();
     // A record chain still queued (key "REC") is dropped. True when one
@@ -267,6 +270,7 @@ private:
     QTimer m_bodeDelay;
     QTimer m_bodeTimeout;
     QElapsedTimer m_fftClock;
+    bool m_videoDue = false;
     bool m_desktopFft = false;
     bool m_overviewLine = false;
 

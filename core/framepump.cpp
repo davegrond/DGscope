@@ -149,6 +149,7 @@ void FramePump::start()
     m_ovDue = true; // one overview at connect
     m_ovAfterSettle = false;
     m_statDue = m_deepDue = false;
+    m_videoDue = false;
     m_recBusy = m_recDeep = m_idle = false;
     m_recPending = 0;
     m_frames = 0;
@@ -1739,6 +1740,11 @@ void FramePump::frameDone()
         m_ovAfterSettle = false;
         m_ovDue = true;
     }
+    if (m_videoDue && m_running && !m_rolling && m_cycle.settled && m_recN > 0 && m_baseInt > 0) {
+        m_videoDue = false;
+        startRecordFetch(false, RecordPurpose::Video);
+        return;
+    }
     const bool fftDue = m_running && !m_rolling && m_desktopFft && m_cycle.settled
         && m_recN > 0 && m_baseInt > 0.0 && (!m_fftClock.isValid() || m_fftClock.elapsed() >= 500);
     if (m_running && (m_ovDue || fftDue)) {
@@ -2110,7 +2116,7 @@ bool FramePump::dropRecord()
         return false;
     m_client->dropQueued(QStringLiteral("REC"));
     m_recBusy = false;
-    if (!m_recDeep && m_recPurpose != RecordPurpose::Spectrum)
+    if (!m_recDeep && m_recPurpose != RecordPurpose::Spectrum && m_recPurpose != RecordPurpose::Video)
         m_ovDue = true; // the overview was cut short: fetch it again later
     return true;
 }
@@ -2160,11 +2166,13 @@ void FramePump::finishRecord()
                 }
             }
         }
-        if (m_rec.running && m_recPurpose != RecordPurpose::Spectrum)
+        if (m_rec.running && m_recPurpose != RecordPurpose::Spectrum && m_recPurpose != RecordPurpose::Video)
             emit info(tr(". Bufferoverzicht met %1 punten").arg(cf.count));
-        if (m_recPurpose != RecordPurpose::Spectrum)
+        if (m_recPurpose == RecordPurpose::Video)
+            emit videoRecord(m_rec);
+        else if (m_recPurpose != RecordPurpose::Spectrum)
             emit record(m_rec);
-        if (m_desktopFft && m_recPurpose != RecordPurpose::Overview)
+        if (m_desktopFft && (m_recPurpose == RecordPurpose::Spectrum || m_recPurpose == RecordPurpose::Both))
             emit fftFrame(m_rec);
     }
     if (m_recDeep && !m_running) {

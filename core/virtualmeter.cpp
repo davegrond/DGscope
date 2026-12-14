@@ -1,4 +1,5 @@
 #include "virtualmeter.h"
+#include "composite.h"
 
 #include "measure.h"
 
@@ -17,6 +18,7 @@ constexpr double kCodesPerDiv = 80.0 / 3.0;
 // Raw samples across the ten-division screen; the record is 16.384 screens.
 constexpr int kScreenRaw = 4000;
 constexpr double kFrameStep = 1.0 / 60.0; // virtual clock step per SNAP in roll
+constexpr double videoRate = 12.5e6;
 constexpr int kMaxDepth = 524288;
 
 double wrap01(double v)
@@ -42,6 +44,8 @@ double waveformAt(VirtualSource::Waveform waveform, double cycles, double duty)
         return std::sin(kPi * p);
     case VirtualSource::Ramp:
         return 2.0 * p - 1.0;
+    case VirtualSource::VideoPal:
+    case VirtualSource::VideoNtsc:
     case VirtualSource::Arbitrary:
         break;
     case VirtualSource::Sine:
@@ -140,6 +144,37 @@ void VirtualMeter::setSource(int channel, const VirtualSource &source)
     if (channel < 1 || channel > 2)
         return;
     Channel &ch = m_ch[channel - 1];
+    if (source.video() && (ch.video.isEmpty() || source.waveform != ch.src.waveform)) {
+        const bool pal = source.waveform == VirtualSource::VideoPal;
+        const QImage card(QStringLiteral(":/displays/pm5544.png"));
+        const auto signal = composite::simulate(pal ? composite::Pal : composite::Ntsc,
+                                                composite::Custom, card, 0, 1, videoRate);
+        // Keep exactly one frame. Drop the simulator's sync guard intervals.
+        const double lineHz = pal ? 15625. : 15750./1.001;
+        ch.video = signal.volts.mid(qRound(4*videoRate/lineHz),
+                                    qRound((pal ? 625 : 525)*videoRate/lineHz));
+        auto &m = ch.videoMetrics;
+        m = {};
+        if (!ch.video.isEmpty()) {
+            m.live = true;
+            m.frequency = lineHz;
+            double sum = 0, squares = 0;
+            int positive = 0;
+            for (double v : ch.video) {
+                sum += v;
+                squares += v*v;
+                m.min = qMin(m.min, v);
+                m.max = qMax(m.max, v);
+                positive += v > 0;
+            }
+            m.mean = sum/ch.video.size();
+            m.rms = std::sqrt(squares/ch.video.size());
+            m.acRms = std::sqrt(qMax(0., m.rms*m.rms-m.mean*m.mean));
+            m.duty = 100.*positive/ch.video.size();
+        }
+    } else if (!source.video()) {
+        ch.video.clear();
+    }
     ch.src = source;
     lockTrigger();
 }
@@ -377,6 +412,7 @@ VirtualMeter::SourceMetrics VirtualMeter::sourceMetrics(int channel) const
     const Channel &ch = m_ch[qBound(1, channel, 2) - 1];
     const VirtualSource &src = ch.src;
     SourceMetrics metrics;
+    if (src.video()) return ch.videoMetrics;
     if (src.generatorCoupled) {
         if (!m_genOut || m_genFreq <= 0.0)
             return metrics;
@@ -413,6 +449,8 @@ VirtualMeter::SourceMetrics VirtualMeter::sourceMetrics(int channel) const
     case VirtualSource::PositiveSine:
         metrics.acRms = amp * std::sqrt(0.5 - 4.0 / (kPi * kPi));
         break;
+    case VirtualSource::VideoPal:
+    case VirtualSource::VideoNtsc:
     case VirtualSource::Arbitrary:
     case VirtualSource::Sine:
         metrics.acRms = amp / std::sqrt(2.0);
@@ -503,6 +541,7 @@ QString VirtualMeter::dmmResultLine()
 
 double VirtualMeter::baseInterval() const
 {
+    if (videoActive() && !rolling()) return 1./videoRate;
     return qMax(1e-12, 10.0 * m_scal / double(kScreenRaw));
 }
 
@@ -510,7 +549,7 @@ int VirtualMeter::recordCount() const
 {
     if (rolling())
         return m_rollCount > 0 ? m_rollCount : qMin(kScreenRaw, m_depth);
-    return qMax(1, m_depth);
+    return qMax(1, depth());
 }
 
 int VirtualMeter::screenPoints() const
@@ -545,6 +584,18 @@ void VirtualMeter::lockTrigger()
     const VirtualSource &src = ch.src;
     const SourceMetrics metrics = sourceMetrics(m_trigSrc);
     const double level = ch.ac ? 0.0 : metrics.mean;
+    if (src.video()) {
+        // Look for a crossing inside the colour bars, away from vertical sync.
+        const double target = m_trigLevel + (ch.ac ? metrics.mean : 0.);
+        for (int i = ch.video.size()/5; i < ch.video.size(); ++i) {
+            const double a = ch.video[i-1], b = ch.video[i];
+            if (m_rising ? a <= target && b > target : a >= target && b < target) {
+                m_phase = i/videoRate;
+                break;
+            }
+        }
+        return;
+    }
     if (src.generatorCoupled) {
         const double span = metrics.max - metrics.min;
         if (span <= 0.0)
@@ -580,6 +631,8 @@ void VirtualMeter::lockTrigger()
         break;
     case VirtualSource::HalfSine:
     case VirtualSource::PositiveSine:
+    case VirtualSource::VideoPal:
+    case VirtualSource::VideoNtsc:
     case VirtualSource::Arbitrary:
         cycles = 0.0;
         break;
@@ -597,7 +650,7 @@ double VirtualMeter::sampleTime(int rawIndex) const
     const double interval = baseInterval();
     if (rolling())
         return (double(rawIndex) - double(recordCount() - 1)) * interval + m_rollTime;
-    return (double(rawIndex) - m_pos / 100.0 * double(m_depth)) * interval;
+    return (double(rawIndex) - m_pos / 100.0 * double(depth())) * interval;
 }
 
 double VirtualMeter::sample(int channel, double time) const
@@ -606,6 +659,13 @@ double VirtualMeter::sample(int channel, double time) const
     const VirtualSource &src = ch.src;
     if (src.generatorCoupled)
         return generatorSample(ch.ac, time);
+    if (src.waveform == VirtualSource::VideoPal || src.waveform == VirtualSource::VideoNtsc) {
+        if (ch.video.isEmpty()) return 0.;
+        const int n = ch.video.size();
+        int i = int(qRound64((time + m_phase)*videoRate) % n);
+        if (i < 0) i += n;
+        return ch.video[i] - (ch.ac ? ch.videoMetrics.mean : 0.);
+    }
     double volts = src.dc;
     if (src.enabled && src.amplitude > 0.0 && src.frequency > 0.0) {
         const double cycles = src.frequency * (time + m_phase) + src.phase / 360.0;
@@ -1245,7 +1305,7 @@ void VirtualMeter::handleLine(const QString &line)
     }
     if (cmd == QLatin1String("ACQ:MDEP")) {
         if (query) {
-            text(QString::number(m_depth));
+            text(QString::number(depth()));
         } else {
             m_depth = qBound(1024, arg.toInt(), kMaxDepth);
             m_stop = 0;

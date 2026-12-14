@@ -151,6 +151,10 @@ $(APPSHOT_TARGET): $(APPSHOT_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) $(MOC_OB
 
 # The complete scope window: the hero shot and the three theme images.
 app-shot: $(APPSHOT_TARGET)
+	./$(APPSHOT_TARGET) --out docs/beta/video-pal.png --lang en --theme night --virtual --video
+	./$(APPSHOT_TARGET) --out docs/beta/video-ntsc.png --lang en --theme night --virtual --video --ntsc
+	./$(APPSHOT_TARGET) --out docs/beta/nl/video-pal.png --lang nl --theme night --virtual --video
+	./$(APPSHOT_TARGET) --out docs/beta/nl/video-ntsc.png --lang nl --theme night --virtual --video --ntsc
 	./$(APPSHOT_TARGET) --out docs/beta/oscilloscope.png --lang en --theme night
 	./$(APPSHOT_TARGET) --out docs/beta/nl/oscilloscope.png --lang nl --theme night
 	./$(APPSHOT_TARGET) --out docs/beta/logic-levels.png --lang en --logic --theme night
@@ -219,7 +223,7 @@ $(VERSION_RC): core/version.h tools/version-rc.sh
 $(RES_OBJ): $(VERSION_RC) packaging/DGscope.ico
 	$(WINDRES) -I. -O coff -o $@ $<
 
-$(BUILD)/qrc_displays.cpp: ui/displays.qrc android/shared/src/main/resources/dgscope-palettes.json ui/dial-cap.png ui/zoyi-segments.ttf ui/english.json ui/app-icon.png
+$(BUILD)/qrc_displays.cpp: ui/displays.qrc ui/pm5544.png android/shared/src/main/resources/dgscope-palettes.json ui/dial-cap.png ui/zoyi-segments.ttf ui/english.json ui/app-icon.png
 	@mkdir -p $(dir $@)
 	$(RCC) -name zoyi_displays $< -o $@
 

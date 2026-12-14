@@ -66,7 +66,7 @@ int main(int argc, char **argv)
     VirtualDialog dialog;
     VirtualSource ch1;
     ch1.enabled = true;
-    ch1.waveform = VirtualSource::Triangle;
+    ch1.waveform = VirtualSource::VideoPal;
     ch1.amplitude = 2.0;
     ch1.frequency = 1000.0;
     ch1.dc = 0.0;
