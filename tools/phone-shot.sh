@@ -193,15 +193,15 @@ sys.exit(0 if ok else 1)
 PY
 }
 
-# The settings screen needs the same check: it must be open and it must show
-# the installed version.
+# The compact theme tab can compress below 100 kB. Check the actual tab
+# labels and palette names rather than guessing from the PNG size.
 settings_ok() {
     dump_ui || return 1
     python - "$TMPUI" <<'PY'
 import sys
 
 text = open(sys.argv[1], encoding="utf-8").read()
-ok = "SETTINGS" in text and "THEME" in text and "Standard" in text and "Ember" in text
+ok = all(label in text for label in ("SETTINGS", "THEMES", "DISPLAY", "SYSTEM", "Standard", "Ember", "Dark mode"))
 ok = ok and "Connect to DGscope" not in text
 sys.exit(0 if ok else 1)
 PY
@@ -216,7 +216,7 @@ capture_settings() {
     sleep 2
     for try in 1 2 3; do
         "$ADB" exec-out screencap -p > "$TMP"
-        if png_ok "$TMP" && [ "$(wc -c < "$TMP")" -gt 100000 ] && settings_ok; then
+        if png_ok "$TMP" && settings_ok; then
             scale_shot "$TMP" "$TMP2"
             mv "$TMP2" "$out"
             TMP=$(mktemp)
