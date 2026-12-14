@@ -1717,11 +1717,6 @@ void WaveView::paintEvent(QPaintEvent *event)
         p.setPen(QPen(glow, 3.5));
         p.drawLine(QPointF(g.x, zeroY), QPointF(g.x + g.w, zeroY));
     }
-    p.setPen(QPen(theme::color(0x94, 0xa3, 0xb8, 108 * m_gridBrightness / 100), 1.8,
-                  Qt::SolidLine, Qt::RoundCap));
-    for (int i = 1; i < 10; ++i)
-        for (int j = 1; j < 8; ++j)
-            p.drawPoint(QPointF(g.x + g.w * i / 10.0, g.y + g.h * j / 8.0));
     p.restore();
     for (int i = 0; i <= 10; ++i) {
         const double x = g.x + g.w * i / 10.0;
