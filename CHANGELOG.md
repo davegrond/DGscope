@@ -1,5 +1,12 @@
 # Changelog
 
+## DGscope 1.94 – 2026-12-14
+
+DGscope 1.94 improves the readability of the on-screen measurements and brings the Windows and Android screenshots into the same Night theme.
+
+- **Windows scope** — Vpp, FC1, FC2 and RMS reserve space for the entire unit and a separate gap after the number. Both corners keep the unit prefix visible when space is tight.
+- **Screenshots** — The instrument views in the documentation and release use Night on both platforms. Theme comparisons still show their individual palettes. Your selected app theme stays unchanged.
+
 ## DGscope 1.93 – 2026-12-14
 
 DGscope 1.93 makes theme selection and instrument controls easier to see on Windows and Android.
