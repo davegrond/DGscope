@@ -1,5 +1,16 @@
 # Changelog
 
+## DGscope 1.96 – 2026-12-14
+
+DGscope 1.96 refreshes the Windows front panel while keeping the familiar controls in place.
+
+- **Dials** — The textured metal rims turn with the pointers. A short illuminated arc tracks the setting on each active dial.
+- **Displays** — Scope and multimeter readouts have a recessed glass finish with subtle reflections and faint inactive segments.
+- **Waveform** — Finer grid lines, highlighted axes and colour bars identify the channel readouts. Adjust the brightness of previous traces in **Display → Graph → Afterglow**. The default intensity is 22%. Set it to 0% to clear the trails while keeping the separate glow around the current trace.
+- **Case** — Brushed metal grain, inset panel edges and a DGscope badge complete the desktop update.
+
+The Android download follows the release version. These visual changes are specific to Windows.
+
 ## DGscope 1.95 – 2026-12-14
 
 DGscope 1.95 adds direct controls to the Windows waveform display.
