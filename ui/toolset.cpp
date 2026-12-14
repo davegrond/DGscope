@@ -7,6 +7,7 @@
 #include <QGridLayout>
 #include <QLineEdit>
 #include <QPainter>
+#include <QRegularExpression>
 #include <QStackedWidget>
 #include <cmath>
 
@@ -23,6 +24,8 @@ QString number(double n)
 
 QString quantity(double n, const QString &unit)
 {
+    if (unit == "%" || unit == "×")
+        return number(n) + " " + unit;
     const QStringList prefixes = {"p", "n", "µ", "m", "", "k", "M", "G", "T"};
     int i = 4;
     while (n >= 1000 && i < prefixes.size() - 1) {
@@ -59,6 +62,21 @@ QVBoxLayout *card(QBoxLayout *parent, int stretch = 0)
     layout->setSpacing(kInstrumentSpacing);
     parent->addWidget(frame, stretch);
     return layout;
+}
+
+QLineEdit *field(const QString &initial)
+{
+    auto *edit = new QLineEdit(initial);
+    edit->setAlignment(Qt::AlignCenter);
+    edit->setFont(theme::monoFont());
+    return edit;
+}
+
+double parse(const QString &text, bool *ok)
+{
+    QString plain = text.trimmed();
+    plain.replace(',', '.');
+    return plain.toDouble(ok);
 }
 
 // These are component markings, independent of the application palette.
@@ -187,6 +205,7 @@ struct Calculator {
     QList<Input> fields;
     QStringList outputs, units;
     Values (*solve)(const Values &);
+    QString emptyMessage = {};
 };
 
 QWidget *calculator(const Calculator &spec)
@@ -201,12 +220,10 @@ QWidget *calculator(const Calculator &spec)
     grid->setSpacing(12);
     layout->addLayout(grid);
     QList<QLineEdit *> edits;
-    for (const auto &field : spec.fields) {
-        auto *edit = new QLineEdit(field.initial);
-        edit->setAlignment(Qt::AlignCenter);
-        edit->setAccessibleName(field.name);
-        edit->setFont(theme::monoFont());
-        grid->addWidget(label(field.name),0,edits.size());
+    for (const auto &input : spec.fields) {
+        auto *edit = field(input.initial);
+        edit->setAccessibleName(input.name);
+        grid->addWidget(label(input.name),0,edits.size());
         grid->addWidget(edit,1,edits.size());
         edits << edit;
     }
@@ -227,7 +244,7 @@ QWidget *calculator(const Calculator &spec)
         Values v;
         for (auto *edit : edits) {
             bool ok;
-            const double n = edit->text().trimmed().replace(',', '.').toDouble(&ok);
+            const double n = parse(edit->text(), &ok);
             if (!ok || !std::isfinite(n) || n <= 0)
                 break;
             v << n;
@@ -239,10 +256,12 @@ QWidget *calculator(const Calculator &spec)
         else {
             answers = spec.solve(v);
             if (answers.isEmpty())
-                message = tr("De voeding moet hoger zijn dan de ledspanning.");
-            for (double n : answers)
-                if (!std::isfinite(n) || n <= 0)
-                    message = tr("Buiten bereik");
+                message = spec.emptyMessage.isEmpty()
+                    ? tr("De voeding moet hoger zijn dan de ledspanning.") : spec.emptyMessage;
+            else
+                for (double n : answers)
+                    if (!std::isfinite(n))
+                        message = tr("Buiten bereik");
         }
         notice->setText(message);
         for (int i = 0; i < displays.size(); ++i)
@@ -250,6 +269,244 @@ QWidget *calculator(const Calculator &spec)
     };
     for (auto *edit : edits)
         QObject::connect(edit,&QLineEdit::textChanged,page,refresh);
+    refresh();
+    return page;
+}
+
+QWidget *componentcode()
+{
+    auto *page = new QWidget;
+    auto *layout = new QVBoxLayout(page);
+    layout->addStretch(1);
+    auto *top = new QHBoxLayout;
+    layout->addLayout(top);
+    top->addWidget(label(tr("Componentcode")));
+    top->addStretch();
+    auto *mode = new QComboBox;
+    mode->setObjectName("codeMode");
+    mode->addItems({tr("Condensator"), tr("SMD-weerstand")});
+    top->addWidget(mode);
+    auto *value = label("", true);
+    value->setObjectName("result0");
+    layout->addWidget(value);
+    auto *edit = field("104");
+    edit->setObjectName("codeInput");
+    edit->setAccessibleName(tr("Code"));
+    edit->setMaximumWidth(260);
+    auto *row = new QHBoxLayout;
+    row->addStretch();
+    row->addWidget(edit);
+    row->addStretch();
+    layout->addLayout(row);
+    auto *detail = label("");
+    detail->setObjectName("codeDetail");
+    layout->addWidget(detail);
+    layout->addStretch(1);
+    auto refresh = [=] {
+        const QString code = edit->text().trimmed().toUpper();
+        QString text = QStringLiteral("—");
+        QString note;
+        if (mode->currentIndex() == 0) {
+            static const QRegularExpression pattern(QStringLiteral("^(\\d{2})(\\d)([A-Z]?)$"));
+            const auto match = pattern.match(code);
+            if (match.hasMatch()) {
+                const double pf = match.captured(1).toInt() * std::pow(10., match.captured(2).toInt());
+                text = quantity(pf * 1e-12, "F");
+                note = number(pf) + QStringLiteral(" pF");
+                const QString tolerance = match.captured(3);
+                if (tolerance == QLatin1String("J"))
+                    note += " · ±5 %";
+                else if (tolerance == QLatin1String("K"))
+                    note += " · ±10 %";
+                else if (tolerance == QLatin1String("M"))
+                    note += " · ±20 %";
+                else if (!tolerance.isEmpty()) {
+                    text = QStringLiteral("—");
+                    note = tr("Gebruik twee cijfers en een factor, bijvoorbeeld 104 of 103K.");
+                } else
+                    note += " · " + tr("geen tolerantie vermeld");
+            } else if (!code.isEmpty())
+                note = tr("Gebruik twee cijfers en een factor, bijvoorbeeld 104 of 103K.");
+            else
+                note = tr("Voer een code in, bijvoorbeeld 104.");
+        } else {
+            static const QRegularExpression plain(QStringLiteral("^\\d{1,4}$"));
+            static const QRegularExpression decimal(QStringLiteral("^(\\d*)R(\\d*)$"));
+            const auto decimalMatch = decimal.match(code);
+            if (decimalMatch.hasMatch() && !(decimalMatch.captured(1).isEmpty()
+                                             && decimalMatch.captured(2).isEmpty())) {
+                QString decimalText = code;
+                decimalText.replace('R', '.');
+                bool ok = false;
+                const double resistance = parse(decimalText, &ok);
+                if (ok) {
+                    text = quantity(resistance, "Ω");
+                    note = tr("Decimale waarde");
+                }
+            } else if (plain.match(code).hasMatch()) {
+                if (code.toInt() == 0) {
+                    text = quantity(0.0, "Ω");
+                    note = tr("Doorverbinding");
+                } else if (code.size() < 3)
+                    note = tr("Gebruik drie of vier cijfers, bijvoorbeeld 472.");
+                else {
+                    bool mantissaOk = false, multiplierOk = false;
+                    const double mantissa = code.left(code.size() - 1).toDouble(&mantissaOk);
+                    const int multiplier = code.right(1).toInt(&multiplierOk);
+                    if (mantissaOk && multiplierOk) {
+                        text = quantity(mantissa * std::pow(10., multiplier), "Ω");
+                        note = code.size() == 3 ? tr("Meestal ±5 %") : tr("Meestal ±1 %");
+                    }
+                }
+            } else if (!code.isEmpty())
+                note = tr("Gebruik drie of vier cijfers, bijvoorbeeld 472.");
+            else
+                note = tr("Voer een code in, bijvoorbeeld 472.");
+        }
+        value->setText(text);
+        detail->setText(note);
+    };
+    QObject::connect(edit, &QLineEdit::textChanged, page, refresh);
+    QObject::connect(mode, &QComboBox::currentTextChanged, page, refresh);
+    refresh();
+    return page;
+}
+
+QWidget *eseries()
+{
+    auto *page = new QWidget;
+    auto *layout = new QVBoxLayout(page);
+    layout->addStretch(1);
+    layout->addWidget(label(tr("E-reeks")));
+    auto *top = new QHBoxLayout;
+    top->setSpacing(12);
+    layout->addLayout(top);
+    auto *edit = field("500");
+    edit->setObjectName("seriesValue");
+    edit->setAccessibleName(tr("Waarde"));
+    top->addWidget(edit);
+    auto *series = new QComboBox;
+    series->setObjectName("seriesBox");
+    series->addItems({QStringLiteral("E6"), QStringLiteral("E12"), QStringLiteral("E24"), QStringLiteral("E96")});
+    series->setCurrentIndex(1);
+    top->addWidget(series);
+    auto *grid = new QGridLayout;
+    layout->addLayout(grid);
+    const QStringList titles = {tr("Naar beneden"), tr("Naar boven"), tr("Dichtstbij")};
+    QList<QLabel *> displays;
+    for (int i = 0; i < titles.size(); ++i) {
+        auto *output = label("", true);
+        output->setObjectName(QStringLiteral("result%1").arg(i));
+        grid->addWidget(label(titles[i]), 0, i);
+        grid->addWidget(output, 1, i);
+        displays << output;
+    }
+    auto *detail = label("");
+    detail->setObjectName("seriesDetail");
+    layout->addWidget(detail);
+    layout->addStretch(1);
+    const QList<QList<double>> tables = {
+        {1.0, 1.5, 2.2, 3.3, 4.7, 6.8},
+        {1.0, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2},
+        {1.0, 1.1, 1.2, 1.3, 1.5, 1.6, 1.8, 2.0, 2.2, 2.4, 2.7, 3.0, 3.3, 3.6, 3.9, 4.3,
+         4.7, 5.1, 5.6, 6.2, 6.8, 7.5, 8.2, 9.1},
+        {1.00, 1.02, 1.05, 1.07, 1.10, 1.13, 1.15, 1.18, 1.21, 1.24, 1.27, 1.30, 1.33, 1.37,
+         1.40, 1.43, 1.47, 1.50, 1.54, 1.58, 1.62, 1.65, 1.69, 1.74, 1.78, 1.82, 1.87, 1.91,
+         1.96, 2.00, 2.05, 2.10, 2.15, 2.21, 2.26, 2.32, 2.37, 2.43, 2.49, 2.55, 2.61, 2.67,
+         2.74, 2.80, 2.87, 2.94, 3.01, 3.09, 3.16, 3.24, 3.32, 3.40, 3.48, 3.57, 3.65, 3.74,
+         3.83, 3.92, 4.02, 4.12, 4.22, 4.32, 4.42, 4.53, 4.64, 4.75, 4.87, 4.99, 5.11, 5.23,
+         5.36, 5.49, 5.62, 5.76, 5.90, 6.04, 6.19, 6.34, 6.49, 6.65, 6.81, 6.98, 7.15, 7.32,
+         7.50, 7.68, 7.87, 8.06, 8.25, 8.45, 8.66, 8.87, 9.09, 9.31, 9.53, 9.76}
+    };
+    auto refresh = [=] {
+        bool ok = false;
+        const double value = parse(edit->text(), &ok);
+        double below = 0, above = 0;
+        if (ok && std::isfinite(value) && value > 0) {
+            const int decade = int(std::floor(std::log10(value)));
+            const auto &table = tables.at(series->currentIndex());
+            for (int d = decade - 1; d <= decade + 1; ++d) {
+                for (double mantissa : table) {
+                    const double candidate = mantissa * std::pow(10., d);
+                    if (candidate <= value * (1 + 1e-9) && candidate > below)
+                        below = candidate;
+                    if (candidate >= value * (1 - 1e-9) && (above == 0 || candidate < above))
+                        above = candidate;
+                }
+            }
+        }
+        const bool valid = below > 0 && above > 0;
+        displays[0]->setText(valid ? quantity(below, "Ω") : "—");
+        displays[1]->setText(valid ? quantity(above, "Ω") : "—");
+        displays[2]->setText(valid ? quantity(value - below <= above - value ? below : above, "Ω") : "—");
+        if (!valid) {
+            detail->setText(tr("Gebruik een positieve waarde."));
+            return;
+        }
+        const double nearest = value - below <= above - value ? below : above;
+        const double deviation = std::round((nearest - value) / value * 1000) / 10;
+        detail->setText(tr("Dichtstbijzijnde waarde wijkt %1 % af.").arg(number(deviation)));
+    };
+    QObject::connect(edit, &QLineEdit::textChanged, page, refresh);
+    QObject::connect(series, &QComboBox::currentTextChanged, page, refresh);
+    refresh();
+    return page;
+}
+
+QWidget *decibel()
+{
+    auto *page = new QWidget;
+    auto *layout = new QVBoxLayout(page);
+    layout->addStretch(1);
+    auto *top = new QHBoxLayout;
+    layout->addLayout(top);
+    top->addWidget(label(tr("Decibel")));
+    top->addStretch();
+    auto *mode = new QComboBox;
+    mode->setObjectName("decibelMode");
+    mode->addItems({tr("Spanning"), tr("Vermogen")});
+    top->addWidget(mode);
+    auto *grid = new QGridLayout;
+    grid->setSpacing(12);
+    layout->addLayout(grid);
+    const QStringList names = {tr("Waarde 1"), tr("Waarde 2")};
+    const QStringList initials = {QStringLiteral("2"), QStringLiteral("1")};
+    QList<QLineEdit *> edits;
+    for (int i = 0; i < names.size(); ++i) {
+        auto *edit = field(initials[i]);
+        edit->setAccessibleName(names[i]);
+        grid->addWidget(label(names[i]), 0, i);
+        grid->addWidget(edit, 1, i);
+        edits << edit;
+    }
+    auto *notice = label("");
+    layout->addWidget(notice);
+    auto *results = new QGridLayout;
+    layout->addLayout(results);
+    const QStringList titles = {tr("Versterking"), tr("Verhouding")};
+    QList<QLabel *> displays;
+    for (int i = 0; i < titles.size(); ++i) {
+        auto *output = label("", true);
+        output->setObjectName(QStringLiteral("result%1").arg(i));
+        results->addWidget(label(titles[i]), 0, i);
+        results->addWidget(output, 1, i);
+        displays << output;
+    }
+    layout->addStretch(1);
+    auto refresh = [=] {
+        bool okA = false, okB = false;
+        const double a = parse(edits[0]->text(), &okA);
+        const double b = parse(edits[1]->text(), &okB);
+        const bool valid = okA && okB && std::isfinite(a) && std::isfinite(b) && a > 0 && b > 0;
+        notice->setText(valid ? QString() : tr("Gebruik positieve getallen."));
+        const double ratio = valid ? a / b : 0;
+        const double gain = valid ? (mode->currentIndex() == 0 ? 20 : 10) * std::log10(ratio) : 0;
+        displays[0]->setText(valid ? quantity(gain, "dB") : "—");
+        displays[1]->setText(valid ? quantity(ratio, "×") : "—");
+    };
+    for (auto *edit : edits)
+        QObject::connect(edit, &QLineEdit::textChanged, page, refresh);
+    QObject::connect(mode, &QComboBox::currentTextChanged, page, refresh);
     refresh();
     return page;
 }
@@ -287,36 +544,138 @@ QWidget *makeToolset(QWidget *parent, std::function<void()> closePage)
         key->setChecked(!i);
         QObject::connect(key,&QPushButton::clicked,pages,[=] { pages->setCurrentIndex(i); });
     };
-    add(tr("Kleurcode"),decoder());
     const QList<Calculator> tools = {
         {tr("Wet van Ohm"),"I = U / R      ·      P = U × I",
-            {{"U (V)","12"},{"R (Ω)","1000"}}, {tr("Stroom"),tr("Vermogen")},{"A","W"},
+            {{"U (V)","12"},{"R (Ω)","1000"}}, {tr("Stroom"),tr("Vermogen")}, {"A","W"},
             [](const Values &v) -> Values { return {v[0]/v[1],v[0]*v[0]/v[1]}; }},
         {tr("Spanningsdeler"),"U₂ = U × R₂ / (R₁ + R₂)",
-            {{"U (V)","5"},{"R₁ (Ω)","1000"},{"R₂ (Ω)","2000"}}, {tr("Onbelaste uitgang"),tr("Stroom")},{"V","A"},
+            {{"U (V)","5"},{"R₁ (Ω)","1000"},{"R₂ (Ω)","2000"}}, {tr("Onbelaste uitgang"),tr("Stroom")}, {"V","A"},
             [](const Values &v) -> Values { double i = v[0]/(v[1]+v[2]); return {i*v[2],i}; }},
         {tr("Ledweerstand"),"R = (U − Vf) / I",
-            {{tr("Voeding (V)"),"5"},{"Vf (V)","2"},{"I (mA)","10"}}, {tr("Weerstand"),tr("Vermogen in R")},{"Ω","W"},
+            {{tr("Voeding (V)"),"5"},{"Vf (V)","2"},{"I (mA)","10"}}, {tr("Weerstand"),tr("Vermogen in R")}, {"Ω","W"},
             [](const Values &v) -> Values {
                 if (v[0] <= v[1]) return {};
                 double i = v[2]/1000;
                 return {(v[0]-v[1])/i,(v[0]-v[1])*i};
             }},
         {tr("RC-filter"),"τ = R × C      ·      f = 1 / (2π × τ)",
-            {{"R (Ω)","1000"},{"C (nF)","100"}}, {tr("Kantelfrequentie"),tr("Tijdconstante")},{"Hz","s"},
+            {{"R (Ω)","1000"},{"C (nF)","100"}}, {tr("Kantelfrequentie"),tr("Tijdconstante")}, {"Hz","s"},
             [](const Values &v) -> Values { double t = v[0]*v[1]*1e-9; return {1/(2*std::acos(-1.)*t),t}; }},
         {tr("Weerstanden"),"Rₛ = R₁ + R₂      ·      Rₚ = R₁ × R₂ / Rₛ",
-            {{"R₁ (Ω)","1000"},{"R₂ (Ω)","1000"}}, {tr("Serie"),tr("Parallel")},{"Ω","Ω"},
-            [](const Values &v) -> Values { return {v[0]+v[1],1/(1/v[0]+1/v[1])}; }}
+            {{"R₁ (Ω)","1000"},{"R₂ (Ω)","1000"}}, {tr("Serie"),tr("Parallel")}, {"Ω","Ω"},
+            [](const Values &v) -> Values { return {v[0]+v[1],1/(1/v[0]+1/v[1])}; }},
+        {tr("LM317"),"Uuit = 1,25 × (1 + R₂ / R₁)",
+            {{"R₁ (Ω)","240"},{"R₂ (Ω)","720"}}, {tr("Uitgang"),tr("Delersstroom")}, {"V","A"},
+            [](const Values &v) -> Values { return {1.25*(1+v[1]/v[0]),1.25/v[0]}; }},
+        {tr("555 astabiel"),"f = 1,44 / ((R₁ + 2 × R₂) × C)",
+            {{"R₁ (kΩ)","10"},{"R₂ (kΩ)","10"},{"C (nF)","100"}}, {tr("Frequentie"),tr("Duty")}, {"Hz","%"},
+            [](const Values &v) -> Values {
+                double t = (v[0]+2*v[1])*1e3*v[2]*1e-9;
+                return {1.44/t,(v[0]+v[1])/(v[0]+2*v[1])*100};
+            }},
+        {tr("555 monostabiel"),"t = 1,1 × R × C",
+            {{"R (kΩ)","100"},{"C (nF)","10"}}, {tr("Puls")}, {"s"},
+            [](const Values &v) -> Values { return {1.1*v[0]*1e3*v[1]*1e-9}; }},
+        {tr("Zener"),"R = (Uin − Uz) / (Iz + Ilast)",
+            {{tr("Ingang (V)"),"12"},{"Uz (V)","5.1"},{"Iz (mA)","5"},{"Ilast (mA)","10"}},
+            {tr("Weerstand"),tr("Vermogen in R"),tr("Zenervermogen")}, {"Ω","W","W"},
+            [](const Values &v) -> Values {
+                if (v[0] <= v[1]) return {};
+                double i = (v[2]+v[3])/1000;
+                return {(v[0]-v[1])/i,(v[0]-v[1])*i,v[1]*v[2]/1000};
+            }, tr("De ingang moet hoger zijn dan de zenerspanning.")},
+        {tr("78xx-koeling"),"P = (Uin − Uuit) × I      ·      η = Uuit / Uin",
+            {{tr("Ingang (V)"),"12"},{"Uitgang (V)","5"},{"I (A)","0.5"}},
+            {tr("Dissipatie"),tr("Rendement")}, {"W","%"},
+            [](const Values &v) -> Values {
+                if (v[0] <= v[1]) return {};
+                return {(v[0]-v[1])*v[2],v[1]/v[0]*100};
+            }, tr("De ingang moet hoger zijn dan de uitgang.")},
+        {tr("Transistorbasis"),"Ib = Ic / hFE      ·      Rb = (Uin − Ube) / Ib",
+            {{tr("Ingang (V)"),"5"},{"Ube (V)","0.7"},{"Ic (mA)","100"},{"hFE","100"}},
+            {tr("Basisstroom"),tr("Basisweerstand")}, {"A","Ω"},
+            [](const Values &v) -> Values {
+                if (v[0] <= v[1]) return {};
+                double ib = v[2]/1000/v[3];
+                return {ib,(v[0]-v[1])/ib};
+            }, tr("De ingang moet hoger zijn dan Ube.")},
+        {tr("Reactantie"),"Xc = 1 / (2π × f × C)      ·      Xl = 2π × f × L",
+            {{"f (Hz)","1000"},{"C (nF)","100"},{"L (mH)","10"}}, {tr("Xc"),tr("Xl")}, {"Ω","Ω"},
+            [](const Values &v) -> Values {
+                double w = 2*std::acos(-1.)*v[0];
+                return {1/(w*v[1]*1e-9),w*v[2]*1e-3};
+            }},
+        {tr("Transformator"),"Us = Up × Ns / Np      ·      Is = Us / R      ·      S = Us × Is",
+            {{tr("Primair (V)"),"230"},{"Np","1000"},{"Ns","100"},{"Belasting (Ω)","12"}},
+            {tr("Secundair"),tr("Stroom"),tr("Vermogen")}, {"V","A","VA"},
+            [](const Values &v) -> Values {
+                double us = v[0]*v[2]/v[1];
+                double is = us/v[3];
+                return {us,is,us*is};
+            }},
+        {tr("Antenne"),"λ = 300 × vf / f      ·      λ/4 en λ/2",
+            {{"f (MHz)","100"},{"Verkorting","0.95"}}, {tr("Kwartgolf"),tr("Halvegolf")}, {"m","m"},
+            [](const Values &v) -> Values {
+                double lambda = 300*v[1]/v[0];
+                return {lambda/4,lambda/2};
+            }},
+        {tr("Accu"),"t = C / I / η",
+            {{tr("Capaciteit (mAh)"),"2000"},{"I (mA)","500"},{"Rendement (%)","80"}},
+            {tr("Laadtijd"),tr("Laadstroom")}, {"h","A"},
+            [](const Values &v) -> Values { return {v[0]/v[1]/(v[2]/100),v[1]/1000}; }},
+        {tr("Leds in serie"),"R = (U − n × Vf) / I",
+            {{tr("Voeding (V)"),"12"},{"Vf (V)","2"},{"Aantal","3"},{"I (mA)","20"}},
+            {tr("Weerstand"),tr("Vermogen in R")}, {"Ω","W"},
+            [](const Values &v) -> Values {
+                if (v[0] <= v[1]*v[2]) return {};
+                double i = v[3]/1000;
+                return {(v[0]-v[1]*v[2])/i,(v[0]-v[1]*v[2])*i};
+            }, tr("De voeding moet hoger zijn dan de leds samen.")},
+        {tr("Wheatstone"),"Rx = R₂ × R₃ / R₁",
+            {{"R₁ (Ω)","1000"},{"R₂ (Ω)","2000"},{"R₃ (Ω)","1000"}}, {tr("Onbekende"),tr("Verhouding")}, {"Ω","×"},
+            [](const Values &v) -> Values { return {v[1]*v[2]/v[0],v[1]/v[0]}; }},
+        {tr("Opamp"),"Ainv = −Rf / Rin      ·      Aniet = 1 + Rf / Rin",
+            {{"Rin (kΩ)","10"},{"Rf (kΩ)","100"}}, {tr("Inverterend"),tr("Niet-inverterend")}, {"×","×"},
+            [](const Values &v) -> Values { return {-v[1]/v[0],1+v[1]/v[0]}; }},
+        {tr("Sporenbreedte"),"IPC-2221, buitenlaag: A = (I / (0,048 × ΔT^0,44))^(1/0,725)",
+            {{"I (A)","1"},{"ΔT (°C)","10"},{"Koper (µm)","35"}}, {tr("Breedte")}, {"m"},
+            [](const Values &v) -> Values {
+                double area = std::pow(v[0]/(0.048*std::pow(v[1],0.44)),1/0.725);
+                return {area/(v[2]/25.4)*2.54e-5};
+            }},
+        {tr("Kabelverlies"),"R = 0,0175 × L / A      ·      Uverlies = 2 × I × R",
+            {{tr("Lengte (m)"),"10"},{"I (A)","2"},{"Doorsnede (mm²)","1.5"}},
+            {tr("Spanningsval"),tr("Kabelweerstand"),tr("Verlies")}, {"V","Ω","W"},
+            [](const Values &v) -> Values {
+                double r = 2*0.0175*v[0]/v[2];
+                double drop = v[1]*r;
+                return {drop,r,drop*v[1]};
+            }}
     };
-    for (const auto &tool : tools)
-        add(tool.title,calculator(tool));
-    for (int i = pages->count(); i < 24; ++i) {
-        auto *slot = makeKey(QString(QChar('A'+i)), i);
-        slot->setProperty("reservedTool", true);
-        slot->setToolTip(tr("Gereserveerd voor uitbreiding"));
-        slot->setEnabled(false);
-    }
+    add(tr("Kleurcode"),decoder());
+    add(tr("Wet van Ohm"),calculator(tools[0]));
+    add(tr("Spanningsdeler"),calculator(tools[1]));
+    add(tr("Ledweerstand"),calculator(tools[2]));
+    add(tr("RC-filter"),calculator(tools[3]));
+    add(tr("Weerstanden"),calculator(tools[4]));
+    add(tr("LM317"),calculator(tools[5]));
+    add(tr("555 astabiel"),calculator(tools[6]));
+    add(tr("555 monostabiel"),calculator(tools[7]));
+    add(tr("Zener"),calculator(tools[8]));
+    add(tr("78xx"),calculator(tools[9]));
+    add(tr("Transistorbasis"),calculator(tools[10]));
+    add(tr("Componentcode"),componentcode());
+    add(tr("E-reeks"),eseries());
+    add(tr("Reactantie"),calculator(tools[11]));
+    add(tr("Transformator"),calculator(tools[12]));
+    add(tr("Antenne"),calculator(tools[13]));
+    add(tr("Decibel"),decibel());
+    add(tr("Accu"),calculator(tools[14]));
+    add(tr("Leds in serie"),calculator(tools[15]));
+    add(tr("Wheatstone"),calculator(tools[16]));
+    add(tr("Opamp"),calculator(tools[17]));
+    add(tr("Sporenbreedte"),calculator(tools[18]));
+    add(tr("Kabelverlies"),calculator(tools[19]));
     for (int i = 0; i < 6; ++i)
         keys->setColumnStretch(i,1);
     return page;

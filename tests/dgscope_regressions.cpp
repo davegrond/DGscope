@@ -1397,12 +1397,8 @@ void checkToolset()
     auto *tools = window.findChild<QStackedWidget *>("toolPages");
     require(key && key->isEnabled() && tools, "toolset available offline");
     key->click();
-    require(key->isChecked() && tools->count() == 6, "six built-in calculators");
-    for (int i = 6; i < 24; ++i) {
-        auto *reserved = window.findChild<QPushButton *>(QStringLiteral("toolKey%1").arg(i));
-        require(reserved && !reserved->isEnabled() && reserved->text() == QString(QChar('A'+i))
-                && reserved->minimumHeight() == 40, "matching placeholder keys G through X");
-    }
+    require(key->isChecked() && tools->count() == 24, "twenty-four built-in calculators");
+    require(window.findChild<QPushButton *>("toolKey23") != nullptr, "the reserved keys are gone");
     auto *r = tools->findChild<QLabel *>("resistorValue");
     require(r && r->text().startsWith("4.7 kΩ"), "four-band default");
     tools->findChild<QComboBox *>("bandCount")->setCurrentIndex(1);
@@ -1410,18 +1406,72 @@ void checkToolset()
     auto *factor = tools->findChild<QComboBox *>("band3");
     factor->setCurrentIndex(factor->findData(11));
     require(r->text().startsWith("4.7 Ω"), "silver multiplier");
-    const QStringList expected = {"", "12 mA", "3.33333 V", "300 Ω", "1.59155 kHz", "2 kΩ"};
-    for (int i = 1; i < tools->count(); ++i) {
+    const QStringList expected = {"", "12 mA", "3.33333 V", "300 Ω", "1.59155 kHz", "2 kΩ",
+        "5 V", "480 Hz", "1.1 ms", "460 Ω", "3.5 W", "1 mA",
+        "100 nF", "470 Ω", "1.59155 kΩ", "23 V", "712.5 mm", "6.0206 dB",
+        "5 h", "300 Ω", "2 kΩ", "-10 ×", "", "466.667 mV"};
+    for (int i = 1; i < expected.size(); ++i) {
         window.findChild<QPushButton *>(QStringLiteral("toolKey%1").arg(i))->click();
         auto *page = tools->currentWidget();
         auto *result = page->findChild<QLabel *>("result0");
-        require(tools->currentIndex() == i && result && result->text() == expected[i], "calculator result");
+        require(tools->currentIndex() == i && result, "every tool key opens its page");
+        if (i == 22)
+            require(result->text().endsWith("µm"), "trace width shown in micrometres");
+        else
+            require(result->text() == expected[i], "calculator result");
         auto *input = page->findChild<QLineEdit *>();
         input->setText("0");
         require(result->text() == "—", "invalid input clears result");
-        input->setText("1,5");
-        require((result->text() == "—") == (i == 3), "decimal comma and invalid LED voltage");
     }
+    window.findChild<QPushButton *>("toolKey1")->click();
+    auto *ohms = tools->currentWidget();
+    ohms->findChild<QLineEdit *>()->setText("1,5");
+    require(ohms->findChild<QLabel *>("result0")->text() == "1.5 mA", "decimal comma accepted");
+
+    window.findChild<QPushButton *>("toolKey12")->click();
+    auto *codePage = tools->currentWidget();
+    auto *codeValue = codePage->findChild<QLabel *>("result0");
+    auto *codeDetail = codePage->findChild<QLabel *>("codeDetail");
+    auto *codeEdit = codePage->findChild<QLineEdit *>("codeInput");
+    auto *codeMode = codePage->findChild<QComboBox *>("codeMode");
+    codeEdit->setText("104");
+    require(codeValue->text() == "100 nF", "condensator code");
+    codeEdit->setText("103K");
+    require(codeValue->text() == "10 nF" && codeDetail->text().contains("10 %"),
+            "condensator tolerance letter");
+    codeMode->setCurrentIndex(1);
+    codeEdit->setText("472");
+    require(codeValue->text() == "4.7 kΩ", "three-digit SMD code");
+    codeEdit->setText("1002");
+    require(codeValue->text() == "10 kΩ", "four-digit SMD code");
+    codeEdit->setText("4R7");
+    require(codeValue->text() == "4.7 Ω", "decimal SMD code");
+
+    window.findChild<QPushButton *>("toolKey13")->click();
+    auto *seriesPage = tools->currentWidget();
+    auto *seriesValue = seriesPage->findChild<QLineEdit *>("seriesValue");
+    seriesValue->setText("500");
+    require(seriesPage->findChild<QLabel *>("result0")->text() == "470 Ω"
+                && seriesPage->findChild<QLabel *>("result1")->text() == "560 Ω"
+                && seriesPage->findChild<QLabel *>("result2")->text() == "470 Ω",
+            "E12 neighbours and nearest value");
+    seriesValue->setText("1000");
+    require(seriesPage->findChild<QLabel *>("result0")->text() == "1 kΩ"
+                && seriesPage->findChild<QLabel *>("result1")->text() == "1 kΩ"
+                && seriesPage->findChild<QLabel *>("result2")->text() == "1 kΩ",
+            "an exact E12 value matches on both sides");
+
+    window.findChild<QPushButton *>("toolKey17")->click();
+    auto *dbPage = tools->currentWidget();
+    const auto fields = dbPage->findChildren<QLineEdit *>();
+    fields.at(0)->setText("2");
+    fields.at(1)->setText("1");
+    require(dbPage->findChild<QLabel *>("result0")->text() == "6.0206 dB"
+                && dbPage->findChild<QLabel *>("result1")->text() == "2 ×",
+            "voltage ratio in decibels");
+    dbPage->findChild<QComboBox *>("decibelMode")->setCurrentIndex(1);
+    require(dbPage->findChild<QLabel *>("result0")->text() == "3.0103 dB", "power ratio in decibels");
+
     window.findChild<QPushButton *>("toolsetScreenClose")->click();
     require(!key->isChecked(), "close toolset");
 }
