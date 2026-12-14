@@ -140,8 +140,8 @@ $(PANELSHOT_TARGET): $(PANELSHOT_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) $(MO
 # Regenerate the front-panel screenshots the release notes embed, rendered from
 # a simulated meter state (see tools/panelshot.cpp).
 panel-shot: $(PANELSHOT_TARGET)
-	./$(PANELSHOT_TARGET) --out docs/beta/channel-off-lcds.png
-	./$(PANELSHOT_TARGET) --out docs/beta/nl/channel-off-lcds.png
+	./$(PANELSHOT_TARGET) --out docs/beta/channel-off-lcds.png --theme navy
+	./$(PANELSHOT_TARGET) --out docs/beta/nl/channel-off-lcds.png --theme navy
 
 APPSHOT_TARGET := $(BUILD)/appshot.exe
 APPSHOT_OBJ := $(BUILD)/tools/appshot.o
@@ -151,12 +151,12 @@ $(APPSHOT_TARGET): $(APPSHOT_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) $(MOC_OB
 
 # The complete scope window: the hero shot and the three theme images.
 app-shot: $(APPSHOT_TARGET)
-	./$(APPSHOT_TARGET) --out docs/beta/oscilloscope.png --lang en
-	./$(APPSHOT_TARGET) --out docs/beta/nl/oscilloscope.png --lang nl
-	./$(APPSHOT_TARGET) --out docs/beta/logic-levels.png --lang en --logic
-	./$(APPSHOT_TARGET) --out docs/beta/nl/logic-levels.png --lang nl --logic
-	./$(APPSHOT_TARGET) --out docs/beta/ripple.png --lang en --ripple
-	./$(APPSHOT_TARGET) --out docs/beta/nl/ripple.png --lang nl --ripple
+	./$(APPSHOT_TARGET) --out docs/beta/oscilloscope.png --lang en --theme navy
+	./$(APPSHOT_TARGET) --out docs/beta/nl/oscilloscope.png --lang nl --theme navy
+	./$(APPSHOT_TARGET) --out docs/beta/logic-levels.png --lang en --logic --theme navy
+	./$(APPSHOT_TARGET) --out docs/beta/nl/logic-levels.png --lang nl --logic --theme navy
+	./$(APPSHOT_TARGET) --out docs/beta/ripple.png --lang en --ripple --theme navy
+	./$(APPSHOT_TARGET) --out docs/beta/nl/ripple.png --lang nl --ripple --theme navy
 	./$(APPSHOT_TARGET) --out docs/beta/theme-light.png --lang en --theme white
 	./$(APPSHOT_TARGET) --out docs/beta/nl/theme-light.png --lang nl --theme white
 	./$(APPSHOT_TARGET) --out docs/beta/theme-navy.png --lang en --theme navy
@@ -173,8 +173,8 @@ $(GALLERYSHOT_TARGET): $(GALLERYSHOT_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) 
 # The remaining front-page pages (collapsed controls, spectrum, theme editor,
 # generator and multimeter), in both languages (see tools/galleryshot.cpp).
 gallery-shot: $(GALLERYSHOT_TARGET)
-	./$(GALLERYSHOT_TARGET) --out docs/beta --lang en
-	./$(GALLERYSHOT_TARGET) --out docs/beta/nl --lang nl
+	./$(GALLERYSHOT_TARGET) --out docs/beta --lang en --theme navy
+	./$(GALLERYSHOT_TARGET) --out docs/beta/nl --lang nl --theme navy
 	./$(GALLERYSHOT_TARGET) --out docs/beta --lang en --theme white --only multimeter --suffix -light
 	./$(GALLERYSHOT_TARGET) --out docs/beta/nl --lang nl --theme white --only multimeter --suffix -light
 	./$(GALLERYSHOT_TARGET) --out docs/beta --lang en --theme warmlight --only multimeter --suffix -warm
@@ -196,8 +196,8 @@ $(DIALOGSHOT_TARGET): $(DIALOGSHOT_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) $(
 
 # The Virtual meter dialog, in both languages (see tools/dialogshot.cpp).
 dialog-shot: $(DIALOGSHOT_TARGET)
-	./$(DIALOGSHOT_TARGET) --out docs/beta/virtual-meter.png --lang en
-	./$(DIALOGSHOT_TARGET) --out docs/beta/nl/virtual-meter.png --lang nl
+	./$(DIALOGSHOT_TARGET) --out docs/beta/virtual-meter.png --lang en --theme navy
+	./$(DIALOGSHOT_TARGET) --out docs/beta/nl/virtual-meter.png --lang nl --theme navy
 
 # The phone picture in the README and the release body: captured from an
 # attached emulator or phone when there is one (see tools/phone-shot.sh).
