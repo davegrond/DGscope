@@ -12,7 +12,6 @@
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFileInfo>
-#include <QHash>
 #include <QWidget>
 #include <QtPlugin>
 
@@ -26,22 +25,6 @@ Q_IMPORT_PLUGIN(QWindowsIntegrationPlugin)
 #endif
 
 namespace {
-
-const QHash<QString, theme::Mode> &themeNames()
-{
-    static const QHash<QString, theme::Mode> names = {
-        {QStringLiteral("standard"), theme::Mode::Standard},
-        {QStringLiteral("black"), theme::Mode::Black},
-        {QStringLiteral("white"), theme::Mode::White},
-        {QStringLiteral("navy"), theme::Mode::Navy},
-        {QStringLiteral("darkgray"), theme::Mode::DarkGray},
-        {QStringLiteral("forest"), theme::Mode::Forest},
-        {QStringLiteral("purple"), theme::Mode::Purple},
-        {QStringLiteral("warmlight"), theme::Mode::WarmLight},
-        {QStringLiteral("darkmode"), theme::Mode::DarkMode},
-    };
-    return names;
-}
 
 // "none", "1", "2" or "1,2" (CH1/CH2 work too); everything else is ignored.
 QStringList channelsToSwitchOff(const QString &argument)
@@ -104,7 +87,7 @@ int main(int argc, char **argv)
                                  QStringLiteral("Channels to switch off: 1, 2, 1,2 or none."),
                                  QStringLiteral("channels"), QStringLiteral("1"));
     const QCommandLineOption themeOption({QStringLiteral("t"), QStringLiteral("theme")},
-                                         QStringLiteral("Theme name: standard, black, white, navy, darkgray, forest, purple, warmlight or darkmode."),
+                                         QStringLiteral("Theme ID from dgscope-palettes.json."),
                                          QStringLiteral("name"));
     const QCommandLineOption widthOption({QStringLiteral("w"), QStringLiteral("width")},
                                          QStringLiteral("Panel width in pixels."),
@@ -113,7 +96,7 @@ int main(int argc, char **argv)
     parser.process(app);
 
     const QString themeName = parser.value(themeOption).toLower();
-    theme::apply(themeNames().value(themeName, theme::saved()));
+    theme::apply(theme::fromId(themeName, theme::saved()));
 
     ControlDock dock;
     // This channel preview runs without MainWindow and its trigger controls.

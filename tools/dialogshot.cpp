@@ -6,7 +6,6 @@
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFileInfo>
-#include <QHash>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtPlugin>
@@ -24,22 +23,6 @@ Q_IMPORT_PLUGIN(QWindowsIntegrationPlugin)
 #endif
 
 namespace {
-
-const QHash<QString, theme::Mode> &themeNames()
-{
-    static const QHash<QString, theme::Mode> names = {
-        {QStringLiteral("standard"), theme::Mode::Standard},
-        {QStringLiteral("black"), theme::Mode::Black},
-        {QStringLiteral("white"), theme::Mode::White},
-        {QStringLiteral("navy"), theme::Mode::Navy},
-        {QStringLiteral("darkgray"), theme::Mode::DarkGray},
-        {QStringLiteral("forest"), theme::Mode::Forest},
-        {QStringLiteral("purple"), theme::Mode::Purple},
-        {QStringLiteral("warmlight"), theme::Mode::WarmLight},
-        {QStringLiteral("darkmode"), theme::Mode::DarkMode},
-    };
-    return names;
-}
 
 } // namespace
 
@@ -76,7 +59,7 @@ int main(int argc, char **argv)
         app.installTranslator(&english);
 
     app.setStyle(QStringLiteral("Fusion"));
-    theme::apply(themeNames().value(parser.value(themeOption).toLower(), theme::Mode::Standard));
+    theme::apply(theme::fromId(parser.value(themeOption).toLower(), theme::Mode::Standard));
     app.setFont(theme::sansFont());
     app.setStyleSheet(theme::stylesheet());
 

@@ -91,6 +91,29 @@ void require(bool condition, const char *description)
     }
 }
 
+void checkSharedThemes()
+{
+    QFile file(QStringLiteral(":/displays/palettes.json"));
+    require(file.open(QIODevice::ReadOnly), "shared palettes are bundled");
+    const auto palettes = QJsonDocument::fromJson(file.readAll()).array();
+    QSet<int> seen;
+    const auto previous = theme::selected();
+    for (const auto &item : palettes) {
+        const auto entry = item.toObject();
+        const auto mode = theme::fromId(entry.value("id").toString(), theme::Mode::Count);
+        require(mode != theme::Mode::Count && !seen.contains(int(mode)), "unique desktop theme ID");
+        seen.insert(int(mode));
+        theme::apply(mode);
+        require(theme::channel(0) == QColor(entry.value("channel1").toString())
+                && theme::channel(1) == QColor(entry.value("channel2").toString())
+                && theme::color("#060d1b") == QColor(entry.value("screen").toString()),
+                "Android and desktop share screen and channel colours");
+    }
+    theme::apply(previous);
+    require(seen.size() == int(theme::Mode::Count), "every theme is available on both platforms");
+    std::puts("PASS: shared Android and desktop palettes");
+}
+
 void checkVersionIdentity()
 {
     const QString version = QStringLiteral(DGSCOPE_VERSION);
@@ -1781,6 +1804,12 @@ void checkVirtualMeterLink()
     require(view, "the window has a wave view");
     require(window.findChild<QPushButton *>(QStringLiteral("virtualButton")),
             "the toolbar offers the virtual button");
+    auto *key = window.findChild<QPushButton *>(QStringLiteral("panelSimulator"));
+    require(key && !key->icon().isNull(), "the simulator key has a CPU icon");
+    key->click();
+    auto *dialog = window.findChild<VirtualDialog *>();
+    require(dialog && !dialog->isHidden(), "the simulator key opens the virtual meter");
+    dialog->close();
     window.startVirtualMeter();
     QElapsedTimer clock;
     clock.start();
@@ -2547,7 +2576,9 @@ void checkServerPage()
             "the toolbar offers the MCP server button");
     require(toolbarToggle->contextMenuPolicy() == Qt::CustomContextMenu,
             "the MCP button opens the server panel on right-click");
-    window.showServerDialog();
+    auto *panel = window.findChild<QPushButton *>(QStringLiteral("panelServer"));
+    require(panel && !panel->icon().isNull(), "the panel offers MCP server settings");
+    panel->click();
     auto *dialog = window.findChild<ServerDialog *>();
     require(dialog && !dialog->isHidden(), "the Server page opens");
     require(!dialog->findChild<QLabel *>(QStringLiteral("serverPairingCode")),
@@ -2558,7 +2589,7 @@ void checkServerPage()
     require(toggle && !toggle->isChecked(), "the server starts off");
     require(!toolbarToggle->isChecked(), "the toolbar button starts off");
     toolbarToggle->click();
-    require(toolbarToggle->isChecked(), "the toolbar button turns the server on");
+    require(toolbarToggle->isChecked() && panel->isChecked(), "both server buttons show the running server");
     require(toggle->isChecked(), "the Server window follows the toolbar button");
     require(qr->isHidden(), "a loopback server shows no code a phone could scan");
     toolbarToggle->click();
@@ -3505,6 +3536,7 @@ int main(int argc, char **argv)
     app.setStyleSheet(theme::stylesheet());
 
     checkVersionIdentity();
+    checkSharedThemes();
     checkWaterfall();
     checkMask();
     checkEye();

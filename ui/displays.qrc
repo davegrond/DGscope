@@ -3,6 +3,7 @@
         <file>zoyi-segments.ttf</file>
         <file>dial-cap.png</file>
         <file>english.json</file>
+        <file alias="palettes.json">../android/shared/src/main/resources/dgscope-palettes.json</file>
         <file>phone.html</file>
         <file>app-icon.png</file>
     </qresource>

@@ -17,7 +17,6 @@
 #include <QDir>
 #include <QEventLoop>
 #include <QFileInfo>
-#include <QHash>
 #include <QLabel>
 #include <QPushButton>
 #include <QSettings>
@@ -47,22 +46,6 @@ Q_IMPORT_PLUGIN(QWindowsIntegrationPlugin)
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
-
-const QHash<QString, theme::Mode> &themeNames()
-{
-    static const QHash<QString, theme::Mode> names = {
-        {QStringLiteral("standard"), theme::Mode::Standard},
-        {QStringLiteral("black"), theme::Mode::Black},
-        {QStringLiteral("white"), theme::Mode::White},
-        {QStringLiteral("navy"), theme::Mode::Navy},
-        {QStringLiteral("darkgray"), theme::Mode::DarkGray},
-        {QStringLiteral("forest"), theme::Mode::Forest},
-        {QStringLiteral("purple"), theme::Mode::Purple},
-        {QStringLiteral("warmlight"), theme::Mode::WarmLight},
-        {QStringLiteral("darkmode"), theme::Mode::DarkMode},
-    };
-    return names;
-}
 
 // "none", "1", "2" or "1,2" (CH1/CH2 work too); everything else is ignored.
 QStringList channelsToSwitchOff(const QString &argument)
@@ -189,7 +172,7 @@ int main(int argc, char **argv)
                                  QStringLiteral("Channels to switch off: 1, 2, 1,2 or none."),
                                  QStringLiteral("channels"), QStringLiteral("none"));
     const QCommandLineOption themeOption({QStringLiteral("t"), QStringLiteral("theme")},
-                                         QStringLiteral("Theme name: standard, black, white, navy, darkgray, forest, purple, warmlight or darkmode."),
+                                         QStringLiteral("Theme ID from dgscope-palettes.json."),
                                          QStringLiteral("name"), QStringLiteral("standard"));
     const QCommandLineOption languageOption({QStringLiteral("l"), QStringLiteral("lang")},
                                             QStringLiteral("Interface language: en or nl."),
@@ -220,7 +203,7 @@ int main(int argc, char **argv)
         app.installTranslator(&english);
 
     app.setStyle(QStringLiteral("Fusion"));
-    theme::apply(themeNames().value(parser.value(themeOption).toLower(), theme::Mode::Standard));
+    theme::apply(theme::fromId(parser.value(themeOption).toLower(), theme::Mode::Standard));
     app.setFont(theme::sansFont());
     app.setStyleSheet(theme::stylesheet());
 

@@ -12,7 +12,9 @@ class QWidget;
 
 namespace theme {
 
-enum class Mode { Standard, Black, White, Navy, DarkGray, Forest, Purple, WarmLight, DarkMode, Count };
+enum class Mode { Standard, Black, White, Navy, DarkGray, Forest, Purple, WarmLight, DarkMode,
+                  Night, Amber, Green, Ocean, Mono, Oled, Plum, Ember, Count };
+Mode fromId(const QString &id, Mode fallback = Mode::Standard);
 inline constexpr int kScopeReadoutPixels = 17;
 inline constexpr int kScopeDisplayWidth = 92;
 inline constexpr int kScopeDisplayHeight = 23;

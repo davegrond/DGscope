@@ -48,11 +48,11 @@ import org.json.JSONObject
  * the dialogs live in their own files.
  */
 @Composable
-fun PanelApp() {
+fun PanelApp(preview: Boolean = false) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("dgscope", Context.MODE_PRIVATE) }
     var host by remember { mutableStateOf(prefs.getString("host", "").orEmpty()) }
-    var showConnect by remember { mutableStateOf(host.isEmpty()) }
+    var showConnect by remember { mutableStateOf(!preview && host.isEmpty()) }
     var showScan by remember { mutableStateOf(false) }
     var selectedChannel by remember { mutableStateOf(1) }
     var notesOn by remember { mutableStateOf(false) }
@@ -61,7 +61,7 @@ fun PanelApp() {
     var plotView by remember { mutableStateOf(PlotView.Time) }
     var mathKind by remember { mutableStateOf(MathKind.Sum) }
     var fftDb by remember { mutableStateOf(true) }
-    var testOn by remember { mutableStateOf(false) }
+    var testOn by remember { mutableStateOf(preview) }
     // True when VIRTUAL was chosen because the saved server did not answer.
     // Only then does the app switch back on its own.
     var autoVirtual by remember { mutableStateOf(false) }

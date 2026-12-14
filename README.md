@@ -10,7 +10,7 @@ Connect your OpenOSC-equipped scopemeter over USB and work on a larger screen. D
 
 ## From waveform to measurement
 
-The scope, overview and analysis plots share a recessed display. The channel, timebase and trigger dials have knurled rims and colour-coded pointers. The settings card identifies the active function. Use the sun icon beside the theme controls to toggle trace glow.
+The scope, overview and analysis plots share a recessed display. The channel, timebase and trigger dials have knurled rims and colour-coded pointers. The illuminated keys show which functions are active. Math and Bode sit below the waveform. Use the sun icon beside the theme controls to toggle trace glow.
 
 - **Oscilloscope.** View two channels live. Set coupling, probe attenuation, voltage scale, timebase and trigger from the side panel. Use averaging and stabilization to make repetitive signals easier to read. Inspect a full capture in the overview and place time and voltage markers by hand or automatically. Hover over a flagged measurement to see why it may be clipped. Copy the plot, grid and markers included, to the clipboard as a PNG image from its context menu or with **Ctrl+Shift+C**.
 - **Signal generator.** Preview the waveform before applying it. Set the frequency in Hz, kHz or MHz, choose an output level and use presets or load a custom waveform. The green output indicator shows when the meter has confirmed that the generator is on.
@@ -18,7 +18,7 @@ The scope, overview and analysis plots share a recessed display. The channel, ti
 - **Signal analysis.** View a frequency spectrum alongside the waveform. Follow a spectral peak and adjust the frequency span. Drag the divider to resize Spectrum, Bode or Decoder, or double-click it to reset the panel height. DGscope remembers each panel's height. Serial decoding and Bode sweeps depend on the features advertised by the connected OpenOSC firmware.
 - **X-Y (Lissajous).** The toolbar button opens a window with CH1 on the X axis and CH2 on the Y axis, both from the same capture instants. A quarter-period shift draws a circle; two signals in phase draw a line. Under the plot it reads the phase of CH2 against CH1 in degrees, the amplitude ratio in dB and the frequency from CH1. The reading uses one Fourier term at that frequency, so a DC offset does not move it.
 - **Device maintenance.** Browse supported files on the meter and preview recordings in the app. A step-by-step firmware wizard for the ZT703S displays the installed and downloaded versions and guides you through the F1 and F2 update stages.
-- **Virtual meter.** With no instrument connected, the empty plot offers **Start virtual meter** and the **Virtual** button in the toolbar opens the same simulator. Each channel gets a sine, square, triangle or sawtooth wave with its own amplitude, frequency, phase, DC level and AC/DC coupling; the display carries a **SIMULATION** tag and the meter's readouts and frequency counter follow the simulated signal. The virtual settings page can also couple CH1, CH2 or both to the generator output, after which that probe follows the generator's waveform, frequency, level and output state; the generator page itself is unchanged and uncoupling restores the channel's manual settings. The same virtual link opens the **Multimeter** and **Generator** pages: V DC, V AC and the frequency readout follow CH1, the other DMM functions have fixed values, and the generator output only reaches the simulated scope through an explicit virtual coupling. A connected hardware meter always takes priority and disables the virtual coupling.
+- **Virtual meter.** With no instrument connected, the empty plot offers **Start virtual meter** and the **Simulator** key with the CPU icon opens the virtual meter settings. Each channel gets a sine, square, triangle or sawtooth wave with its own amplitude, frequency, phase, DC level and AC/DC coupling; the display carries a **SIMULATION** tag and the meter's readouts and frequency counter follow the simulated signal. The virtual settings page can also couple CH1, CH2 or both to the generator output, after which that probe follows the generator's waveform, frequency, level and output state; the generator page itself is unchanged and uncoupling restores the channel's manual settings. The same virtual link opens the **Multimeter** and **Generator** pages: V DC, V AC and the frequency readout follow CH1, the other DMM functions have fixed values, and the generator output only reaches the simulated scope through an explicit virtual coupling. A connected hardware meter always takes priority and disables the virtual coupling.
 - **Bench report.** **Rapport (PDF)** on the Capture page writes a two-page PDF
   of the bench: page one has the plot with the meter, firmware and app versions,
   page two has the time/div, the channel settings, the trigger level and the
@@ -41,7 +41,7 @@ Scan the QR code to save the PC address. If the PC is unavailable at startup or 
 
 The app plays a short tube effect when it starts and when it closes: a dot becomes a line, the line opens into the picture, and on the way out it falls back to a line and a dot. The chalk key (✎) stops the meter and opens a white chalk layer over the plot, with an eraser, a clear key and a done key.
 
-**Settings and themes** · **SETTINGS** opens one screen with the colour theme, the brightness of the grid and the axis, the link and the version. Choose from eight themes. Night is the default, alongside Amber, Green, Ocean and Mono. OLED combines a black background with mint and cyan, Plum uses violet highlights and Ember adds warm coral accents. The chosen theme repaints the whole screen and stays after a restart. The grid and the X and Y axis have their own brightness, from 50% to 250% in steps of ten; the default is 130%. The screen is a list of blocks, so more settings fit later.
+**Settings and themes** · **SETTINGS** opens one screen with the colour theme, the brightness of the grid and the axis, the link and the version. Choose from the same **17 themes** as the desktop app. Standard is the default on new installations. The chosen theme repaints the whole screen and stays after a restart. The grid and the X and Y axis have their own brightness, from 50% to 250% in steps of ten; the default is 130%. The screen is a list of blocks, so more settings fit later.
 
 <table>
 <tr>
@@ -50,7 +50,7 @@ The app plays a short tube effect when it starts and when it closes: a dot becom
 </tr>
 <tr>
 <td width="50%"><a href="docs/beta/android-panel.png"><img src="docs/beta/android-panel.png" width="320" alt="The panel app: a screen, four knobs, the keys and the readouts"></a></td>
-<td width="50%"><a href="docs/beta/android-settings.png"><img src="docs/beta/android-settings.png" width="320" alt="The settings screen with eight colour themes, the grid and axis brightness, the link and the version"></a></td>
+<td width="50%"><a href="docs/beta/android-settings.png"><img src="docs/beta/android-settings.png" width="320" alt="The settings screen with all 17 colour themes and the grid and axis brightness"></a></td>
 </tr>
 <tr>
 <th>Android multimeter</th>
@@ -84,11 +84,14 @@ The app plays a short tube effect when it starts and when it closes: a dot becom
 
 ## Themes
 
-DGscope includes **nine desktop app themes** (Standard, Black, White, Dark blue, Dark gray, Dark green, Dark purple, Warm light and Dark mode). Cycle through them from the toolbar and customize the two channel colours for each theme. The screenshot examples below show White, Dark blue and Dark mode. The separate Instrument Theme Editor edits themes for the meter's own display.
+Windows and Android share **17 themes**. Standard, Black, White, Dark blue, Dark gray, Dark green, Dark purple, Warm light and Dark mode are joined by Night, Amber, Green, Ocean, Mono, OLED, Plum and Ember. Existing selections are preserved.
 
-| Light | Dark blue | Dark mode |
+Use the theme button on the desktop toolbar or open **Settings → Theme** on Android. Both apps let you customise the two channel colours. The separate Instrument Theme Editor changes the meter's own display.
+
+| White | Dark blue | Dark mode |
 | --- | --- | --- |
 | [![Light theme with a white scope background](docs/beta/theme-light.png)](docs/beta/theme-light.png) | [![Dark blue theme with a navy control panel](docs/beta/theme-navy.png)](docs/beta/theme-navy.png) | [![Deep dark theme with a near-black scope background](docs/beta/theme-dark-mode.png)](docs/beta/theme-dark-mode.png) |
+| [![Android in White](docs/beta/android-theme-light.png)](docs/beta/android-theme-light.png) | [![Android in Dark blue](docs/beta/android-theme-navy.png)](docs/beta/android-theme-navy.png) | [![Android in Dark mode](docs/beta/android-theme-dark-mode.png)](docs/beta/android-theme-dark-mode.png) |
 
 ## Image Converter
 
@@ -129,7 +132,7 @@ The app can serve the scope to a local AI client (MCP) and to a phone on the
 same network. The meter stays on USB and DGscope stays the only program that
 talks to it. Both front doors read the frames the app already fetches.
 
-Open **Systeem → Server**. The server is off by default.
+Open **MCP Server** on the desktop panel to configure the server and display the QR code. The server is off by default.
 
 - **MCP** listens on `http://127.0.0.1:8731/mcp` (Streamable HTTP, protocol
   revision 2026-07-28). Tools: `device_status`, `get_settings`,

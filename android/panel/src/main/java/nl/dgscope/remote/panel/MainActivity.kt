@@ -33,14 +33,24 @@ class MainActivity : ComponentActivity() {
         window.decorView.post { hideSystemBars() }
         // The chosen colours come back before the first frame is drawn.
         val prefs = getSharedPreferences("dgscope", MODE_PRIVATE)
-        ScopeColors.select(prefs.getInt("theme", 0))
+        if (prefs.contains("theme")) ScopeColors.select(prefs.getInt("theme", 0))
+        else ScopeColors.select("standard")
+        // Emulator captures can choose a palette without writing user settings.
+        val preview = intent.getStringExtra("previewTheme")?.takeIf {
+            Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish"
+        }
+        preview?.let { ScopeColors.select(it) }
         ScopeColors.setGrid(prefs.getInt("grid", nl.dgscope.remote.GridLevelDefault))
         ScopeColors.setAxis(prefs.getInt("axis", nl.dgscope.remote.GridLevelDefault))
         ScopeColors.setChannel1(storedColour(prefs.getInt("channel1Color", 0)))
         ScopeColors.setChannel2(storedColour(prefs.getInt("channel2Color", 0)))
+        if (preview != null) {
+            ScopeColors.setChannel1(null)
+            ScopeColors.setChannel2(null)
+        }
         setContent {
             DgscopeTheme {
-                PanelApp()
+                PanelApp(preview != null)
             }
         }
     }

@@ -201,7 +201,7 @@ settings_ok() {
 import sys
 
 text = open(sys.argv[1], encoding="utf-8").read()
-ok = "SETTINGS" in text and "ABOUT" in text and "This app:" in text
+ok = "SETTINGS" in text and "THEME" in text and "Standard" in text and "Ember" in text
 ok = ok and "Connect to DGscope" not in text
 sys.exit(0 if ok else 1)
 PY
@@ -267,6 +267,62 @@ size_shot() {
         SIZED=1
     fi
 }
+
+# Emulator previews always use the local simulator. Never operate a real
+# generator or overwrite the user's selected theme for a documentation shot.
+tap_key() {
+    local point
+    point=$(ui_center "$1")
+    [ -n "$point" ] || { echo "phone-shot: missing key $1" >&2; return 1; }
+    "$ADB" shell input tap $point
+    sleep 2
+}
+
+save_preview() {
+    local target=$1
+    "$ADB" exec-out screencap -p > "$TMP"
+    png_ok "$TMP" && [ "$(wc -c < "$TMP")" -gt 100000 ] || { echo "phone-shot: invalid capture for $target" >&2; return 1; }
+    scale_shot "$TMP" "$TMP2"
+    mv "$TMP2" "$target"
+    TMP2=$(mktemp)
+    echo "phone-shot: wrote $target"
+}
+
+preview() {
+    local package=nl.dgscope.remote.panel
+    "$ADB" shell am force-stop "$package"
+    "$ADB" shell am start -W -n "$package/.MainActivity" --es previewTheme "$1" >/dev/null
+    for attempt in 1 2 3 4; do
+        sleep 3
+        if panel_ok && grep -q 'text="VIRTUAL"' "$TMPUI" && grep -q 'content-desc="GEN"' "$TMPUI"; then
+            tap_start
+            save_preview "$2"
+            return 0
+        fi
+    done
+    echo "phone-shot: simulator not ready for $1" >&2
+    return 1
+}
+
+if [ "$("$ADB" shell getprop ro.kernel.qemu | tr -d '\r')" = 1 ]; then
+    size_shot
+    preview white docs/beta/android-theme-light.png
+    preview navy docs/beta/android-theme-navy.png
+    preview darkmode docs/beta/android-theme-dark-mode.png
+    preview standard "$PANEL"
+    tap_key GEN
+    tap_key SQUARE
+    save_preview docs/beta/android-generator.png
+    tap_key SCOPE
+    tap_key DMM
+    tap_key 'V AC'
+    sleep 4
+    tap_key HOLD
+    save_preview docs/beta/android-dmm.png
+    tap_key SCOPE
+    capture_settings "$SETTINGS"
+    exit 0
+fi
 
 if ! stand_up; then
     if [ -x build/win/mcpstand.exe ]; then

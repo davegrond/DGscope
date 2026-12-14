@@ -1487,11 +1487,15 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         return key;
     };
     analysisKey(m_decoderButton, scopeIcon({{{1,12},{3,12},{3,4},{6,4},{6,12},{9,12},{9,4},{12,4},{12,12},{15,12}}}));
-    auto *mathKey = analysisKey(mathButton, scopeIcon({{{13,3},{3,3},{9,8},{3,13},{13,13}}}));
-    auto *bodeKey = analysisKey(m_bodeButton, scopeIcon({{{2,2},{2,14},{15,14}},{{2,5},{7,5},{9,6},{14,12}}}));
-    connect(m_bodeAct, &QAction::changed, bodeKey, [this, bodeKey] {
-        bodeKey->setEnabled(m_bodeAct->isEnabled());
-    });
+    m_serverKey = analysisKey(serverSettings, m_serverToggle->icon());
+    m_serverKey->setObjectName(QStringLiteral("panelServer"));
+    panelKey(m_serverKey, tr("MCP-server"));
+    m_serverKey->setChecked(m_serverToggle->isChecked());
+    connect(m_serverKey, &QPushButton::clicked, this, [this] { updateServerToggle(); });
+    m_simulatorKey = analysisKey(m_virtualButton, m_virtualButton->icon());
+    m_simulatorKey->setObjectName(QStringLiteral("panelSimulator"));
+    panelKey(m_simulatorKey, QStringLiteral("Simulator"));
+    connect(m_simulatorKey, &QPushButton::clicked, this, [this] { m_simulatorKey->setChecked(m_virtual); });
     connect(m_generatorButton, &QPushButton::clicked, this, [this] {
         requestMeterMode(m_meterMode == QLatin1String("GEN")
                              ? QStringLiteral("SCOP") : QStringLiteral("GEN"));
@@ -1861,7 +1865,10 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     graphGrid->addWidget(keepZero, 3, 0, 1, 3);
     restoreBrightness();
     const QStringList themeNames = {tr("Standaard"), tr("Zwart"), tr("Wit"), tr("Donkerblauw"),
-                                    tr("Donkergrijs"), tr("Donkergroen"), tr("Donkerpaars"), tr("Warm licht"), tr("Dark mode")};
+                                    tr("Donkergrijs"), tr("Donkergroen"), tr("Donkerpaars"), tr("Warm licht"), tr("Dark mode"),
+                                    QStringLiteral("Night"), QStringLiteral("Amber"), QStringLiteral("Green"),
+                                    QStringLiteral("Ocean"), QStringLiteral("Mono"), QStringLiteral("OLED"),
+                                    QStringLiteral("Plum"), QStringLiteral("Ember")};
     auto *themeMenu = new QMenu(themeCycle);
     themeMenu->setObjectName(QStringLiteral("appearanceThemeMenu"));
     auto *themeOptions = new QActionGroup(themeMenu);
@@ -1964,10 +1971,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     }
     m_mathPopover = new InstrumentDialog(tr("MATH en metingen"), QStringLiteral("mathPopover"), this);
     m_mathPopover->contentLayout()->addWidget(comparison);
-    connect(m_mathPopover, &QDialog::finished, mathKey, [mathKey] { mathKey->setChecked(false); });
-    connect(mathButton, &QPushButton::clicked, this, [this, mathButton, mathKey] {
+    connect(mathButton, &QPushButton::clicked, this, [this, mathButton] {
         showPopover(m_mathPopover, mathButton);
-        mathKey->setChecked(m_mathPopover->isVisible());
     });
 
     m_savePopover = new InstrumentDialog(tr("Opslaan"), QStringLiteral("savePopover"), this);
@@ -3508,6 +3513,8 @@ void MainWindow::onOpened(const QString &port)
     m_view->setSimulated(virtualLink);
     if (m_virtualLed)
         m_virtualLed->setLit(virtualLink);
+    if (m_simulatorKey)
+        m_simulatorKey->setChecked(virtualLink);
     if (!virtualLink && port != m_lastPort) {
         m_parOurs = false; // another meter: a parallel mode found there is not ours
         m_gen->setScopeCapture(WaveFrame{});
@@ -3767,6 +3774,8 @@ void MainWindow::onClosed()
     m_view->setSimulated(false);
     if (m_virtualLed)
         m_virtualLed->setLit(false);
+    if (m_simulatorKey)
+        m_simulatorKey->setChecked(false);
     if (m_virtualDialog)
         m_virtualDialog->setLinkState(false, false);
     m_firmwareModel.clear();
@@ -4654,6 +4663,8 @@ void MainWindow::updateServerToggle()
     const bool running = m_server && m_server->isListening();
     const QSignalBlocker block(m_serverToggle);
     m_serverToggle->setChecked(running);
+    if (m_serverKey)
+        m_serverKey->setChecked(running);
     m_serverToggle->setToolTip(
         tr("MCP-server") + QLatin1Char('\n')
         + (running ? tr("Aan: %1").arg(serverPageUrl() + QStringLiteral("mcp"))

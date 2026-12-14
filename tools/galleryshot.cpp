@@ -15,7 +15,6 @@
 #include <QCommandLineParser>
 #include <QDateTime>
 #include <QDir>
-#include <QHash>
 #include <QLabel>
 #include <QLocale>
 #include <QPushButton>
@@ -128,8 +127,7 @@ int main(int argc, char **argv)
                                             QStringLiteral("code"), QStringLiteral("en"));
     const QCommandLineOption themeOption(
         {QStringLiteral("t"), QStringLiteral("theme")},
-        QStringLiteral("Colour theme: standard, black, white, navy, darkgray, forest, purple, "
-                       "warmlight or darkmode."),
+        QStringLiteral("Theme ID from dgscope-palettes.json."),
         QStringLiteral("name"), QStringLiteral("standard"));
     const QCommandLineOption onlyOption({QStringLiteral("only")},
                                         QStringLiteral("Render only this page, by file name."),
@@ -164,18 +162,7 @@ int main(int argc, char **argv)
         app.installTranslator(&translator);
 
     app.setStyle(QStringLiteral("Fusion"));
-    static const QHash<QString, theme::Mode> themeNames = {
-        {QStringLiteral("standard"), theme::Mode::Standard},
-        {QStringLiteral("black"), theme::Mode::Black},
-        {QStringLiteral("white"), theme::Mode::White},
-        {QStringLiteral("navy"), theme::Mode::Navy},
-        {QStringLiteral("darkgray"), theme::Mode::DarkGray},
-        {QStringLiteral("forest"), theme::Mode::Forest},
-        {QStringLiteral("purple"), theme::Mode::Purple},
-        {QStringLiteral("warmlight"), theme::Mode::WarmLight},
-        {QStringLiteral("darkmode"), theme::Mode::DarkMode},
-    };
-    theme::apply(themeNames.value(parser.value(themeOption).toLower(), theme::Mode::Standard));
+    theme::apply(theme::fromId(parser.value(themeOption).toLower(), theme::Mode::Standard));
     app.setFont(theme::sansFont());
     app.setStyleSheet(theme::stylesheet());
 

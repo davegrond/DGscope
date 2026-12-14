@@ -76,7 +76,7 @@ internal fun PanelControlKey(
         else -> ScopeColors.KeyEdge
     }
     val gradient = if (pressed) listOf(lower, upper) else listOf(upper, lerp(upper, lower, 0.73f), lower)
-    val labelInk = if (active) accent else ScopeColors.Text
+    val labelInk = if (autoscale) Color.White else if (active) accent else ScopeColors.Text
 
     Box(
         modifier
@@ -122,7 +122,7 @@ internal fun PanelControlKey(
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 if (icon != null) {
-                    PanelGlyph(icon, ScopeColors.Text, Modifier.size(21.dp), strokeWidth = 1.45.dp)
+                    PanelGlyph(icon, if (autoscale) Color.White else ScopeColors.Text, Modifier.size(21.dp), strokeWidth = 1.45.dp)
                 } else if (channel) {
                     Box(Modifier.padding(vertical = 3.dp).size(20.dp, 2.dp).clip(CircleShape).background(accent))
                 } else if (symbol != null) {

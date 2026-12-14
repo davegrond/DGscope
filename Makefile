@@ -219,7 +219,7 @@ $(VERSION_RC): core/version.h tools/version-rc.sh
 $(RES_OBJ): $(VERSION_RC) packaging/DGscope.ico
 	$(WINDRES) -I. -O coff -o $@ $<
 
-$(BUILD)/qrc_displays.cpp: ui/displays.qrc ui/dial-cap.png ui/zoyi-segments.ttf ui/english.json ui/app-icon.png
+$(BUILD)/qrc_displays.cpp: ui/displays.qrc android/shared/src/main/resources/dgscope-palettes.json ui/dial-cap.png ui/zoyi-segments.ttf ui/english.json ui/app-icon.png
 	@mkdir -p $(dir $@)
 	$(RCC) -name zoyi_displays $< -o $@
 
