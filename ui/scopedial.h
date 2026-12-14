@@ -14,12 +14,18 @@ class ScopeDial : public QDial {
 public:
     explicit ScopeDial(QWidget *parent) : QDial(parent)
     {
-        setFixedSize(56, 62);
+        setMinimumSize(56, 62);
+        setMaximumSize(56, 62);
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
         setRange(0, 59);
         setWrapping(true);
         setValue(30);
         setCursor(Qt::PointingHandCursor);
     }
+
+    // A tall panel must still be able to shrink back to the compact layout.
+    QSize sizeHint() const override { return maximumSize(); }
+    QSize minimumSizeHint() const override { return minimumSize(); }
 
     void setChannel(int channel) { m_channel = channel; }
     void setTriggerAccent() { m_triggerAccent = true; }

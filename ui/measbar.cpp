@@ -133,8 +133,8 @@ MeasBar::MeasBar(QWidget *parent)
     setObjectName(QStringLiteral("measCard"));
     setAttribute(Qt::WA_StyledBackground, true);
     m_clock.start();
-    m_slots[0] = {{meas::Freq, Log}, {meas::Vpp, Log}, {meas::Rms, Log}};
-    m_slots[1] = {{meas::Freq, Log}, {meas::Vpp, Log}, {meas::Duty, Log}};
+    for (auto &channel : m_slots)
+        channel = {{meas::Vpp, Log}, {meas::Rms, Log}, {meas::Freq, Log}};
     const QSettings preferences;
     for (int channel = 0; channel < 2; ++channel) {
         const QString key = measurementKey(channel);
@@ -167,7 +167,7 @@ MeasBar::MeasBar(QWidget *parent)
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
     m_line = new QHBoxLayout;
-    m_line->setContentsMargins(8, 3, 8, 3);
+    m_line->setContentsMargins(15, 8, 15, 8);
     m_line->setSpacing(10);
     root->addLayout(m_line);
     m_stats = new QWidget(this);
@@ -259,9 +259,6 @@ void MeasBar::rebuild()
             slot.trend = nullptr;
         }
 
-    auto *title = new QLabel(tr("METINGEN"), this);
-    title->setProperty("cls", QStringLiteral("cardTitle"));
-    m_line->addWidget(title);
     for (int c = 0; c < 2; ++c) {
         if (c == 1) {
             auto *sep = new QFrame(this);
@@ -271,7 +268,7 @@ void MeasBar::rebuild()
         }
         auto *ch = new QLabel(QStringLiteral("CH%1").arg(c + 1), this);
         ch->setProperty("cls", QStringLiteral("measCh"));
-        theme::setInlineStyle(ch, QStringLiteral("color:%1").arg(theme::channelToken(c)));
+        theme::setInlineStyle(ch, QStringLiteral("color:%1; border:1px solid %1; border-radius:7px; padding:4px 8px").arg(theme::channelToken(c)));
         m_line->addWidget(ch);
         for (Slot &slot : m_slots[c]) {
             auto *item = new QLabel(this);
@@ -283,7 +280,8 @@ void MeasBar::rebuild()
             item->setProperty("measCh", c);
             item->setProperty("measKind", int(slot.kind));
             slot.item = item;
-            m_line->addWidget(item);
+            item->setAlignment(Qt::AlignCenter);
+            m_line->addWidget(item, 1);
         }
         auto *add = new QPushButton(QStringLiteral("+"), this);
         add->setProperty("cls", QStringLiteral("measAdd"));
@@ -293,7 +291,6 @@ void MeasBar::rebuild()
         connect(add, &QPushButton::clicked, this, [this, c, add] { addMenu(c, add); });
         m_line->addWidget(add);
     }
-    m_line->addStretch(1);
     auto *sep = new QFrame(this);
     sep->setObjectName(QStringLiteral("measSep"));
     sep->setFixedWidth(1);
@@ -517,10 +514,10 @@ void MeasBar::paintValues()
             const auto k = slot.kind;
             QString mark;
             const QString val = m_on[c] ? meas::text(m_res[c], k, &mark) : QStringLiteral("--");
-            theme::setRichText(slot.item, QStringLiteral("<span style=\"color:#94a3b8;font-size:11px\">%1%2"
-                                                         "</span>&nbsp;%3")
-                                              .arg(tr(meas::tag(k)), mark.toHtmlEscaped(),
-                                                   val.toHtmlEscaped()));
+            const QString digits = QStringLiteral("<span style=\"font-family:'%1';font-size:21px;color:%2\">%3</span>")
+                .arg(theme::segmentFamily(), theme::channelToken(c), val.toHtmlEscaped());
+            theme::setRichText(slot.item, QStringLiteral("<span style=\"color:#c9dde9;font-size:13px\">%1%2</span>&nbsp;%3")
+                               .arg(tr(meas::tag(k)), mark.toHtmlEscaped(), digits));
             QString tip = tr("%1. Klik om te verwijderen, rechtsklik voor statistieken, trend en CSV.")
                               .arg(tr(meas::name(k)));
             if (!m_on[c] && !m_why[c].isEmpty())

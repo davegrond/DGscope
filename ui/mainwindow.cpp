@@ -176,6 +176,26 @@ protected:
         QPainter painter(this);
         style()->drawControl(QStyle::CE_PushButton, &option, &painter, this);
 
+        if (property("panelKey").toBool()) {
+            if (isEnabled() && isChecked()) {
+                const QColor accent = theme::color(objectName() == QLatin1String("panelRun")
+                                                   ? "#4ade80" : "#38bdf8");
+                painter.setRenderHint(QPainter::Antialiasing);
+                for (int i = 4; i > 0; --i) {
+                    QColor edge = accent;
+                    edge.setAlpha(i == 1 ? 230 : 55 / i);
+                    painter.setPen(QPen(edge, 1.5));
+                    painter.drawRoundedRect(QRectF(rect()).adjusted(i, i, -i, -i), 8 - i, 8 - i);
+                }
+            }
+            const int size = qBound(18, height() - 29, 32);
+            const int top = (height() - size - 18) / 2;
+            glyph.paint(&painter, QRect((width() - size) / 2, top, size, size),
+                        Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
+            painter.setPen(option.palette.color(QPalette::ButtonText));
+            painter.drawText(0, top + size + 2, width(), 16, Qt::AlignCenter, label);
+            return;
+        }
         constexpr int gap = 5;
         const int iconWidth = glyph.isNull() ? 0 : iconSize().width();
         const int labelWidth = fontMetrics().horizontalAdvance(label);
@@ -547,14 +567,14 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     tlay->addWidget(brand);
     tlay->addWidget(m_chip);
 
-    m_run = new QPushButton(tr("Gestopt"), this);
+    m_run = new ToolbarButton(tr("Gestopt"), this);
     m_run->setObjectName(QStringLiteral("panelRun"));
     m_run->setCheckable(true);
     setScopeIconButton(m_run, tr("Start / stop"), acquisitionIcon(false),
                        tr("Start of stop de golfvormopname (spatiebalk)"));
     InstrumentLed::onButton(m_run, InstrumentLed::Accent::Running);
     connect(m_run, &QPushButton::clicked, this, [this] { emit wantRunStop(!m_acqRunning); });
-    m_arm = new QPushButton(tr("Eenmalig"), this);
+    m_arm = new ToolbarButton(tr("Eenmalig"), this);
     setScopeIconButton(m_arm, tr("Eenmalige opname"), scopeIcon({{{2,11},{5,11},{5,5},{11,5},{11,11},{14,11}}}),
                        tr("Wacht op een trigger en houd daarna één opname vast (A)"));
     connect(m_arm, &QPushButton::clicked, this, [this] { emit wantArm(); });
@@ -567,7 +587,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         scopeIcon({{{9,1},{4,9},{8,9},{7,15},{13,6},{9,6},{9,1}}}),
         tr("Forceer direct één trigger"));
     connect(m_force, &QPushButton::clicked, this, [this] { emit wantSet(QStringLiteral("TFOR")); });
-    m_autoscale = new QPushButton(QStringLiteral("AUTO"), this);
+    m_autoscale = new ToolbarButton(QStringLiteral("AUTO"), this);
+    m_autoscale->setIcon(scopeIcon({{{2,11},{2,5},{5,2},{11,2},{14,5},{14,11}}, {{5,14},{5,9},{11,9},{11,14}}}));
     m_autoscale->setObjectName(QStringLiteral("scopeAutoscale"));
     m_autoscale->setAccessibleName(tr("Auto schalen"));
     m_autoscale->setFixedSize(theme::kScopeButtonWidth, theme::kScopeButtonHeight);
@@ -1118,8 +1139,15 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
                            + tr("Plaats alle markers op één periode van het zichtbare signaal."));
     markersOff->setToolTip(tr("Marker-Off") + QLatin1Char('\n') + tr("Markers uit"));
     blay->addLayout(summary);
-    m_meas = new MeasBar(bottom);
-    blay->addWidget(m_meas);
+    auto *readouts = new QDockWidget(tr("Metingen"), this);
+    readouts->setObjectName(QStringLiteral("scopeReadoutsDock"));
+    readouts->setFeatures(QDockWidget::NoDockWidgetFeatures);
+    readouts->setAllowedAreas(Qt::BottomDockWidgetArea);
+    readouts->setTitleBarWidget(new QWidget(readouts));
+    m_meas = new MeasBar(readouts);
+    readouts->setWidget(m_meas);
+    addDockWidget(Qt::BottomDockWidgetArea, readouts);
+    setCorner(Qt::BottomRightCorner, Qt::BottomDockWidgetArea);
     m_meas->show();
     scopeLayout->addWidget(bottom);
     setCentralWidget(centerBox);
@@ -1379,22 +1407,34 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     };
     auto *acquisition = section(tr("SYSTEEM"));
     acquisition->setObjectName(QStringLiteral("scopeAcquisition"));
-    // The same rhythm as the channel cards: 2 px inside a group of
-    // buttons, 8 px between groups. The colours stay in the stylesheet.
+    auto *systemLayout = qobject_cast<QVBoxLayout *>(acquisition->layout());
+    auto *systemHeader = new QHBoxLayout;
+    auto *title = systemLayout->itemAt(0)->widget();
+    systemLayout->removeWidget(title);
+    systemHeader->addWidget(title);
+    systemHeader->addStretch();
+    systemLayout->addLayout(systemHeader);
     auto *acqRow = new QHBoxLayout;
-    acqRow->setSpacing(theme::kScopeDisplayGap);
-    auto *runGroup = new QHBoxLayout;
-    runGroup->setSpacing(theme::kScopeButtonGroupGap);
-    for (auto *button : {m_run, m_arm})
-        runGroup->addWidget(button);
-    acqRow->addLayout(runGroup);
-    acqRow->addStretch(1);
+    systemLayout->addLayout(acqRow);
+    auto *instruments = section(QString());
+    instruments->setObjectName(QStringLiteral("instrumentKeys"));
     auto *instrumentRow = new QHBoxLayout;
-    instrumentRow->setSpacing(theme::kScopeButtonGroupGap);
-    acqRow->addLayout(instrumentRow);
-    acqRow->addStretch(1);
-    acqRow->addWidget(m_autoscale);
-    qobject_cast<QVBoxLayout *>(acquisition->layout())->addLayout(acqRow);
+    auto *analysisRow = new QHBoxLayout;
+    auto *keys = qobject_cast<QVBoxLayout *>(instruments->layout());
+    keys->addLayout(instrumentRow);
+    keys->addLayout(analysisRow);
+    const auto panelKey = [](QPushButton *key, const QString &caption) {
+        key->setProperty("panelKey", true);
+        key->setText(caption.toUpper());
+        key->setMinimumSize(88, 46);
+        key->setMaximumSize(QWIDGETSIZE_MAX, 90);
+        key->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
+    };
+    panelKey(m_run, tr("Start"));
+    panelKey(m_arm, tr("Eenmalig"));
+    panelKey(m_autoscale, QStringLiteral("AUTO"));
+    for (auto *key : {m_run, m_arm, m_autoscale})
+        acqRow->addWidget(key, 1);
 
     m_generatorButton = iconButton(instrumentRow, "generatorButton", tr("Generator"),
         scopeIcon({{{1,8},{3,8},{5,3},{7,4},{9,12},{11,13},{13,8},{15,8}}}));
@@ -1424,13 +1464,34 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(m_bodeAct, &QAction::changed, m_bodeButton, [this] {
         m_bodeButton->setEnabled(m_bodeAct->isEnabled());
     });
-    // The decoder toggle sits next to MATH, so only the switch is wired here.
     connect(m_decoderButton, &QPushButton::toggled, m_decoderAct, &QAction::setChecked);
     connect(m_decoderAct, &QAction::toggled, m_decoderButton, &QPushButton::setChecked);
     for (auto *button : {m_generatorButton, m_multimeterButton, spectrumButton}) {
+        panelKey(button, button->accessibleName());
         button->setProperty("instrumentShortcut", true);
         InstrumentLed::onButton(button);
     }
+    // Keep the measurement strip operable with the side panel collapsed.
+    const auto analysisKey = [&](QPushButton *source, const QIcon &icon) {
+        auto *key = new ToolbarButton(icon, source->text(), instruments);
+        panelKey(key, source->text());
+        key->setToolTip(source->toolTip());
+        key->setAccessibleName(source->accessibleName());
+        key->setCheckable(true);
+        key->setChecked(source->isChecked());
+        key->setEnabled(source->isEnabled());
+        InstrumentLed::onButton(key);
+        connect(key, &QPushButton::clicked, source, &QPushButton::click);
+        connect(source, &QPushButton::toggled, key, &QPushButton::setChecked);
+        analysisRow->addWidget(key, 1);
+        return key;
+    };
+    analysisKey(m_decoderButton, scopeIcon({{{1,12},{3,12},{3,4},{6,4},{6,12},{9,12},{9,4},{12,4},{12,12},{15,12}}}));
+    auto *mathKey = analysisKey(mathButton, scopeIcon({{{13,3},{3,3},{9,8},{3,13},{13,13}}}));
+    auto *bodeKey = analysisKey(m_bodeButton, scopeIcon({{{2,2},{2,14},{15,14}},{{2,5},{7,5},{9,6},{14,12}}}));
+    connect(m_bodeAct, &QAction::changed, bodeKey, [this, bodeKey] {
+        bodeKey->setEnabled(m_bodeAct->isEnabled());
+    });
     connect(m_generatorButton, &QPushButton::clicked, this, [this] {
         requestMeterMode(m_meterMode == QLatin1String("GEN")
                              ? QStringLiteral("SCOP") : QStringLiteral("GEN"));
@@ -1466,7 +1527,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     audioValue->setAlignment(Qt::AlignCenter);
     audioValue->setFixedSize(43, theme::kScopeDisplayHeight);
     audioRow->addWidget(audioValue);
-    qobject_cast<QVBoxLayout *>(acquisition->layout())->addLayout(audioRow);
+    audioVolume->setFixedWidth(108);
+    systemHeader->addLayout(audioRow);
     m_audio.setChannel(audioChannel->currentIndex());
     m_audio.setVolume(audioVolume->value());
     connect(audioChannel, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
@@ -1543,6 +1605,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         levelDial->setEnabled(online);
         m_run->setEnabled(online);
         if (!online) {
+            m_run->setText(tr("Start").toUpper());
             m_run->setChecked(false);
             m_run->setAccessibleName(tr("Start opname"));
             m_run->setToolTip(tr("Start opname") + QLatin1Char('\n') + tr("Start of stop de golfvormopname (spatiebalk)"));
@@ -1888,7 +1951,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         QSettings().setValue(QStringLiteral("appearance/theme"), index);
         updateThemeTip();
     });
-    m_controls->setFrontSections(acquisition, m_horiz);
+    m_controls->setFrontSections(acquisition, m_horiz, instruments);
 
     // One popover per page. MATH also holds the readout choice, so the old
     // Metingen page has a home.
@@ -1901,8 +1964,10 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     }
     m_mathPopover = new InstrumentDialog(tr("MATH en metingen"), QStringLiteral("mathPopover"), this);
     m_mathPopover->contentLayout()->addWidget(comparison);
-    connect(mathButton, &QPushButton::clicked, this, [this, mathButton] {
+    connect(m_mathPopover, &QDialog::finished, mathKey, [mathKey] { mathKey->setChecked(false); });
+    connect(mathButton, &QPushButton::clicked, this, [this, mathButton, mathKey] {
         showPopover(m_mathPopover, mathButton);
+        mathKey->setChecked(m_mathPopover->isVisible());
     });
 
     m_savePopover = new InstrumentDialog(tr("Opslaan"), QStringLiteral("savePopover"), this);
@@ -2444,7 +2509,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     key("C", m_center);
     // Clean view (OBS capture): plot only, no toolbar, docks,
     // status bar or rows. F11 or the plot's context menu toggles it.
-    auto cleanToggle = [this, bottom, dock, screenHeader, controlsGrip] {
+    auto cleanToggle = [this, bottom, readouts, dock, screenHeader, controlsGrip] {
         const bool clean = !m_clean;
         if (clean)
             m_normalState = saveState();
@@ -2452,6 +2517,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         menuWidget()->setVisible(!clean);
         statusBar()->setVisible(!clean);
         bottom->setVisible(!clean);
+        readouts->setVisible(!clean && m_scopeStack->currentIndex() == 0);
         screenHeader->setVisible(!clean);
         controlsGrip->setVisible(!clean);
         if (clean)
@@ -2601,8 +2667,9 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     });
     connect(markerH, &QPushButton::clicked, m_view, [this] { m_view->toggleCursorPairPlacement(2); });
     connect(markerV, &QPushButton::clicked, m_view, [this] { m_view->toggleCursorPairPlacement(0); });
-    connect(m_scopeStack, &QStackedWidget::currentChanged, m_view, [this, scopeScreen, markerH, markerV, autoMarkers, markersOff, markerChannel, glow] {
+    connect(m_scopeStack, &QStackedWidget::currentChanged, m_view, [this, scopeScreen, readouts, markerH, markerV, autoMarkers, markersOff, markerChannel, glow] {
         const bool showingScope = m_scopeStack->currentWidget() == scopeScreen;
+        readouts->setVisible(showingScope && !m_clean);
         for (auto *button : {markerH, markerV, autoMarkers, markersOff, markerChannel, glow})
             button->setEnabled(showingScope);
         if (!showingScope)
@@ -2682,7 +2749,9 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         const bool restored = restoreGeometry(s.value(QStringLiteral("window/geometry")).toByteArray());
         restoreState(s.value(QStringLiteral("window/state")).toByteArray());
         addDockWidget(Qt::RightDockWidgetArea, m_leftDock);
-        m_leftDock->setFixedWidth(304);
+        setCorner(Qt::BottomRightCorner, Qt::BottomDockWidgetArea);
+        readouts->setVisible(m_scopeStack->currentWidget() == scopeScreen);
+        m_leftDock->setFixedWidth(510);
         m_leftDock->show();
         m_controls->setCollapsed(false);
 
@@ -3833,6 +3902,7 @@ void MainWindow::onAcqStatus(const QString &stat)
     m_statTrig->setText(QStringLiteral("<b>%1</b>").arg(m_chip->text()));
     const QString cls = m_acqRunning ? QStringLiteral("primary") : QString();
     const QString text = m_acqRunning ? tr("Loopt") : tr("Gestopt");
+    m_run->setText(m_acqRunning ? tr("Loopt").toUpper() : tr("Start").toUpper());
     m_run->setChecked(m_acqRunning);
     m_screenRun->setText(text);
     if (m_run->property("cls").toString() != cls) {

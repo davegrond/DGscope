@@ -33,6 +33,31 @@
 
 namespace {
 
+// Fit whole fields again on resize, even when acquisition is stopped.
+class SpectrumLabel final : public QLabel {
+public:
+    using QLabel::QLabel;
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        const auto fm = fontMetrics();
+        const int space = contentsRect().width();
+        QString line = text();
+        while (fm.horizontalAdvance(line) > space) {
+            const int split = line.lastIndexOf(QStringLiteral(" · "));
+            if (split < 0) {
+                line = fm.elidedText(line, Qt::ElideRight, space);
+                break;
+            }
+            line = line.left(split) + QStringLiteral(" …");
+        }
+        QPainter painter(this);
+        painter.setPen(palette().color(foregroundRole()));
+        painter.drawText(contentsRect(), Qt::AlignLeft | Qt::AlignVCenter, line);
+    }
+};
+
 const QColor kBg(0x0b, 0x11, 0x20), kGrid(0x1e, 0x29, 0x3b), kAxis(0x3b, 0x50, 0x6e),
     kText(0x94, 0xa3, 0xb8), kLabel(0xe2, 0xe8, 0xf0), kMarker(0xfb, 0x92, 0x3c);
 const QColor kCh[2] = {QColor(0xfa, 0xcc, 0x15), QColor(0x38, 0xbd, 0xf8)};
@@ -627,8 +652,8 @@ AnalysisPanel::AnalysisPanel(QWidget *parent)
         return label;
     };
     frow->addWidget(title(tr("Spectrum"), fftPage));
-    m_fftInfo = new QLabel(fftPage);
-    m_fftInfo->setTextFormat(Qt::RichText);
+    m_fftInfo = new SpectrumLabel(fftPage);
+    m_fftInfo->setTextFormat(Qt::PlainText);
     m_fftInfo->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     frow->addWidget(m_fftInfo, 1);
     auto *followPeak = new QPushButton(tr("Piek volgen"), fftPage);
@@ -1191,8 +1216,9 @@ void AnalysisPanel::updateSpectrum(const WaveFrame &frame, bool record)
     m_fft->setTraces(traces);
     m_fft->setMarker(markerHz, std::isfinite(markerHz) ? tr("Piek %1").arg(frequencyText(markerHz)) : QString());
     peaks.prepend(tr("FFT-bin %1").arg(frequencyText(binHz)));
-    m_fftInfo->setText(peaks.join(QStringLiteral(" · ")));
-    m_fftInfo->setToolTip(tr("Spectrum berekend op de pc met een Hann-venster. Gebruikte meettijd: %1 ms.")
+    const QString details = peaks.join(QStringLiteral(" · "));
+    m_fftInfo->setText(details);
+    m_fftInfo->setToolTip(details + QLatin1Char('\n') + tr("Spectrum berekend op de pc met een Hann-venster. Gebruikte meettijd: %1 ms.")
                          .arg(spectrumNumber(1000 / binHz, 'g', 4)));
 }
 

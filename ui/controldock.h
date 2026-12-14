@@ -25,7 +25,7 @@ class ControlDock : public QWidget {
     Q_OBJECT
 public:
     explicit ControlDock(QWidget *parent = nullptr);
-    void setFrontSections(QWidget *acquisition, QWidget *horizontal);
+    void setFrontSections(QWidget *acquisition, QWidget *horizontal, QWidget *instruments);
     void addTriggerControls(QWidget *controls, QHBoxLayout *actions);
     void addTriggerSettings(QComboBox *field, QWidget *page);
     void showTriggerSettings(bool advanced);
@@ -79,7 +79,8 @@ private:
     struct Card {
         QPushButton *on = nullptr;
         ScopeDial *scaleDial = nullptr;
-        QComboBox *coupling = nullptr, *probe = nullptr;
+        QPushButton *coupling[2] = {nullptr, nullptr};
+        QComboBox *probe = nullptr;
         QLabel *scale = nullptr;
         QLabel *pos = nullptr;
     };

@@ -38,6 +38,7 @@
 #include "ui/scopedial.h"
 #include "ui/theme.h"
 #include "ui/waveview.h"
+#include "ui/analysispanel.h"
 
 #if defined(_WIN32)
 Q_IMPORT_PLUGIN(QWindowsIntegrationPlugin)
@@ -114,7 +115,7 @@ void setVerticalOrigin(ChannelFrame &channel)
 }
 
 // One SNAP lease: a 1 kHz sine on CH1 and a 1 kHz square on CH2, 100 mV/div.
-WaveFrame makeFrame(double span, int count, qint64 stampMs, int seq)
+WaveFrame makeFrame(double span, int count, qint64 stampMs, int seq, bool spectrum = false)
 {
     WaveFrame frame;
     frame.stampMs = stampMs;
@@ -132,15 +133,20 @@ WaveFrame makeFrame(double span, int count, qint64 stampMs, int seq)
         channel.valid = true;
         channel.count = count;
         channel.xorig = -span / 2.0;
-        channel.xinc = span / qMax(1, count - 1);
-        channel.vdiv = 0.1;
+        channel.xinc = span / qMax(1, spectrum ? count : count - 1);
+        channel.vdiv = spectrum ? 0.5 : 0.1;
         channel.offs = 0.0;
-        channel.yinc = channel.vdiv / (80.0 / 3.0);
+        channel.yinc = channel.vdiv / (spectrum ? 32.0 : 80.0 / 3.0);
         setVerticalOrigin(channel);
         channel.v.resize(count);
         for (int i = 0; i < count; ++i) {
             const double t = channel.xorig + i * channel.xinc;
             const double phase = 2.0 * kPi * 1000.0 * t;
+            if (spectrum) {
+                channel.v[i] = c == 0 ? (std::sin(phase + 1e-9) >= 0.0 ? 1.f : -1.f)
+                                      : float(0.5 * std::sin(phase / 2));
+                continue;
+            }
             channel.v[i] = c == 0 ? float(0.125 * std::sin(phase))
                                   : float(std::sin(phase) >= 0.0 ? 0.06 : -0.06);
         }
@@ -194,6 +200,8 @@ int main(int argc, char **argv)
     const QCommandLineOption heightOption({QStringLiteral("H"), QStringLiteral("height")},
                                           QStringLiteral("Window height in pixels."),
                                           QStringLiteral("px"), QStringLiteral("960"));
+    const QCommandLineOption spectrumOption({QStringLiteral("spectrum")},
+        QStringLiteral("Show a 1 kHz square and 500 Hz sine with the spectrum panel."));
     const QCommandLineOption cardsOption({QStringLiteral("cards")},
         QStringLiteral("Capture just the time base and trigger cards."));
     const QCommandLineOption triggerOption({QStringLiteral("trigger-settings")},
@@ -203,7 +211,7 @@ int main(int argc, char **argv)
     const QCommandLineOption rippleOption({QStringLiteral("ripple")},
         QStringLiteral("Show the ripple overlay: a 100 mV ripple on a 5 V rail with its Vpp badge."));
     parser.addOptions({out, off, themeOption, languageOption, widthOption, heightOption, virtualOption,
-                       logicOption, rippleOption, triggerOption, cardsOption});
+                       logicOption, rippleOption, triggerOption, cardsOption, spectrumOption});
     parser.process(app);
 
     language::EnglishTranslator english;
@@ -216,6 +224,9 @@ int main(int argc, char **argv)
     app.setFont(theme::sansFont());
     app.setStyleSheet(theme::stylesheet());
 
+    const bool spectrum = parser.isSet(spectrumOption);
+    if (spectrum)
+        QSettings().setValue(QStringLiteral("analysis/waterfall"), false);
     const bool virtualMode = parser.isSet(virtualOption);
     MainWindow window(QString(), false, nullptr, false);
     // No meter is attached: keep the UI's outgoing requests out of the client
@@ -253,8 +264,8 @@ int main(int argc, char **argv)
         return 2;
     }
 
-    WaveFrame shown = makeFrame(0.005, 4000, 1000, 41);
-    WaveFrame record = makeFrame(0.020, 20000, 1000, 41);
+    WaveFrame shown = makeFrame(spectrum ? 0.002 : 0.005, 4000, 1000, 41, spectrum);
+    WaveFrame record = makeFrame(0.020, 20000, 1000, 41, spectrum);
     record.full = true;
     for (int c = 0; c < 2; ++c) {
         if (offChannels.contains(QString::number(c + 1))) {
@@ -265,7 +276,7 @@ int main(int argc, char **argv)
     view->setRecord(record);
     view->setFrame(shown);
     view->setTrigger(1, 0.0, true);
-    double dockScal = 0.1, dockOffs = 0.0;
+    double dockScal = shown.ch[0].vdiv, dockOffs = 0.0;
 
     if (parser.isSet(logicOption)) {
         // Different periods so the per-pulse labels of the two channels do not
@@ -322,7 +333,8 @@ int main(int argc, char **argv)
     }
 
     bar->setOnline(true);
-    bar->setFrame(shown);
+    // A longer acquisition gives the frequency counter several complete periods.
+    bar->setFrame(spectrum ? makeFrame(0.020, 20000, 1000, 41, true) : shown);
     bar->setCounter(shown.ch[0].valid, 1000.0, 0, 1);
 
     dock->setOnline(true);
@@ -335,7 +347,7 @@ int main(int argc, char **argv)
         config->click();
     }
     horiz->setOnline(true);
-    horiz->setHoriz(0.0005, 0.0);
+    horiz->setHoriz(shown.scal, shown.pos);
     horiz->setRecordDepth(65536, 2);
     horiz->setRoll(true, false);
 
@@ -349,6 +361,19 @@ int main(int argc, char **argv)
     }
 
     QMetaObject::invokeMethod(&window, "onAcqStatus", Q_ARG(QString, QStringLiteral("TD")));
+
+    if (spectrum) {
+        auto *key = window.findChild<QPushButton *>(QStringLiteral("spectrumButton"));
+        auto *panel = window.findChild<AnalysisPanel *>();
+        if (!key || !panel)
+            return 2;
+        key->click();
+        panel->setFrame(shown);
+        // Keep both demo signals periodic across the FFT window.
+        auto fftRecord = makeFrame(0.128, 16384, 1000, 41, true);
+        fftRecord.full = true;
+        panel->setSpectrumRecord(fftRecord);
+    }
 
     // The status bar's extra readouts come from the pump on a real link.
     const auto labels = window.statusBar()->findChildren<QLabel *>(QString(), Qt::FindDirectChildrenOnly);

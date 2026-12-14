@@ -4,6 +4,7 @@
 #include <QComboBox>
 #include "controldock.h"
 #include "scopeicons.h"
+#include "instrumentled.h"
 #include "scopedial.h"
 #include "core/measure.h"
 
@@ -168,7 +169,7 @@ ControlDock::ControlDock(QWidget *parent)
     channels->setSpacing(theme::kScopePanelGap);
     channels->addWidget(buildCard(0));
     channels->addWidget(buildCard(1));
-    m_frontLayout->addWidget(m_channelBox, 224);
+    m_frontLayout->addWidget(m_channelBox, 240);
     auto *triggerFrame = new QFrame(m_fullBox);
     triggerFrame->setObjectName(QStringLiteral("frontTriggerCard"));
     triggerFrame->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
@@ -251,16 +252,19 @@ ControlDock::ControlDock(QWidget *parent)
     setOnline(false);
 }
 
-void ControlDock::setFrontSections(QWidget *acquisition, QWidget *horizontal)
+void ControlDock::setFrontSections(QWidget *acquisition, QWidget *horizontal, QWidget *instruments)
 {
-    // Order: system buttons, channel cards, time base, trigger. The function
-    // buttons moved to the toolbar and the measurement row.
     m_toggleBtn->hide();
-    // The time base now has the same header and two rows as one channel.
-    // Trigger needs one more key row. Keep the spare space below the stack.
     m_frontLayout->insertWidget(0, acquisition, 95);
-    m_frontLayout->insertWidget(2, horizontal, 110);
-    m_fullBox->setMaximumHeight(752);
+    auto *timing = new QHBoxLayout;
+    timing->setSpacing(6);
+    auto *trigger = m_triggerCard->parentWidget();
+    m_frontLayout->removeWidget(trigger);
+    timing->addWidget(horizontal, 4);
+    timing->addWidget(trigger, 6);
+    m_frontLayout->addLayout(timing, 148);
+    m_frontLayout->addWidget(instruments, 138);
+    m_fullBox->setMaximumHeight(970);
     layout()->addItem(new QSpacerItem(0, 0, QSizePolicy::Minimum, QSizePolicy::Expanding));
     m_fullBox->installEventFilter(this);
 }
@@ -390,7 +394,7 @@ QWidget *ControlDock::buildSummaryBox()
         v->setContentsMargins(10, 8, 10, 8);
         v->setSpacing(2);
         auto *name = new QLabel(card);
-        theme::setRichText(name, QStringLiteral("<span style=\"color:%1\">&#9632;</span> %2")
+        theme::setRichText(name, QStringLiteral("<span style=\"color:%1\">%2</span>")
                                  .arg(colorHex, title));
         name->setProperty("cls", QStringLiteral("cardTitle"));
         v->addWidget(name);
@@ -461,11 +465,16 @@ bool ControlDock::eventFilter(QObject *o, QEvent *e)
     if (o == m_fullBox && e->type() == QEvent::Resize) {
         const bool roomy = m_fullBox->height() >= 750;
         const int gap = roomy ? 8 : theme::kScopePanelGap;
-        if (m_frontLayout->spacing() != gap) {
-            m_frontLayout->setSpacing(gap);
-            m_channelBox->layout()->setSpacing(gap);
-            for (auto *dial : m_fullBox->findChildren<QDial *>())
-                dial->setFixedSize(roomy ? QSize(60, 66) : QSize(56, 62));
+        m_frontLayout->setSpacing(gap);
+        m_channelBox->layout()->setSpacing(gap);
+        const int diameter = qBound(62, m_fullBox->height() / 8 - 13, 104);
+        for (auto &channel : m_card)
+            channel.scaleDial->setMaximumSize(diameter, diameter + 4);
+        auto *time = m_fullBox->findChild<QDial *>(QStringLiteral("scopeTimeDial"));
+        auto *level = m_fullBox->findChild<QDial *>(QStringLiteral("scopeLevelDial"));
+        if (time && level) {
+            time->setMaximumSize(roomy ? 80 : 64, roomy ? 84 : 68);
+            level->setMaximumSize(roomy ? 72 : 56, roomy ? 76 : 62);
         }
     }
     if (e->type() == QEvent::MouseButtonRelease) {
@@ -493,22 +502,12 @@ QWidget *ControlDock::buildCard(int c)
     auto *header = new QHBoxLayout;
     header->setSpacing(theme::kScopeCardSpacing);
     auto *name = new QLabel(card);
-    theme::setRichText(name, QStringLiteral("<span style=\"color:%1\">&#9632;</span> %2")
+    theme::setRichText(name, QStringLiteral("<span style=\"color:%1\">%2</span>")
                                  .arg(theme::channelToken(c), tr("KANAAL %1").arg(ch)));
     name->setProperty("cls", QStringLiteral("cardTitle"));
     name->setFixedHeight(theme::kScopeButtonHeight);
-    header->addWidget(name, 1);
+    header->addWidget(name);
 
-    k.coupling = new QComboBox(card);
-    k.coupling->setFixedSize(47, 22);
-    k.coupling->setToolTip(tr("Koppeling CH%1").arg(ch));
-    k.coupling->setAccessibleName(k.coupling->toolTip());
-    k.coupling->addItem(QStringLiteral("DC"), 0);
-    k.coupling->addItem(QStringLiteral("AC"), 1);
-    connect(k.coupling, QOverload<int>::of(&QComboBox::activated), this,
-            [this, ch, combo = k.coupling](int i) {
-        emit channelValue(ch, DeviceState::Coup, combo->itemData(i).toDouble());
-    });
     k.probe = new QComboBox(card);
     k.probe->setObjectName(QStringLiteral("scopeProbe%1").arg(ch));
     k.probe->setFixedSize(60, 22);
@@ -520,17 +519,17 @@ QWidget *ControlDock::buildCard(int c)
             [this, ch, combo = k.probe](int i) {
         emit channelValue(ch, DeviceState::Prob, combo->itemData(i).toDouble());
     });
-    header->addWidget(k.coupling);
-    header->addWidget(k.probe);
-
     k.on = new QPushButton(card);
     setScopeIconButton(k.on, tr("Kanaal %1 aan of uit").arg(ch),
         scopeIcon({{{8,2},{8,8}}, {{5,4},{3,6},{3,10},{5,13},{8,14},{11,13},{13,10},{13,6},{11,4}}}));
     k.on->setCheckable(true);
+    InstrumentLed::onButton(k.on);
 
     connect(k.on, &QPushButton::clicked, this,
             [this, ch](bool on) { emit channelValue(ch, DeviceState::Disp, on ? 1.0 : 0.0); });
-    header->addWidget(k.on);
+    header->addStretch();
+    k.on->setFixedSize(60, 62);
+    k.on->setIconSize(QSize(26, 26));
     v->addLayout(header);
 
     k.scaleDial = new ScopeDial(card);
@@ -544,20 +543,46 @@ QWidget *ControlDock::buildCard(int c)
     k.scaleDial->setEnabled(false);
     connect(k.scaleDial, &QDial::valueChanged, this, [this, c](int index) { setScaleIndex(c, index); });
     auto *controls = new QGridLayout;
-    controls->setSpacing(theme::kScopeCardSpacing);
-    controls->setColumnStretch(2, 1);
-    controls->addWidget(k.scaleDial, 0, 0, 2, 1, Qt::AlignTop);
+    controls->setHorizontalSpacing(10);
+    controls->setVerticalSpacing(6);
+    controls->addWidget(k.scaleDial, 0, 0, 2, 1, Qt::AlignCenter);
+    controls->setColumnStretch(1, 1);
+    controls->setColumnStretch(3, 1);
+    controls->setColumnStretch(5, 1);
     auto *scaleLabel = new QLabel(tr("V/div"), card);
     scaleLabel->setObjectName(QStringLiteral("scopeScaleLabel%1").arg(ch));
     scaleLabel->setFixedSize(theme::kScopeControlLabelWidth, theme::kScopeDisplayHeight);
-    controls->addWidget(scaleLabel, 0, 1);
+    scaleLabel->setAlignment(Qt::AlignCenter);
+    controls->addWidget(scaleLabel, 0, 2, Qt::AlignHCenter | Qt::AlignBottom);
     k.scale = value(card);
     k.scale->setProperty("dialValue", true);
     k.scale->setObjectName(QStringLiteral("scopeScaleValue%1").arg(ch));
-    k.scale->setFixedSize(theme::kScopeDisplayWidth, theme::kScopeDisplayHeight);
-    controls->addWidget(k.scale, 0, 2, Qt::AlignLeft);
+    k.scale->setFixedSize(110, 30);
+    controls->addWidget(k.scale, 1, 2, Qt::AlignTop);
 
-    controls->addWidget(new QLabel(tr("Positie"), card), 1, 1);
+    auto *coupling = new QHBoxLayout;
+    coupling->setSpacing(3);
+    for (int i : {1, 0}) {
+        auto *key = new QPushButton(i ? QStringLiteral("AC") : QStringLiteral("DC"), card);
+        k.coupling[i] = key;
+        key->setFixedSize(49, 28);
+        key->setCheckable(true);
+        key->setToolTip(tr("Koppeling CH%1").arg(ch) + QStringLiteral(" · ") + key->text());
+        coupling->addWidget(key);
+        connect(key, &QPushButton::clicked, this, [this, ch, i] {
+            auto &keys = m_card[ch - 1].coupling;
+            keys[i]->setChecked(true);
+            keys[1 - i]->setChecked(false);
+            emit channelValue(ch, DeviceState::Coup, i);
+        });
+    }
+    controls->addLayout(coupling, 0, 4, Qt::AlignBottom);
+    auto *probeRow = new QHBoxLayout;
+    probeRow->addWidget(new QLabel(tr("Probe"), card));
+    probeRow->addWidget(k.probe);
+    controls->addLayout(probeRow, 1, 4, Qt::AlignTop);
+    controls->addWidget(k.on, 0, 6, 2, 1);
+
     auto *pu = new QPushButton(card);
     auto *pd = new QPushButton(card);
     setScopeIconButton(pu, tr("Verplaats de trace van CH%1 omhoog").arg(ch),
@@ -572,7 +597,7 @@ QWidget *ControlDock::buildCard(int c)
         button->setAutoRepeatInterval(500);
     }
     k.pos = value(card);
-    k.pos->setFixedSize(43, theme::kScopeDisplayHeight);
+    k.pos->setFixedSize(78, theme::kScopeDisplayHeight);
     auto *pz = new QPushButton(card);
     setScopeIconButton(pz, tr("Zet CH%1 terug op de middenlijn").arg(ch),
         scopeIcon({{{2,8},{14,8}}, {{8,2},{8,14}}, {{6,6},{10,6},{10,10},{6,10},{6,6}}}));
@@ -584,14 +609,14 @@ QWidget *ControlDock::buildCard(int c)
     // step buttons read as one block instead of a crowded row.
     auto *position = new QHBoxLayout;
     position->setSpacing(theme::kScopeDisplayGap);
+    position->addWidget(new QLabel(tr("Positie"), card));
     position->addWidget(k.pos);
     auto *posSteps = new QHBoxLayout;
     posSteps->setSpacing(theme::kScopeButtonGroupGap);
     for (auto *button : {pd, pu, pz})
         posSteps->addWidget(button);
     position->addLayout(posSteps);
-    position->addStretch();
-    controls->addLayout(position, 1, 2);
+    header->addLayout(position);
     v->addLayout(controls);
     return card;
 }
@@ -748,7 +773,6 @@ void ControlDock::setOnline(bool online)
         for (auto *button : group->findChildren<QPushButton *>())
             button->setEnabled(online);
     for (auto &card : m_card) {
-        card.coupling->setEnabled(online);
         card.probe->setEnabled(online);
     }
     if (!online) {
@@ -820,7 +844,8 @@ void ControlDock::refresh(int c)
         k.pos->setText(dash);
     }
     const bool coupKnown = cs.known & (1 << DeviceState::Coup);
-    k.coupling->setCurrentIndex(coupKnown ? (cs.ac ? 1 : 0) : -1);
+    k.coupling[0]->setChecked(coupKnown && !cs.ac);
+    k.coupling[1]->setChecked(coupKnown && cs.ac);
     k.probe->setCurrentIndex(-1);
     if (cs.known & (1 << DeviceState::Prob)) {
         const int ratio = qRound(cs.prob);
@@ -948,7 +973,7 @@ HorizBar::HorizBar(ScopeDial *timeDial, QPushButton *center, QWidget *parent)
         tr("Bij 200 ms/div of langzamer rolt de trace van rechts het scherm in."));
     m_recordDepth = new RecordDepthBox(this);
     m_recordDepth->setObjectName(QStringLiteral("recordDepth"));
-    m_recordDepth->setFixedSize(kModeKeysWidth, 22);
+    m_recordDepth->setFixedSize(82, 24);
     connect(m_recordDepth, &RecordDepthBox::depthChosen, this, &HorizBar::recordDepthChanged);
     auto *buffer = new QHBoxLayout;
     buffer->setSpacing(theme::kScopeCardSpacing);
@@ -956,31 +981,33 @@ HorizBar::HorizBar(ScopeDial *timeDial, QPushButton *center, QWidget *parent)
     bufferLabel->setFixedWidth(theme::kScopeControlLabelWidth);
     buffer->addWidget(bufferLabel);
     buffer->addWidget(m_recordDepth);
-    header->addLayout(buffer);
+    buffer->addStretch();
     header->addWidget(m_roll);
     column->addLayout(header);
 
     auto *settings = new QGridLayout;
     settings->setSpacing(theme::kScopeCardSpacing);
     settings->setColumnStretch(2, 1);
-    settings->addWidget(timeDial, 0, 0, 2, 1, Qt::AlignTop);
+    settings->addWidget(timeDial, 0, 0, 4, 1, Qt::AlignCenter);
     auto *timeLabel = new QLabel(tr("Tijd"), this);
     timeLabel->setObjectName(QStringLiteral("scopeTimeDialLabel"));
     timeLabel->setFixedSize(theme::kScopeControlLabelWidth, theme::kScopeDisplayHeight);
-    settings->addWidget(timeLabel, 0, 1);
+    settings->addWidget(timeLabel, 0, 2);
     m_tb = value(this);
     m_tb->setObjectName(QStringLiteral("scopeTimeDialValue"));
     m_tb->setProperty("dialValue", true);
     m_tb->setFixedSize(theme::kScopeDisplayWidth, theme::kScopeDisplayHeight);
-    settings->addWidget(m_tb, 0, 2, Qt::AlignLeft);
-    settings->addWidget(new QLabel(tr("Positie"), this), 1, 1);
+    settings->addWidget(m_tb, 1, 2, Qt::AlignLeft);
+    settings->addWidget(new QLabel(tr("Positie"), this), 2, 2);
     m_pos = value(this);
     m_pos->setObjectName(QStringLiteral("scopeTimePosition"));
     m_pos->setFixedSize(theme::kScopeDisplayWidth, theme::kScopeDisplayHeight);
-    settings->addWidget(m_pos, 1, 2, Qt::AlignLeft);
+    settings->addWidget(m_pos, 3, 2, Qt::AlignLeft);
     center->setObjectName(QStringLiteral("scopeTimeCenter"));
-    settings->addWidget(center, 1, 3, Qt::AlignRight);
+    buffer->addWidget(center);
+    settings->setVerticalSpacing(1);
     column->addLayout(settings);
+    column->addLayout(buffer);
     connect(m_roll, &QPushButton::clicked, this, &HorizBar::rollChanged);
 
     setOnline(false);

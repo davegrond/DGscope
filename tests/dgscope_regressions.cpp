@@ -1135,19 +1135,20 @@ void checkFunctionPanels()
     window.show();
     QApplication::processEvents();
 
-    for (const QStringList &names : {
-             QStringList{"scopeScaleDial1", "scopeScaleDial2", "scopeTimeDial", "scopeLevelDial"},
-             QStringList{"scopeScaleLabel1", "scopeScaleLabel2", "scopeTimeDialLabel", "scopeLevelDialLabel"},
-             QStringList{"scopeScaleValue1", "scopeScaleValue2", "scopeTimeDialValue", "scopeLevelDialValue"}}) {
-        const auto *first = window.findChild<QWidget *>(names.first());
-        require(first, "the first control of each column exists");
-        for (const QString &name : names) {
-            const auto *control = window.findChild<QWidget *>(name);
-            require(control && control->mapTo(&window, QPoint()).x() == first->mapTo(&window, QPoint()).x()
-                        && control->size() == first->size(), "the four cards align their dials, captions and LCDs");
-        }
+    for (const char *base : {"scopeScaleDial", "scopeScaleLabel", "scopeScaleValue"}) {
+        const QString prefix = QString::fromLatin1(base);
+        auto *first = window.findChild<QWidget *>(prefix + QLatin1Char('1'));
+        auto *second = window.findChild<QWidget *>(prefix + QLatin1Char('2'));
+        require(first && second && first->size() == second->size()
+                    && first->mapTo(&window, QPoint()).x() == second->mapTo(&window, QPoint()).x(),
+                "both channels align their dials, captions and LCDs");
     }
-
+    auto *keys = window.findChild<QWidget *>(QStringLiteral("instrumentKeys"));
+    require(keys && keys->findChildren<QPushButton *>().size() == 6,
+            "all six instrument shortcuts are present");
+    auto *measurements = window.findChild<MeasBar *>();
+    require(measurements && measurements->width() > window.width() * 0.9,
+            "the readouts span the scope and the instrument panel");
     auto *audio = window.findChild<QLabel *>(QStringLiteral("scopeAudioVolumeValue"));
     auto *system = window.findChild<QWidget *>(QStringLiteral("scopeAcquisition"));
     auto *time = window.findChild<QWidget *>(QStringLiteral("horiz"));
@@ -1167,25 +1168,32 @@ void checkFunctionPanels()
             "the time base and both trigger views have their controls");
     const auto bounds = [dock](QWidget *w) { return QRect(w->mapTo(dock, QPoint()), w->size()); };
     const int compactHeight = window.minimumHeight();
+    int compactDiameter = 0;
     for (int height : {compactHeight, 1200, compactHeight}) {
         window.resize(window.width(), height);
         QApplication::processEvents();
         // Crossing the dial size threshold posts a second layout request.
         QApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
-        require(audio->height() == theme::kScopeDisplayHeight && system->height() < 150
-                    && time->height() < 200, "the audio LCD and controls stay bounded on a tall display");
-        require(dial->width() == (height == 1200 ? 60 : 56),
+        require(audio->height() == theme::kScopeDisplayHeight && system->height() < 175,
+                "the audio LCD and controls stay bounded on a tall display");
+        if (!compactDiameter)
+            compactDiameter = dial->width();
+        require((height == 1200 ? dial->width() > compactDiameter : dial->width() == compactDiameter)
+                    && bounds(dial->parentWidget()).contains(bounds(dial)),
                 "dials expand and return to compact size when the window shrinks");
-        const QRect channel = bounds(dial->parentWidget());
-        require(qAbs(bounds(time).height() - channel.height()) <= 3,
-                "time base and channel cards share the same two-row height");
-        const int right = bounds(roll).right();
-        require(bounds(buffer).right() == bounds(probe).right()
-                    && right == bounds(center).right() && right == bounds(config).right()
-                    && right == bounds(zero).right()
-                    && bounds(trigger).right() - right >= theme::kScopeCardMargins.right()
+        require(bounds(time).right() < bounds(trigger).left()
+                    && bounds(time).top() == bounds(trigger).top()
+                    && bounds(time).bottom() == bounds(trigger).bottom(),
+                "time and trigger share a row with matching margins");
+        require(bounds(time).contains(bounds(buffer)) && bounds(time).contains(bounds(center))
+                    && bounds(roll).right() == bounds(center).right()
+                    && bounds(config).right() == bounds(zero).right()
+                    && bounds(trigger).right() - bounds(config).right() >= theme::kScopeCardMargins.right()
                     && bounds(config).top() - bounds(trigger).top() >= theme::kScopeCardMargins.top(),
                 "time and trigger actions align with an inset from the frame");
+        for (auto *key : keys->findChildren<QPushButton *>())
+            require(key->isVisible() && bounds(keys).contains(bounds(key)) && !key->text().isEmpty(),
+                    "each instrument shortcut fits its panel and has a caption");
         const QRect before = bounds(config);
         const QRect level = bounds(zero);
         dock->showTriggerSettings(true);
@@ -3008,7 +3016,15 @@ void checkMeasurementOptions()
     require(dir.isValid(), "create a temporary directory for the bar log");
     const QString path = dir.filePath(QStringLiteral("balk.csv"));
 
+    // Preserve the column order and CH2 duty cycle in an existing user's selection.
+    QSettings preferences;
+    preferences.setValue(QStringLiteral("measurements/channel1"),
+                         QVariantList{int(meas::Freq), int(meas::Vpp), int(meas::Rms)});
+    preferences.setValue(QStringLiteral("measurements/channel2"),
+                         QVariantList{int(meas::Freq), int(meas::Vpp), int(meas::Duty)});
     MeasBar bar;
+    preferences.remove(QStringLiteral("measurements/channel1"));
+    preferences.remove(QStringLiteral("measurements/channel2"));
     auto frame = sineCapture(true, 1);
     frame.settled = true;
     frame.ch[0].yorg = 128.0; // centre the sine: zero volts is code 0

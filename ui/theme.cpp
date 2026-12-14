@@ -160,8 +160,6 @@ Mode saved()
 
 QColor color(const QColor &original)
 {
-    if (activeMode == Mode::Standard)
-        return original;
     auto it = colors.constFind(original.rgb());
     if (it == colors.cend())
         return original;
@@ -208,7 +206,7 @@ QString recolor(const QString &source)
 {
     static const QRegularExpression hex(QStringLiteral("#[0-9a-fA-F]{6}(?![0-9a-fA-F])"));
     QString result = source;
-    if (activeMode != Mode::Standard && source.contains(QLatin1Char('#'))) {
+    if (source.contains(QLatin1Char('#'))) {
         for (auto matches = hex.globalMatch(source); matches.hasNext();) {
             const auto match = matches.next();
             result.replace(match.capturedStart(), 7, color(QColor(match.captured())).name());
@@ -234,6 +232,21 @@ void apply(Mode mode)
         const QColor mapped = QColor::fromRgb(rule.variants[int(mode) - 1] | 0xff000000);
         for (const auto original : rule.originals)
             colors.insert(original | 0xff000000, mapped);
+    }
+    if (mode == Mode::Standard) {
+        colors.insert(0xff060d1b, QColor("#010304"));
+        colors.insert(0xff0b1120, QColor("#070b0e"));
+        colors.insert(0xff0d1726, QColor("#05090b"));
+        colors.insert(0xff27323c, QColor("#111619"));
+        colors.insert(0xff293a46, QColor("#192125"));
+        colors.insert(0xff202b34, QColor("#0f1518"));
+        colors.insert(0xff2a3943, QColor("#192329"));
+        colors.insert(0xff334651, QColor("#374247"));
+        colors.insert(0xff3b506e, QColor("#59666b"));
+        colors.insert(0xff72dcff, QColor("#49f6d2"));
+        colors.insert(0xff38bdf8, QColor("#24f5dc"));
+        colors.insert(0xff56cceb, QColor("#48f5e1"));
+        colors.insert(0xfffacc15, QColor("#ffda32"));
     }
     QSettings s;
     for (int index = 0; index < 2; ++index)
@@ -365,9 +378,9 @@ QLabel#topbarLabel {
 QWidget#topbar { background: transparent; border: 0; }
 QFrame#toolbarSeparator { background: #4b5a64; border: 0; }
 QLabel#scopeBrand {
-    color: #d3e2ea;
+    color: #eef8ff;
     font-weight: bold;
-    font-size: 11px;
+    font-size: 24px;
 }
 QWidget#topbar QPushButton {
     background: %KEY%;
@@ -655,15 +668,6 @@ QWidget#controlDock[frontPanel="true"] QPushButton[cls="switch"]:checked {
     background: %KEY_GREEN%; border-color: %KEY_GREEN_EDGE%;
     color: #e7fff0;
 }
-QFrame#scopeAcquisition QPushButton[instrumentShortcut="true"]:enabled {
-    background: %KEY_BLUE%;
-    border-color: #487da2;
-}
-QFrame#scopeAcquisition QPushButton[instrumentShortcut="true"]:enabled:hover { background: #355a6b; }
-QFrame#scopeAcquisition QPushButton[instrumentShortcut="true"]:checked:enabled {
-    background: %KEY_GREEN%; border-color: %KEY_GREEN_EDGE%;
-}
-QFrame#scopeAcquisition QPushButton[instrumentShortcut="true"]:enabled:pressed { background: #172a39; }
 QFrame#scopeAcquisition QPushButton#scopeAutoscale {
     border: 1px solid #ff7581;
     border-radius: 7px;
@@ -1302,6 +1306,51 @@ QFrame[instrumentCard="true"] QPushButton[mainAction="true"]:pressed {
     background: #162631;
     border-color: #4b5a64;
 }
+QWidget#controlDock[frontPanel="true"] { background: #0b1120; border: none; }
+QWidget#controlDock[frontPanel="true"] QFrame#scopeAcquisition,
+QWidget#controlDock[frontPanel="true"] QWidget#horiz,
+QWidget#controlDock[frontPanel="true"] QFrame#frontTriggerCard,
+QWidget#controlDock[frontPanel="true"] QFrame#instrumentKeys,
+QWidget#controlDock[frontPanel="true"] QFrame#card[channelCard="true"] {
+    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #202b34,stop:1 #0b1120);
+    border: 1px solid #495a65; border-radius: 10px;
+}
+QWidget#controlDock[frontPanel="true"] QFrame#card[channelNumber="1"] { border-top-color: %CH1_HEADER%; }
+QWidget#controlDock[frontPanel="true"] QFrame#card[channelNumber="2"] { border-top-color: %CH2_HEADER%; }
+QWidget#controlDock[frontPanel="true"] QFrame#card[channelCard="true"] QLabel[cls="cardTitle"],
+QWidget#controlDock[frontPanel="true"] QFrame#scopeAcquisition QLabel[cls="cardTitle"] {
+    font-size: 15px; font-weight: bold;
+}
+QWidget#controlDock[frontPanel="true"] QFrame#card[channelCard="true"] QLabel { font-size: 13px; }
+QWidget#controlDock[frontPanel="true"] QFrame#card[channelCard="true"] QPushButton {
+    font-size: 13px; font-weight: bold; border-radius: 6px;
+}
+QWidget#controlDock[frontPanel="true"] QFrame#card[channelCard="true"] QLabel[dialValue="true"] {
+    font-size: 21px; border-color: #495a65;
+}
+QWidget#controlDock[frontPanel="true"] QFrame#card[channelCard="true"] QLabel[cls="val"] {
+    color: #72dcff; background: #060d1b;
+}
+QWidget#controlDock[frontPanel="true"] QPushButton[panelKey="true"] {
+    border-radius: 8px; border: 1px solid #637681;
+    font-size: 13px; font-weight: bold; padding: 0;
+}
+QWidget#controlDock[frontPanel="true"] QPushButton[panelKey="true"]:checked {
+    background: %KEY%; border-color: #38bdf8;
+}
+QWidget#controlDock[frontPanel="true"] QPushButton#panelRun:checked { background: %KEY%; border-color: #34d399; }
+QWidget#controlDock[frontPanel="true"] QPushButton#scopeAutoscale:enabled {
+    background: %KEY_RED%; border: 2px solid #ff7581;
+}
+QWidget#controlDock[frontPanel="true"] QFrame#card[channelNumber="1"] QPushButton:checked {
+    color: %CH1%; border: 2px solid %CH1%; background: #293a46;
+}
+QWidget#controlDock[frontPanel="true"] QFrame#card[channelNumber="2"] QPushButton:checked {
+    color: %CH2%; border: 2px solid %CH2%; background: #293a46;
+}
+QFrame#measCard { background: #060d1b; border: 1px solid #495a65; border-radius: 9px; }
+QLabel[cls="measCh"] { font-size: 14px; }
+QFrame#measSep { background: #495a65; }
 QToolTip {
     background: #0d1726;
     border: 1px solid #243449;

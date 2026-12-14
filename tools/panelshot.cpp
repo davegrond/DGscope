@@ -123,11 +123,11 @@ int main(int argc, char **argv)
     dock.setAttribute(Qt::WA_DontShowOnScreen, true);
     dock.setOnline(true);
     dock.setState(simulatedState(channelsToSwitchOff(parser.value(off))));
-    dock.resize(parser.value(widthOption).toInt(), 100);
+    dock.resize(qMax(470, parser.value(widthOption).toInt()), 100);
     dock.show();
     QCoreApplication::processEvents();
     dock.adjustSize();
-    dock.resize(parser.value(widthOption).toInt(), dock.height());
+    dock.resize(qMax(470, parser.value(widthOption).toInt()), dock.height());
     QCoreApplication::processEvents();
 
     const QString file = parser.value(out);
