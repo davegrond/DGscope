@@ -1,5 +1,11 @@
 # Changelog
 
+## DGscope 1.101 – 2026-12-14
+
+The desktop toolbar once again shows the plain DGscope title without a metallic frame. The triggered indicator keeps its dark green background and light green lettering across themes.
+
+The desktop Toolset remains available between Single and Auto. It includes a four- and five-band resistor decoder and five electronics calculators.
+
 ## DGscope 1.100 – 2026-12-14
 
 The new desktop **Toolset** opens between Single and Auto and works without a connected instrument.
