@@ -115,7 +115,7 @@ private:
 // Phosphor time constant: the layer retains this fraction per 16.67 ms of
 // WALL time (a 60 f/s CRT), independent of the frame rate the scope
 // delivers.
-constexpr double kRetainPerTick = 0.40;
+constexpr double kRetainPerTick = 0.80;
 constexpr double kTickMs = 1000.0 / 60.0;
 
 // A thick line as one filled outline, for an antialiased fillPath. Wide AA
@@ -222,7 +222,8 @@ WaveView::WaveView(QWidget *parent)
     }
     m_renderSinc = s.value(QStringLiteral("trace/sinc"), true).toBool();
     m_persist = s.value(QStringLiteral("trace/persist"), true).toBool();
-    m_infinite = s.value(QStringLiteral("trace/infinite"), false).toBool();
+    m_infinite = m_persist && s.value(QStringLiteral("trace/infinite"), false).toBool();
+    m_afterglow = qBound(1, s.value(QStringLiteral("trace/afterglow"), 22).toInt(), 100);
     m_avgN = qBound(1, s.value(QStringLiteral("trace/average"), 1).toInt(), 64);
     m_xy = s.value(QStringLiteral("trace/xy"), false).toBool();
     setContextMenuPolicy(Qt::CustomContextMenu);
@@ -280,8 +281,10 @@ WaveView::WaveView(QWidget *parent)
                 m_phosphor.fill(Qt::transparent);
         } else if (picked == inf) {
             m_infinite = inf->isChecked();
-            if (m_infinite)
+            if (m_infinite && !m_persist) {
                 m_persist = true;
+                emit afterglowChanged(afterglow());
+            }
             s3.setValue(QStringLiteral("trace/infinite"), m_infinite);
             s3.setValue(QStringLiteral("trace/persist"), m_persist);
         } else if (picked == xy) {
@@ -296,14 +299,7 @@ WaveView::WaveView(QWidget *parent)
                 a.clear();
             s3.setValue(QStringLiteral("trace/average"), m_avgN);
         } else if (picked == fade) {
-            m_persist = fade->isChecked();
-            if (!m_persist)
-                m_infinite = false;
-            QSettings s2;
-            s2.setValue(QStringLiteral("trace/persist"), m_persist);
-            s2.setValue(QStringLiteral("trace/infinite"), m_infinite);
-            if (!m_persist && !m_phosphor.isNull())
-                m_phosphor.fill(Qt::transparent);
+            setAfterglow(fade->isChecked() ? m_afterglow : 0);
         } else {
             m_renderSinc = picked == sinc;
             QSettings s2;
@@ -389,6 +385,27 @@ void WaveView::setRecord(const WaveFrame &rec)
         initializeCursors();
     }
     emit recordChanged();
+}
+
+void WaveView::setAfterglow(int strength)
+{
+    strength = qBound(0, strength, 100);
+    if (strength == afterglow())
+        return;
+    m_persist = strength > 0;
+    if (m_persist) {
+        m_afterglow = strength;
+    } else {
+        m_infinite = false;
+        if (!m_phosphor.isNull())
+            m_phosphor.fill(Qt::transparent);
+    }
+    QSettings settings;
+    settings.setValue(QStringLiteral("trace/persist"), m_persist);
+    settings.setValue(QStringLiteral("trace/infinite"), m_infinite);
+    settings.setValue(QStringLiteral("trace/afterglow"), m_afterglow);
+    emit afterglowChanged(afterglow());
+    update();
 }
 
 void WaveView::setTraceGlow(bool on)
@@ -1124,10 +1141,12 @@ void WaveView::onRenderTick()
     // Decay first (a fresh trace keeps its full brightness for one tick).
     if (m_have && m_persist && m_infinite) {
         m_decayClock.restart(); // : infinite persistence, no decay
-    } else if (m_have && m_persist && !m_phosphor.isNull()) {
+    } else if (m_have && m_persist && m_lastFresh.isValid() && !m_phosphor.isNull()) {
         const qint64 dt = m_decayClock.restart();
-        if (dt > 1000) {
-            m_phosphor.fill(Qt::transparent); // long stall: no stale ghosts
+        if (dt > 1000 || m_lastFresh.elapsed() > 600) {
+            m_phosphor.fill(Qt::transparent);
+            m_lastFresh.invalidate();
+            repaint = true;
         } else if (dt > 0) {
             const double retain = std::pow(kRetainPerTick, double(dt) / kTickMs);
             const int alpha = qRound(255.0 * (1.0 - retain));
@@ -1158,10 +1177,10 @@ void WaveView::onRenderTick()
             m_lastFresh.restart();
         repaint = true;
     }
-    // The ghosts keep fading for a while after the last new frame (40% per
-    // tick, gone to the eye in about 300 ms). A slow keepalive repaint
+    // Keep painting until the remaining phosphor is imperceptible.
+    // A slow keepalive repaint
     // covers any overlay change that did not ask for a repaint itself.
-    if (m_persist && m_lastFresh.isValid() && m_lastFresh.elapsed() < 400)
+    if (m_persist && m_lastFresh.isValid() && m_lastFresh.elapsed() < 600)
         repaint = true;
     if (!m_lastUpdate.isValid() || m_lastUpdate.elapsed() >= 250)
         repaint = true;
@@ -1178,9 +1197,8 @@ void WaveView::renderLive(bool fresh)
     // The live layer still shows the previous frame drawn with the saved
     // mapping. On a fresh frame with the same mapping it becomes a ghost.
     const bool same = phosKeyMatches();
-    if (!m_persist || !same || rollActive() || (!m_xy && (m_smooth || m_stableClock.isValid()))) {
-        // Mapping changes invalidate the ghosts. In roll they would lag
-        // behind the trace, and in Smooth they would thicken the line.
+    if (!m_persist || !same || rollActive()) {
+        // Mapping changes invalidate the ghosts. In roll they would lag behind the trace.
         m_phosphor.fill(Qt::transparent);
     } else if (fresh) {
         QPainter pp(&m_phosphor);
@@ -1687,8 +1705,24 @@ void WaveView::paintEvent(QPaintEvent *event)
     const double zeroY = voltageAxis ? channelZeroY(axisChannel, g) : g.y + g.h / 2.0;
     const bool zeroVisible = zeroY >= g.y && zeroY <= g.y + g.h;
 
-    const QPen divisions(theme::color(0x33, 0x46, 0x51, 156 * m_gridBrightness / 100), 1.0);
-    const QPen centerAxes(theme::color(0x3b, 0x50, 0x6e, 220 * m_gridBrightness / 100), 1.0);
+    const QPen divisions(theme::color(0x33, 0x46, 0x51, 125 * m_gridBrightness / 100), 0.8);
+    const QPen centerAxes(theme::color(0x3b, 0x50, 0x6e, 235 * m_gridBrightness / 100), 1.0);
+    p.save();
+    p.setClipRect(QRect(g.x, g.y, g.w + 1, g.h + 1), Qt::IntersectClip);
+    p.setPen(QPen(theme::color(0x72, 0xdc, 0xff, 29 * m_gridBrightness / 100), 3.5));
+    p.drawLine(QPointF(cx, g.y), QPointF(cx, g.y + g.h));
+    if (zeroVisible) {
+        QColor glow = voltageAxis ? theme::channel(axisChannel) : centerAxes.color();
+        glow.setAlpha(21 * m_gridBrightness / 100);
+        p.setPen(QPen(glow, 3.5));
+        p.drawLine(QPointF(g.x, zeroY), QPointF(g.x + g.w, zeroY));
+    }
+    p.setPen(QPen(theme::color(0x94, 0xa3, 0xb8, 108 * m_gridBrightness / 100), 1.8,
+                  Qt::SolidLine, Qt::RoundCap));
+    for (int i = 1; i < 10; ++i)
+        for (int j = 1; j < 8; ++j)
+            p.drawPoint(QPointF(g.x + g.w * i / 10.0, g.y + g.h * j / 8.0));
+    p.restore();
     for (int i = 0; i <= 10; ++i) {
         const double x = g.x + g.w * i / 10.0;
         p.setPen(i == 5 ? centerAxes : divisions);
@@ -1781,8 +1815,12 @@ void WaveView::paintEvent(QPaintEvent *event)
     // Traces come from the persistence layer (see class comment): crisp
     // antialiased curves with a 60-fps-wall-clock intensity ghost.
     // Everything else on screen is a non-accumulating overlay.
-    if (!m_phosphor.isNull())
+    if (m_persist && !m_phosphor.isNull()) {
+        p.save();
+        p.setOpacity(m_afterglow / 100.0);
         p.drawPixmap(0, 0, m_phosphor);
+        p.restore();
+    }
     if (!m_live.isNull())
         p.drawPixmap(0, 0, m_live);
     if (!m_xy && (m_mathMode || m_referenceChannel >= 0))
@@ -2111,6 +2149,8 @@ void WaveView::drawScopeReadouts(QPainter &p, const Grid &g)
         const int x = corner & 1 ? g.x + g.w - inset - blockWidth : g.x + inset;
         const int y = corner & 2 ? g.y + g.h - inset - rows * rowHeight : g.y + inset;
         int baseline = y + (rowHeight - metrics.height()) / 2 + metrics.ascent();
+        const int stripe = corner & 1 ? x + blockWidth + 4 : x - 7;
+        p.fillRect(QRect(stripe, y + 3, 3, rows * rowHeight - 6), theme::channel(c));
         if (m_movingReadout && c == m_readoutPress) {
             const int target = cornerAt(m_mouse);
             const int tx = target & 1 ? g.x + g.w - inset - blockWidth : g.x + inset;

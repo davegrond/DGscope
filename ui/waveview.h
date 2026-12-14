@@ -59,6 +59,8 @@ public:
     QStringList reportMeasurements() const;
     void setSmooth(bool on);
     void setTraceGlow(bool on);
+    void setAfterglow(int strength);
+    int afterglow() const { return m_persist ? m_afterglow : 0; }
     bool traceGlow() const { return m_traceGlow; }
     // The link is the internal meter: mark the plot bottom right.
     void setSimulated(bool on);
@@ -199,6 +201,7 @@ signals:
     void cursorsChanged(int mode, double tA, double tB, double vA, double vB, int ch);
     void cursorPlacementChanged(int marker);
     void readoutClicked(int channel, meas::Kind kind, QPoint global);
+    void afterglowChanged(int strength);
     void cursorNotice(const QString &message);
     void recordChanged();                 // a new whole record arrived
     void centerRequested();               // running: TIM:OFFS 0
@@ -286,6 +289,7 @@ private:
     bool m_simulated = false; // internal meter: label the plot
     QRectF m_emptyVirtualButton; // clickable offer on an empty plot
     bool m_emptyHover = false;
+    int m_afterglow = 22;
     bool m_persist = true;    // intensity fade (phosphor decay)
     // Extras, all persisted (trace/*).
     bool m_infinite = false;  // infinite persistence: ghosts never decay

@@ -166,14 +166,14 @@ protected:
 
         // Cast shadow falls below the mounting point, independent of the knob angle.
         p.save();
-        p.translate(0, 2.5 + radius * 0.12);
+        p.translate(0, 3.0 + radius * 0.14);
         if (light)
             p.setOpacity(0.38);
         p.scale(1.0, 0.88);
         QRadialGradient shadow(QPointF(), radius);
         shadow.setColorAt(0.52, QColor(0, 0, 0, 242));
         shadow.setColorAt(0.72, QColor(0, 0, 0, 185));
-        shadow.setColorAt(0.88, QColor(0, 0, 0, 73));
+        shadow.setColorAt(0.88, QColor(0, 0, 0, 94));
         shadow.setColorAt(1, Qt::transparent);
         p.setPen(Qt::NoPen);
         p.setBrush(shadow);
@@ -189,6 +189,23 @@ protected:
             p.setPen(QPen(light ? theme::color("#94a3b8") : QColor(220, 227, 231), major ? 1.15 : 0.9,
                           Qt::SolidLine, Qt::RoundCap));
             p.drawLine(QPointF(0, -radius + 0.9), QPointF(0, -radius + (major ? 3.5 : 3.0)));
+            p.restore();
+        }
+
+        // The narrow luminous arc follows the pointer, including wrap-around.
+        if (isEnabled()) {
+            p.save();
+            p.rotate(angle);
+            p.setBrush(Qt::NoBrush);
+            const qreal r = radius - 4.5;
+            const QRectF scale(-r, -r, 2 * r, 2 * r);
+            QColor glow = accent;
+            glow.setAlpha(58);
+            p.setPen(QPen(glow, 4, Qt::SolidLine, Qt::RoundCap));
+            p.drawArc(scale, 73 * 16, 34 * 16);
+            p.setPen(QPen(accent, 1.45, Qt::SolidLine, Qt::RoundCap));
+            p.drawArc(scale, 76 * 16, 28 * 16);
+            p.drawLine(QPointF(0, -r), QPointF(0, -radius + 1));
             p.restore();
         }
 
@@ -224,6 +241,29 @@ protected:
             p.drawPixmap(QRectF(-100 * unit, -101 * unit, 200 * unit, 208 * unit),
                          face, QRectF(face.rect()));
         }
+        // Cut alternating highlights into the rim. Lighting stays fixed
+        // relative to the case as the knurling turns with the spindle.
+        p.save();
+        const int cuts = qRound(rimRadius * 2.4);
+        p.rotate(angle);
+        for (int i = 0; i < cuts; ++i) {
+            const double degrees = angle + i * 360.0 / cuts;
+            const double shine = 0.5 + 0.5 * std::cos((degrees + 24) * 0.01745329252);
+            p.setPen(QPen(QColor(0, 0, 0, 110), 1.2));
+            p.drawLine(QPointF(0, -rimRadius), QPointF(0, -capRadius - 0.4));
+            p.setPen(QPen(QColor(255, 255, 255, int(22 + 105 * shine)), 0.7));
+            p.drawLine(QPointF(0.7, -rimRadius), QPointF(0.7, -capRadius - 0.4));
+            p.rotate(360.0 / cuts);
+        }
+        p.restore();
+        QLinearGradient reflection(-capRadius * 0.35, -capRadius, capRadius * 0.35, capRadius);
+        reflection.setColorAt(0, QColor(255, 255, 255, 48));
+        reflection.setColorAt(0.46, QColor(255, 255, 255, 0));
+        reflection.setColorAt(0.74, QColor(0, 0, 0, 28));
+        reflection.setColorAt(1, QColor(255, 255, 255, 26));
+        p.setPen(QPen(QColor(0, 0, 0, 135), 1));
+        p.setBrush(reflection);
+        p.drawEllipse(QPointF(), capRadius, capRadius);
         p.save();
         p.rotate(angle);
         const double pointerHead = m_channel >= 0 ? -rimRadius + 0.2 : -capRadius + 1.5;

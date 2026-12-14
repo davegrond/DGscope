@@ -2,6 +2,7 @@
 
 #include "displaycombo.h"
 #include "theme.h"
+#include "paneldetail.h"
 
 #include <QComboBox>
 #include <QCoreApplication>
@@ -232,13 +233,14 @@ protected:
     {
         QFrame::paintEvent(event);
         QPainter painter(this);
+        panel::glass(painter, rect());
         painter.setPen(theme::color(m_warning ? "#f87171" : "#72dcff"));
         const QRectF digits = QFontMetricsF(m_digits).tightBoundingRect(m_value);
         const QRectF unit = QFontMetricsF(m_units).tightBoundingRect(m_unit);
         const QPointF center = QRectF(contentsRect()).center();
         const double left = center.x() - (digits.width() + unitGap() + unit.width()) / 2.0;
         painter.setFont(m_digits);
-        painter.drawText(QPointF(left - digits.left(), center.y() - digits.center().y()), m_value);
+        panel::digits(painter, QPointF(left - digits.left(), center.y() - digits.center().y()), m_value);
         if (!m_unit.isEmpty()) {
             painter.setFont(m_units);
             painter.drawText(QPointF(left + digits.width() + unitGap() - unit.left(),

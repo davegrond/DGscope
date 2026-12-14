@@ -2,6 +2,7 @@
 #include "mainwindow.h"
 #include "settle.h"
 #include "theme.h"
+#include "paneldetail.h"
 
 #include "core/framepump.h"
 #include "core/diagnosticreport.h"
@@ -561,7 +562,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_chip->setObjectName(QStringLiteral("stateChip"));
     m_chip->setAlignment(Qt::AlignCenter);
     setChipState(QStringLiteral("stop"), tr("OFFLINE"));
-    auto *brand = new QLabel(QLatin1String(DGSCOPE_APP_NAME), topbar);
+    auto *brand = new panel::Badge(QLatin1String(DGSCOPE_APP_NAME), topbar);
+    brand->setMargin(5);
     brand->setObjectName(QStringLiteral("scopeBrand"));
     brand->installEventFilter(this);
     tlay->addWidget(brand);
@@ -1392,7 +1394,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     });
 
     const auto section = [this](const QString &title) {
-        auto *card = new QFrame(m_controls);
+        auto *card = new panel::Card(m_controls);
         card->setObjectName(QStringLiteral("card"));
         auto *layout = new QVBoxLayout(card);
         layout->setContentsMargins(theme::kScopeCardMargins);
@@ -1560,7 +1562,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     levelLabel->setObjectName(QStringLiteral("scopeLevelDialLabel"));
     levelLabel->setFixedSize(theme::kScopeControlLabelWidth, theme::kScopeDisplayHeight);
     triggerGrid->addWidget(levelLabel, 0, 1);
-    auto *levelValue = new QLabel(QStringLiteral("\u2014"), triggerControls);
+    auto *levelValue = new panel::Display(QStringLiteral("\u2014"), triggerControls);
     levelValue->setProperty("cls", QStringLiteral("val"));
     levelValue->setProperty("dialValue", true);
     levelDial->linkDisplay(levelValue);
@@ -1863,12 +1865,30 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(keepZero, &QCheckBox::toggled, this, [](bool on) {
         QSettings().setValue(QStringLiteral("scope/autoKeepZero"), on);
     });
-    graphGrid->addWidget(keepZero, 3, 0, 1, 3);
+    auto *trail = new QSlider(Qt::Horizontal, graphPage);
+    trail->setObjectName(QStringLiteral("scopeAfterglow"));
+    trail->setRange(0, 100);
+    trail->setAccessibleName(tr("Nagloed"));
+    trail->setToolTip(tr("Helderheid van vorige traces. 0% schakelt nabeelden uit."));
+    auto *trailValue = new QLabel(graphPage);
+    trailValue->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    graphGrid->addWidget(new QLabel(tr("Nagloed"), graphPage), 3, 0);
+    graphGrid->addWidget(trail, 3, 1);
+    graphGrid->addWidget(trailValue, 3, 2);
+    const auto showTrail = [trail, trailValue](int value) {
+        const QSignalBlocker block(trail);
+        trail->setValue(value);
+        trailValue->setText(QString::number(value) + QLatin1Char('%'));
+    };
+    showTrail(m_view->afterglow());
+    connect(m_view, &WaveView::afterglowChanged, graphPage, showTrail);
+    connect(trail, &QSlider::valueChanged, m_view, &WaveView::setAfterglow);
+    graphGrid->addWidget(keepZero, 4, 0, 1, 3);
     auto *feedback = new QCheckBox(tr("Knoppen en displays kort verlichten"), graphPage);
     feedback->setObjectName(QStringLiteral("dialFeedback"));
     const QString feedbackKey = QStringLiteral("appearance/dialFeedback");
     feedback->setChecked(QSettings().value(feedbackKey, true).toBool());
-    graphGrid->addWidget(feedback, 4, 0, 1, 3);
+    graphGrid->addWidget(feedback, 5, 0, 1, 3);
     for (auto *dial : {timeDial, levelDial, m_controls->scaleDial(0), m_controls->scaleDial(1)}) {
         dial->setFeedback(feedback->isChecked());
         connect(feedback, &QCheckBox::toggled, dial, &ScopeDial::setFeedback);
@@ -2840,12 +2860,16 @@ void MainWindow::paintEvent(QPaintEvent *event)
     // A small repeatable satin texture on the case only. Reuse it across
     // repaints, including partial exposes and changes of colour scheme.
     static const QBrush grain = [] {
-        QImage tile(96, 64, QImage::Format_ARGB32_Premultiplied);
+        QImage tile(256, 96, QImage::Format_ARGB32_Premultiplied);
         quint32 seed = 12345;
         for (int y = 0; y < tile.height(); ++y) {
+            seed = seed * 1664525u + 1013904223u;
+            const int streak = int(seed >> 28) - 8;
+            int grainValue = 0;
             for (int x = 0; x < tile.width(); ++x) {
                 seed = seed * 1664525u + 1013904223u;
-                const int v = int(seed >> 28) - 8;
+                grainValue = (7 * grainValue + int(seed >> 26) - 32) / 8;
+                const int v = streak + grainValue;
                 tile.setPixel(x, y, v > 0 ? qRgba(v, v, v, v) : qRgba(0, 0, 0, -v));
             }
         }

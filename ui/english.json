@@ -530,6 +530,8 @@
   "Verschuif de opname met een fractie van een sample zodat het signaal de triggerdrempel op t = 0 kruist.": "Shift the capture by a fraction of a sample so the signal crosses the trigger threshold at t = 0.",
   "Versie van deze app": "Version of this app",
   "Verticaal": "Vertical",
+  "Nagloed": "Afterglow",
+  "Helderheid van vorige traces. 0% schakelt nabeelden uit.": "Brightness of previous traces. Set to 0% to disable persistence.",
   "Vervagende nabeelden": "Decay persistence",
   "Verzenden": "Send",
   "Videolijnnummer": "Video line number",

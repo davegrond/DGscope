@@ -1,6 +1,7 @@
 #include <QStackedWidget>
 
 #include "theme.h"
+#include "paneldetail.h"
 #include <QComboBox>
 #include "controldock.h"
 #include "scopeicons.h"
@@ -96,7 +97,7 @@ QHBoxLayout *triggerGroup(QWidget *parent, const QString &caption,
 
 QLabel *value(QWidget *parent)
 {
-    auto *l = new QLabel(parent);
+    auto *l = new panel::Display(parent);
     l->setProperty("cls", QStringLiteral("val"));
     l->setAlignment(Qt::AlignCenter);
     return l;
@@ -172,7 +173,7 @@ ControlDock::ControlDock(QWidget *parent)
     channels->addWidget(buildCard(0));
     channels->addWidget(buildCard(1));
     m_frontLayout->addWidget(m_channelBox, 240);
-    auto *triggerFrame = new QFrame(m_fullBox);
+    auto *triggerFrame = new panel::Card(m_fullBox);
     triggerFrame->setObjectName(QStringLiteral("frontTriggerCard"));
     triggerFrame->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     auto *triggerLayout = new QVBoxLayout(triggerFrame);
@@ -315,7 +316,7 @@ void ControlDock::setTriggerCardVisible(bool visible)
 
 QWidget *ControlDock::buildScopeReadoutCard()
 {
-    auto *card = new QFrame(this);
+    auto *card = new panel::Card(this);
     card->setObjectName(QStringLiteral("card"));
     auto *column = new QVBoxLayout(card);
     column->setContentsMargins(9, 5, 9, 5);
@@ -545,7 +546,7 @@ QWidget *ControlDock::buildCard(int c)
 {
     Card &k = m_card[c];
     const int ch = c + 1;
-    auto *card = new QFrame(this);
+    auto *card = new panel::Card(this);
     card->setObjectName(QStringLiteral("card"));
     card->setProperty("channelCard", true);
     card->setProperty("channelNumber", ch);
@@ -1003,6 +1004,12 @@ void RecordDepthBox::setDepth(int points, int channels)
 }
 
 // ------------------------------------------------------------------ HorizBar
+
+void HorizBar::paintEvent(QPaintEvent *event)
+{
+    QFrame::paintEvent(event);
+    panel::recess(this);
+}
 
 HorizBar::HorizBar(ScopeDial *timeDial, QPushButton *center, QWidget *parent)
     : QFrame(parent)

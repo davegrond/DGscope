@@ -66,6 +66,7 @@
 #include <QNetworkRequest>
 #include <QPushButton>
 #include <QSettings>
+#include <QSlider>
 #include <QSet>
 #include <QSplitter>
 #include <QTemporaryDir>
@@ -720,6 +721,11 @@ void checkTraceGlow()
         auto *toggle = window.findChild<QPushButton *>(QStringLiteral("traceGlowButton"));
         auto *view = window.findChild<WaveView *>();
         require(toggle && view && toggle->isChecked() && view->traceGlow(), "the toolbar starts with glow enabled");
+        auto *trail = window.findChild<QSlider *>(QStringLiteral("scopeAfterglow"));
+        require(trail && trail->value() == view->afterglow(), "the graph page reflects the afterglow setting");
+        trail->setValue(0);
+        require(view->afterglow() == 0 && view->traceGlow(), "persistence can be disabled independently of glow");
+        trail->setValue(37);
         toggle->click();
         require(!view->traceGlow() && !QSettings().value(key, true).toBool(), "the toolbar stores the disabled setting");
     }
@@ -728,6 +734,8 @@ void checkTraceGlow()
         auto *toggle = window.findChild<QPushButton *>(QStringLiteral("traceGlowButton"));
         auto *view = window.findChild<WaveView *>();
         require(toggle && view && !toggle->isChecked() && !view->traceGlow(), "the disabled setting survives reopening");
+        require(view->afterglow() == 37, "afterglow intensity survives reopening independently of glow");
+        view->setAfterglow(22);
     }
     QSettings().remove(key);
     std::puts("PASS: optional glow preserves the stopped square wave and is remembered");

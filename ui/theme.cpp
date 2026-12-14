@@ -453,7 +453,7 @@ QFrame#toolbarSeparator { background: #4b5a64; border: 0; }
 QLabel#scopeBrand {
     color: #eef8ff;
     font-weight: bold;
-    font-size: 24px;
+    font-size: 20px;
 }
 QWidget#topbar QPushButton {
     background: %KEY%;
@@ -1338,7 +1338,7 @@ QComboBox[numericDisplay="true"],
 QWidget#controlDock[frontPanel="true"] QComboBox[numericDisplay="true"],
 QFrame[instrumentCard="true"] QComboBox[numericDisplay="true"],
 QWidget#decoderDock QComboBox[numericDisplay="true"] {
-    background: #0b1120;
+    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #060d1b,stop:0.14 #17222b,stop:0.46 #0b1120,stop:1 #101e28);
     border: 1px solid #3c7b9f;
     border-top-color: %DISPLAY_BORDER_TOP%;
     border-radius: 4px;

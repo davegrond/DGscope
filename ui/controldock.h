@@ -161,6 +161,8 @@ private:
 // Time/Div card: timebase, position, roll and record depth.
 class HorizBar : public QFrame {
     Q_OBJECT
+protected:
+    void paintEvent(QPaintEvent *event) override;
 public:
     HorizBar(ScopeDial *timeDial, QPushButton *center, QWidget *parent = nullptr);
 
