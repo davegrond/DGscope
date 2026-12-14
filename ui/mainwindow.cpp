@@ -862,7 +862,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     updateDevice->setEnabled(false);
 #endif
     addToolbarSeparator(linkRow);
-    auto *themeCycle = iconButton(linkRow, "nextThemeButton", tr("Volgend kleurthema"),
+    auto *themeCycle = iconButton(linkRow, "nextThemeButton", tr("Kleurthema"),
         scopeIcon({{{8,1},{11.5,2},{14,4.5},{15,8},{14,11.5},{11.5,14},{8,15},
                     {4.5,14},{2,11.5},{1,8},{2,4.5},{4.5,2},{8,1}},
                    {{8,1},{8,15}}, {{8,5},{13,5}}, {{8,8},{14,8}}, {{8,11},{13,11}}}));
@@ -1876,6 +1876,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         auto *option = themeMenu->addAction(themeNames[i]);
         option->setCheckable(true);
         option->setData(i);
+        option->setIcon(theme::previewIcon(theme::Mode(i)));
         themeOptions->addAction(option);
         option->setChecked(i == int(theme::selected()));
     }
@@ -1884,21 +1885,17 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(viewSettingsAction, &QAction::triggered, this, [this, themeCycle] {
         showPopover(m_viewPopover, themeCycle);
     });
-    const auto nextThemeIndex = [] {
-        return (int(theme::selected()) + 1) % int(theme::Mode::Count);
-    };
-    const auto updateThemeTip = [themeCycle, themeNames, nextThemeIndex] {
-        themeCycle->setToolTip(tr("Volgend kleurthema (%1)").arg(themeNames.at(nextThemeIndex()))
-                               + QLatin1Char('\n') + tr("Klik met rechts om een kleurthema te kiezen."));
+    const auto updateThemeTip = [themeCycle, themeNames] {
+        themeCycle->setToolTip(tr("Kleurthema") + QStringLiteral(" · ") + themeNames.at(int(theme::selected())));
     };
     updateThemeTip();
-    connect(themeCycle, &QPushButton::clicked, themeOptions, [themeOptions, nextThemeIndex] {
-        themeOptions->actions().at(nextThemeIndex())->trigger();
-    });
+    const auto openThemes = [themeMenu, themeCycle] {
+        const int x = themeCycle->width() - themeMenu->sizeHint().width();
+        themeMenu->popup(themeCycle->mapToGlobal(QPoint(x, themeCycle->height() + 3)));
+    };
+    connect(themeCycle, &QPushButton::clicked, themeMenu, openThemes);
     themeCycle->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(themeCycle, &QWidget::customContextMenuRequested, themeMenu, [themeMenu, themeCycle] {
-        themeMenu->popup(themeCycle->mapToGlobal(QPoint(0, themeCycle->height())));
-    });
+    connect(themeCycle, &QWidget::customContextMenuRequested, themeMenu, openThemes);
     auto *ch1Color = new QPushButton(tr("CH1-kleur"), colorsPage);
     auto *ch2Color = new QPushButton(tr("CH2-kleur"), colorsPage);
     colorsGrid->addWidget(ch1Color, 0, 0);

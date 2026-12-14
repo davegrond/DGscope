@@ -30,11 +30,9 @@ The app hides the system bars and keeps the screen on.
   two never fight.
 - **Keys**: SETTINGS, CH1, CH2, AUTO, SINGLE, NORM, TRIG CH1, TRIG CH2,
   START/STOP, CENTER, SLOPE and the chalk key. Every label is in English.
-- **Settings**: SETTINGS opens one screen with a block per subject: the colour
-  theme, the brightness of the grid and of the X and Y axis, the link (the
-  address, CONNECT and SCAN QR) and ABOUT (the installed version, CHECK and the
-  release page). The screen scrolls, so a new block is all a later setting
-  needs.
+- **Settings**: THEMES shows the palette choices, DISPLAY groups brightness
+  and channel colours, and SYSTEM contains the connection, QR scanner,
+  app version and update controls.
 - **Themes**: The panel shares 17 themes with the desktop app. New installations
   use Standard. Existing theme choices keep their original index. A theme repaints the screen, the grid, both traces,
   the keys and the knobs, and the choice is kept in the app settings. GRID and

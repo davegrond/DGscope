@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QFontDatabase>
 #include <QHash>
+#include <QIcon>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -173,6 +174,24 @@ void drawInstrumentPlotBackground(QPainter &painter, const QRect &rect)
     painter.fillRect(rect, color("#0d1726"));
     painter.setPen(QPen(color(kInstrumentPlotFrame), 1));
     painter.drawRect(rect.adjusted(0, 0, -1, -1));
+}
+
+QIcon previewIcon(Mode mode)
+{
+    const auto palette = sharedPalette(mode);
+    QPixmap chip(32, 32);
+    chip.fill(Qt::transparent);
+    QPainter painter(&chip);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(QPen(QColor(palette.value("keyEdge").toString()), 2));
+    painter.setBrush(QColor(palette.value("screen").toString()));
+    painter.drawRoundedRect(QRectF(1, 1, 30, 30), 6, 6);
+    painter.setPen(QPen(QColor(palette.value("channel1").toString()), 4, Qt::SolidLine, Qt::RoundCap));
+    painter.drawLine(7, 11, 25, 11);
+    painter.setPen(QPen(QColor(palette.value("channel2").toString()), 4, Qt::SolidLine, Qt::RoundCap));
+    painter.drawLine(7, 21, 25, 21);
+    painter.end();
+    return QIcon(chip);
 }
 
 Mode fromId(const QString &id, Mode fallback)
@@ -1277,6 +1296,8 @@ QMenu::item {
     padding: 6px 24px;
     border-radius: 4px;
 }
+QMenu#appearanceThemeMenu::item { padding: 3px 14px 3px 26px; }
+QMenu#appearanceThemeMenu::item:checked { font-weight: bold; background: #355a6b; }
 QMenu::item:selected {
     background: #1b2c47;
 }

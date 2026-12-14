@@ -171,7 +171,28 @@ internal fun RowScope.PanelKnob(
         verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
     ) {
         Box(Modifier.size(68.dp, 60.dp)) {
-            Image(
+            if (ScopeColors.light) {
+                val metal = ScopeColors.Panel
+                Canvas(Modifier.fillMaxSize()) {
+                    val pivot = Offset(center.x, 32.dp.toPx())
+                    val white = Color.White
+                    val edge = ScopeColors.TextDim
+                    val radius = 24.dp.toPx()
+                    fun finish(a: Color, b: Color, c: Color, d: Color) = Brush.verticalGradient(
+                        listOf(a, b, c, d), pivot.y - radius, pivot.y + radius,
+                    )
+                    drawCircle(edge.copy(alpha = 0.22f), radius, pivot + Offset(0f, 2.dp.toPx()))
+                    drawCircle(finish(white, edge, metal, edge), radius, pivot)
+                    for (i in 0 until 48) {
+                        rotate(i * 7.5f, pivot) {
+                            drawLine(edge.copy(alpha = 0.65f), pivot - Offset(0f, radius),
+                                pivot - Offset(0f, radius - 2.dp.toPx()), 0.8.dp.toPx())
+                        }
+                    }
+                    drawCircle(edge, 22.dp.toPx(), pivot)
+                    drawCircle(finish(white, metal, lerp(metal, edge, 0.27f), white), 21.dp.toPx(), pivot)
+                }
+            } else Image(
                 painterResource(R.drawable.dial_cap), contentDescription = null,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp)
                     .size(50.dp, 52.dp).shadow(3.dp, CircleShape, clip = false),

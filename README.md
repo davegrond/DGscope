@@ -41,7 +41,7 @@ Scan the QR code to save the PC address. If the PC is unavailable at startup or 
 
 The app plays a short tube effect when it starts and when it closes: a dot becomes a line, the line opens into the picture, and on the way out it falls back to a line and a dot. The chalk key (✎) stops the meter and opens a white chalk layer over the plot, with an eraser, a clear key and a done key.
 
-**Settings and themes** · **SETTINGS** opens one screen with the colour theme, the brightness of the grid and the axis, the link and the version. Choose from the same **17 themes** as the desktop app. Standard is the default on new installations. The chosen theme repaints the whole screen and stays after a restart. The grid and the X and Y axis have their own brightness, from 50% to 250% in steps of ten; the default is 130%. The screen is a list of blocks, so more settings fit later.
+**Settings and themes** · Open **Settings** and choose **Themes** for all 17 palettes, **Display** for grid and axis brightness and channel colours, or **System** for the connection and app updates. Standard is the default on new installations. The app remembers your choice after a restart. Grid and axis brightness can be set independently from 50% to 250% in steps of ten. Both start at 130%.
 
 <table>
 <tr>
@@ -50,7 +50,7 @@ The app plays a short tube effect when it starts and when it closes: a dot becom
 </tr>
 <tr>
 <td width="50%"><a href="docs/beta/android-panel.png"><img src="docs/beta/android-panel.png" width="320" alt="The panel app: a screen, four knobs, the keys and the readouts"></a></td>
-<td width="50%"><a href="docs/beta/android-settings.png"><img src="docs/beta/android-settings.png" width="320" alt="The settings screen with all 17 colour themes and the grid and axis brightness"></a></td>
+<td width="50%"><a href="docs/beta/android-settings.png"><img src="docs/beta/android-settings.png" width="320" alt="The Themes tab with all 17 colour themes"></a></td>
 </tr>
 <tr>
 <th>Android multimeter</th>
@@ -86,7 +86,7 @@ The app plays a short tube effect when it starts and when it closes: a dot becom
 
 Windows and Android share **17 themes**. Standard, Black, White, Dark blue, Dark gray, Dark green, Dark purple, Warm light and Dark mode are joined by Night, Amber, Green, Ocean, Mono, OLED, Plum and Ember. Existing selections are preserved.
 
-Use the theme button on the desktop toolbar or open **Settings → Theme** on Android. Both apps let you customise the two channel colours. The separate Instrument Theme Editor changes the meter's own display.
+Click the theme button in the desktop toolbar to pick a palette directly or open **Settings → Themes** on Android. Both apps let you customise the two channel colours. The separate Instrument Theme Editor changes the meter's own display.
 
 | White | Dark blue | Dark mode |
 | --- | --- | --- |

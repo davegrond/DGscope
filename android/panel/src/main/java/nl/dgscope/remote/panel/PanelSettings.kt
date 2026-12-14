@@ -20,6 +20,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,10 +48,7 @@ import nl.dgscope.remote.Palettes
 import nl.dgscope.remote.ScopeColors
 import nl.dgscope.remote.ScopeKey
 
-/**
- * The settings of the app, in one scrollable screen with a block per subject.
- * A new subject is one more block in the column, so the screen can grow.
- */
+/** Tabs stay visible even when large accessibility fonts require scrolling. */
 @Composable
 fun PanelSettings(
     host: String,
@@ -88,125 +93,148 @@ fun PanelSettings(
                 )
             }
 
-            Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Block("THEME") {
-                    for (indices in Palettes.indices.chunked(4)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            for (index in indices) {
-                                ThemeSwatch(Palettes[index], index == ScopeColors.selected, Modifier.weight(1f)) {
-                                    onTheme(index)
+            var tab by rememberSaveable { mutableIntStateOf(0) }
+            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("THEMES", "DISPLAY", "SYSTEM").forEachIndexed { index, label ->
+                    val active = tab == index
+                    val shape = RoundedCornerShape(7.dp)
+                    Box(
+                        Modifier.weight(1f).height(48.dp).clip(shape)
+                            .background(if (active) ScopeColors.KeyOn else ScopeColors.Key)
+                            .border(1.dp, if (active) ScopeColors.Led else ScopeColors.KeyEdge, shape)
+                            .selectable(active, role = Role.Tab) { tab = index },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(label, color = if (active) ScopeColors.KeyOnText else ScopeColors.Text,
+                            fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1)
+                    }
+                }
+            }
+
+            key(tab) {
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    when (tab) {
+                        0 -> {
+                            Block("THEME") {
+                                for (indices in Palettes.indices.chunked(4)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        for (index in indices) {
+                                            ThemeSwatch(Palettes[index], index == ScopeColors.selected, Modifier.weight(1f)) {
+                                                onTheme(index)
+                                            }
+                                        }
+                                        repeat(4 - indices.size) { Spacer(Modifier.weight(1f)) }
+                                    }
                                 }
                             }
-                            repeat(4 - indices.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                        1 -> {
+                            // Brightness: the fine grid and the centre X and Y axis.
+                            Block("BRIGHTNESS") {
+                                LevelRow("GRID", grid, onGrid)
+                                LevelRow("X AND Y AXIS", axis, onAxis)
+                            }
+
+                            // Channel colours: the theme gives the default, and a pick
+                            // here overrides it for the whole app.
+                            Block("CHANNEL COLOURS") {
+                                ChannelColourRow("CH1", ScopeColors.Channel1, channel1) { onChannelColor(1, it) }
+                                ChannelColourRow("CH2", ScopeColors.Channel2, channel2) { onChannelColor(2, it) }
+                            }
+                        }
+                        else -> {
+                            // Link: the address of the PC, or a code from its screen.
+                            Block("LINK") {
+                                Text(
+                                    host.ifEmpty { "No address yet" },
+                                    color = ScopeColors.Text,
+                                    fontSize = 12.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    ScopeKey(
+                                        "CONNECT",
+                                        onClick = onConnect,
+                                        height = 40.dp,
+                                        fontSize = 11.sp,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    ScopeKey(
+                                        "SCAN QR",
+                                        onClick = onScan,
+                                        height = 40.dp,
+                                        fontSize = 11.sp,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+
+                            // About: the installed version and the newest release.
+                            Block("ABOUT") {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        "This app: $version",
+                                        color = ScopeColors.Text,
+                                        fontSize = 12.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                    )
+                                    Spacer(Modifier.weight(1f))
+                                    Text(
+                                        when {
+                                            checking -> "Checking…"
+                                            update != null -> "New: ${update.latest}"
+                                            else -> "Latest version"
+                                        },
+                                        color = if (!checking && update != null) ScopeColors.Channel1 else ScopeColors.TextDim,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace,
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    ScopeKey(
+                                        "CHECK",
+                                        onClick = onCheck,
+                                        enabled = !checking,
+                                        height = 40.dp,
+                                        fontSize = 11.sp,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (update != null) {
+                                        ScopeKey(
+                                            when {
+                                                installing != null -> "DOWNLOAD $installing%"
+                                                else -> "INSTALL ${update.latest}"
+                                            },
+                                            onClick = onInstall,
+                                            enabled = installing == null,
+                                            active = installing == null,
+                                            activeColor = ScopeColors.Accent,
+                                            activeText = ScopeColors.ActiveText,
+                                            activeEdge = ScopeColors.Accent,
+                                            height = 40.dp,
+                                            fontSize = 11.sp,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                                if (installNote != null) {
+                                    Text(
+                                        installNote,
+                                        color = ScopeColors.Channel1,
+                                        fontSize = 11.sp,
+                                        lineHeight = 14.sp,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-
-                // Brightness: the fine grid and the centre X and Y axis.
-                Block("BRIGHTNESS") {
-                    LevelRow("GRID", grid, onGrid)
-                    LevelRow("X AND Y AXIS", axis, onAxis)
-                }
-
-                // Channel colours: the theme gives the default, and a pick
-                // here overrides it for the whole app.
-                Block("CHANNEL COLOURS") {
-                    ChannelColourRow("CH1", ScopeColors.Channel1, channel1) { onChannelColor(1, it) }
-                    ChannelColourRow("CH2", ScopeColors.Channel2, channel2) { onChannelColor(2, it) }
-                }
-
-                // Link: the address of the PC, or a code from its screen.
-                Block("LINK") {
-                    Text(
-                        host.ifEmpty { "No address yet" },
-                        color = ScopeColors.Text,
-                        fontSize = 12.sp,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ScopeKey(
-                            "CONNECT",
-                            onClick = onConnect,
-                            height = 40.dp,
-                            fontSize = 11.sp,
-                            modifier = Modifier.weight(1f),
-                        )
-                        ScopeKey(
-                            "SCAN QR",
-                            onClick = onScan,
-                            height = 40.dp,
-                            fontSize = 11.sp,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-
-                // About: the installed version and the newest release.
-                Block("ABOUT") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "This app: $version",
-                            color = ScopeColors.Text,
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            when {
-                                checking -> "Checking…"
-                                update != null -> "New: ${update.latest}"
-                                else -> "Latest version"
-                            },
-                            color = if (!checking && update != null) ScopeColors.Channel1 else ScopeColors.TextDim,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ScopeKey(
-                            "CHECK",
-                            onClick = onCheck,
-                            enabled = !checking,
-                            height = 40.dp,
-                            fontSize = 11.sp,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (update != null) {
-                            ScopeKey(
-                                when {
-                                    installing != null -> "DOWNLOAD $installing%"
-                                    else -> "INSTALL ${update.latest}"
-                                },
-                                onClick = onInstall,
-                                enabled = installing == null,
-                                active = installing == null,
-                                activeColor = ScopeColors.Accent,
-                                activeText = ScopeColors.ActiveText,
-                                activeEdge = ScopeColors.Accent,
-                                height = 40.dp,
-                                fontSize = 11.sp,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                    if (installNote != null) {
-                        Text(
-                            installNote,
-                            color = ScopeColors.Channel1,
-                            fontSize = 11.sp,
-                            lineHeight = 14.sp,
-                        )
-                    }
-                }
-
-                // More blocks go here: one Block per subject keeps the screen
-                // in the same shape as the app grows.
             }
         }
     }

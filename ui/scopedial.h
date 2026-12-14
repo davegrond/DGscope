@@ -98,8 +98,10 @@ protected:
     {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        const double radius = qMin(width(), height()) / 2.0;
-        p.translate(width() / 2.0, width() / 2.0);
+        const bool light = theme::selected() == theme::Mode::White || theme::selected() == theme::Mode::WarmLight;
+        // Reserve three pixels below the scale for the shadow, even in a short row.
+        const double radius = qMin(width(), height() - 3) / 2.0;
+        p.translate(width() / 2.0, (height() - 3) / 2.0);
         const double capRadius = radius - 7.3;
         const double rimRadius = capRadius + 2.4;
         const int range = maximum() - minimum() + (wrapping() ? 1 : 0);
@@ -113,7 +115,9 @@ protected:
 
         // Cast shadow falls below the mounting point, independent of the knob angle.
         p.save();
-        p.translate(0.6, 11.0);
+        p.translate(0, 2.5 + radius * 0.12);
+        if (light)
+            p.setOpacity(0.38);
         p.scale(1.0, 0.88);
         QRadialGradient shadow(QPointF(), radius);
         shadow.setColorAt(0.52, QColor(0, 0, 0, 242));
@@ -131,17 +135,44 @@ protected:
             const bool major = i % 3 == 0;
             p.save();
             p.rotate(i * 30.0);
-            p.setPen(QPen(QColor(220, 227, 231), major ? 1.15 : 0.9,
+            p.setPen(QPen(light ? theme::color("#94a3b8") : QColor(220, 227, 231), major ? 1.15 : 0.9,
                           Qt::SolidLine, Qt::RoundCap));
             p.drawLine(QPointF(0, -radius + 0.9), QPointF(0, -radius + (major ? 3.5 : 3.0)));
             p.restore();
         }
 
-        static const QPixmap face(QStringLiteral(":/displays/dial-cap.png"));
-        p.setRenderHint(QPainter::SmoothPixmapTransform);
-        const qreal unit = rimRadius / 97.0;
-        p.drawPixmap(QRectF(-100 * unit, -101 * unit, 200 * unit, 208 * unit),
-                     face, QRectF(face.rect()));
+        if (light) {
+            const QColor edge = theme::color("#94a3b8");
+            const QColor metal = theme::color("#202b34");
+            QLinearGradient rim(0, -rimRadius, 0, rimRadius);
+            rim.setColorAt(0, Qt::white);
+            rim.setColorAt(0.32, edge);
+            rim.setColorAt(0.72, metal);
+            rim.setColorAt(1, edge);
+            p.setPen(QPen(edge, 0.6));
+            p.setBrush(rim);
+            p.drawEllipse(QPointF(), rimRadius, rimRadius);
+            p.save();
+            for (int i = 0; i < 48; ++i) {
+                p.drawLine(QPointF(0, -rimRadius), QPointF(0, -capRadius));
+                p.rotate(7.5);
+            }
+            p.restore();
+            QLinearGradient face(0, -capRadius, 0, capRadius);
+            face.setColorAt(0, Qt::white);
+            face.setColorAt(0.35, metal);
+            face.setColorAt(0.68, metal.darker(118));
+            face.setColorAt(1, Qt::white);
+            p.setPen(QPen(edge, 1.2));
+            p.setBrush(face);
+            p.drawEllipse(QPointF(), capRadius, capRadius);
+        } else {
+            static const QPixmap face(QStringLiteral(":/displays/dial-cap.png"));
+            p.setRenderHint(QPainter::SmoothPixmapTransform);
+            const qreal unit = rimRadius / 97.0;
+            p.drawPixmap(QRectF(-100 * unit, -101 * unit, 200 * unit, 208 * unit),
+                         face, QRectF(face.rect()));
+        }
         p.save();
         p.rotate(angle);
         const double pointerHead = m_channel >= 0 ? -rimRadius + 0.2 : -capRadius + 1.5;

@@ -40,6 +40,7 @@
 #include "ui/waveview.h"
 
 #include <QAction>
+#include <QMenu>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QApplication>
@@ -1158,6 +1159,21 @@ void checkFunctionPanels()
     window.show();
     QApplication::processEvents();
 
+    auto *paletteButton = window.findChild<QPushButton *>(QStringLiteral("nextThemeButton"));
+    auto *menu = window.findChild<QMenu *>(QStringLiteral("appearanceThemeMenu"));
+    require(paletteButton && menu, "theme selector exists");
+    menu->setAttribute(Qt::WA_DontShowOnScreen);
+    const auto original = theme::selected();
+    paletteButton->click();
+    require(menu->isVisible() && theme::selected() == original, "clicking opens the palette without cycling");
+    menu->hide();
+    for (auto mode : {theme::Mode::White, theme::Mode::WarmLight, original}) {
+        auto *choice = menu->actions().at(int(mode));
+        choice->trigger();
+        require(theme::selected() == mode && choice->isChecked() && !choice->icon().isNull(),
+                "a theme can be selected directly from its swatch");
+    }
+    std::puts("PASS: direct theme picker");
     for (const char *base : {"scopeScaleDial", "scopeScaleLabel", "scopeScaleValue"}) {
         const QString prefix = QString::fromLatin1(base);
         auto *first = window.findChild<QWidget *>(prefix + QLatin1Char('1'));
