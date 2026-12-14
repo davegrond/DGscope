@@ -1,5 +1,18 @@
 # Changelog
 
+## DGscope 1.98 – 2026-12-14
+
+DGscope 1.98 adds a composite video analyzer for still images and two virtual video probes.
+
+- Select **Video PAL** or **Video NTSC** independently on CH1 and CH2 in Simulator. The Philips PM5544 travels through the virtual scope as a composite waveform.
+- Open **VIDEO** in the measurement row to decode a frame. Click any line to inspect its voltages, zoom, adjust colour and brightness, or export a PNG.
+- Compare test patterns and imported pictures with noise and per-line averaging. The analyzer also supports PAL-60, 288p and 240p.
+- On Android, open **Measure → Video** to view the desktop result or request another capture.
+
+The README screenshots show simulated probe measurements. Physical composite inputs remain experimental.
+
+Test card by [Ebnz](https://commons.wikimedia.org/wiki/File:Philips_PM5544.svg), [CC BY 2.5](https://creativecommons.org/licenses/by/2.5/), rasterized and passed through composite encoding and decoding.
+
 ## DGscope 1.97 – 2026-12-14
 
 DGscope 1.97 removes the bright dots at grid intersections on the Windows oscilloscope. The grid lines, highlighted axes and scale ticks stay in place.
