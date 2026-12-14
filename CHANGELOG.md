@@ -1,5 +1,15 @@
 # Changelog
 
+## DGscope 1.95 – 2026-12-14
+
+DGscope 1.95 adds direct controls to the Windows waveform display.
+
+- **Move readings** — Drag a channel’s measurements into any corner. A dashed outline previews the destination. Dropping on the other channel exchanges their positions.
+- **Choose a measurement** — Click a reading to select from 14 measurement types. The hardware frequency counter remains tied to the trigger source. Each channel remembers its choices and corner.
+- **Dial lighting** — Turning a channel, time base or trigger dial briefly lights its rim and display. Switch the effect off in **Display → Graph** independently of trace glow.
+
+The Android download follows the same release version. These new controls are specific to Windows.
+
 ## DGscope 1.94 – 2026-12-14
 
 DGscope 1.94 improves the readability of the on-screen measurements and brings the Windows and Android screenshots into the same Night theme.
