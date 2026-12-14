@@ -1,5 +1,13 @@
 # Changelog
 
+## DGscope 1.93 – 2026-12-14
+
+DGscope 1.93 makes theme selection and instrument controls easier to see on Windows and Android.
+
+- **Light themes** — White and Warm light now have matching metal dials and contrasting scale marks. Desktop shadows fit inside the dial area, including the compact trigger control.
+- **Windows** — Click the theme button to open a menu beside it. Pick any of the 17 themes directly using the screen and channel colour previews.
+- **Android** — Settings keeps three tabs in view. Themes holds the palettes, Display groups brightness and channel colours, and System contains the connection and updates.
+
 ## DGscope 1.92 – 2026-12-14
 
 DGscope 1.92 brings the same 17 themes to Windows and Android. The screenshot gallery pairs each desktop example with its Android counterpart.
