@@ -1,5 +1,16 @@
 # Changelog
 
+## DGscope 1.100 – 2026-12-14
+
+The new desktop **Toolset** opens between Single and Auto and works without a connected instrument.
+
+- Decode four- and five-band resistors with a live colour preview, tolerance and minimum and maximum resistance.
+- Calculate current and power, voltage divider output, LED resistance, RC cutoff frequency and series or parallel resistance.
+- Switch between six calculators without losing inputs. The other eighteen keys are reserved for future tools.
+- Spot active controls with larger, illuminated indicators and recognise Auto by its waveform icon.
+
+The Toolset follows the selected theme and supports Dutch and English. The Android panel is included unchanged.
+
 ## DGscope 1.99 – 2026-12-14
 
 The desktop **Video Analysis Lab** combines a composite picture, a selected scan line and three monitors.
