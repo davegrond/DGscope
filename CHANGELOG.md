@@ -1,5 +1,16 @@
 # Changelog
 
+## DGscope 2.0 – 2026-12-14
+
+DGscope 2.0 brings the desktop **Toolset** into the main instrument window. Select **Toolset** between Single and Auto, even when no meter is connected.
+
+- Read four- and five-band resistor markings with a live colour preview, tolerance and resistance limits.
+- Calculate current and power, voltage divider output, LED resistance, RC cutoff frequency and series or parallel resistance.
+- Switch between tools while retaining the values entered during the session.
+- Recognise active controls by the larger indicator lights, the waveform icon on Auto and the green triggered status next to the plain DGscope title.
+
+This is the 1.101 feature set released as 2.0. The desktop tools follow the selected theme and language. The Android panel is included with the updated version number.
+
 ## DGscope 1.101 – 2026-12-14
 
 The desktop toolbar once again shows the plain DGscope title without a metallic frame. The triggered indicator keeps its dark green background and light green lettering across themes.
