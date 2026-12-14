@@ -1,5 +1,13 @@
 # Changelog
 
+## DGscope 1.92 – 2026-12-14
+
+DGscope 1.92 brings the same 17 themes to Windows and Android. The screenshot gallery pairs each desktop example with its Android counterpart.
+
+- **Shared colours** — Choose from all 17 themes on either platform. Existing selections are preserved. New installations start with Standard.
+- **Desktop controls** — Small buttons have a visible lower rim and an inset shadow. The CPU key opens the simulator. The MCP Server key opens server settings and indicates when the server is running.
+- **Measurement bar** — Math and Bode remain directly accessible below the waveform alongside Digital, Ripple and the other analysis tools.
+
 ## DGscope 1.91 – 2026-12-14
 
 DGscope 1.91 brings the Android panel design to the desktop and keeps both channels' measurements in view.
