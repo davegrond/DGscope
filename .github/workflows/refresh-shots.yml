@@ -48,12 +48,15 @@ jobs:
       - name: Commit the screenshots
         run: |
           set -euo pipefail
-          git config user.name "DGscope screenshots"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/beta
-          if git diff --cached --quiet; then
+          # The minimal MSYS2 PATH has no git. Use the Git for Windows binary
+          # that actions/checkout configured with the workflow token.
+          GIT="/c/Program Files/Git/bin/git.exe"
+          "$GIT" -c safe.directory='*' config user.name "DGscope screenshots"
+          "$GIT" -c safe.directory='*' config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          "$GIT" -c safe.directory='*' add docs/beta
+          if "$GIT" -c safe.directory='*' diff --cached --quiet; then
             echo "screenshots are already current"
           else
-            git commit -m "Refresh the documentation screenshots for 2.1"
-            git push origin HEAD:smooth-nl
+            "$GIT" -c safe.directory='*' commit -m "Refresh the documentation screenshots for 2.1"
+            "$GIT" -c safe.directory='*' push origin HEAD:smooth-nl
           fi
