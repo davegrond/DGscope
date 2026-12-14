@@ -1,7 +1,8 @@
 #include "videolab.h"
 #include "theme.h"
 #include <QPainter>
-#include <QMouseEvent>
+#include "instrumentchrome.h"
+#include <QScreen>
 #include <cmath>
 
 namespace {
@@ -20,11 +21,8 @@ QPointF vectorPoint(QRgb pixel)
 class Monitor final : public QWidget {
 public:
     explicit Monitor(Kind kind, QWidget *parent) : QWidget(parent), kind(kind) {
-        setCursor(Qt::PointingHandCursor);
-        setToolTip(tr("Klik om te vergroten of terug te keren."));
         setAccessibleName(title());
     }
-    std::function<void()> toggle;
     void setFrame(const composite::Picture &frame, const QImage &image) {
         lines = frame.lines;
         pixels = image;
@@ -39,9 +37,6 @@ private:
     double rate = 0;
     QString title() const {
         return kind == Wave ? "WAVEFORM" : kind == Vector ? "VECTORSCOPE" : "RGB PARADE";
-    }
-    void mouseReleaseEvent(QMouseEvent *e) override {
-        if (e->button() == Qt::LeftButton && rect().contains(e->pos())) toggle();
     }
     void buildTrace(int w, int h) {
         trace = QImage(w,h,QImage::Format_ARGB32_Premultiplied);
@@ -105,27 +100,14 @@ private:
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
         p.fillRect(rect(), QColor("#040b12"));
-        p.fillRect(0,0,width(),24,QColor("#112331"));
-        p.setPen(underMouse() ? phosphor : QColor("#354b5b"));
-        p.drawRect(rect().adjusted(0,0,-1,-1));
-        QFont font = theme::sansFont();
-        font.setPixelSize(12);
-        font.setBold(true);
-        font.setLetterSpacing(QFont::AbsoluteSpacing,1);
-        p.setFont(font);
-        p.setPen(text);
-        p.drawText(10,17,title());
-        font = theme::monoFont();
+        auto font = theme::monoFont();
         font.setPixelSize(height() < 200 ? 10 : 12);
         p.setFont(font);
-        p.setPen(phosphor);
-        const QString unit = kind == Wave ? "IRE   700 mV" : kind == Vector ? "Cb / Cr   75%" : "R   G   B   %";
-        p.drawText(QRect(0,0,width()-10,24), Qt::AlignVCenter|Qt::AlignRight,unit);
-        QRect area = rect().adjusted(38,34,-12,-12);
+        QRect area = rect().adjusted(38,10,-12,-12);
         if (area.height()<32 || area.width()<55) return;
         if (kind == Vector) {
-            const int d = qMin(width()-44,height()-32);
-            area = QRect((width()-d)/2, 28, d,d);
+            const int d = qMin(width()-44,height()-8);
+            area = QRect((width()-d)/2, (height()-d)/2, d,d);
             p.setRenderHint(QPainter::Antialiasing);
             const QPointF center = QRectF(area).center();
             p.setPen(grid);
@@ -171,48 +153,53 @@ private:
 };
 }
 
-VideoLab::VideoLab(QWidget *picture, QWidget *parent) : QWidget(parent)
+VideoLab::VideoLab(QHBoxLayout *controls, QWidget *parent) : QObject(parent)
 {
-    panes[0] = picture;
-    picture->setParent(this);
-    for (int i=1; i<=3; ++i) {
-        auto *monitor = new Monitor(Kind(i-1), this);
-        panes[i] = monitor;
-        monitor->toggle = [this,i] { selectMode(mode == i+2 ? overview : i+2); };
+    const QStringList labels = {"WAVEFORM", "VECTORSCOPE", "RGB PARADE"};
+    const QStringList units = {"IRE · 700 mV", "Cb / Cr · 75%", "R G B · %"};
+    for (int i=0; i<3; ++i) {
+        const auto id = QString::number(i);
+        auto *button = new QPushButton(labels[i],parent);
+        button->setProperty("cls",QStringLiteral("measMath"));
+        button->setObjectName("videoMonitor"+id);
+        button->setCheckable(true);
+        controls->addWidget(button);
+        auto *dialog = new InstrumentDialog(labels[i]+"   ·   "+units[i],"videoPlot"+id,parent);
+        windows[i] = dialog;
+        dialog->setMinimumSize(348,216);
+        dialog->layout()->setContentsMargins(6,6,6,6);
+        dialog->layout()->setSpacing(4);
+        dialog->contentLayout()->setContentsMargins(3,3,3,3);
+        dialog->setAttribute(Qt::WA_DontShowOnScreen,parent->window()->testAttribute(Qt::WA_DontShowOnScreen));
+        plots[i] = new Monitor(Kind(i),dialog);
+        dialog->contentLayout()->addWidget(plots[i]);
+        connect(dialog,&QDialog::finished,button,[button] { button->setChecked(false); });
+        connect(button,&QPushButton::toggled,dialog,[dialog,parent,i](bool on) {
+            if (!on) { dialog->hide(); return; }
+            if (!dialog->testAttribute(Qt::WA_Moved)) {
+                // Place monitors over the instrument controls, clear of the picture.
+                const QRect bounds = parent->window()->frameGeometry();
+                const int slot = (bounds.height()-56)/3;
+                dialog->resize(qBound(360,bounds.width()/4,520),qBound(216,slot-6,410));
+                const QRect screen = parent->screen()->availableGeometry();
+                int x = bounds.right()-dialog->width()-10;
+                int y = bounds.top()+42+i*slot;
+                dialog->move(qBound(screen.left(),x,qMax(screen.left(),screen.right()-dialog->width())),
+                             qBound(screen.top(),y,qMax(screen.top(),screen.bottom()-dialog->height())));
+            }
+            dialog->show();
+            dialog->raise();
+        });
     }
 }
 
 void VideoLab::setFrame(const composite::Picture &frame, const QImage &display)
 {
-    for (int i=1; i<=3; ++i)
-        static_cast<Monitor *>(panes[i])->setFrame(frame, display);
+    for (auto *plot : plots) static_cast<Monitor *>(plot)->setFrame(frame, display);
 }
 
-void VideoLab::setMode(int index)
+void VideoLab::closeAll()
 {
-    if (index < 2) overview = index;
-    mode = index;
-    arrange();
-}
-
-void VideoLab::resizeEvent(QResizeEvent *) { arrange(); }
-
-void VideoLab::arrange()
-{
-    const int gap = 6;
-    const int left = mode == 1 ? (width()-gap)/2 : qRound(width()*.65);
-    const int top = (height()-gap)/2;
-    for (int i=0; i<4; ++i) {
-        auto *pane = panes[i];
-        pane->setVisible(mode < 2 || i == mode-2);
-        if (mode >= 2) pane->setGeometry(rect());
-        else if (mode == 1) {
-            const int x = (i%2)*(left+gap), y = (i/2)*(top+gap);
-            pane->setGeometry(x,y,x ? width()-x : left,y ? height()-y : top);
-        } else if (!i) pane->setGeometry(0,0,left,height());
-        else {
-            const int y = (i-1)*(height()+gap)/3;
-            pane->setGeometry(left+gap,y,width()-left-gap,i*(height()+gap)/3-gap-y);
-        }
-    }
+    for (auto *dialog : windows)
+        if (!dialog->isHidden()) dialog->reject();
 }

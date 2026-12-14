@@ -1077,7 +1077,7 @@
   "Verbind de oscilloscoop voor CH1 of CH2.": "Connect the oscilloscope to use CH1 or CH2.",
   "Kies een actief kanaal met ruwe samples.": "Select an active channel with raw samples.",
   "Geen stabiele videosync. Controleer standaard, ingang en opnameduur.": "No stable video sync. Check format, input and record length.",
-  "Klik om te vergroten of terug te keren.": "Click to enlarge or return.",
+  "Toon of verberg de golfvorm van de gekozen beeldlijn.": "Show or hide the waveform for the selected line.",
   "Geen storing": "Clean signal",
   "Reflectie": "Echo",
   "Brom": "Hum",

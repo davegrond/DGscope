@@ -19,6 +19,8 @@
 #include <QFileInfo>
 #include <QLabel>
 #include <QPushButton>
+#include <QDialog>
+#include <QPainter>
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QStatusBar>
@@ -183,7 +185,7 @@ int main(int argc, char **argv)
     const QCommandLineOption heightOption({QStringLiteral("H"), QStringLiteral("height")},
                                           QStringLiteral("Window height in pixels."),
                                           QStringLiteral("px"), QStringLiteral("960"));
-    const QCommandLineOption labOption(QStringLiteral("lab"), QStringLiteral("Video layout"), QStringLiteral("mode"), "0");
+    const QCommandLineOption labOption(QStringLiteral("monitors"));
     const QCommandLineOption videoOption(QStringLiteral("video"));
     const QCommandLineOption ntscOption(QStringLiteral("ntsc"));
     const QCommandLineOption spectrumOption({QStringLiteral("spectrum")},
@@ -414,8 +416,10 @@ int main(int argc, char **argv)
             if (!status->text().contains("LOCK")) return 3;
         } else if (parser.isSet(ntscOption))
             window.findChild<QComboBox *>(QStringLiteral("videoFormat"))->setCurrentIndex(2);
-        if (auto *button = window.findChild<QPushButton *>("videoMode"+parser.value(labOption)))
-            button->click();
+        if (parser.isSet(labOption)) {
+            for (int i=0; i<3; ++i)
+                window.findChild<QPushButton *>("videoMonitor"+QString::number(i))->click();
+        }
         waitMs(200);
     }
     const QString file = parser.value(out);
@@ -431,7 +435,19 @@ int main(int argc, char **argv)
         };
         capture = bounds(time).united(bounds(trigger)).adjusted(-6, -4, 6, 4);
     }
-    const QImage image = window.grab(capture).toImage();
+    QImage image = window.grab(capture).toImage();
+    // QWidget::grab excludes the floating windows. Include their actual renders.
+    if (parser.isSet(videoOption) && parser.isSet(labOption)) {
+        QPainter painter(&image);
+        for (int i=0; i<3; ++i) {
+            auto *plot = window.findChild<QDialog *>("videoPlot"+QString::number(i));
+            if (!plot || !plot->isVisible()) return 4;
+            // The off-screen host can have a negative desktop origin or a
+            // smaller work area than the requested screenshot.
+            const int slot = (window.height()-56)/3;
+            painter.drawPixmap(window.width()-plot->width()-11,42+i*slot,plot->grab());
+        }
+    }
     if (!image.save(file, "PNG")) {
         std::fprintf(stderr, "appshot: cannot write %s\n", qPrintable(file));
         return 2;

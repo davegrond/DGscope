@@ -2012,12 +2012,19 @@ void checkVirtualMeterLink()
         QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
     require(status->text().contains("CH1") && status->text().contains("576/576"),
             "switching a live virtual probe to PAL sends a whole PM5544 through the pump");
-    for (int i : {1,2,3,4,5,0}) {
-        auto *mode = window.findChild<QPushButton *>("videoMode"+QString::number(i));
-        require(mode, "video lab mode is present");
-        mode->click();
-        require(mode->isChecked() && status->text().contains("576/576"),
-                "changing video layout preserves the captured frame");
+    for (int i=0; i<3; ++i) {
+        auto *button = window.findChild<QPushButton *>("videoMonitor"+QString::number(i));
+        require(button && !button->isChecked(), "video monitors start closed");
+        button->click();
+    }
+    for (int i=0; i<3; ++i) {
+        auto *button = window.findChild<QPushButton *>("videoMonitor"+QString::number(i));
+        auto *plot = window.findChild<QDialog *>("videoPlot"+QString::number(i));
+        require(plot && !plot->isHidden() && button->isChecked(), "video monitors open independently");
+        if (i == 1) button->click();
+        else plot->reject();
+        require(plot->isHidden() && !button->isChecked() && status->text().contains("576/576"),
+                "closing a floating monitor preserves the captured frame");
     }
     dialog->findChild<QPushButton *>("virtualCh1Sine")->click();
 

@@ -1,19 +1,18 @@
 #pragma once
 #include "core/composite.h"
-#include <QWidget>
-#include <functional>
+#include <QObject>
 
-// The picture and its line inspector stay together in every layout.
-class VideoLab final : public QWidget {
+class QWidget;
+class QHBoxLayout;
+class QDialog;
+
+// Floating monitors share the last capture without resizing the picture.
+class VideoLab final : public QObject {
 public:
-    explicit VideoLab(QWidget *picture, QWidget *parent);
+    VideoLab(QHBoxLayout *controls, QWidget *parent);
     void setFrame(const composite::Picture &frame, const QImage &display);
-    void setMode(int index);
-    std::function<void(int)> selectMode;
-protected:
-    void resizeEvent(QResizeEvent *) override;
+    void closeAll();
 private:
-    void arrange();
-    QWidget *panes[4];
-    int mode = 0, overview = 0;
+    QDialog *windows[3];
+    QWidget *plots[3];
 };

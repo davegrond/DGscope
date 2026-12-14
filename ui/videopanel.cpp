@@ -1,6 +1,5 @@
 #include "videopanel.h"
 #include "videolab.h"
-#include <QButtonGroup>
 #include "theme.h"
 
 #include <QBuffer>
@@ -27,7 +26,8 @@ public:
     QVector<float> samples;
     double rate = 0, zoom = 1, aspect = 4./3.;
     int row = 0;
-    bool showLine = true;
+    bool showLine = false;
+    int pictureHeight() const { return height() - (showLine ? qMin(106,height()/4) : 0); }
     QPoint pan, anchor;
     QRectF imageRect;
     std::function<void(int)> select;
@@ -42,7 +42,7 @@ public:
         QPainter p(this);
         p.fillRect(rect(), QColor("#05080c"));
         if (picture.isNull()) return;
-        const int area = height() - (showLine ? qMin(145, height()/4) : 0);
+        const int area = pictureHeight();
         const double h = qMin(double(area), width()/aspect)*zoom;
         const double w = h*aspect;
         const int dx = qMax(0, int((w-width())/2)), dy = qMax(0, int((h-area)/2));
@@ -97,7 +97,7 @@ public:
     void mousePressEvent(QMouseEvent *e) override {
         anchor = e->pos()-pan;
         if (!picture.isNull() && e->button()==Qt::LeftButton && select && imageRect.contains(e->pos()) &&
-            e->pos().y() < height()-qMin(145,height()/4))
+            e->pos().y() < pictureHeight())
             select(int((e->pos().y()-imageRect.top())*picture.height()/imageRect.height()));
     }
     void mouseMoveEvent(QMouseEvent *e) override {
@@ -152,23 +152,14 @@ VideoPanel::VideoPanel(QWidget *parent) : QWidget(parent)
     auto *statusRow = new QHBoxLayout;
     statusRow->addWidget(notice,1);
     layout->addLayout(statusRow);
-    auto *modes = new QButtonGroup(this);
-    const QStringList labels = {"LAB","2×2","PICTURE","WAVE","VECTOR","RGB"};
-    for (int i=0; i<labels.size(); ++i) {
-        auto *b = new QPushButton(labels[i],this);
-        b->setProperty("cls",QStringLiteral("measMath"));
-        b->setCheckable(true);
-        b->setChecked(!i);
-        b->setObjectName("videoMode"+QString::number(i));
-        modes->addButton(b,i);
-        statusRow->addWidget(b);
-    }
+    lab = new VideoLab(statusRow,this);
     canvas = new VideoCanvas(this);
     canvas->setToolTip(tr("Klik op een lijn. Zoom met het wiel, sleep om te verschuiven. Dubbelklik voor volledig scherm."));
-    lab = new VideoLab(canvas,this);
-    lab->selectMode = [modes](int index) { modes->button(index)->click(); };
-    connect(modes,&QButtonGroup::idClicked,lab,&VideoLab::setMode);
-    layout->addWidget(lab,1);
+    layout->addWidget(canvas,1);
+    auto *lineButton = new QPushButton(tr("Beeldlijn"),this);
+    lineButton->setObjectName("videoLine");
+    lineButton->setCheckable(true);
+    lineButton->setToolTip(tr("Toon of verberg de golfvorm van de gekozen beeldlijn."));
     auto *controls = new QHBoxLayout;
     layout->addLayout(controls);
     const auto slider = [this,controls](const QString &text,int min,int max,int value) {
@@ -180,7 +171,17 @@ VideoPanel::VideoPanel(QWidget *parent) : QWidget(parent)
         controls->addWidget(s,1);
         return s;
     };
-    line = slider(tr("Beeldlijn"),1,576,215);
+    controls->addWidget(lineButton);
+    line = new QSlider(Qt::Horizontal,this);
+    line->setAccessibleName(tr("Beeldlijn"));
+    line->setRange(1,576);
+    line->setValue(215);
+    controls->addWidget(line,1);
+    connect(lineButton,&QPushButton::toggled,this,[this](bool on) {
+        canvas->showLine = on;
+        canvas->update();
+    });
+    connect(line,&QSlider::sliderPressed,this,[lineButton] { lineButton->setChecked(true); });
     auto *number = new QLabel("215",this);
     number->setMinimumWidth(30);
     controls->addWidget(number);
@@ -260,7 +261,10 @@ VideoPanel::VideoPanel(QWidget *parent) : QWidget(parent)
         canvas->samples = stack.picture().lines.value(value-1);
         canvas->update();
     });
-    canvas->select = [this](int y) { line->setValue(y+1); };
+    canvas->select = [this,lineButton](int y) {
+        lineButton->setChecked(true);
+        line->setValue(y+1);
+    };
     canvas->expand = [this] { full(); };
     connect(ratio,&QComboBox::currentIndexChanged,this,[this](int i) {
         canvas->aspect = i ? 16./9. : 4./3.;
@@ -325,6 +329,7 @@ void VideoPanel::full()
 
 void VideoPanel::hideEvent(QHideEvent *event)
 {
+    lab->closeAll();
     if (capturing) cancel();
     QWidget::hideEvent(event);
 }

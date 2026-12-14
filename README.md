@@ -121,7 +121,7 @@ The converter supports JPEG, PNG and BMP. See the [original OpenOSC Image Conver
 
 ### Video Analysis Lab
 
-**LAB** keeps the picture and selected line on the left with three instruments on the right. Choose **2×2** for equal panels or select **PICTURE**, **WAVE**, **VECTOR** or **RGB** to focus on one view. Click a monitor to enlarge it and click again to return.
+VIDEO opens with the full display area available for the picture. Click the image to inspect a line and press **Line** to hide the waveform again. **WAVEFORM**, **VECTORSCOPE** and **RGB PARADE** each toggle a separate floating window. Open one or all three, drag their title bars or resize them from the corner. The picture keeps its size. Closing VIDEO also closes its monitors.
 
 | Instrument | What to look for |
 | --- | --- |
@@ -140,11 +140,11 @@ In **TEST**, add an echo, mains hum, colour loss or weak horizontal sync. Adjust
 
 Both screenshots below use the ordinary virtual scope acquisition path. The decoder reconstructs the picture from digitized voltage samples alone.
 
-**CH1 · PAL 576i** — 576 active lines from two fields. The dashed marker selects the line plotted below the colour bars.
+**CH1 · PAL 576i** — 576 active lines from two fields. The default view gives the picture the full display area.
 
 [![PAL measurement on CH1 with the Philips PM5544 and its composite line waveform](docs/beta/video-pal.png)](docs/beta/video-pal.png)
 
-**CH2 · NTSC 480i** — the same card with 480 active lines in the 2×2 layout.
+**CH2 · NTSC 480i** — the same card with 480 active lines, the selected line and three floating monitors.
 
 [![NTSC measurement on CH2 with the Philips PM5544 and selected line](docs/beta/video-ntsc.png)](docs/beta/video-ntsc.png)
 
