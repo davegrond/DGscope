@@ -451,9 +451,11 @@ QLabel#topbarLabel {
 QWidget#topbar { background: transparent; border: 0; }
 QFrame#toolbarSeparator { background: #4b5a64; border: 0; }
 QLabel#scopeBrand {
+    background: transparent;
+    border: none;
     color: #eef8ff;
     font-weight: bold;
-    font-size: 20px;
+    font-size: 24px;
 }
 QWidget#topbar QPushButton {
     background: %KEY%;
@@ -867,10 +869,11 @@ QLabel#stateChip {
     font-weight: 700;
     min-width: 92px;
 }
+/* Preserve the green acquisition status across palettes, including Night. */
 QLabel#stateChip[cls="ok"] {
-    background: #0e2a1a;
-    border-color: #1c5c38;
-    color: #86efac;
+    background: rgb(14,42,26);
+    border-color: rgb(28,92,56);
+    color: rgb(134,239,172);
 }
 QLabel#stateChip[cls="stop"] {
     background: #2a0e12;

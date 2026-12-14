@@ -85,25 +85,4 @@ protected:
     }
 };
 
-class Badge final : public QLabel {
-public:
-    using QLabel::QLabel;
-protected:
-    void paintEvent(QPaintEvent *) override {
-        QPainter p(this);
-        p.setRenderHint(QPainter::Antialiasing);
-        const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
-        QLinearGradient metal(0, 0, 0, height());
-        metal.setColorAt(0, QColor("#fbfdff"));
-        metal.setColorAt(0.47, QColor("#bdcbd3"));
-        metal.setColorAt(0.52, QColor("#91a3ae"));
-        metal.setColorAt(1, QColor("#dce6ec"));
-        p.setPen(QPen(metal, 1));
-        p.setBrush(QColor("#16222c"));
-        p.drawRoundedRect(r, 5, 5);
-        p.setPen(QPen(metal, 1));
-        p.drawText(rect(), Qt::AlignCenter, text());
-    }
-};
-
 } // namespace panel

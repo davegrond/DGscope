@@ -564,8 +564,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_chip->setObjectName(QStringLiteral("stateChip"));
     m_chip->setAlignment(Qt::AlignCenter);
     setChipState(QStringLiteral("stop"), tr("OFFLINE"));
-    auto *brand = new panel::Badge(QLatin1String(DGSCOPE_APP_NAME), topbar);
-    brand->setMargin(5);
+    auto *brand = new QLabel(QLatin1String(DGSCOPE_APP_NAME), topbar);
     brand->setObjectName(QStringLiteral("scopeBrand"));
     brand->installEventFilter(this);
     tlay->addWidget(brand);
