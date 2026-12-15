@@ -1,5 +1,13 @@
 # Changelog
 
+## DGscope 2.7 – 2026-12-15
+
+DGscope 2.7 refreshes all 84 desktop Toolset pages to make circuits, inputs and results easier to read.
+
+- **Find a tool by its symbol.** Colour-coded electronics icons distinguish tool families while all 84 keys fit on one screen at 1600 × 900.
+- **Read the circuit alongside the calculation.** Larger schematics use a subtle dot grid, contrasting connections and clearer component labels. The 555 timer diagrams now show pin names inside the IC.
+- **Check values at a glance.** Separate panels group inputs, formulas and results. The colour-code reference and interactive resistor share the same band positions, and copper traces and wires have a shaded finish.
+
 ## DGscope 2.6 – 2026-12-15
 
 DGscope 2.6 gives the Toolset menu one extra pixel of vertical space between its keys. All 84 tools still fit in one grid without a scrollbar.
