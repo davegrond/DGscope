@@ -93,8 +93,6 @@ void ToolSchematicPainter::drawResistors()
     text(235, 112, QStringLiteral("R₂"), ink, 13);
     text(172, 208, QCoreApplication::translate("Toolset", "Serie"), accent, 14);
 
-    softLine(Pt(315, 60), Pt(315, 360));
-
     terminal(Pt(340, 200));
     wire({Pt(340, 200), Pt(390, 200)});
     dot(Pt(390, 200));
@@ -303,27 +301,93 @@ void ToolSchematicPainter::drawTransistor()
     text(326, 288, QStringLiteral("NPN"), accent, 11);
 }
 
-void ToolSchematicPainter::drawComponentCode()
+void ToolSchematicPainter::drawCapacitorCode()
 {
-    text(130, 70, QCoreApplication::translate("Toolset", "Condensator"), accent, 14);
-    wire({Pt(130, 130), Pt(130, 197)});
-    capacitor(Pt(130, 200), true);
-    wire({Pt(130, 203), Pt(130, 280)});
-    text(210, 160, QStringLiteral("104"), ink, 18);
-    text(130, 330, QStringLiteral("100 nF"), amber, 15);
-    softLine(Pt(285, 60), Pt(285, 360));
-    text(415, 70, QCoreApplication::translate("Toolset", "SMD-weerstand"), accent, 14);
-    QLinearGradient shade(0, 165, 0, 235);
+    text(280, 62, QCoreApplication::translate("Toolset", "Condensator"), accent, 18);
+    wire({Pt(250, 95), Pt(250, 200)});
+    p.setPen(QPen(ink, 3.4, Qt::SolidLine, Qt::FlatCap));
+    p.drawLine(QPointF(205, 203), QPointF(295, 203));
+    p.drawLine(QPointF(205, 217), QPointF(295, 217));
+    wire({Pt(250, 220), Pt(250, 325)});
+    text(370, 210, QStringLiteral("104"), ink, 26);
+    text(250, 360, QStringLiteral("100 nF"), amber, 20);
+}
+
+void ToolSchematicPainter::drawSmdCode()
+{
+    text(280, 62, QCoreApplication::translate("Toolset", "SMD-weerstand"), accent, 18);
+    QLinearGradient shade(0, 135, 0, 265);
     shade.setColorAt(0, body.lighter(125));
     shade.setColorAt(1, body.darker(115));
-    p.setPen(QPen(ink, 2.0));
+    p.setPen(QPen(ink, 2.4));
     p.setBrush(shade);
-    p.drawRoundedRect(QRectF(325, 165, 180, 70), 6, 6);
+    p.drawRoundedRect(QRectF(110, 135, 340, 130), 10, 10);
     p.setPen(Qt::NoPen);
     p.setBrush(ink);
-    p.drawRect(QRectF(325, 165, 24, 70));
-    p.drawRect(QRectF(481, 165, 24, 70));
+    p.drawRect(QRectF(110, 135, 44, 130));
+    p.drawRect(QRectF(406, 135, 44, 130));
     p.setBrush(Qt::NoBrush);
-    text(415, 200, QStringLiteral("472"), ink, 18);
-    text(415, 320, QStringLiteral("4.7 kΩ"), amber, 15);
+    text(280, 200, QStringLiteral("472"), ink, 30);
+    text(280, 340, QStringLiteral("4.7 kΩ"), amber, 22);
+}
+
+void ToolSchematicPainter::drawColourCode()
+{
+    const QColor black(QStringLiteral("#151519"));
+    const QColor red(QStringLiteral("#ed3131"));
+    const QColor yellow(QStringLiteral("#ffda24"));
+    const QColor violet(QStringLiteral("#963ac5"));
+    const QColor gold(QStringLiteral("#d8ad47"));
+
+    auto column = [&](qreal cx, const QString &caption, const QList<QColor> &bands,
+                      const QStringList &roles) {
+        text(cx, 96, caption, accent, 13);
+        p.setPen(pen);
+        p.setBrush(Qt::NoBrush);
+        p.drawLine(Pt(cx - 126, 206), Pt(cx - 96, 206));
+        p.drawLine(Pt(cx + 96, 206), Pt(cx + 126, 206));
+        QPainterPath outline;
+        outline.addRoundedRect(QRectF(cx - 96, 168, 192, 76), 16, 16);
+        QLinearGradient shade(0, 168, 0, 244);
+        shade.setColorAt(0, body.lighter(130));
+        shade.setColorAt(0.55, body);
+        shade.setColorAt(1, body.darker(125));
+        p.setPen(QPen(ink, 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(shade);
+        p.drawPath(outline);
+        const qreal xs4[] = {cx - 68, cx - 30, cx + 8, cx + 64};
+        const qreal xs5[] = {cx - 68, cx - 41, cx - 14, cx + 14, cx + 66};
+        for (int i = 0; i < bands.size(); ++i) {
+            const qreal x = bands.size() == 4 ? xs4[i] : xs5[i];
+            const qreal width = bands.size() == 4 ? 13.0 : 11.0;
+            p.save();
+            p.setClipPath(outline);
+            p.setPen(Qt::NoPen);
+            p.setBrush(bands[i]);
+            p.drawRect(QRectF(x - width / 2.0, 168, width, 76));
+            p.restore();
+        }
+        p.setPen(QPen(ink, 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(outline);
+        for (int i = 0; i < bands.size(); ++i) {
+            const qreal x = bands.size() == 4 ? xs4[i] : xs5[i];
+            text(x, 272, roles[i], dim, 10, false);
+        }
+    };
+
+    column(140, QCoreApplication::translate("Toolset", "4 banden"),
+           {yellow, violet, red, gold},
+           {QStringLiteral("1"), QStringLiteral("2"), QStringLiteral("×"), QStringLiteral("±")});
+    column(420, QCoreApplication::translate("Toolset", "5 banden"),
+           {yellow, violet, black, red, gold},
+           {QStringLiteral("1"), QStringLiteral("2"), QStringLiteral("3"),
+            QStringLiteral("×"), QStringLiteral("±")});
+    QFont legend = theme::monoFont();
+    legend.setPixelSize(11);
+    p.setFont(legend);
+    p.setPen(dim);
+    p.drawText(QRectF(0, 331, 560, 22), Qt::AlignCenter,
+               QCoreApplication::translate("Toolset",
+                   "1 · 2 · 3 = cijfer    × = factor    ± = tolerantie"));
 }

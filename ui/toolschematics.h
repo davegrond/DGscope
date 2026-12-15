@@ -17,7 +17,7 @@
 // so a drawing fills its quarter-panel without looking stretched.
 enum class ToolDiagramKind {
     Ohm, Divider, LedResistor, RcFilter, Resistors, Lm317, Astable555, Monostable555,
-    Zener, Regulator78xx, Transistor, ComponentCode, ESeries, Reactance, Transformer,
+    Zener, Regulator78xx, Transistor, CapacitorCode, SmdCode, ColourCode, ESeries, Reactance, Transformer,
     Antenna, Decibel, Battery, LedsSeries, Wheatstone, Opamp, TraceWidth, CableLoss,
     Kirchhoff, Capacitor, Inductor, TransformerVa, LedHv, ChargeHv, Transformerless,
     Flipflop, Tl431, CurrentLimit, TransistorRegulator, CurrentMirror, BatteryCharger,
@@ -38,9 +38,13 @@ public:
         setAttribute(Qt::WA_TransparentForMouseEvents, true);
     }
 
+    QSize sizeHint() const override { return QSize(420, 315); }
+    QSize minimumSizeHint() const override { return QSize(280, 210); }
+
     ToolDiagramKind kind() const { return m_kind; }
     void setSegments(int mask) { if (m_segments != mask) { m_segments = mask; update(); } }
     int segments() const { return m_segments; }
+    void setKind(ToolDiagramKind kind) { if (m_kind != kind) { m_kind = kind; update(); } }
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -103,7 +107,9 @@ private:
     void drawZener();
     void drawRegulator78xx();
     void drawTransistor();
-    void drawComponentCode();
+    void drawCapacitorCode();
+    void drawSmdCode();
+    void drawColourCode();
     void drawESeries();
     void drawReactance();
     void drawTransformer();

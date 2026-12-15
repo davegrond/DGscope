@@ -111,8 +111,8 @@ Block block(const QString &title)
     b.frame = new QFrame;
     b.frame->setProperty("toolBlock", true);
     b.layout = new QVBoxLayout(b.frame);
-    b.layout->setContentsMargins(10, 8, 10, 10);
-    b.layout->setSpacing(6);
+    b.layout->setContentsMargins(8, 4, 8, 6);
+    b.layout->setSpacing(4);
     auto *head = new QLabel(title);
     head->setProperty("blockTitle", true);
     head->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
@@ -123,17 +123,38 @@ Block block(const QString &title)
 void placeBlocks(QWidget *page, const Block &topLeft, const Block &topRight,
                  const Block &bottomLeft, const Block &bottomRight)
 {
-    auto *grid = new QGridLayout(page);
+    auto *outer = new QVBoxLayout(page);
+    outer->setContentsMargins(0, 0, 0, 0);
+    outer->setSpacing(0);
+    auto *host = new QWidget;
+    host->setObjectName(QStringLiteral("toolContent"));
+    host->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    auto *grid = new QGridLayout(host);
     grid->setContentsMargins(0, 0, 0, 0);
-    grid->setSpacing(8);
+    grid->setSpacing(6);
     grid->addWidget(topLeft.frame, 0, 0);
-    grid->addWidget(topRight.frame, 0, 1);
     grid->addWidget(bottomLeft.frame, 1, 0);
-    grid->addWidget(bottomRight.frame, 1, 1);
+    const int leftHeight = topLeft.frame->sizeHint().height();
+    const int rightHeight = topRight.frame->sizeHint().height()
+                          + bottomRight.frame->sizeHint().height();
+    if (rightHeight <= leftHeight) {
+        auto *rightCell = new QWidget;
+        auto *rightLayout = new QVBoxLayout(rightCell);
+        rightLayout->setContentsMargins(0, 0, 0, 0);
+        rightLayout->setSpacing(0);
+        rightLayout->addWidget(topRight.frame);
+        rightLayout->addWidget(bottomRight.frame);
+        rightLayout->addStretch(1);
+        grid->addWidget(rightCell, 0, 1);
+    } else {
+        grid->addWidget(topRight.frame, 0, 1);
+        grid->addWidget(bottomRight.frame, 1, 1);
+    }
     grid->setColumnStretch(0, 3);
     grid->setColumnStretch(1, 2);
-    grid->setRowStretch(0, 3);
-    grid->setRowStretch(1, 2);
+    outer->addStretch(1);
+    outer->addWidget(host);
+    outer->addStretch(1);
 }
 
 Block schemaBlock(ToolDiagramKind kind)
@@ -184,7 +205,7 @@ public:
 QWidget *decoder()
 {
     auto *page = new QWidget;
-    Block schema = schemaBlock(ToolDiagramKind::ComponentCode);
+    Block schema = schemaBlock(ToolDiagramKind::ColourCode);
     Block bodyBlock = block(tr("Weerstand"));
     auto *body = new Resistor;
     body->setMinimumHeight(110);
@@ -390,7 +411,9 @@ QWidget *calculator(const Calculator &spec, ToolDiagramKind diagram)
 QWidget *componentcode()
 {
     auto *page = new QWidget;
-    Block schema = schemaBlock(ToolDiagramKind::ComponentCode);
+    Block schema = block(tr("Schema"));
+    auto *sketch = new ToolDiagram(ToolDiagramKind::CapacitorCode);
+    schema.layout->addWidget(sketch, 1);
     Block input = block(tr("Invoer"));
     auto *mode = new QComboBox;
     mode->setObjectName("codeMode");
@@ -405,10 +428,11 @@ QWidget *componentcode()
     input.layout->addStretch(1);
 
     Block info = block(tr("Formule"));
-    info.layout->addWidget(formulaLabel(tr("104 → 100 nF      ·      472 → 4.7 kΩ")));
+    auto *formula = formulaLabel(QStringLiteral("104 → 100 nF"));
     auto *hint = noteLabel();
     hint->setProperty("toolHelp", true);
-    hint->setText(tr("Cijfercode: twee cijfers en een factor. SMD: drie of vier cijfers, of R als decimaalteken."));
+    hint->setText(tr("Cijfercode: twee cijfers en een factor, bijvoorbeeld 104 of 103K."));
+    info.layout->addWidget(formula);
     info.layout->addWidget(hint);
     info.layout->addStretch(1);
 
@@ -423,10 +447,15 @@ QWidget *componentcode()
     result.layout->addStretch(1);
     placeBlocks(page, schema, input, info, result);
     auto refresh = [=] {
+        const bool smd = mode->currentIndex() == 1;
+        sketch->setKind(smd ? ToolDiagramKind::SmdCode : ToolDiagramKind::CapacitorCode);
+        formula->setText(smd ? QStringLiteral("472 → 4.7 kΩ") : QStringLiteral("104 → 100 nF"));
+        hint->setText(smd ? tr("SMD: drie of vier cijfers, of R als decimaalteken.")
+                          : tr("Cijfercode: twee cijfers en een factor, bijvoorbeeld 104 of 103K."));
         const QString code = edit->text().trimmed().toUpper();
         QString text = QStringLiteral("—");
         QString note;
-        if (mode->currentIndex() == 0) {
+        if (!smd) {
             static const QRegularExpression pattern(QStringLiteral("^(\\d{2})(\\d)([A-Z]?)$"));
             const auto match = pattern.match(code);
             if (match.hasMatch()) {
@@ -487,6 +516,9 @@ QWidget *componentcode()
         detail->setText(note);
     };
     QObject::connect(edit, &QLineEdit::textChanged, page, refresh);
+    QObject::connect(mode, &QComboBox::currentIndexChanged, page, [=](int index) {
+        edit->setText(index == 1 ? QStringLiteral("472") : QStringLiteral("104"));
+    });
     QObject::connect(mode, &QComboBox::currentTextChanged, page, refresh);
     refresh();
     return page;
@@ -1056,7 +1088,7 @@ QWidget *makeToolset(QWidget *parent, std::function<void()> closePage)
     toolPage->setObjectName("toolView");
     auto *toolLayout = new QVBoxLayout(toolPage);
     toolLayout->setContentsMargins(0, 0, 0, 0);
-    toolLayout->setSpacing(8);
+    toolLayout->setSpacing(6);
     auto *backRow = new QHBoxLayout;
     backRow->setSpacing(10);
     auto *back = new QPushButton(tr("Terug naar menu"));
@@ -1071,15 +1103,26 @@ QWidget *makeToolset(QWidget *parent, std::function<void()> closePage)
     toolLayout->addLayout(backRow);
     auto *contentCard = new QFrame;
     contentCard->setProperty("instrumentCard", true);
+    contentCard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     auto *contentLayout = new QVBoxLayout(contentCard);
     contentLayout->setContentsMargins(kInstrumentMargins);
     contentLayout->setSpacing(kInstrumentSpacing);
     auto *pages = new QStackedWidget;
     pages->setObjectName("toolPages");
     contentLayout->addWidget(pages);
-    toolLayout->addWidget(contentCard, 1);
+    toolLayout->addWidget(contentCard, 0);
+    toolLayout->addStretch(1);
     viewStack->addWidget(toolPage);
     QObject::connect(back, &QPushButton::clicked, viewStack, [=] { viewStack->setCurrentWidget(menuPage); });
+    auto fitCurrentPage = [=] {
+        QWidget *current = pages->currentWidget();
+        if (!current)
+            return;
+        const int height = qBound(240, current->sizeHint().height(), 680);
+        pages->setFixedHeight(height);
+    };
+    QObject::connect(pages, &QStackedWidget::currentChanged, page,
+                     [=](int) { fitCurrentPage(); });
 
     auto makeKey = [=](const QString &name, int i) {
         auto *key = new QPushButton(name);
@@ -1519,5 +1562,6 @@ QWidget *makeToolset(QWidget *parent, std::function<void()> closePage)
     add(tr("Koellichaam"), calculator(more[25], ToolDiagramKind::Heatsink));
     for (int i = 0; i < 6; ++i)
         keys->setColumnStretch(i,1);
+    fitCurrentPage();
     return page;
 }

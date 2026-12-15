@@ -33,7 +33,9 @@ void ToolSchematicPainter::paint(ToolDiagramKind kind, int segments)
     case ToolDiagramKind::Zener: drawZener(); break;
     case ToolDiagramKind::Regulator78xx: drawRegulator78xx(); break;
     case ToolDiagramKind::Transistor: drawTransistor(); break;
-    case ToolDiagramKind::ComponentCode: drawComponentCode(); break;
+    case ToolDiagramKind::CapacitorCode: drawCapacitorCode(); break;
+    case ToolDiagramKind::SmdCode: drawSmdCode(); break;
+    case ToolDiagramKind::ColourCode: drawColourCode(); break;
     case ToolDiagramKind::ESeries: drawESeries(); break;
     case ToolDiagramKind::Reactance: drawReactance(); break;
     case ToolDiagramKind::Transformer: drawTransformer(); break;

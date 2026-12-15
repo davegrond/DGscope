@@ -167,6 +167,8 @@ app-shot: $(APPSHOT_TARGET)
 	./$(APPSHOT_TARGET) --out docs/beta/nl/theme-navy.png --lang nl --theme navy
 	./$(APPSHOT_TARGET) --out docs/beta/theme-dark-mode.png --lang en --theme darkmode
 	./$(APPSHOT_TARGET) --out docs/beta/nl/theme-dark-mode.png --lang nl --theme darkmode
+	./$(APPSHOT_TARGET) --out docs/beta/toolset-menu.png --lang en --theme night --toolset menu
+	./$(APPSHOT_TARGET) --out docs/beta/nl/toolset-menu.png --lang nl --theme night --toolset menu
 	./$(APPSHOT_TARGET) --out docs/beta/toolset-colour-code.png --lang en --theme night --toolset 0
 	./$(APPSHOT_TARGET) --out docs/beta/nl/toolset-colour-code.png --lang nl --theme night --toolset 0
 

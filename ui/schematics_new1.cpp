@@ -19,8 +19,6 @@ void ToolSchematicPainter::drawKirchhoff()
     text(142, 248, QStringLiteral("I"), amber, 12);
     text(145, 350, QStringLiteral("KVL"), accent, 13);
 
-    softLine(Pt(280, 70), Pt(280, 360));
-
     terminal(Pt(410, 55));
     wire({Pt(410, 55), Pt(410, 130)});
     dot(Pt(410, 130));

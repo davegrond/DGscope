@@ -33,8 +33,6 @@ void ToolSchematicPainter::drawReactance()
     text(190, 92, QStringLiteral("C"), ink, 14);
     text(190, 360, QStringLiteral("Xc"), amber, 14);
 
-    softLine(Pt(280, 70), Pt(280, 360));
-
     acSource(Pt(340, 220));
     wire({Pt(340, 130), Pt(340, 186)});
     wire({Pt(340, 254), Pt(340, 320), Pt(495, 320), Pt(495, 130), Pt(469, 130)});

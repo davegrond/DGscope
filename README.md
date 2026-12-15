@@ -4,7 +4,7 @@
 
 Connect your OpenOSC-equipped scopemeter over USB and work on a larger screen. DGscope puts the controls where you would expect them on a bench oscilloscope, with dedicated channel, timebase and trigger controls next to the waveform. The desktop app supports **English and Dutch**. Use the flag button in the toolbar to switch languages.
 
-**[DGscope 2.3 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/2.3-windows/DGscope-2.3-windows-x64.exe)** · [Release notes](https://github.com/davegrond/DGscope/releases)
+**[DGscope 2.4 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/2.4-windows/DGscope-2.4-windows-x64.exe)** · [Release notes](https://github.com/davegrond/DGscope/releases)
 
 ![Oscilloscope with automatic time and voltage markers, a waveform overview and physical-style controls](docs/beta/oscilloscope.png)
 
@@ -28,13 +28,21 @@ The scope, overview and analysis plots share a recessed display. The channel, ti
   right after the clock frequency. It updates every half second.
 - **Connection check.** On the system page, **Check connection** verifies the selected port, IDN, firmware, mode, 200 MHz clock and live frames with read-only queries. It reuses an online link or opens the selected port; the result can be copied from the dialog.
 
+## Toolset
+
+The **Toolset** is a bench-side collection of 54 calculators. Its menu shows every tool as a key in one grid.
+
+[![Toolset menu with 54 keys, from colour code and Ohm's law to heatsink and toroid core](docs/beta/toolset-menu.png)](docs/beta/toolset-menu.png)
+
+Choose a key and one compact card spans the available width. The schematic sits top left, the formula and explanation bottom left and the inputs top right. The results share the right-hand cell under the inputs when they fit; otherwise they take their own cell bottom right. **Back to menu** returns to the grid. Every drawing uses a 560 × 420 canvas with true component proportions and closed current loops.
+
+The **Kleurcode** page shows the resistor colour code on its own: four- and five-band resistors sit side by side, with the horizontal resistor, the band selectors and the value beside the schematic.
+
+[![Toolset colour code page with four- and five-band resistors, a horizontal 4.7 kΩ ±5% resistor, the formula and the band selectors](docs/beta/toolset-colour-code.png)](docs/beta/toolset-colour-code.png)
+
 ## Screenshots
 
 These screenshots show the English interface with example measurements. The app also includes a Dutch interface. [Browse the Dutch screenshots](docs/beta/nl)
-
-**Toolset** · The **Toolset** is a bench-side collection of 54 calculators. It opens with all keys in one grid. Choose a key and the grid makes room for four blocks: the schematic top left, the inputs top right, the formula and explanation bottom left and the results bottom right. **Back to menu** returns to the grid. Every drawing uses a 560 × 420 canvas with true component proportions and closed current loops. The resistor colour code is the showcase: the horizontal resistor, the band selectors and the value share the page.
-
-[![Toolset colour code page with four blocks: schematic top left, horizontal resistor and value 4.7 kΩ ±5% top right, formula bottom left and band selectors bottom right](docs/beta/toolset-colour-code.png)](docs/beta/toolset-colour-code.png)
 
 **Phone app** · The Android app turns your phone into a portrait front panel. The scope, multimeter and generator share a recessed screen, illuminated keys and a strip of digital readouts. Tap **GEN** or **DMM** to switch instruments. Tap **SCOPE** or use Android Back to return. The help key opens the controls for the instrument in use.
 

@@ -235,8 +235,6 @@ void ToolSchematicPainter::drawHighLowPass()
     text(185, 210, QStringLiteral("C"), ink, 12);
     text(150, 365, QCoreApplication::translate("Toolset", "Laagdoorlaat"), accent, 12);
 
-    softLine(Pt(280, 70), Pt(280, 360));
-
     terminal(Pt(320, 160));
     terminal(Pt(540, 160));
     terminal(Pt(320, 320));

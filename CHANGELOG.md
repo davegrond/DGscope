@@ -1,5 +1,15 @@
 # Changelog
 
+## DGscope 2.4 – 2026-12-15
+
+DGscope 2.4 makes the Toolset pages compact and clear, gives the capacitor and resistor codes their own diagrams and adds a Toolset chapter with two screenshots to the README.
+
+- **Compact, full-width Toolset pages.** Each tool keeps its content on one compact card across the available width. The four blocks no longer draw frames or separate backgrounds; only their headings split the page.
+- **Results share the right-hand cell when they fit.** The schematic sits top left and the formula bottom left. The inputs sit top right; when the results fit under them, they join that cell and the lower-right cell stays empty. Larger result sets keep their own bottom-right cell.
+- **Clear colour-code page.** Colour code draws only resistor bands: four- and five-band resistors sit side by side without a divider. Capacitor and SMD resistor codes have their own diagrams on Componentcode and switch with **Type**; the code example follows the selected type.
+- **Related drawings stay together.** Series and parallel resistors, capacitor and coil reactance, Kirchhoff's laws and the low/high-pass filters sit in columns without a separator line.
+- **README Toolset chapter.** The README shows the complete menu of 54 tools and the resistor colour-code page in a new Toolset chapter, with matching Dutch screenshots.
+
 ## DGscope 2.3 – 2026-12-15
 
 DGscope 2.3 gives every Toolset page four clear blocks and finishes the remaining 30 calculators from the QTronics Toolset.
