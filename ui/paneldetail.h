@@ -179,30 +179,55 @@ class Display final : public QLabel {
 public:
     using QLabel::QLabel;
 protected:
-    void paintEvent(QPaintEvent *event) override {
-        QFrame::paintEvent(event);
+    void paintEvent(QPaintEvent *) override
+    {
         QPainter p(this);
-        glass(p, rect());
+        p.setRenderHint(QPainter::Antialiasing);
+        const QRectF frame = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+        const QRectF glass = frame.adjusted(2, 2, -2, -2);
+        // A dark upper lip and a light lower edge recess the LCD into the case.
+        QLinearGradient rim(0, 0, 0, height());
+        rim.setColorAt(0, QColor("#04090b"));
+        rim.setColorAt(1, QColor("#60717a"));
+        p.setPen(QPen(rim, 1));
+        p.setBrush(QColor("#080f11"));
+        p.drawRoundedRect(frame, 3, 3);
+        QLinearGradient polarizer(glass.topLeft(), glass.bottomLeft());
+        polarizer.setColorAt(0, QColor("#72816d"));
+        polarizer.setColorAt(3.0 / glass.height(), QColor("#adbda1"));
+        polarizer.setColorAt(1, QColor("#bac9ac"));
+        p.setPen(Qt::NoPen);
+        p.setBrush(polarizer);
+        p.drawRoundedRect(glass, 1.5, 1.5);
         if (text().isEmpty())
             return;
-        p.setPen(palette().color(foregroundRole()));
-        const QRectF area(contentsRect());
+
+        const QRectF area = glass.adjusted(2, 1, -2, -1);
         p.setClipRect(area);
+        p.setPen(QColor("#152319"));
         const int space = text().lastIndexOf(QLatin1Char(' '));
-        if (!property("dialValue").toBool() || space < 1) {
-            centeredText(p, area.center(), text());
-            return;
-        }
         const QString number = text().left(space);
-        const QString unit = text().mid(space + 1);
+        const QString unit = space < 0 ? QString() : text().mid(space + 1);
         QFont unitFont = theme::sansFont();
         unitFont.setPixelSize(12);
         unitFont.setWeight(QFont::DemiBold);
-        const qreal numberWidth = QFontMetricsF(font(), this).tightBoundingRect(number).width();
-        const qreal unitWidth = QFontMetricsF(unitFont, this).tightBoundingRect(unit).width();
-        centeredText(p, area.center() - QPointF((unitWidth + 6) / 2, 0), number);
-        p.setFont(unitFont);
-        centeredText(p, area.center() + QPointF((numberWidth + 6) / 2, 1), unit);
+        const qreal suffix = unit.isEmpty() ? 0 : QFontMetricsF(unitFont, this).tightBoundingRect(unit).width() + 6;
+        QFont segments(theme::segmentFamily());
+        segments.setHintingPreference(QFont::PreferNoHinting);
+        QRectF bounds;
+        for (int size = height() - 8; size >= 9; --size) {
+            segments.setPixelSize(size);
+            bounds = QFontMetricsF(segments, this).tightBoundingRect(number);
+            if (bounds.width() + suffix <= area.width() && bounds.height() <= area.height())
+                break;
+        }
+        p.setFont(segments);
+        const QPointF origin = area.center() - QPointF(suffix / 2, 0) - bounds.center();
+        digits(p, origin, number);
+        if (!unit.isEmpty()) {
+            p.setFont(unitFont);
+            centeredText(p, area.center() + QPointF((bounds.width() + 6) / 2, 1), unit);
+        }
     }
 };
 
