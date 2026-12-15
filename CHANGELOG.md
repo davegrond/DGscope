@@ -1,5 +1,9 @@
 # Changelog
 
+## DGscope 2.13 – 2026-12-15
+
+DGscope 2.13 republishes the Windows executable and Android panel APK from 2.12 with a new version and build number. The controls, LCD colours and measurement behaviour are unchanged.
+
 ## DGscope 2.12 – 2026-12-15
 
 DGscope 2.12 softens the Windows LCD backlight in dark themes. The glass now takes a subtle tint from the surrounding panel, with a shaded upper edge and bright digits for readability.
