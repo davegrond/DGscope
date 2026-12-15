@@ -30,11 +30,20 @@ The scope, overview and analysis plots share a recessed display. The channel, ti
 
 ## Toolset
 
-The **Toolset** is a bench-side collection of 84 calculators. Its menu shows every tool as a key in one grid.
+The **Toolset** is a bench-side collection of 108 calculators. Its menu shows every tool as a key in one grid.
 
-[![Toolset menu with 84 keys, from colour code and Ohm's law to crystal load and trace fusing current](docs/beta/toolset-menu.png)](docs/beta/toolset-menu.png)
+[![Toolset menu with 108 keys including RF matching, timing and oscilloscope calculations](docs/beta/toolset-menu.png)](docs/beta/toolset-menu.png)
 
-Choose a key and one compact card spans the available width. The schematic sits top left, the formula and explanation bottom left and the inputs top right. The results share the right-hand cell under the inputs when they fit; otherwise they take their own cell bottom right. **Back to menu** returns to the grid. The 560 × 420 schematics use IEC-style rectangular resistors and logic gates. The 30 newer tools add impedance and phase, RC and LC networks, RMS and crest factor, rise time, E-series pairs, loaded dividers, current shunts, temperature sensors, Sallen-Key and difference amplifiers, op-amp speed, I²C pull-up, ADC input, buck and boost converters, rectifiers, MOSFET gate drive, inductor saturation, RC snubbers, TVS protection, inrush current, battery runtime, AC power, transformer efficiency, AWG wire, trace impedance, trace fusing current and crystal load.
+Choose a key to see the schematic, formula, inputs and results together. **Back to menu** returns to the grid. The drawings use IEC-style rectangular resistors and logic gates.
+
+The last four rows group 24 additional calculators by topic.
+
+| Area | Calculators |
+| --- | --- |
+| RF | T and π attenuators, reflection and SWR, RF power and dBm, quarter-wave matching, coaxial cable |
+| Components | Series and parallel capacitors, uncoupled inductors, star to delta, delta to star, resistor drift, thermal noise |
+| Conversion and timing | ADC effective bits, clock jitter, alias frequency, PWM pulses, 16-bit timer registers, AVR UART baud rate |
+| Measurements and transients | Record length, FFT bin spacing, phase delay, RL step response, inductor energy, capacitor ESR |
 
 [![Wheatstone bridge with four IEC resistor symbols and a voltmeter](docs/beta/toolset-wheatstone.png)](docs/beta/toolset-wheatstone.png)
 

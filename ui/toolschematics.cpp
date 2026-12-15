@@ -107,6 +107,32 @@ void ToolSchematicPainter::paint(ToolDiagramKind kind, int segments)
     case ToolDiagramKind::TraceImpedance: drawTraceImpedance(); break;
     case ToolDiagramKind::TraceResistance: drawTraceResistance(); break;
     case ToolDiagramKind::CrystalLoad: drawCrystalLoad(); break;
+    case ToolDiagramKind::TPad:
+    case ToolDiagramKind::PiPad:
+    case ToolDiagramKind::StandingWave:
+    case ToolDiagramKind::RfPower:
+    case ToolDiagramKind::QuarterWave:
+    case ToolDiagramKind::CoaxLine:
+    case ToolDiagramKind::CapPair:
+    case ToolDiagramKind::CoilPair:
+    case ToolDiagramKind::StarDelta:
+    case ToolDiagramKind::DeltaStar:
+    case ToolDiagramKind::Drift:
+    case ToolDiagramKind::Johnson:
+    case ToolDiagramKind::Enob:
+    case ToolDiagramKind::Jitter:
+    case ToolDiagramKind::Aliasing:
+    case ToolDiagramKind::Pwm:
+    case ToolDiagramKind::Timer:
+    case ToolDiagramKind::Uart:
+    case ToolDiagramKind::Capture:
+    case ToolDiagramKind::FftBins:
+    case ToolDiagramKind::PhaseDelay:
+    case ToolDiagramKind::RlStep:
+    case ToolDiagramKind::MagneticEnergy:
+    case ToolDiagramKind::Esr:
+        drawBench(kind);
+        break;
     }
 }
 

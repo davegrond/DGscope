@@ -62,6 +62,8 @@ private:
                           Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         };
         switch (diagram) {
+        case Kind::TPad: case Kind::PiPad: case Kind::Drift: case Kind::Johnson:
+        case Kind::StarDelta: case Kind::DeltaStar:
         case Kind::ColourCode: case Kind::Ohm: case Kind::Divider: case Kind::Resistors:
         case Kind::ESeries: case Kind::ESeriesPair: case Kind::Wheatstone:
         case Kind::LoadedDivider: case Kind::CurrentShunt: case Kind::TemperatureSensor:
@@ -97,6 +99,7 @@ private:
             p.drawPolyline(QPolygonF{{3,2.5},{3,-1},{7,-5},{13.5,-5}});
             p.drawPolyline(QPolygonF{{16,-2.5},{16,1},{12,5},{9,5}});
             break;
+        case Kind::CoilPair: case Kind::RlStep: case Kind::MagneticEnergy:
         case Kind::Transformer: case Kind::TransformerEfficiency: case Kind::TransformerVa:
         case Kind::Inductor: case Kind::InductorSaturation: case Kind::ToroidCore:
         case Kind::LcCircuit:
@@ -104,6 +107,7 @@ private:
             for (int i = 0; i < 3; ++i)
                 p.drawArc(QRectF(1 + i * 6,-5,6,16),0,180*16);
             break;
+        case Kind::CapPair: case Kind::Esr:
         case Kind::CapacitorCode: case Kind::Capacitor: case Kind::RcCharge:
         case Kind::CrystalLoad: case Kind::RcSnubber: case Kind::Reactance:
             stroke("#facc15");
@@ -120,6 +124,12 @@ private:
             p.drawLine(0,4,4,4);
             p.drawLine(17,0,19,0);
             break;
+        case Kind::Pwm: case Kind::Timer: case Kind::Uart: case Kind::Capture:
+            stroke("#56cceb");
+            p.drawPolyline(QPolygonF{{0,5},{4,5},{4,-5},{12,-5},{12,5},{19,5}});
+            break;
+        case Kind::StandingWave: case Kind::RfPower: case Kind::QuarterWave: case Kind::CoaxLine:
+        case Kind::Enob: case Kind::Jitter: case Kind::Aliasing: case Kind::FftBins: case Kind::PhaseDelay:
         case Kind::SignalGenerator: case Kind::HighLowPass: case Kind::RcFilter:
         case Kind::RiseTime: case Kind::RmsCrest: case Kind::ElectronicFilter:
         case Kind::ImpedancePhase: case Kind::ReactiveNetwork: case Kind::Antenna:
@@ -159,11 +169,13 @@ QString quantity(double n, const QString &unit)
         QStringLiteral("dB"), QStringLiteral("Vpp"), QStringLiteral("VA"), QStringLiteral("mm"),
         QStringLiteral("mm²"), QStringLiteral("cm²"), QStringLiteral("°C"), QStringLiteral("°C/W"),
         QStringLiteral("°"), QStringLiteral("mAh"), QStringLiteral("var"),
-        QStringLiteral("A²·s")};
+        QStringLiteral("A²·s"), QStringLiteral("dBm"), QStringLiteral("bit")};
+    if (unit == "counts")
+        return QString::number(n, 'f', 0);
     if (plain.contains(unit))
         return number(n) + " " + unit;
-    const QStringList prefixes = {"p", "n", "µ", "m", "", "k", "M", "G", "T"};
-    int i = 4;
+    const QStringList prefixes = {"a", "f", "p", "n", "µ", "m", "", "k", "M", "G", "T"};
+    int i = 6;
     while (n >= 1000 && i < prefixes.size() - 1) {
         ++i;
         n /= 1000;
@@ -400,6 +412,7 @@ QWidget *decoder()
 struct Input {
     QString name;
     QString initial;
+    bool allowZero = false;
 };
 using Values = QList<double>;
 struct Calculator {
@@ -482,7 +495,8 @@ QWidget *calculator(const Calculator &spec, ToolDiagramKind diagram)
         for (auto *edit : edits) {
             bool ok;
             const double n = parse(edit->text(), &ok);
-            if (!ok || !std::isfinite(n) || n <= 0)
+            const bool zeroAllowed = spec.fields.at(v.size()).allowZero;
+            if (!ok || !std::isfinite(n) || n < 0 || (n == 0 && !zeroAllowed))
                 break;
             v << n;
         }
@@ -1491,6 +1505,215 @@ QWidget *temperaturepage()
     refresh();
     return page;
 }
+
+// Keep the menu order, calculator and schematic together.
+struct BenchTool {
+    ToolDiagramKind diagram;
+    Calculator spec;
+};
+
+QList<BenchTool> benchTools()
+{
+    return {
+        {ToolDiagramKind::TPad, {tr("T-verzwakker"), QStringLiteral("K = 10^(A/20) · Rs = Z₀(K−1)/(K+1)\nRp = 2Z₀K/(K²−1)"),
+            {{"Z₀ (Ω)", "50"}, {"A (dB)", "6"}},
+            {"Rs × 2", "Rp"}, {"Ω", "Ω"},
+            [](const Values &v) -> Values {
+                const double k = std::pow(10., v[1]/20);
+                return {v[0]*(k-1)/(k+1), 2*v[0]*k/(k*k-1)};
+            }, {},
+            tr("Gelijke bron- en belastingsimpedantie. Rs is de waarde per serieweerstand.")}},
+        {ToolDiagramKind::PiPad, {tr("π-verzwakker"), QStringLiteral("K = 10^(A/20) · Rp = Z₀(K+1)/(K−1)\nRs = Z₀(K²−1)/(2K)"),
+            {{"Z₀ (Ω)", "50"}, {"A (dB)", "6"}},
+            {"Rp × 2", "Rs"}, {"Ω", "Ω"},
+            [](const Values &v) -> Values {
+                const double k = std::pow(10., v[1]/20);
+                return {v[0]*(k+1)/(k-1), v[0]*(k*k-1)/(2*k)};
+            }, {},
+            tr("Gelijke impedanties. Rp is de waarde per parallelweerstand.")}},
+        {ToolDiagramKind::StandingWave, {tr("Reflectie / SWR"), QStringLiteral("ρ = |(RL − Z₀)/(RL + Z₀)|\nSWR = (1 + ρ)/(1 − ρ)"),
+            {{"Z₀ (Ω)", "50"}, {"RL (Ω)", "75"}},
+            {"|Γ|", "SWR", tr("Gereflecteerd")}, {"×", "×", "%"},
+            [](const Values &v) -> Values {
+                const double r = std::abs(v[1]-v[0])/(v[1]+v[0]);
+                return {r, (1+r)/(1-r), 100*r*r};
+            }, {},
+            tr("Voor een zuiver ohmse belasting. Het percentage betreft het gereflecteerde vermogen.")}},
+        {ToolDiagramKind::RfPower, {tr("RF-vermogen / dBm"), QStringLiteral("dBm = 10 log₁₀(P / 1 mW)\nUrms = √(P R) · Upp = 2√2 Urms"),
+            {{"P (mW)", "10"}, {"R (Ω)", "50"}},
+            {tr("Vermogensniveau"), "Urms", "Upp"}, {"dBm", "V", "V"},
+            [](const Values &v) -> Values {
+                const double u = std::sqrt(v[0]*v[1]/1000);
+                return {10*std::log10(v[0]), u, 2*std::sqrt(2.)*u};
+            }, {},
+            tr("Sinusspanning over de opgegeven belasting.")}},
+        {ToolDiagramKind::QuarterWave, {tr("λ/4-aanpassing"), QStringLiteral("Zt = √(Z₀ RL) · ℓ = c VF / (4f)"),
+            {{"Z₀ (Ω)", "50"}, {"RL (Ω)", "100"}, {"f (MHz)", "100"}, {"VF", "0.66"}},
+            {"Zt", "ℓ"}, {"Ω", "m"},
+            [](const Values &v) -> Values {
+                if (v[3] > 1) return {};
+                return {std::sqrt(v[0]*v[1]), 299792458.*v[3]/(4e6*v[2])};
+            }, tr("VF mag maximaal 1 zijn."),
+            tr("Kwartgolftransformator voor een reële belasting. VF is de verkortingsfactor.")}},
+        {ToolDiagramKind::CoaxLine, {tr("Coaxkabel"), QStringLiteral("Z₀ ≈ 60 ln(D/d) / √εr · VF = 1/√εr\nt = ℓ / (c VF)"),
+            {{"d (mm)", "1"}, {"D (mm)", "3.5"}, {"εr", "2.25"}, {"ℓ (m)", "10"}},
+            {"Z₀", "VF", tr("Looptijd")}, {"Ω", "×", "s"},
+            [](const Values &v) -> Values {
+                if (v[1] <= v[0] || v[2] < 1) return {};
+                const double vf = 1/std::sqrt(v[2]);
+                return {60*vf*std::log(v[1]/v[0]), vf, v[3]/(299792458.*vf)};
+            }, tr("Kies D groter dan d en εr ≥ 1."),
+            tr("d is de diameter van de binnenader en D de binnendiameter van de afscherming.")}},
+        {ToolDiagramKind::CapPair, {tr("C-serie/parallel"), QStringLiteral("Cs = C₁C₂ / (C₁ + C₂) · Cp = C₁ + C₂"),
+            {{"C₁ (nF)", "100"}, {"C₂ (nF)", "100"}},
+            {tr("Serie"), "Parallel"}, {"F", "F"},
+            [](const Values &v) -> Values {
+                return {1e-9/(1/v[0]+1/v[1]), (v[0]+v[1])*1e-9};
+            }, {},
+            tr("Twee ideale condensatoren.")}},
+        {ToolDiagramKind::CoilPair, {tr("L-serie/parallel"), QStringLiteral("Ls = L₁ + L₂ · Lp = L₁L₂ / (L₁ + L₂)"),
+            {{"L₁ (µH)", "100"}, {"L₂ (µH)", "100"}},
+            {tr("Serie"), "Parallel"}, {"H", "H"},
+            [](const Values &v) -> Values {
+                return {(v[0]+v[1])*1e-6, 1e-6/(1/v[0]+1/v[1])};
+            }, {},
+            tr("Voor spoelen zonder magnetische koppeling.")}},
+        {ToolDiagramKind::StarDelta, {tr("Ster naar driehoek"), QStringLiteral("S = RA RB + RB RC + RC RA\nRAB = S / RC · RBC = S / RA · RCA = S / RB"),
+            {{"RA (Ω)", "100"}, {"RB (Ω)", "200"}, {"RC (Ω)", "300"}},
+            {"RAB", "RBC", "RCA"}, {"Ω", "Ω", "Ω"},
+            [](const Values &v) -> Values {
+                const double s = v[0]*v[1]+v[1]*v[2]+v[2]*v[0];
+                return {s/v[2], s/v[0], s/v[1]};
+            }, {},
+            tr("De klemmen A, B en C blijven gelijk.")}},
+        {ToolDiagramKind::DeltaStar, {tr("Driehoek naar ster"), QStringLiteral("S = RAB + RBC + RCA\nRA = RAB RCA / S · RB = RAB RBC / S · RC = RBC RCA / S"),
+            {{"RAB (Ω)", "300"}, {"RBC (Ω)", "300"}, {"RCA (Ω)", "300"}},
+            {"RA", "RB", "RC"}, {"Ω", "Ω", "Ω"},
+            [](const Values &v) -> Values {
+                const double s = v[0]+v[1]+v[2];
+                return {v[0]*v[2]/s, v[0]*v[1]/s, v[1]*v[2]/s};
+            }, {},
+            tr("De klemmen A, B en C blijven gelijk.")}},
+        {ToolDiagramKind::Drift, {tr("Weerstandsdrift"), QStringLiteral("δ = tol / 100 + |α ΔT| × 10⁻⁶\nRmin,max = R (1 ± δ)"),
+            {{"R (Ω)", "1000"}, {"tol (%)", "1", true}, {"|α| (ppm/K)", "50", true}, {"|ΔT| (K)", "40", true}},
+            {"Rmin", "Rmax", "± δ"}, {"Ω", "Ω", "%"},
+            [](const Values &v) -> Values {
+                const double d = v[1]/100 + v[2]*v[3]*1e-6;
+                if (d >= 1) return {};
+                return {v[0]*(1-d), v[0]*(1+d), 100*d};
+            }, tr("De totale afwijking moet kleiner zijn dan 100%."),
+            tr("Maximale afwijking door tolerantie en lineaire temperatuurdrift samen.")}},
+        {ToolDiagramKind::Johnson, {tr("Thermische ruis"), QStringLiteral("Un = √(4 k T R B) · Pn = k T B"),
+            {{"R (Ω)", "1000"}, {"T (K)", "300"}, {"B (kHz)", "20"}},
+            {"Un (RMS)", "Pn"}, {"V", "W"},
+            [](const Values &v) -> Values {
+                const double p = 1.380649e-23*v[1]*v[2]*1e3;
+                return {std::sqrt(4*v[0]*p), p};
+            }, {},
+            tr("Openklemspanning en beschikbaar ruisvermogen bij aanpassing. B is de ruisbandbreedte.")}},
+        {ToolDiagramKind::Enob, {"ADC / ENOB", QStringLiteral("ENOB = (SINAD − 1,76) / 6,02\nSNRideal = 6,02 N + 1,76"),
+            {{"SINAD (dB)", "62"}, {"N (bit)", "12"}},
+            {"ENOB", "SNR (N)"}, {"bit", "dB"},
+            [](const Values &v) -> Values {
+                if (v[1] != std::floor(v[1])) return {};
+                return {(v[0]-1.76)/6.02, 6.02*v[1]+1.76};
+            }, tr("Gebruik een geheel aantal bits."),
+            tr("Voor een sinus op volle schaal. N is de nominale ADC-resolutie.")}},
+        {ToolDiagramKind::Jitter, {tr("Klokjitter"), QStringLiteral("SNRj = −20 log₁₀(2π f σt)\nσφ = 360° f σt"),
+            {{"f (MHz)", "10"}, {"σt (ps)", "10"}},
+            {"SNRj", "σφ"}, {"dB", "°"},
+            [](const Values &v) -> Values {
+                const double j = v[0]*v[1]*1e-6;
+                return {-20*std::log10(2*std::acos(-1.)*j), 360*j};
+            }, {},
+            tr("SNR-limiet voor een sinus bij kleine RMS-tijdfouten.")}},
+        {ToolDiagramKind::Aliasing, {tr("Aliasfrequentie"), QStringLiteral("fa = |f − round(f / fs) fs|"),
+            {{"f (kHz)", "750"}, {"fs (kS/s)", "1000"}},
+            {"Alias", "Nyquist"}, {"Hz", "Hz"},
+            [](const Values &v) -> Values {
+                return {std::abs(std::remainder(v[0],v[1]))*1000, v[1]*500};
+            }, {},
+            tr("Eerste Nyquistzone bij reële bemonstering.")}},
+        {ToolDiagramKind::Pwm, {tr("PWM-puls"), QStringLiteral("D = D% / 100 · Ton = D / f · Toff = (1 − D) / f\nUgem = D U · Urms = U √D"),
+            {{"f (kHz)", "10"}, {"D (%)", "25", true}, {"U (V)", "5"}},
+            {"Ton", "Toff", tr("Ugem"), "Urms"}, {"s", "s", "V", "V"},
+            [](const Values &v) -> Values {
+                const double d = v[1]/100;
+                if (d > 1) return {};
+                return {d/(v[0]*1000), (1-d)/(v[0]*1000), d*v[2], std::sqrt(d)*v[2]};
+            }, tr("D mag maximaal 100% zijn."),
+            tr("Ideale pulsen tussen 0 V en U.")}},
+        {ToolDiagramKind::Timer, {"Timer / ARR", QStringLiteral("N = round(fclk / (P f)) · ARR = N − 1\nf_out = fclk / (P N)"),
+            {{"fclk (MHz)", "16"}, {"P", "8"}, {"f (Hz)", "1000"}},
+            {"PSC", "ARR", "f_out", tr("Fout")}, {"counts", "counts", "Hz", "%"},
+            [](const Values &v) -> Values {
+                const double clock = v[0]*1e6/v[1];
+                const double n = std::round(clock/v[2]);
+                if (v[1] != std::floor(v[1]) || v[1] > 65536 || n < 1 || n > 65536) return {};
+                return {v[1]-1, n-1, clock/n, 100*(clock/n-v[2])/v[2]};
+            }, tr("Kies een gehele deler en 1 tot 65536 tellen."),
+            tr("16-bit opteller met PSC = P − 1. P is de gehele klokdeler.")}},
+        {ToolDiagramKind::Uart, {tr("UART-baudrate"), QStringLiteral("N = round(fclk / (16 baud))\nUBRR = N − 1 · baud′ = fclk / (16 N)"),
+            {{"fclk (MHz)", "16"}, {"baud", "9600"}},
+            {"UBRR", "baud′", tr("Fout")}, {"counts", "Bd", "%"},
+            [](const Values &v) -> Values {
+                const double clock = v[0]*1e6/16;
+                const double n = std::round(clock/v[1]);
+                if (n < 1 || n > 4096) return {};
+                return {n-1, clock/n, 100*(clock/n-v[1])/v[1]};
+            }, tr("UBRR valt buiten 0–4095."),
+            tr("AVR in normale asynchrone modus met 16× oversampling en 12-bit UBRR.")}},
+        {ToolDiagramKind::Capture, {tr("Opnameduur"), QStringLiteral("T = N / fs · Δt = 1 / fs"),
+            {{"fs (MS/s)", "25"}, {"N", "65536"}},
+            {tr("Opnameduur"), "Δt"}, {"s", "s"},
+            [](const Values &v) -> Values {
+                if (v[1] != std::floor(v[1])) return {};
+                return {v[1]/(v[0]*1e6), 1/(v[0]*1e6)};
+            }, tr("N moet een geheel getal zijn."),
+            tr("N samples per kanaal, zonder dode tijd.")}},
+        {ToolDiagramKind::FftBins, {tr("FFT-resolutie"), QStringLiteral("Δf = fs / N · k = round(f / Δf) · fk = k Δf"),
+            {{"fs (kS/s)", "1024"}, {"N", "4096"}, {"f (kHz)", "10", true}},
+            {"Δf", "k", "fk"}, {"Hz", "counts", "Hz"},
+            [](const Values &v) -> Values {
+                if (v[1] < 2 || v[1] != std::floor(v[1]) || v[2] > v[0]/2) return {};
+                const double step = v[0]*1000/v[1];
+                const double bin = std::min(std::floor(v[1]/2),std::round(v[2]*1000/step));
+                return {step, bin, bin*step};
+            }, tr("Gebruik een gehele N ≥ 2 en f ≤ fs/2."),
+            tr("Dichtstbijzijnde FFT-bin zonder nulopvulling. Het venster bepaalt de piekbreedte.")}},
+        {ToolDiagramKind::PhaseDelay, {tr("Fase uit tijd"), QStringLiteral("φ = 360° f Δt · T = 1 / f"),
+            {{"f (kHz)", "1"}, {"Δt (µs)", "250", true}},
+            {"φ", "T"}, {"°", "s"},
+            [](const Values &v) -> Values {
+                return {0.36*v[0]*v[1], 0.001/v[0]};
+            }, {},
+            tr("Faseachterstand zonder begrenzing tot één periode.")}},
+        {ToolDiagramKind::RlStep, {tr("RL-staprespons"), QStringLiteral("τ = L / R · I(t) = U/R (1 − exp(−t/τ))"),
+            {{"R (Ω)", "10"}, {"L (mH)", "10"}, {"U (V)", "5"}, {"t (ms)", "1", true}},
+            {"τ", "I(t)", "I∞"}, {"s", "A", "A"},
+            [](const Values &v) -> Values {
+                const double tau = 1e-3*v[1]/v[0];
+                const double i = v[2]/v[0];
+                return {tau, -i*std::expm1(-0.001*v[3]/tau), i};
+            }, {},
+            tr("Spanningsstap bij nul beginstroom. R omvat de wikkelweerstand.")}},
+        {ToolDiagramKind::MagneticEnergy, {tr("Spoelenergie"), QStringLiteral("E = ½ L I² · |U| = L |ΔI| / Δt"),
+            {{"L (µH)", "100"}, {"I (A)", "2"}, {"Δt (µs)", "10"}},
+            {"E", "|U|"}, {"J", "V"},
+            [](const Values &v) -> Values {
+                return {0.5e-6*v[0]*v[1]*v[1], v[0]*v[1]/v[2]};
+            }, {},
+            tr("Ideale spoel met lineaire stroomafname van I tot nul in Δt.")}},
+        {ToolDiagramKind::Esr, {tr("Condensator-ESR"), QStringLiteral("P = Irms² ESR · Uesr = Irms ESR\n|Z| = √(ESR² + (1 / (2πfC))²)"),
+            {{"C (µF)", "100"}, {"ESR (mΩ)", "50"}, {"Irms (A)", "2"}, {"f (kHz)", "100"}},
+            {"P", "Uesr", "|Z|"}, {"W", "V", "Ω"},
+            [](const Values &v) -> Values {
+                const double r = v[1]*1e-3;
+                return {v[2]*v[2]*r, v[2]*r, std::hypot(r, 1000/(2*std::acos(-1.)*v[0]*v[3]))};
+            }, {},
+            tr("Sinusvormige rimpelstroom. De parasitaire inductie is verwaarloosd.")}}
+    };
+}
 } // namespace
 
 QWidget *makeToolset(QWidget *parent, std::function<void()> closePage)
@@ -1519,7 +1742,7 @@ QWidget *makeToolset(QWidget *parent, std::function<void()> closePage)
     menuCardLayout->setSpacing(kInstrumentSpacing);
     auto *keys = new QGridLayout;
     keys->setHorizontalSpacing(8);
-    keys->setVerticalSpacing(9);
+    keys->setVerticalSpacing(7);
     menuCardLayout->addLayout(keys);
     menuCardLayout->addStretch(1);
     menuLayout->addWidget(menuCard, 1);
@@ -2280,6 +2503,8 @@ QWidget *makeToolset(QWidget *parent, std::function<void()> closePage)
     add(tr("Spoorimpedantie"), calculator(extra[23], ToolDiagramKind::TraceImpedance));
     add(tr("Spoor/smeltstroom"), calculator(extra[24], ToolDiagramKind::TraceResistance));
     add(tr("Kristal/CL"), calculator(extra[25], ToolDiagramKind::CrystalLoad));
+    for (const auto &tool : benchTools())
+        add(tool.spec.title, calculator(tool.spec, tool.diagram));
     for (int i = 0; i < 6; ++i)
         keys->setColumnStretch(i,1);
     return page;

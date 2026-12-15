@@ -29,7 +29,11 @@ enum class ToolDiagramKind {
     DifferenceAmp, OpampSpeed, I2cPullup, AdcInput, BuckConverter, BoostConverter,
     RectifierSmoothing, MosfetGate, InductorSaturation, RcSnubber, TvsProtection,
     Inrush, BatteryRuntime, AcPower, TransformerEfficiency, WireAwg,
-    TraceImpedance, TraceResistance, CrystalLoad
+    TraceImpedance, TraceResistance, CrystalLoad,
+    TPad, PiPad, StandingWave, RfPower, QuarterWave, CoaxLine,
+    CapPair, CoilPair, StarDelta, DeltaStar, Drift, Johnson,
+    Enob, Jitter, Aliasing, Pwm, Timer, Uart,
+    Capture, FftBins, PhaseDelay, RlStep, MagneticEnergy, Esr
 };
 
 class ToolDiagram final : public QWidget {
@@ -186,4 +190,5 @@ private:
     void drawTraceImpedance();
     void drawTraceResistance();
     void drawCrystalLoad();
+    void drawBench(ToolDiagramKind kind);
 };

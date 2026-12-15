@@ -1448,8 +1448,8 @@ void checkToolset()
     auto *tools = window.findChild<QStackedWidget *>("toolPages");
     require(key && key->isEnabled() && tools, "toolset available offline");
     key->click();
-    require(key->isChecked() && tools->count() == 84, "eighty-four built-in calculators");
-    require(window.findChild<QPushButton *>("toolKey83") != nullptr, "all thirty extra tools open");
+    require(key->isChecked() && tools->count() == 108, "108 built-in calculators");
+    require(window.findChild<QPushButton *>("toolKey107") != nullptr, "the last tool is available");
     auto *menu = window.findChild<QWidget *>("toolMenu");
     auto *toolView = window.findChild<QWidget *>("toolView");
     auto *back = window.findChild<QPushButton *>("toolBack");
@@ -1489,7 +1489,7 @@ void checkToolset()
         input->setText("0");
         require(result->text() == "—", "invalid input clears result");
     }
-    for (int i = 0; i < 84; ++i) {
+    for (int i = 0; i < tools->count(); ++i) {
         window.findChild<QPushButton *>(QStringLiteral("toolKey%1").arg(i))->click();
         auto *page = tools->currentWidget();
         int blocks = 0;
@@ -1723,9 +1723,45 @@ void checkToolset()
     expectResults(82, {"25 mΩ", "50 mV", "100 mW", "10.1052 A"});
     expectResults(83, {"18 pF", "320 Hz", "16.0003 MHz"});
 
+    expectResults(84, {"16.6139 Ω", "66.931 Ω"});
+    expectResults(85, {"150.476 Ω", "37.3519 Ω"});
+    expectResults(86, {"0.2 ×", "1.5 ×", "4 %"});
+    expectResults(87, {"10 dBm", "707.107 mV", "2 V"});
+    expectResults(88, {"70.7107 Ω", "494.658 mm"});
+    expectResults(89, {"50.1105 Ω", "0.666667 ×", "50.0346 ns"});
+    expectResults(90, {"50 nF", "200 nF"});
+    expectResults(91, {"200 µH", "50 µH"});
+    expectResults(92, {"366.667 Ω", "1.1 kΩ", "550 Ω"});
+    expectResults(93, {"100 Ω", "100 Ω", "100 Ω"});
+    expectResults(94, {"988 Ω", "1.012 kΩ", "1.2 %"});
+    expectResults(95, {"575.635 nV", "82.8389 aW"});
+    expectResults(96, {"10.0066 bit", "74 dB"});
+    expectResults(97, {"64.0364 dB", "0.036 °"});
+    expectResults(98, {"250 kHz", "500 kHz"});
+    expectResults(99, {"25 µs", "75 µs", "1.25 V", "2.5 V"});
+    expectResults(100, {"7", "1999", "1 kHz", "0 %"});
+    expectResults(101, {"103", "9.61538 kBd", "0.160256 %"});
+    expectResults(102, {"2.62144 ms", "40 ns"});
+    expectResults(103, {"250 Hz", "40", "10 kHz"});
+    expectResults(104, {"90 °", "1 ms"});
+    expectResults(105, {"1 ms", "316.06 mA", "500 mA"});
+    expectResults(106, {"200 µJ", "20 V"});
+    expectResults(107, {"200 mW", "100 mV", "52.4719 mΩ"});
+    auto checkInput = [&](int tool, int field, const QString &value, const QString &expected) {
+        QWidget *page = openTool(tool);
+        page->findChildren<QLineEdit *>().at(field)->setText(value);
+        require(labelText(page, "result0") == expected, "bench tool input boundary");
+    };
+    checkInput(86, 1, "50", "0 ×");
+    checkInput(89, 1, "0.5", "—");
+    checkInput(99, 1, "0", "0 s");
+    checkInput(99, 1, "101", "—");
+    checkInput(100, 1, "1.5", "—");
+    checkInput(103, 2, "513", "—");
+
     window.findChild<QPushButton *>("toolsetScreenClose")->click();
     require(!key->isChecked(), "close toolset");
-    std::puts("PASS: toolset has 84 tools, four blocks and closing schematics");
+    std::puts("PASS: toolset has 108 tools, four blocks and closing schematics");
 }
 
 void checkComposite()
