@@ -1,5 +1,14 @@
 # Changelog
 
+## DGscope 2.14 – 2026-12-15
+
+DGscope 2.14 updates the Windows Toolset drawings to use European schematic conventions.
+
+- Rectangular IEC resistor symbols now appear throughout the schematics and on the menu keys. The colour code tool still shows the physical bands.
+- AND, OR, XOR and NOT use rectangular function blocks with IEC operators. Flat backgrounds, clearer outlines and aligned labels make the circuit paths easier to follow.
+- The Sallen-Key and difference amplifier drawings now show the feedback components used by the calculators. Several junctions and capacitor leads have been corrected.
+- The screenshot gallery now includes the Wheatstone bridge in Dutch and English.
+
 ## DGscope 2.13 – 2026-12-15
 
 DGscope 2.13 republishes the Windows executable and Android panel APK from 2.12 with a new version and build number. The controls, LCD colours and measurement behaviour are unchanged.
