@@ -1069,46 +1069,52 @@ QFrame#scopeSettingGroup {
     border-radius: 4px;
 }
 QLabel#scopeSettingLabel { font-size: 12px; }
+QLabel#toolTitle {
+    color: #eef5fa;
+    font-size: 17px;
+    font-weight: 700;
+}
 QFrame[toolBlock="true"] {
-    background: transparent;
-    border: 0;
-    border-radius: 0;
+    background: #162631;
+    border: 1px solid #334651;
+    border-radius: 9px;
 }
 QLabel[blockTitle="true"] {
-    color: #7dd3e8;
-    font-size: 11px;
+    color: #56cceb;
+    font-size: 13px;
     font-weight: 700;
-    letter-spacing: 1px;
-    padding: 0 0 1px 0;
+    border-left: 3px solid #6ccce5;
+    padding-left: 7px;
 }
+QLabel[resultTitle="true"] { color: #86efac; border-left-color: #34d399; }
 QLabel[toolField="true"] {
-    color: #a9bcc9;
-    font-size: 11px;
+    color: #b9c9d6;
+    font-size: 12px;
     font-weight: 600;
 }
 QLabel[toolField="true"][toolCompact="true"] { font-size: 10px; }
 QLabel[toolFormula="true"] {
     background: #0d1726;
-    color: #d7e7f2;
-    border: 1px solid #31485a;
+    color: #facc15;
+    border: 1px solid #334651;
     border-radius: 5px;
-    padding: 6px 8px;
-    font-size: 13px;
+    padding: 8px 10px;
+    font-size: 14px;
 }
 QLabel[toolTable="true"] {
     background: #0d1726;
-    border: 1px solid #31485a;
+    border: 1px solid #334651;
     border-radius: 5px;
-    color: #d7e7f2;
+    color: #e2edf5;
     padding: 8px;
     font-size: 13px;
 }
 QLabel[toolNote="true"] {
-    color: #9fb6c6;
-    font-size: 11px;
+    color: #b9c9d6;
+    font-size: 12px;
     padding: 2px 1px;
 }
-QLabel[toolNote="true"][toolHelp="true"] { color: #8fa6b6; }
+QLabel[toolNote="true"][toolHelp="true"] { color: #9eb6c5; }
 QWidget#toolsetPage QLineEdit, QLabel[toolDisplay="true"] {
     background: #0d1726;
     color: #e2edf5;
@@ -1118,7 +1124,13 @@ QWidget#toolsetPage QLineEdit, QLabel[toolDisplay="true"] {
     font-size: 18px;
 }
 QWidget#toolsetPage QLineEdit:focus { border-color: #6ccce5; }
-QLabel[toolDisplay="true"] { font-size: 24px; font-weight: bold; }
+QLabel[toolDisplay="true"] {
+    background: #080d13;
+    color: #86efac;
+    border-color: #1c5c38;
+    font-size: 23px;
+    font-weight: bold;
+}
 QLabel[toolDisplay="true"][toolCompact="true"] {
     font-size: 17px;
     padding: 3px 5px;

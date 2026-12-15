@@ -175,9 +175,9 @@ void ToolSchematicPainter::drawAstable555()
     p.setBrush(Qt::NoBrush);
     p.drawPolyline(QPolygonF({Pt(430, 125), Pt(430, 98), Pt(460, 98), Pt(460, 125),
                               Pt(490, 125), Pt(490, 98), Pt(510, 98)}));
-    textLeft(200, 180, QStringLiteral("DISCH"), dim, 9, false);
-    textLeft(203, 225, QStringLiteral("THRES"), dim, 9, false);
-    textLeft(203, 265, QStringLiteral("TRIG"), dim, 9, false);
+    textLeft(275, 190, QStringLiteral("DISCH"), ink, 12, false);
+    textLeft(275, 235, QStringLiteral("THRES"), ink, 12, false);
+    textLeft(275, 275, QStringLiteral("TRIG"), ink, 12, false);
     text(60, 22, QStringLiteral("Vcc"), amber, 13);
     text(115, 112, QStringLiteral("R₁"), ink, 13);
     text(115, 222, QStringLiteral("R₂"), ink, 13);
@@ -212,9 +212,9 @@ void ToolSchematicPainter::drawMonostable555()
     p.setPen(QPen(accent, 2.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p.setBrush(Qt::NoBrush);
     p.drawPolyline(QPolygonF({Pt(435, 175), Pt(435, 140), Pt(485, 140), Pt(485, 175), Pt(515, 175)}));
-    textLeft(200, 200, QStringLiteral("DISCH"), dim, 9, false);
-    textLeft(203, 240, QStringLiteral("THRES"), dim, 9, false);
-    textLeft(208, 270, QStringLiteral("TRIG"), dim, 9, false);
+    textLeft(275, 210, QStringLiteral("DISCH"), ink, 12, false);
+    textLeft(275, 250, QStringLiteral("THRES"), ink, 12, false);
+    textLeft(275, 280, QStringLiteral("TRIG"), ink, 12, false);
     text(60, 32, QStringLiteral("Vcc"), amber, 13);
     text(70, 300, QStringLiteral("Trig"), amber, 12);
     text(160, 120, QStringLiteral("R"), ink, 13);
@@ -331,6 +331,44 @@ void ToolSchematicPainter::drawSmdCode()
     text(280, 340, QStringLiteral("4.7 kΩ"), amber, 22);
 }
 
+// Coordinates are relative to the centre of the resistor body.
+static qreal bandPosition(int index, int count)
+{
+    if (index == count - 1)
+        return 68;
+    return -68 + index * (count == 4 ? 40 : 29);
+}
+
+void drawAxialResistor(QPainter &p, const QList<QColor> &bands, qreal leadExtent)
+{
+    p.save();
+    QLinearGradient lead(0, -3, 0, 3);
+    lead.setColorAt(0, QColor("#727d88"));
+    lead.setColorAt(0.35, QColor("#f0f5fa"));
+    lead.setColorAt(1, QColor("#55616a"));
+    p.fillRect(QRectF(-leadExtent, -3, leadExtent * 2, 6), lead);
+    QPainterPath body;
+    body.moveTo(-96, 0);
+    body.cubicTo(-96, -38, -75, -32, -52, -26);
+    body.lineTo(52, -26);
+    body.cubicTo(75, -32, 96, -38, 96, 0);
+    body.cubicTo(96, 38, 75, 32, 52, 26);
+    body.lineTo(-52, 26);
+    body.cubicTo(-75, 32, -96, 38, -96, 0);
+    p.setClipPath(body, Qt::IntersectClip);
+    p.fillPath(body, bands.size() == 4 ? QColor("#e6cca2") : QColor("#91bed9"));
+    for (int i = 0; i < bands.size(); ++i)
+        p.fillRect(QRectF(bandPosition(i, bands.size()) - 6, -34, 12, 68), bands[i]);
+    QLinearGradient finish(0, -31, 0, 31);
+    finish.setColorAt(0, QColor(0, 0, 0, 110));
+    finish.setColorAt(0.25, QColor(255, 255, 255, 115));
+    finish.setColorAt(0.42, Qt::transparent);
+    finish.setColorAt(0.8, QColor(0, 0, 0, 75));
+    finish.setColorAt(1, QColor(0, 0, 0, 155));
+    p.fillPath(body, finish);
+    p.restore();
+}
+
 void ToolSchematicPainter::drawColourCode()
 {
     const QColor black(QStringLiteral("#151519"));
@@ -341,38 +379,15 @@ void ToolSchematicPainter::drawColourCode()
 
     auto column = [&](qreal cx, const QString &caption, const QList<QColor> &bands,
                       const QStringList &roles) {
-        text(cx, 96, caption, accent, 13);
-        p.setPen(pen);
-        p.setBrush(Qt::NoBrush);
-        p.drawLine(Pt(cx - 126, 206), Pt(cx - 96, 206));
-        p.drawLine(Pt(cx + 96, 206), Pt(cx + 126, 206));
-        QPainterPath outline;
-        outline.addRoundedRect(QRectF(cx - 96, 168, 192, 76), 16, 16);
-        QLinearGradient shade(0, 168, 0, 244);
-        shade.setColorAt(0, body.lighter(130));
-        shade.setColorAt(0.55, body);
-        shade.setColorAt(1, body.darker(125));
-        p.setPen(QPen(ink, 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        p.setBrush(shade);
-        p.drawPath(outline);
-        const qreal xs4[] = {cx - 68, cx - 30, cx + 8, cx + 64};
-        const qreal xs5[] = {cx - 68, cx - 41, cx - 14, cx + 14, cx + 66};
+        text(cx, 114, caption, accent, 16);
+        p.save();
+        p.translate(cx, 206);
+        drawAxialResistor(p, bands, 126);
+        p.restore();
         for (int i = 0; i < bands.size(); ++i) {
-            const qreal x = bands.size() == 4 ? xs4[i] : xs5[i];
-            const qreal width = bands.size() == 4 ? 13.0 : 11.0;
-            p.save();
-            p.setClipPath(outline);
-            p.setPen(Qt::NoPen);
-            p.setBrush(bands[i]);
-            p.drawRect(QRectF(x - width / 2.0, 168, width, 76));
-            p.restore();
-        }
-        p.setPen(QPen(ink, 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        p.setBrush(Qt::NoBrush);
-        p.drawPath(outline);
-        for (int i = 0; i < bands.size(); ++i) {
-            const qreal x = bands.size() == 4 ? xs4[i] : xs5[i];
-            text(x, 272, roles[i], dim, 10, false);
+            const qreal x = cx + bandPosition(i, bands.size());
+            softLine(Pt(x, 242), Pt(x, 261));
+            text(x, 276, roles[i], ink, 14);
         }
     };
 
@@ -384,7 +399,7 @@ void ToolSchematicPainter::drawColourCode()
            {QStringLiteral("1"), QStringLiteral("2"), QStringLiteral("3"),
             QStringLiteral("×"), QStringLiteral("±")});
     QFont legend = theme::monoFont();
-    legend.setPixelSize(11);
+    legend.setPixelSize(13);
     p.setFont(legend);
     p.setPen(dim);
     p.drawText(QRectF(0, 331, 560, 22), Qt::AlignCenter,

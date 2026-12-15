@@ -10,10 +10,137 @@
 #include <QPainter>
 #include <QRegularExpression>
 #include <QStackedWidget>
+#include <QStyleOptionButton>
 #include <algorithm>
 #include <cmath>
 
 namespace {
+class ToolKey final : public QPushButton {
+public:
+    ToolKey(const QString &name, ToolDiagramKind kind)
+        : QPushButton(name), diagram(kind)
+    {
+        setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        setMinimumHeight(40);
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QStyleOptionButton option;
+        initStyleOption(&option);
+        option.text.clear();
+        QPainter painter(this);
+        style()->drawControl(QStyle::CE_PushButton, &option, &painter, this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        if (isDown())
+            painter.translate(0, 1);
+        painter.save();
+        painter.translate(8, height() / 2.0);
+        drawSymbol(painter);
+        painter.restore();
+        const QRect caption = rect().adjusted(34, 0, -5, 0);
+        QFont face = font();
+        for (int pixels = 12; pixels >= 9; --pixels) {
+            face.setPixelSize(pixels);
+            if (QFontMetrics(face).horizontalAdvance(text()) <= caption.width())
+                break;
+        }
+        painter.setFont(face);
+        painter.setPen(palette().buttonText().color());
+        painter.drawText(caption, Qt::AlignLeft | Qt::AlignVCenter, text());
+    }
+
+private:
+    ToolDiagramKind diagram;
+
+    void drawSymbol(QPainter &p) const
+    {
+        using Kind = ToolDiagramKind;
+        auto stroke = [&](const char *colour) {
+            p.setPen(QPen(theme::color(QString::fromLatin1(colour)), 1.65,
+                          Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        };
+        switch (diagram) {
+        case Kind::ColourCode: case Kind::Ohm: case Kind::Divider: case Kind::Resistors:
+        case Kind::ESeries: case Kind::ESeriesPair: case Kind::Wheatstone:
+        case Kind::LoadedDivider: case Kind::CurrentShunt: case Kind::TemperatureSensor:
+            stroke("#facc15");
+            p.drawPolyline(QPolygonF{{0,0},{3,0},{5,-5},{8,5},{11,-5},{14,5},{16,0},{19,0}});
+            break;
+        case Kind::LedResistor: case Kind::LedsSeries: case Kind::LedHv:
+        case Kind::Zener: case Kind::TvsProtection: case Kind::RectifierSmoothing:
+            stroke("#86efac");
+            p.drawLine(0, 0, 5, 0);
+            p.drawPolygon(QPolygonF{{5,-6},{14,0},{5,6}});
+            p.drawLine(14,-6,14,6);
+            p.drawLine(14,0,19,0);
+            break;
+        case Kind::Battery: case Kind::BatteryRuntime: case Kind::BatteryCharger:
+        case Kind::Lm3xxCharger: case Kind::Inrush: case Kind::BuckBoost:
+        case Kind::BoostConverter: case Kind::BuckConverter: case Kind::AcPower:
+        case Kind::Transformerless: case Kind::ChargeHv: case Kind::CurrentLimit:
+            stroke("#86efac");
+            p.drawRoundedRect(QRectF(1,-5,15,10),2,2);
+            p.drawLine(19,-2,19,2);
+            p.drawLine(5,-2,5,2);
+            p.drawLine(9,-2,9,2);
+            break;
+        case Kind::TraceWidth: case Kind::TraceResistance: case Kind::TraceImpedance:
+        case Kind::WireAwg: case Kind::CableDiameter: case Kind::CableLoss:
+        case Kind::Heatsink: case Kind::Kirchhoff: case Kind::Units:
+            stroke("#fb923c");
+            p.drawEllipse(QPointF(3,5),2.5,2.5);
+            p.drawEllipse(QPointF(16,-5),2.5,2.5);
+            p.drawPolyline(QPolygonF{{3,2.5},{3,-1},{7,-5},{13.5,-5}});
+            p.drawPolyline(QPolygonF{{16,-2.5},{16,1},{12,5},{9,5}});
+            break;
+        case Kind::Transformer: case Kind::TransformerEfficiency: case Kind::TransformerVa:
+        case Kind::Inductor: case Kind::InductorSaturation: case Kind::ToroidCore:
+        case Kind::LcCircuit:
+            stroke("#fb923c");
+            for (int i = 0; i < 3; ++i)
+                p.drawArc(QRectF(1 + i * 6,-5,6,16),0,180*16);
+            break;
+        case Kind::CapacitorCode: case Kind::Capacitor: case Kind::RcCharge:
+        case Kind::CrystalLoad: case Kind::RcSnubber: case Kind::Reactance:
+            stroke("#facc15");
+            p.drawLine(0,0,7,0);
+            p.drawLine(7,-7,7,7);
+            p.drawLine(12,-7,12,7);
+            p.drawLine(12,0,19,0);
+            break;
+        case Kind::Opamp: case Kind::DifferenceAmp: case Kind::OpampSpeed:
+        case Kind::SchmittTrigger: case Kind::SallenKey: case Kind::LongTailPair:
+            stroke("#56cceb");
+            p.drawPolygon(QPolygonF{{4,-8},{17,0},{4,8}});
+            p.drawLine(0,-4,4,-4);
+            p.drawLine(0,4,4,4);
+            p.drawLine(17,0,19,0);
+            break;
+        case Kind::SignalGenerator: case Kind::HighLowPass: case Kind::RcFilter:
+        case Kind::RiseTime: case Kind::RmsCrest: case Kind::ElectronicFilter:
+        case Kind::ImpedancePhase: case Kind::ReactiveNetwork: case Kind::Antenna:
+        case Kind::Decibel: case Kind::Astable555: case Kind::Monostable555: {
+            stroke("#56cceb");
+            QPainterPath wave;
+            wave.cubicTo(3,-9,6,-9,9.5,0);
+            wave.cubicTo(13,9,16,9,19,0);
+            p.drawPath(wave);
+            break;
+        }
+        default:
+            stroke("#fca5a5");
+            p.drawRoundedRect(QRectF(3,-6,13,12),2,2);
+            for (int x : {6,10,14}) {
+                p.drawLine(x,-9,x,-6);
+                p.drawLine(x,6,x,9);
+            }
+            p.drawPoint(7,-2);
+        }
+    }
+};
+
 QString tr(const char *text)
 {
     return QCoreApplication::translate("Toolset", text);
@@ -114,10 +241,12 @@ Block block(const QString &title)
     b.frame = new QFrame;
     b.frame->setProperty("toolBlock", true);
     b.layout = new QVBoxLayout(b.frame);
-    b.layout->setContentsMargins(8, 4, 8, 6);
-    b.layout->setSpacing(4);
+    b.layout->setContentsMargins(12, 9, 12, 11);
+    b.layout->setSpacing(7);
     auto *head = new QLabel(title);
     head->setProperty("blockTitle", true);
+    if (title == tr("Resultaat"))
+        head->setProperty("resultTitle", true);
     head->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     b.layout->addWidget(head);
     return b;
@@ -126,38 +255,20 @@ Block block(const QString &title)
 void placeBlocks(QWidget *page, const Block &topLeft, const Block &topRight,
                  const Block &bottomLeft, const Block &bottomRight)
 {
-    auto *outer = new QVBoxLayout(page);
-    outer->setContentsMargins(0, 0, 0, 0);
-    outer->setSpacing(0);
-    auto *host = new QWidget;
-    host->setObjectName(QStringLiteral("toolContent"));
-    host->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    auto *grid = new QGridLayout(host);
-    grid->setContentsMargins(0, 0, 0, 0);
-    grid->setSpacing(6);
-    grid->addWidget(topLeft.frame, 0, 0);
-    grid->addWidget(bottomLeft.frame, 1, 0);
-    const int leftHeight = topLeft.frame->sizeHint().height();
-    const int rightHeight = topRight.frame->sizeHint().height()
-                          + bottomRight.frame->sizeHint().height();
-    if (rightHeight <= leftHeight) {
-        auto *rightCell = new QWidget;
-        auto *rightLayout = new QVBoxLayout(rightCell);
-        rightLayout->setContentsMargins(0, 0, 0, 0);
-        rightLayout->setSpacing(0);
-        rightLayout->addWidget(topRight.frame);
-        rightLayout->addWidget(bottomRight.frame);
-        rightLayout->addStretch(1);
-        grid->addWidget(rightCell, 0, 1);
-    } else {
-        grid->addWidget(topRight.frame, 0, 1);
-        grid->addWidget(bottomRight.frame, 1, 1);
-    }
-    grid->setColumnStretch(0, 3);
-    grid->setColumnStretch(1, 2);
-    outer->addStretch(1);
-    outer->addWidget(host);
-    outer->addStretch(1);
+    auto *columns = new QHBoxLayout(page);
+    columns->setContentsMargins(0, 0, 0, 0);
+    columns->setSpacing(10);
+    auto *left = new QVBoxLayout;
+    left->setSpacing(10);
+    left->addWidget(topLeft.frame, 1);
+    left->addWidget(bottomLeft.frame);
+    auto *right = new QVBoxLayout;
+    right->setSpacing(10);
+    right->addWidget(topRight.frame);
+    right->addWidget(bottomRight.frame);
+    right->addStretch(1);
+    columns->addLayout(left, 3);
+    columns->addLayout(right, 2);
 }
 
 Block schemaBlock(ToolDiagramKind kind)
@@ -183,25 +294,11 @@ public:
         p.translate(width() / 2., height() / 2.);
         const auto scale = qMin(width() / 820., height() / 160.);
         p.scale(scale, scale);
-        QLinearGradient wire(0,-6,0,6);
-        wire.setColorAt(0, QColor("#727d88"));
-        wire.setColorAt(.4, Qt::white);
-        wire.setColorAt(1, QColor("#55616a"));
-        p.fillRect(-390,-6,780,12,wire);
-        p.setPen(Qt::NoPen);
-        p.setBrush(bands.size() == 4 ? QColor("#e6cca2") : QColor("#91bed9"));
-        p.drawRoundedRect(QRectF(-238,-58,476,116), 38, 38);
-        for (int i = 0; i < bands.size(); ++i) {
-            const int x = i == bands.size()-1 ? 165 : -165 + i * (bands.size() == 4 ? 106 : 76);
-            p.fillRect(x-14,-58,28,116,inks[bands[i]]);
-        }
-        QLinearGradient finish(0,-58,0,58);
-        finish.setColorAt(0,QColor(0,0,0,85));
-        finish.setColorAt(.22,QColor(255,255,255,90));
-        finish.setColorAt(.54,Qt::transparent);
-        finish.setColorAt(1,QColor(0,0,0,135));
-        p.setBrush(finish);
-        p.drawRoundedRect(QRectF(-238,-58,476,116), 38, 38);
+        QList<QColor> colours;
+        for (int band : bands)
+            colours.append(inks[band]);
+        p.scale(2.45, 2.45);
+        drawAxialResistor(p, colours, 159);
     }
 };
 
@@ -327,8 +424,9 @@ QWidget *calculator(const Calculator &spec, ToolDiagramKind diagram)
         edit->setAccessibleName(in.name);
         const int row = (i / 2) * 2;
         const int col = i % 2;
-        grid->addWidget(fieldLabel(in.name), row, col);
-        grid->addWidget(edit, row + 1, col);
+        const int span = i == spec.fields.size() - 1 && col == 0 ? 2 : 1;
+        grid->addWidget(fieldLabel(in.name), row, col, 1, span);
+        grid->addWidget(edit, row + 1, col, 1, span);
         edits << edit;
     }
     grid->setColumnStretch(0, 1);
@@ -351,7 +449,7 @@ QWidget *calculator(const Calculator &spec, ToolDiagramKind diagram)
     results->setSpacing(6);
     result.layout->addLayout(results);
     QList<QLabel *> displays;
-    const bool singleOutput = spec.outputs.size() == 1;
+    const bool stacked = spec.outputs.size() <= 3 && spec.fields.size() <= 4;
     const bool compact = spec.outputs.size() > 4;
     for (const QString &title : spec.outputs) {
         const int i = displays.size();
@@ -362,10 +460,12 @@ QWidget *calculator(const Calculator &spec, ToolDiagramKind diagram)
             output->setProperty("toolCompact", true);
             caption->setProperty("toolCompact", true);
         }
-        const int row = singleOutput ? 0 : (i / 2) * 2;
-        const int col = singleOutput ? 0 : i % 2;
-        results->addWidget(caption, row, col, 1, singleOutput ? 2 : 1);
-        results->addWidget(output, row + 1, col, 1, singleOutput ? 2 : 1);
+        const int row = stacked ? i * 2 : (i / 2) * 2;
+        const int col = stacked ? 0 : i % 2;
+        const bool lastUnpaired = i == spec.outputs.size() - 1 && col == 0;
+        const int span = stacked || lastUnpaired ? 2 : 1;
+        results->addWidget(caption, row, col, 1, span);
+        results->addWidget(output, row + 1, col, 1, span);
         displays << output;
     }
     results->setColumnStretch(0, 1);
@@ -1449,31 +1549,23 @@ QWidget *makeToolset(QWidget *parent, std::function<void()> closePage)
     auto *pages = new QStackedWidget;
     pages->setObjectName("toolPages");
     contentLayout->addWidget(pages);
-    toolLayout->addWidget(contentCard, 0);
+    toolLayout->addWidget(contentCard);
     toolLayout->addStretch(1);
     viewStack->addWidget(toolPage);
     QObject::connect(back, &QPushButton::clicked, viewStack, [=] { viewStack->setCurrentWidget(menuPage); });
-    auto fitCurrentPage = [=] {
-        QWidget *current = pages->currentWidget();
-        if (!current)
-            return;
-        const int height = qBound(240, current->sizeHint().height(), 680);
-        pages->setFixedHeight(height);
+    // Only the active tool determines the preferred height of the card.
+    auto fitPage = [pages] {
+        if (auto *current = pages->currentWidget())
+            pages->setMaximumHeight(qMax(600, current->sizeHint().height()));
     };
-    QObject::connect(pages, &QStackedWidget::currentChanged, page,
-                     [=](int) { fitCurrentPage(); });
-
-    auto makeKey = [=](const QString &name, int i) {
-        auto *key = new QPushButton(name);
-        key->setObjectName(QStringLiteral("toolKey%1").arg(i));
-        key->setProperty("pageSelector", true);
-        key->setMinimumHeight(40);
-        keys->addWidget(key, i / 6, i % 6);
-        return key;
-    };
+    QObject::connect(pages, &QStackedWidget::currentChanged, page, fitPage);
     auto add = [=](const QString &name, QWidget *widget) {
         const int i = pages->addWidget(widget);
-        auto *key = makeKey(name, i);
+        auto *diagram = static_cast<ToolDiagram *>(widget->findChild<QWidget *>("toolDiagram"));
+        auto *key = new ToolKey(name, diagram->kind());
+        key->setObjectName(QStringLiteral("toolKey%1").arg(i));
+        key->setProperty("pageSelector", true);
+        keys->addWidget(key, i / 6, i % 6);
         QObject::connect(key, &QPushButton::clicked, page, [=] {
             title->setText(name);
             pages->setCurrentIndex(i);
@@ -2188,6 +2280,5 @@ QWidget *makeToolset(QWidget *parent, std::function<void()> closePage)
     add(tr("Kristal/CL"), calculator(extra[25], ToolDiagramKind::CrystalLoad));
     for (int i = 0; i < 6; ++i)
         keys->setColumnStretch(i,1);
-    fitCurrentPage();
     return page;
 }

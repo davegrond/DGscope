@@ -15,7 +15,7 @@ ToolSchematicPainter::ToolSchematicPainter(QPainter &painter, const QPalette &pa
     soft = QColor(ink.red(), ink.green(), ink.blue(), 75);
     copper = QColor(QStringLiteral("#d08a4e"));
     copperEdge = QColor(QStringLiteral("#f2bd8b"));
-    dim = QColor(ink.red(), ink.green(), ink.blue(), 150);
+    dim = QColor(ink.red(), ink.green(), ink.blue(), 190);
     pen = QPen(ink, 2.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
 }
 
@@ -115,7 +115,7 @@ void ToolSchematicPainter::wire(std::initializer_list<Pt> points)
     QPolygonF line;
     for (const Pt &point : points)
         line << point;
-    p.setPen(pen);
+    p.setPen(QPen(accent, 2.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p.setBrush(Qt::NoBrush);
     p.drawPolyline(line);
 }
@@ -128,7 +128,7 @@ void ToolSchematicPainter::softLine(Pt a, Pt b)
 
 void ToolSchematicPainter::terminal(Pt at)
 {
-    p.setPen(QPen(accent, 2.0));
+    p.setPen(QPen(amber, 2.5));
     p.setBrush(panel);
     p.drawEllipse(at, 4.0, 4.0);
     p.setBrush(Qt::NoBrush);
@@ -137,8 +137,8 @@ void ToolSchematicPainter::terminal(Pt at)
 void ToolSchematicPainter::dot(Pt at)
 {
     p.setPen(Qt::NoPen);
-    p.setBrush(ink);
-    p.drawEllipse(at, 3.4, 3.4);
+    p.setBrush(accent);
+    p.drawEllipse(at, 4.0, 4.0);
     p.setBrush(Qt::NoBrush);
 }
 
@@ -146,7 +146,7 @@ void ToolSchematicPainter::text(qreal x, qreal y, const QString &value, const QC
                                 int pixels, bool bold)
 {
     QFont f = theme::monoFont();
-    f.setPixelSize(pixels);
+    f.setPixelSize(qMax(12, pixels));
     f.setWeight(bold ? QFont::DemiBold : QFont::Normal);
     p.setFont(f);
     p.setPen(color);
@@ -157,7 +157,7 @@ void ToolSchematicPainter::textLeft(qreal x, qreal y, const QString &value, cons
                                     int pixels, bool bold)
 {
     QFont f = theme::monoFont();
-    f.setPixelSize(pixels);
+    f.setPixelSize(qMax(12, pixels));
     f.setWeight(bold ? QFont::DemiBold : QFont::Normal);
     p.setFont(f);
     p.setPen(color);
@@ -177,7 +177,7 @@ void ToolSchematicPainter::resistor(Pt a, Pt b)
     p.save();
     p.translate(middle);
     p.rotate(angle);
-    p.setPen(pen);
+    p.setPen(QPen(accent, 2.2, Qt::SolidLine, Qt::RoundCap));
     p.setBrush(Qt::NoBrush);
     p.drawLine(Pt(-length / 2.0, 0), Pt(-bodyLength / 2.0, 0));
     p.drawLine(Pt(bodyLength / 2.0, 0), Pt(length / 2.0, 0));
@@ -190,13 +190,14 @@ void ToolSchematicPainter::resistor(Pt a, Pt b)
         zigzag.lineTo(x, (i % 2 == 0) ? -amplitude : amplitude);
     }
     zigzag.lineTo(bodyLength / 2.0, 0);
+    p.setPen(QPen(amber, 2.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p.drawPath(zigzag);
     p.restore();
 }
 
 void ToolSchematicPainter::capacitor(Pt center, bool vertical)
 {
-    p.setPen(QPen(ink, 2.6, Qt::SolidLine, Qt::FlatCap));
+    p.setPen(QPen(amber, 3, Qt::SolidLine, Qt::FlatCap));
     p.setBrush(Qt::NoBrush);
     if (vertical) {
         p.drawLine(Pt(center.x() - 12, center.y() - 3), Pt(center.x() + 12, center.y() - 3));
@@ -216,7 +217,7 @@ void ToolSchematicPainter::coilHorizontal(qreal startX, qreal y, int turns, qrea
         const qreal x1 = x0 + width;
         path.cubicTo(x0, y - bulge * 1.33, x1, y - bulge * 1.33, x1, y);
     }
-    p.setPen(pen);
+    p.setPen(QPen(copperEdge, 2.7, Qt::SolidLine, Qt::RoundCap));
     p.setBrush(Qt::NoBrush);
     p.drawPath(path);
 }
@@ -230,7 +231,7 @@ void ToolSchematicPainter::coilVertical(qreal x, qreal startY, int turns, qreal 
         const qreal y1 = y0 + step;
         path.cubicTo(x + direction * bulge * 1.33, y0, x + direction * bulge * 1.33, y1, x, y1);
     }
-    p.setPen(pen);
+    p.setPen(QPen(copperEdge, 2.7, Qt::SolidLine, Qt::RoundCap));
     p.setBrush(Qt::NoBrush);
     p.drawPath(path);
 }
@@ -453,7 +454,7 @@ void ToolSchematicPainter::battery(Pt center, bool vertical)
 {
     const qreal x = center.x();
     const qreal y = center.y();
-    p.setPen(QPen(ink, 2.8, Qt::SolidLine, Qt::FlatCap));
+    p.setPen(QPen(amber, 3, Qt::SolidLine, Qt::FlatCap));
     p.setBrush(Qt::NoBrush);
     if (vertical) {
         p.drawLine(Pt(x - 11, y - 4), Pt(x + 11, y - 4));
@@ -478,7 +479,13 @@ void ToolSchematicPainter::chip(QRectF rect, const QString &title, int pixels)
     shade.setColorAt(1, body.darker(115));
     p.setPen(QPen(ink, 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p.setBrush(shade);
-    p.drawRoundedRect(rect, 4, 4);
+    p.drawRoundedRect(rect, 6, 6);
+    p.setPen(QPen(soft, 1));
+    p.drawRoundedRect(rect.adjusted(4, 4, -4, -4), 3, 3);
+    if (rect.height() >= 58 && rect.width() >= 52) {
+        p.setBrush(panel);
+        p.drawEllipse(rect.topLeft() + Pt(12, 12), 3, 3);
+    }
     p.setBrush(Qt::NoBrush);
     QFont f = theme::monoFont();
     f.setPixelSize(pixels);
@@ -514,19 +521,29 @@ void ToolDiagram::paintEvent(QPaintEvent *)
     painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setRenderHint(QPainter::TextAntialiasing, true);
     const QPalette pal = palette();
-    const QColor ink = pal.color(QPalette::WindowText);
     const QColor panel = pal.color(QPalette::Base);
-    QColor edge = ink;
-    edge.setAlpha(60);
-    constexpr qreal width = 560, height = 420;
-    const qreal fit = qMin(this->width() / width, this->height() / height);
-    painter.translate((this->width() - width * fit) / 2, (this->height() - height * fit) / 2);
+    const QRectF canvas = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+    QRadialGradient surface(canvas.center(), canvas.width() * 0.7);
+    surface.setColorAt(0, panel.lighter(145));
+    surface.setColorAt(1, panel);
+    QColor grid = pal.color(QPalette::Link);
+    grid.setAlpha(45);
+    painter.setBrush(surface);
+    painter.setPen(QPen(grid, 1));
+    painter.drawRoundedRect(canvas, 7, 7);
+    painter.setBrush(Qt::NoBrush);
+    const qreal fit = qMin(width() / 560., height() / 420.);
+    if (fit <= 0)
+        return;
+    painter.translate(canvas.center());
     painter.scale(fit, fit);
-    QPainterPath frame;
-    frame.addRoundedRect(QRectF(0.5, 0.5, width - 1, height - 1), 7, 7);
-    painter.fillPath(frame, panel);
-    painter.setPen(QPen(edge, 1));
-    painter.drawPath(frame);
+    painter.setPen(QPen(grid, 1.8, Qt::SolidLine, Qt::RoundCap));
+    const int columns = int((width() / 2. - 6) / (20 * fit));
+    const int rows = int((height() / 2. - 6) / (20 * fit));
+    for (int x = -columns; x <= columns; ++x)
+        for (int y = -rows; y <= rows; ++y)
+            painter.drawPoint(QPointF(20 * x, 20 * y));
+    painter.translate(-280, -210);
     ToolSchematicPainter sketch(painter, pal);
     sketch.paint(m_kind, m_segments);
 }

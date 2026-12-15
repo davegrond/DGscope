@@ -60,6 +60,8 @@ private:
     int m_segments = 0x7F;
 };
 
+void drawAxialResistor(QPainter &painter, const QList<QColor> &bands, qreal leadExtent);
+
 class ToolSchematicPainter {
 public:
     ToolSchematicPainter(QPainter &painter, const QPalette &palette);

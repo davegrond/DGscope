@@ -602,9 +602,19 @@ void ToolSchematicPainter::drawTransformerEfficiency()
     text(120, 370, QStringLiteral("Unl · Ufl"), ink, 11);
 }
 
+static QLinearGradient copperFinish(qreal top, qreal bottom)
+{
+    QLinearGradient metal(0, top, 0, bottom);
+    metal.setColorAt(0, QColor("#97502b"));
+    metal.setColorAt(0.23, QColor("#ffd3a0"));
+    metal.setColorAt(0.55, QColor("#d08a4e"));
+    metal.setColorAt(1, QColor("#91411f"));
+    return metal;
+}
+
 void ToolSchematicPainter::drawWireAwg()
 {
-    p.setPen(QPen(copper, 20, Qt::SolidLine, Qt::RoundCap));
+    p.setPen(QPen(copperFinish(195, 215), 20, Qt::SolidLine, Qt::RoundCap));
     p.drawLine(Pt(90, 205), Pt(470, 205));
     p.setPen(QPen(copperEdge, 2.0, Qt::SolidLine, Qt::RoundCap));
     p.drawLine(Pt(90, 198), Pt(470, 198));
@@ -624,9 +634,9 @@ void ToolSchematicPainter::drawTraceImpedance()
     p.setPen(QPen(ink, 1.8));
     p.setBrush(body.darker(108));
     p.drawRect(QRectF(90, 160, 380, 150));
-    p.setBrush(copper);
+    p.setBrush(copperFinish(300, 318));
     p.drawRect(QRectF(90, 300, 380, 18));
-    p.setBrush(copperEdge.darker(115));
+    p.setBrush(copperFinish(142, 160));
     p.drawRect(QRectF(215, 142, 130, 18));
     p.setBrush(Qt::NoBrush);
     dimension(215, 345, 112, amber);
@@ -641,7 +651,7 @@ void ToolSchematicPainter::drawTraceImpedance()
 void ToolSchematicPainter::drawTraceResistance()
 {
     p.setPen(QPen(copperEdge, 2.0));
-    p.setBrush(copper);
+    p.setBrush(copperFinish(165, 213));
     p.drawRect(QRectF(95, 165, 350, 48));
     p.setBrush(Qt::NoBrush);
     terminal(Pt(55, 189));
