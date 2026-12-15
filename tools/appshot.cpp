@@ -402,12 +402,6 @@ int main(int argc, char **argv)
     }
 
     waitMs(400);
-    // Injected frames bypass the pump's live clock. Label them as a demo
-    // instead of showing the timer's disconnected warning beside COM6.
-    if (!virtualMode) {
-        if (auto *mark = window.findChild<QLabel *>(QStringLiteral("linkMark")))
-            mark->setText(QStringLiteral("DEMO"));
-    }
 
     if (parser.isSet(toolsetOption)) {
         auto *key = window.findChild<QPushButton *>(QStringLiteral("toolsetButton"));
@@ -442,6 +436,13 @@ int main(int argc, char **argv)
                 window.findChild<QPushButton *>("videoMonitor"+QString::number(i))->click();
         }
         waitMs(200);
+    }
+    // Injected frames bypass the pump's live clock. Label them as a demo
+    // instead of showing the timer's disconnected warning beside COM6. Do
+    // this after the option waits, which can let the pump overwrite the mark.
+    if (!virtualMode) {
+        if (auto *mark = window.findChild<QLabel *>(QStringLiteral("linkMark")))
+            mark->setText(QStringLiteral("DEMO"));
     }
     const QString file = parser.value(out);
     QDir().mkpath(QFileInfo(file).absolutePath());

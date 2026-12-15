@@ -1399,8 +1399,8 @@ void checkToolset()
     auto *tools = window.findChild<QStackedWidget *>("toolPages");
     require(key && key->isEnabled() && tools, "toolset available offline");
     key->click();
-    require(key->isChecked() && tools->count() == 54, "fifty-four built-in calculators");
-    require(window.findChild<QPushButton *>("toolKey53") != nullptr, "all thirty former placeholders open a tool");
+    require(key->isChecked() && tools->count() == 84, "eighty-four built-in calculators");
+    require(window.findChild<QPushButton *>("toolKey83") != nullptr, "all thirty extra tools open");
     auto *menu = window.findChild<QWidget *>("toolMenu");
     auto *toolView = window.findChild<QWidget *>("toolView");
     auto *back = window.findChild<QPushButton *>("toolBack");
@@ -1440,7 +1440,7 @@ void checkToolset()
         input->setText("0");
         require(result->text() == "—", "invalid input clears result");
     }
-    for (int i = 0; i < 54; ++i) {
+    for (int i = 0; i < 84; ++i) {
         window.findChild<QPushButton *>(QStringLiteral("toolKey%1").arg(i))->click();
         auto *page = tools->currentWidget();
         int blocks = 0;
@@ -1614,9 +1614,69 @@ void checkToolset()
     expectResults(52, {"32 ×", "55 mm²", "61.2611 mm"});
     expectResults(53, {"3 °C/W", "277.778 cm²"});
 
+    expectResults(54, {"1.82674 kΩ", "-56.8096 °", "1.59155 kΩ", "62.8319 Ω"});
+    expectResults(55, {"1.96735 V", "39.3469 %", "1 s", "5 s"});
+    expectResults(56, {"5.03292 kHz", "31.6228 ×", "159.155 Hz", "0.0158114 ×"});
+    QWidget *wave = openTool(57);
+    require(labelText(wave, "result0") == "7.07107 V" && labelText(wave, "result1") == "6.3662 V"
+                && labelText(wave, "result2") == "1.41421 ×" && labelText(wave, "result3") == "1.11072 ×",
+            "sine RMS, average, crest and form factor");
+    wave->findChild<QComboBox *>("waveShape")->setCurrentIndex(1);
+    require(labelText(wave, "result0") == "10 V" && labelText(wave, "result3") == "1 ×",
+            "square wave RMS and form factor");
+    wave->findChild<QComboBox *>("waveShape")->setCurrentIndex(2);
+    require(labelText(wave, "result0") == "5.7735 V" && labelText(wave, "result2") == "1.73205 ×",
+            "triangle RMS and crest factor");
+    QWidget *rise = openTool(58);
+    require(labelText(rise, "result0") == "100 MHz", "rise time to bandwidth");
+    rise->findChild<QLineEdit *>("riseValue")->setText("100");
+    rise->findChild<QComboBox *>("riseMode")->setCurrentIndex(1);
+    require(labelText(rise, "result0") == "3.5 ns", "bandwidth to rise time");
+    expectResults(59, {"33.3333 nF", "300 nF", "30 mH", "3.33333 mH"});
+    QWidget *pair = openTool(60);
+    require(labelText(pair, "result0") == "180 Ω + 820 Ω"
+                && labelText(pair, "result1") == "1.1 kΩ ∥ 11 kΩ"
+                && labelText(pair, "result2") == "0 %" && labelText(pair, "result3") == "0 %",
+            "E24 pair finds exact series and parallel values");
+    pair->findChild<QLineEdit *>("pairTarget")->setText("2000");
+    require(labelText(pair, "result0") == "200 Ω + 1.8 kΩ"
+                && labelText(pair, "result1") == "2.2 kΩ ∥ 22 kΩ",
+            "E24 pair follows the target value");
+    expectResults(61, {"7.5 V", "4.5 mA", "750 µA", "5.625 mW"});
+    expectResults(62, {"50 mΩ", "200 mW", "33 ×"});
+    QWidget *temp = openTool(63);
+    require(labelText(temp, "result0") == "0 °C", "PT100 at 100 ohm is zero degrees");
+    temp->findChild<QComboBox *>("sensorType")->setCurrentIndex(2);
+    temp->findChild<QLineEdit *>("sensorValue")->setText("10000");
+    require(labelText(temp, "result0") == "25 °C", "NTC 10k at 10k is 25 degrees");
+    temp->findChild<QComboBox *>("sensorType")->setCurrentIndex(0);
+    temp->findChild<QComboBox *>("sensorDir")->setCurrentIndex(1);
+    temp->findChild<QLineEdit *>("sensorValue")->setText("25");
+    require(labelText(temp, "result0") == "109.625 Ω", "PT100 from temperature to resistance");
+    expectResults(64, {"1.59155 kHz", "0.666667 ×", "0.5 ×"});
+    expectResults(65, {"10 ×", "20 kΩ", "48.7867 dB"});
+    expectResults(66, {"1 MHz", "15.9155 kHz", "15.9155 kHz"});
+    expectResults(67, {"966.667 Ω", "3.54066 kΩ", "1.85004 kΩ"});
+    expectResults(68, {"805.664 µV", "2.5 V", "3103.03 ×", "250 µA"});
+    expectResults(69, {"41.6667 %", "97.2222 µH", "83.3333 µF", "5 W"});
+    expectResults(70, {"58.3333 %", "97.2222 µH", "48.6111 µF", "12 W"});
+    expectResults(71, {"15.5706 V", "4.54545 V", "16.9706 V", "15.5706 W"});
+    expectResults(72, {"2 mA", "20 mW", "1 A", "10 ns"});
+    expectResults(73, {"200 mT", "3 A", "66.6667 %"});
+    expectResults(74, {"1000 Ω", "300 pF", "17.28 mW"});
+    expectResults(75, {"100 W", "1.66667 ×", "13.2 V"});
+    expectResults(76, {"1.2 A", "0.0072 A²·s", "72 mJ", "14.4 W"});
+    expectResults(77, {"3.6 h", "1800 mAh", "5.661 Wh"});
+    expectResults(78, {"1.84 kW", "1380 var", "2300 VA"});
+    expectResults(79, {"90.9091 %", "10 W", "4.34783 %"});
+    expectResults(80, {"0.811821 mm", "0.517619 mm²", "33.8086 mΩ/m"});
+    expectResults(81, {"52.1662 Ω", "3.4 ×", "6.15062 ns/m", "320.855 nH/m", "117.904 pF/m"});
+    expectResults(82, {"25 mΩ", "50 mV", "100 mW", "10.1052 A"});
+    expectResults(83, {"18 pF", "320 Hz", "16.0003 MHz"});
+
     window.findChild<QPushButton *>("toolsetScreenClose")->click();
     require(!key->isChecked(), "close toolset");
-    std::puts("PASS: toolset has 54 tools, four blocks and closing schematics");
+    std::puts("PASS: toolset has 84 tools, four blocks and closing schematics");
 }
 
 void checkComposite()

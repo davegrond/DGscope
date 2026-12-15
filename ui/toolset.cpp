@@ -10,6 +10,7 @@
 #include <QPainter>
 #include <QRegularExpression>
 #include <QStackedWidget>
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -27,7 +28,9 @@ QString quantity(double n, const QString &unit)
 {
     static const QStringList plain = {QStringLiteral("%"), QStringLiteral("×"),
         QStringLiteral("dB"), QStringLiteral("Vpp"), QStringLiteral("VA"), QStringLiteral("mm"),
-        QStringLiteral("mm²"), QStringLiteral("cm²"), QStringLiteral("°C"), QStringLiteral("°C/W")};
+        QStringLiteral("mm²"), QStringLiteral("cm²"), QStringLiteral("°C"), QStringLiteral("°C/W"),
+        QStringLiteral("°"), QStringLiteral("mAh"), QStringLiteral("var"),
+        QStringLiteral("A²·s")};
     if (plain.contains(unit))
         return number(n) + " " + unit;
     const QStringList prefixes = {"p", "n", "µ", "m", "", "k", "M", "G", "T"};
@@ -1051,6 +1054,341 @@ QWidget *sevensegment()
     refresh();
     return page;
 }
+
+QWidget *waveformpage()
+{
+    auto *page = new QWidget;
+    Block schema = schemaBlock(ToolDiagramKind::RmsCrest);
+    Block input = block(tr("Invoer"));
+    auto *shape = new QComboBox;
+    shape->setObjectName("waveShape");
+    shape->addItems({tr("Sinus"), tr("Blok"), tr("Driehoek"), tr("Zaagtand")});
+    input.layout->addWidget(fieldLabel(tr("Golfvorm")));
+    input.layout->addWidget(shape);
+    auto *value = field("10");
+    value->setObjectName("waveValue");
+    value->setAccessibleName(tr("Topwaarde (V)"));
+    input.layout->addWidget(fieldLabel(tr("Topwaarde (V)")));
+    input.layout->addWidget(value);
+    input.layout->addStretch(1);
+
+    Block info = block(tr("Formule"));
+    info.layout->addWidget(formulaLabel(QStringLiteral("Vrms = Vpk / √2 · Vpk · Vpk / √3\nVgem = 2Vpk/π · Vpk · Vpk/2")));
+    auto *hint = noteLabel();
+    hint->setProperty("toolHelp", true);
+    hint->setText(tr("Symmetrische golf om nul; het gemiddelde is gelijkgericht."));
+    info.layout->addWidget(hint);
+    info.layout->addStretch(1);
+
+    Block result = block(tr("Resultaat"));
+    auto *grid = new QGridLayout;
+    grid->setSpacing(6);
+    result.layout->addLayout(grid);
+    const QStringList titles = {tr("RMS"), tr("Gem. gelijkgericht"), tr("Crestfactor"), tr("Vormfactor")};
+    const QStringList units = {QStringLiteral("V"), QStringLiteral("V"), QStringLiteral("×"), QStringLiteral("×")};
+    QList<QLabel *> displays;
+    for (int i = 0; i < titles.size(); ++i) {
+        auto *output = label("", true);
+        output->setObjectName(QStringLiteral("result%1").arg(i));
+        auto *caption = fieldLabel(titles[i]);
+        grid->addWidget(caption, (i / 2) * 2, i % 2);
+        grid->addWidget(output, (i / 2) * 2 + 1, i % 2);
+        displays << output;
+    }
+    grid->setColumnStretch(0, 1);
+    grid->setColumnStretch(1, 1);
+    auto *notice = noteLabel();
+    notice->setObjectName("resultNote");
+    result.layout->addWidget(notice);
+    result.layout->addStretch(1);
+    placeBlocks(page, schema, input, info, result);
+    auto refresh = [=] {
+        bool ok = false;
+        const double peak = parse(value->text(), &ok);
+        if (!ok || !std::isfinite(peak) || peak <= 0) {
+            notice->setText(tr("Gebruik positieve getallen."));
+            for (auto *display : displays)
+                display->setText(QStringLiteral("—"));
+            return;
+        }
+        double rms = peak, average = peak;
+        if (shape->currentIndex() == 0) {
+            rms = peak / std::sqrt(2.0);
+            average = 2.0 * peak / std::acos(-1.0);
+        } else if (shape->currentIndex() >= 2) {
+            rms = peak / std::sqrt(3.0);
+            average = peak / 2.0;
+        }
+        notice->setText(QString());
+        displays[0]->setText(quantity(rms, units[0]));
+        displays[1]->setText(quantity(average, units[1]));
+        displays[2]->setText(quantity(peak / rms, units[2]));
+        displays[3]->setText(quantity(rms / average, units[3]));
+    };
+    QObject::connect(shape, &QComboBox::currentTextChanged, page, refresh);
+    QObject::connect(value, &QLineEdit::textChanged, page, refresh);
+    refresh();
+    return page;
+}
+
+QWidget *risetimepage()
+{
+    auto *page = new QWidget;
+    Block schema = schemaBlock(ToolDiagramKind::RiseTime);
+    Block input = block(tr("Invoer"));
+    auto *mode = new QComboBox;
+    mode->setObjectName("riseMode");
+    mode->addItems({tr("Stijgtijd → bandbreedte"), tr("Bandbreedte → stijgtijd")});
+    input.layout->addWidget(fieldLabel(tr("Richting")));
+    input.layout->addWidget(mode);
+    auto *valueLabel = fieldLabel(tr("Stijgtijd (ns)"));
+    auto *value = field("3.5");
+    value->setObjectName("riseValue");
+    value->setAccessibleName(tr("Stijgtijd (ns)"));
+    input.layout->addWidget(valueLabel);
+    input.layout->addWidget(value);
+    input.layout->addStretch(1);
+
+    Block info = block(tr("Formule"));
+    auto *formula = formulaLabel(QStringLiteral("BW = 0,35 / tr"));
+    info.layout->addWidget(formula);
+    auto *hint = noteLabel();
+    hint->setProperty("toolHelp", true);
+    hint->setText(QStringLiteral("10–90 % · BW × tr = 0,35"));
+    info.layout->addWidget(hint);
+    info.layout->addStretch(1);
+
+    Block result = block(tr("Resultaat"));
+    auto *caption = fieldLabel(tr("Bandbreedte"));
+    auto *output = label("", true);
+    output->setObjectName("result0");
+    auto *notice = noteLabel();
+    notice->setObjectName("resultNote");
+    result.layout->addWidget(caption);
+    result.layout->addWidget(output);
+    result.layout->addWidget(notice);
+    result.layout->addStretch(1);
+    placeBlocks(page, schema, input, info, result);
+    auto refresh = [=] {
+        const bool toBandwidth = mode->currentIndex() == 0;
+        valueLabel->setText(toBandwidth ? tr("Stijgtijd (ns)") : tr("Bandbreedte (MHz)"));
+        caption->setText(toBandwidth ? tr("Bandbreedte") : tr("Stijgtijd"));
+        formula->setText(toBandwidth ? QStringLiteral("BW = 0,35 / tr")
+                                     : QStringLiteral("tr = 0,35 / BW"));
+        bool ok = false;
+        const double numberValue = parse(value->text(), &ok);
+        if (!ok || !std::isfinite(numberValue) || numberValue <= 0) {
+            output->setText(QStringLiteral("—"));
+            notice->setText(tr("Gebruik positieve getallen."));
+            return;
+        }
+        notice->setText(QString());
+        if (toBandwidth)
+            output->setText(quantity(0.35 / (numberValue * 1e-9), QStringLiteral("Hz")));
+        else
+            output->setText(quantity(0.35 / (numberValue * 1e6), QStringLiteral("s")));
+    };
+    QObject::connect(mode, &QComboBox::currentTextChanged, page, refresh);
+    QObject::connect(value, &QLineEdit::textChanged, page, refresh);
+    refresh();
+    return page;
+}
+
+QWidget *eseriespair()
+{
+    auto *page = new QWidget;
+    Block schema = schemaBlock(ToolDiagramKind::ESeriesPair);
+    Block input = block(tr("Invoer"));
+    auto *edit = field("1000");
+    edit->setObjectName("pairTarget");
+    edit->setAccessibleName(tr("Doelwaarde (Ω)"));
+    input.layout->addWidget(fieldLabel(tr("Doelwaarde (Ω)")));
+    input.layout->addWidget(edit);
+    auto *series = new QComboBox;
+    series->setObjectName("pairSeries");
+    series->addItems({QStringLiteral("E6"), QStringLiteral("E12"), QStringLiteral("E24"), QStringLiteral("E96")});
+    series->setCurrentIndex(2);
+    input.layout->addWidget(fieldLabel(tr("Reeks")));
+    input.layout->addWidget(series);
+    input.layout->addStretch(1);
+
+    Block info = block(tr("Formule"));
+    info.layout->addWidget(formulaLabel(QStringLiteral("Rs = Ra + Rb · Rp = Ra × Rb / (Ra + Rb)")));
+    auto *detail = noteLabel();
+    detail->setObjectName("pairDetail");
+    detail->setText(tr("Kies een reeks en een doelwaarde."));
+    info.layout->addWidget(detail);
+    info.layout->addStretch(1);
+
+    Block result = block(tr("Resultaat"));
+    auto *grid = new QGridLayout;
+    grid->setSpacing(8);
+    result.layout->addLayout(grid);
+    const QStringList titles = {tr("Beste serie"), tr("Beste parallel"), tr("Afwijking serie"), tr("Afwijking parallel")};
+    QList<QLabel *> displays;
+    for (int i = 0; i < titles.size(); ++i) {
+        auto *output = label("", true);
+        output->setObjectName(QStringLiteral("result%1").arg(i));
+        auto *caption = fieldLabel(titles[i]);
+        output->setProperty("toolCompact", true);
+        caption->setProperty("toolCompact", true);
+        grid->addWidget(caption, i, 0);
+        grid->addWidget(output, i, 1);
+        displays << output;
+    }
+    grid->setColumnStretch(1, 1);
+    result.layout->addStretch(1);
+    placeBlocks(page, schema, input, info, result);
+    const QList<QList<double>> tables = {
+        {1.0, 1.5, 2.2, 3.3, 4.7, 6.8},
+        {1.0, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2},
+        {1.0, 1.1, 1.2, 1.3, 1.5, 1.6, 1.8, 2.0, 2.2, 2.4, 2.7, 3.0, 3.3, 3.6, 3.9, 4.3,
+         4.7, 5.1, 5.6, 6.2, 6.8, 7.5, 8.2, 9.1},
+        {1.00, 1.02, 1.05, 1.07, 1.10, 1.13, 1.15, 1.18, 1.21, 1.24, 1.27, 1.30, 1.33, 1.37,
+         1.40, 1.43, 1.47, 1.50, 1.54, 1.58, 1.62, 1.65, 1.69, 1.74, 1.78, 1.82, 1.87, 1.91,
+         1.96, 2.00, 2.05, 2.10, 2.15, 2.21, 2.26, 2.32, 2.37, 2.43, 2.49, 2.55, 2.61, 2.67,
+         2.74, 2.80, 2.87, 2.94, 3.01, 3.09, 3.16, 3.24, 3.32, 3.40, 3.48, 3.57, 3.65, 3.74,
+         3.83, 3.92, 4.02, 4.12, 4.22, 4.32, 4.42, 4.53, 4.64, 4.75, 4.87, 4.99, 5.11, 5.23,
+         5.36, 5.49, 5.62, 5.76, 5.90, 6.04, 6.19, 6.34, 6.49, 6.65, 6.81, 6.98, 7.15, 7.32,
+         7.50, 7.68, 7.87, 8.06, 8.25, 8.45, 8.66, 8.87, 9.09, 9.31, 9.53, 9.76}
+    };
+    auto refresh = [=] {
+        bool ok = false;
+        const double target = parse(edit->text(), &ok);
+        if (!ok || !std::isfinite(target) || target <= 0) {
+            for (auto *display : displays)
+                display->setText(QStringLiteral("—"));
+            detail->setText(tr("Gebruik een positieve waarde."));
+            return;
+        }
+        const int decade = int(std::floor(std::log10(target)));
+        QList<double> candidates;
+        const auto &table = tables.at(series->currentIndex());
+        for (int d = decade - 2; d <= decade + 2; ++d)
+            for (double mantissa : table)
+                candidates << mantissa * std::pow(10., d);
+        double bestSeries = 0, bestParallel = 0, bestSeriesError = 1e9, bestParallelError = 1e9;
+        double seriesA = 0, seriesB = 0, parallelA = 0, parallelB = 0;
+        for (int i = 0; i < candidates.size(); ++i) {
+            for (int j = i; j < candidates.size(); ++j) {
+                const double a = candidates[i], b = candidates[j];
+                const double seriesValue = a + b;
+                const double parallelValue = a * b / (a + b);
+                const double seriesError = std::abs(seriesValue - target) / target;
+                const double parallelError = std::abs(parallelValue - target) / target;
+                if (seriesError < bestSeriesError) {
+                    bestSeriesError = seriesError; seriesA = a; seriesB = b; bestSeries = seriesValue;
+                }
+                if (parallelError < bestParallelError) {
+                    bestParallelError = parallelError; parallelA = a; parallelB = b; bestParallel = parallelValue;
+                }
+            }
+        }
+        displays[0]->setText(quantity(seriesA, "Ω") + " + " + quantity(seriesB, "Ω"));
+        displays[1]->setText(quantity(parallelA, "Ω") + " ∥ " + quantity(parallelB, "Ω"));
+        const double seriesErrorPercent = std::abs(bestSeries - target) / target * 100;
+        const double parallelErrorPercent = std::abs(bestParallel - target) / target * 100;
+        displays[2]->setText(number(seriesErrorPercent < 1e-9 ? 0.0 : seriesErrorPercent) + " %");
+        displays[3]->setText(number(parallelErrorPercent < 1e-9 ? 0.0 : parallelErrorPercent) + " %");
+        detail->setText(tr("Combinatie van twee standaardwaarden."));
+    };
+    QObject::connect(edit, &QLineEdit::textChanged, page, refresh);
+    QObject::connect(series, &QComboBox::currentTextChanged, page, refresh);
+    refresh();
+    return page;
+}
+
+QWidget *temperaturepage()
+{
+    auto *page = new QWidget;
+    Block schema = schemaBlock(ToolDiagramKind::TemperatureSensor);
+    Block input = block(tr("Invoer"));
+    auto *type = new QComboBox;
+    type->setObjectName("sensorType");
+    type->addItems({QStringLiteral("PT100"), QStringLiteral("PT1000"), QStringLiteral("NTC 10k")});
+    input.layout->addWidget(fieldLabel(tr("Soort")));
+    input.layout->addWidget(type);
+    auto *direction = new QComboBox;
+    direction->setObjectName("sensorDir");
+    direction->addItems({tr("Weerstand → temperatuur"), tr("Temperatuur → weerstand")});
+    input.layout->addWidget(fieldLabel(tr("Richting")));
+    input.layout->addWidget(direction);
+    auto *valueLabel = fieldLabel(tr("Weerstand (Ω)"));
+    auto *value = field("100");
+    value->setObjectName("sensorValue");
+    value->setAccessibleName(tr("Weerstand (Ω)"));
+    input.layout->addWidget(valueLabel);
+    input.layout->addWidget(value);
+    input.layout->addStretch(1);
+
+    Block info = block(tr("Formule"));
+    auto *formula = formulaLabel(QStringLiteral("Pt: R = R0 × (1 + 0,00385 × T)\nT = (R / R0 − 1) / 0,00385"));
+    info.layout->addWidget(formula);
+    auto *hint = noteLabel();
+    hint->setProperty("toolHelp", true);
+    hint->setText(tr("Kies een sensor en een richting."));
+    info.layout->addWidget(hint);
+    info.layout->addStretch(1);
+
+    Block result = block(tr("Resultaat"));
+    auto *caption = fieldLabel(tr("Temperatuur"));
+    auto *output = label("", true);
+    output->setObjectName("result0");
+    auto *detail = noteLabel();
+    detail->setObjectName("resultNote");
+    result.layout->addWidget(caption);
+    result.layout->addWidget(output);
+    result.layout->addWidget(detail);
+    result.layout->addStretch(1);
+    placeBlocks(page, schema, input, info, result);
+    auto refresh = [=] {
+        const int kind = type->currentIndex();
+        const bool toTemperature = direction->currentIndex() == 0;
+        const bool ntc = kind == 2;
+        valueLabel->setText(toTemperature ? tr("Weerstand (Ω)") : tr("Temperatuur (°C)"));
+        caption->setText(toTemperature ? tr("Temperatuur") : tr("Weerstand"));
+        formula->setText(ntc
+            ? QStringLiteral("R = R25 × e^(β × (1/T − 1/298,15))\nT = 1 / (1/298,15 + ln(R/R25)/β) − 273,15")
+            : QStringLiteral("Pt: R = R0 × (1 + 0,00385 × T)\nT = (R / R0 − 1) / 0,00385"));
+        bool ok = false;
+        const double x = parse(value->text(), &ok);
+        double answer = 0;
+        bool valid = ok && std::isfinite(x);
+        if (valid && ntc) {
+            const double r25 = 10000.0, beta = 3950.0, t25 = 298.15;
+            if (toTemperature) {
+                valid = x > 0;
+                if (valid) answer = 1.0 / (1.0 / t25 + std::log(x / r25) / beta) - 273.15;
+            } else {
+                valid = x > -273.15;
+                if (valid) answer = r25 * std::exp(beta * (1.0 / (x + 273.15) - 1.0 / t25));
+            }
+        } else if (valid) {
+            const double r0 = kind == 0 ? 100.0 : 1000.0;
+            if (toTemperature) {
+                valid = x > 0;
+                if (valid) answer = (x / r0 - 1.0) / 0.00385;
+            } else {
+                valid = x > -273.15;
+                if (valid) answer = r0 * (1.0 + 0.00385 * x);
+            }
+        }
+        if (!valid) {
+            output->setText(QStringLiteral("—"));
+            detail->setText(tr("Gebruik een geldige waarde."));
+            return;
+        }
+        detail->setText(ntc ? QStringLiteral("R25 = 10 kΩ · β = 3950 K")
+            : (kind == 0 ? QStringLiteral("R0 = 100 Ω · α = 0,00385 /°C")
+                         : QStringLiteral("R0 = 1000 Ω · α = 0,00385 /°C")));
+        output->setText(quantity(answer, toTemperature ? QStringLiteral("°C") : QStringLiteral("Ω")));
+    };
+    QObject::connect(type, &QComboBox::currentTextChanged, page, refresh);
+    QObject::connect(direction, &QComboBox::currentTextChanged, page, refresh);
+    QObject::connect(value, &QLineEdit::textChanged, page, refresh);
+    refresh();
+    return page;
+}
 } // namespace
 
 QWidget *makeToolset(QWidget *parent, std::function<void()> closePage)
@@ -1506,6 +1844,263 @@ QWidget *makeToolset(QWidget *parent, std::function<void()> closePage)
                 return {rth, std::pow(50 / rth, 2)};
             }, tr("De gekozen koeling is niet voldoende."), tr("Rth is de maximaal toegestane thermische weerstand van het koellichaam."), nullptr}
     };
+    const QList<Calculator> extra = {
+        {tr("Impedantie/fase"), QStringLiteral("Z = √(R² + (Xl − Xc)²) · φ = atan((Xl − Xc) / R)\nXc = 1 / (2πfC) · Xl = 2πfL"),
+            {{"R (Ω)","1000"},{"C (nF)","100"},{"L (mH)","10"},{"f (Hz)","1000"}},
+            {tr("Impedantie"),QStringLiteral("φ"),QStringLiteral("Xc"),QStringLiteral("Xl")}, {"Ω","°","Ω","Ω"},
+            [](const Values &v) -> Values {
+                const double w = 2 * std::acos(-1.) * v[3];
+                const double xc = 1 / (w * v[1] * 1e-9);
+                const double xl = w * v[2] * 1e-3;
+                const double x = xl - xc;
+                return {std::hypot(v[0], x), std::atan2(x, v[0]) * 180 / std::acos(-1.), xc, xl};
+            }, {}, tr("Serie R, C en L; hoek in graden.")},
+        {tr("RC-laadcurve"), QStringLiteral("Uc = U × (1 − e^(−t/τ)) · τ = R × C · 5τ"),
+            {{"U (V)","5"},{"R (Ω)","10000"},{"C (µF)","100"},{"t (ms)","500"}},
+            {tr("Spanning"),tr("Geladen"),QStringLiteral("τ"),QStringLiteral("5τ")}, {"V","%","s","s"},
+            [](const Values &v) -> Values {
+                const double tau = v[1] * v[2] * 1e-6;
+                const double uc = v[0] * (1 - std::exp(-v[3] * 1e-3 / tau));
+                return {uc, uc / v[0] * 100, tau, 5 * tau};
+            }, {}, tr("Eerste orde opladen vanaf 0 V.")},
+        {tr("LC-kring"), QStringLiteral("fr = 1 / (2π√(LC)) · Q = (1/R)√(L/C)\nBW = fr / Q · ζ = R/2 × √(C/L)"),
+            {{"R (Ω)","10"},{"L (mH)","10"},{"C (nF)","100"}},
+            {QStringLiteral("fr"),QStringLiteral("Q"),QStringLiteral("BW"),QStringLiteral("ζ")}, {"Hz","×","Hz","×"},
+            [](const Values &v) -> Values {
+                const double l = v[1] * 1e-3, c = v[2] * 1e-9;
+                const double fr = 1 / (2 * std::acos(-1.) * std::sqrt(l * c));
+                const double q = std::sqrt(l / c) / v[0];
+                return {fr, q, fr / q, v[0] / 2 * std::sqrt(c / l)};
+            }, {}, tr("Serie-RLC; Q en bandbreedte gelden rond resonantie.")},
+        {tr("C/L-netwerk"), QStringLiteral("Cs = 1 / (1/C₁ + 1/C₂ + 1/C₃) · Cp = C₁ + C₂ + C₃\nLs = L₁ + L₂ + L₃ · Lp = 1 / (1/L₁ + 1/L₂ + 1/L₃)"),
+            {{"C₁ (nF)","100"},{"C₂ (nF)","100"},{"C₃ (nF)","100"},{"L₁ (mH)","10"},{"L₂ (mH)","10"},{"L₃ (mH)","10"}},
+            {tr("C serie"),tr("C parallel"),tr("L serie"),tr("L parallel")}, {"F","F","H","H"},
+            [](const Values &v) -> Values {
+                const double c1 = v[0] * 1e-9, c2 = v[1] * 1e-9, c3 = v[2] * 1e-9;
+                const double l1 = v[3] * 1e-3, l2 = v[4] * 1e-3, l3 = v[5] * 1e-3;
+                return {1 / (1 / c1 + 1 / c2 + 1 / c3), c1 + c2 + c3,
+                        l1 + l2 + l3, 1 / (1 / l1 + 1 / l2 + 1 / l3)};
+            }, {}, tr("Drie condensatoren en drie spoelen tegelijk.")},
+        {tr("Belaste deler"), QStringLiteral("R₂' = R₂ ∥ Rlast · Uuit = U × R₂' / (R₁ + R₂')\nI = U / (R₁ + R₂')"),
+            {{"U (V)","12"},{"R₁ (Ω)","1000"},{"R₂ (Ω)","2000"},{"Rlast (Ω)","10000"}},
+            {tr("Uitgang"),tr("Totaalstroom"),tr("Laststroom"),tr("Lastvermogen")}, {"V","A","A","W"},
+            [](const Values &v) -> Values {
+                const double rp = v[2] * v[3] / (v[2] + v[3]);
+                const double uout = v[0] * rp / (v[1] + rp);
+                return {uout, v[0] / (v[1] + rp), uout / v[3], uout * uout / v[3]};
+            }, {}, tr("De belasting staat parallel aan R₂.")},
+        {tr("Stroom-shunt"), QStringLiteral("Rsh = Vsh / I · P = Vsh × I · A = Vref / Vsh"),
+            {{tr("Stroom (A)"),"2"},{tr("Shunt (mV)"),"100"},{"Vref (V)","3.3"}},
+            {tr("Shuntweerstand"),tr("Vermogen"),tr("Versterking")}, {"Ω","W","×"},
+            [](const Values &v) -> Values {
+                const double vsh = v[1] / 1000;
+                return {vsh / v[0], vsh * v[0], v[2] / vsh};
+            }, {}, tr("Kies Vsh en Vref voor de ADC; de versterking is Vref / Vsh.")},
+        {tr("Sallen-Key"), QStringLiteral("f = 1 / (2π × R × C) · Q = 1 / (3 − K) · K = 1 + Rf/Rg"),
+            {{"R (kΩ)","10"},{"C (nF)","10"},{"K","1.5"}},
+            {tr("Kantelfrequentie"),QStringLiteral("Q"),tr("Rf/Rg")}, {"Hz","×","×"},
+            [](const Values &v) -> Values {
+                if (v[2] < 1 || v[2] >= 3)
+                    return {};
+                return {1 / (2 * std::acos(-1.) * v[0] * 1e3 * v[1] * 1e-9), 1 / (3 - v[2]), v[2] - 1};
+            }, tr("Kies een versterking tussen 1 en 3."), tr("Gelijke R en C; laagdoorlaat en hoogdoorlaat hebben dezelfde kantelfrequentie.")},
+        {tr("Differentieversterker"), QStringLiteral("A = Rf / Rin · Zin ≈ 2 × Rin\nCMRR ≈ 20 log((1 + A) / (4 × tol))"),
+            {{"Rin (kΩ)","10"},{"Rf (kΩ)","100"},{tr("Tolerantie (%)"),"1"}},
+            {tr("Versterking"),tr("Ingangsimpedantie"),tr("CMRR (worst)")}, {"×","Ω","dB"},
+            [](const Values &v) -> Values {
+                const double gain = v[1] / v[0];
+                const double tolerance = v[2] / 100;
+                return {gain, 2 * v[0] * 1000, 20 * std::log10((1 + gain) / (4 * tolerance))};
+            }, {}, tr("Ideale gelijke weerstandsparen; CMRR is het slechtste geval bij de gekozen tolerantie.")},
+        {tr("Opamp-snelheid"), QStringLiteral("fBW = GBW / A · fFP = SR / (π × Upp)\nfmax = min(fBW, fFP)"),
+            {{"GBW (MHz)","1"},{"Slew rate (V/µs)","0.5"},{"Uitgang (Vpp)","10"},{tr("Versterking"),"1"}},
+            {tr("Klein-signaal BW"),tr("Full-power BW"),tr("Max frequentie")}, {"Hz","Hz","Hz"},
+            [](const Values &v) -> Values {
+                const double bw = v[0] * 1e6 / v[3];
+                const double fp = v[1] * 1e6 / (std::acos(-1.) * v[2]);
+                return {bw, fp, qMin(bw, fp)};
+            }, {}, tr("Klein-signaalbandbreedte uit GBW; full-power-bandbreedte uit slew rate en Vpp.")},
+        {tr("I²C-pull-up"), QStringLiteral("Rmin = (Vdd − VOL) / IOL · Rmax = tr / (0,8473 × Cb)"),
+            {{"Vdd (V)","3.3"},{"VOL (V)","0.4"},{"IOL (mA)","3"},{"Cbus (pF)","100"},{"tr max (ns)","300"}},
+            {tr("Min pull-up"),tr("Max pull-up"),tr("Middenwaarde")}, {"Ω","Ω","Ω"},
+            [](const Values &v) -> Values {
+                if (v[0] <= v[1])
+                    return {};
+                const double rmin = (v[0] - v[1]) / (v[2] / 1000);
+                const double rmax = v[4] * 1e-9 / (0.8473 * v[3] * 1e-12);
+                return {rmin, rmax, std::sqrt(rmin * rmax)};
+            }, tr("Vdd moet hoger zijn dan VOL."), {},
+            [](const Values &v) -> QString {
+                const double rmin = (v[0] - v[1]) / (v[2] / 1000);
+                const double rmax = v[4] * 1e-9 / (0.8473 * v[3] * 1e-12);
+                return rmin > rmax ? tr("Geen geldige pull-up: verlaag Cbus of tr.")
+                                   : tr("Kies een waarde tussen Rmin en Rmax.");
+            }},
+        {tr("ADC-ingang"), QStringLiteral("LSB = Vref / 2^bits · Uin = Vin × R₂ / (R₁ + R₂)\nStappen = Uin / LSB · Iin = Vin / (R₁ + R₂)"),
+            {{"Vref (V)","3.3"},{"Bits","12"},{"R₁ (kΩ)","10"},{"R₂ (kΩ)","10"},{"Vin (V)","5"}},
+            {QStringLiteral("LSB"),tr("ADC-ingang"),tr("Stappen"),tr("Ingangsstroom")}, {"V","V","×","A"},
+            [](const Values &v) -> Values {
+                const double lsb = v[0] / std::pow(2.0, v[1]);
+                const double uin = v[4] * v[3] / (v[2] + v[3]);
+                return {lsb, uin, uin / lsb, v[4] / ((v[2] + v[3]) * 1000)};
+            }, {}, tr("Spanningsdeler vóór de ADC; Bits is het aantal bits van de ADC.")},
+        {tr("Buck-converter"), QStringLiteral("D = Uuit / Uin · L = (Uin − Uuit) × D / (0,3 × Iuit × f)\nC = Iuit × D / (f × 0,01 × Uuit) · P = Uuit × Iuit"),
+            {{"Vin (V)","12"},{"Vout (V)","5"},{"Iout (A)","1"},{"f (kHz)","100"}},
+            {QStringLiteral("Duty"),QStringLiteral("L"),QStringLiteral("C"),tr("Vermogen")}, {"%","H","F","W"},
+            [](const Values &v) -> Values {
+                if (v[1] >= v[0])
+                    return {};
+                const double d = v[1] / v[0];
+                return {d * 100, (v[0] - v[1]) * d / (0.3 * v[2] * v[3] * 1000),
+                        v[2] * d / (v[3] * 1000 * 0.01 * v[1]), v[1] * v[2]};
+            }, tr("De uitgangsspanning moet lager zijn dan de ingangsspanning."),
+            tr("Continue geleiding; 30 % spoelrimpel en 1 % uitgangsrimpel.")},
+        {tr("Boost-converter"), QStringLiteral("D = 1 − Uin / Uuit · L = Uin × D / (0,3 × Iuit × f)\nC = Iuit × D / (f × 0,01 × Uuit) · P = Uuit × Iuit"),
+            {{"Vin (V)","5"},{"Vout (V)","12"},{"Iout (A)","1"},{"f (kHz)","100"}},
+            {QStringLiteral("Duty"),QStringLiteral("L"),QStringLiteral("C"),tr("Vermogen")}, {"%","H","F","W"},
+            [](const Values &v) -> Values {
+                if (v[1] <= v[0])
+                    return {};
+                const double d = 1 - v[0] / v[1];
+                return {d * 100, v[0] * d / (0.3 * v[2] * v[3] * 1000),
+                        v[2] * d / (v[3] * 1000 * 0.01 * v[1]), v[1] * v[2]};
+            }, tr("De uitgangsspanning moet hoger zijn dan de ingangsspanning."),
+            tr("Continue geleiding; 30 % spoelrimpel en 1 % uitgangsrimpel.")},
+        {tr("Gelijkrichter"), QStringLiteral("Udc ≈ √2 × Urms − 1,4 · ΔU = I / (2fC)\nPIV = √2 × Urms · P = Udc × I"),
+            {{tr("Secundair (Vrms)"),"12"},{"f (Hz)","50"},{tr("Belasting (A)"),"1"},{"C (µF)","2200"}},
+            {tr("Gelijkspanning"),tr("Rimpel"),tr("Brug-PIV"),tr("Vermogen")}, {"V","V","V","W"},
+            [](const Values &v) -> Values {
+                const double udc = std::sqrt(2.0) * v[0] - 1.4;
+                if (udc <= 0)
+                    return {};
+                return {udc, v[2] / (2 * v[1] * v[3] * 1e-6), std::sqrt(2.0) * v[0], udc * v[2]};
+            }, tr("De secundaire spanning is te laag voor de brugcel."),
+            tr("Brugcel met 1,4 V diodeverlies; rimpel bij volledige belasting.")},
+        {tr("MOSFET-gate"), QStringLiteral("Igem = Qg × f · P = Qg × Vgs × f\nIgpiek = Vgs / Rg · τ = Rg × Ciss"),
+            {{"Qg (nC)","20"},{"Vgs (V)","10"},{"Rg (Ω)","10"},{"f (kHz)","100"},{"Ciss (nF)","1"}},
+            {tr("Gem. stroom"),tr("Gateverlies"),tr("Piekstroom"),tr("RC-tijd")}, {"A","W","A","s"},
+            [](const Values &v) -> Values {
+                const double f = v[3] * 1000;
+                return {v[0] * 1e-9 * f, v[0] * 1e-9 * v[1] * f, v[1] / v[2], v[2] * v[4] * 1e-9};
+            }, {}, tr("Gemiddelde stroom en vermogen; piekstroom via Rg.")},
+        {tr("Spoelverzadiging"), QStringLiteral("Bmax = L × I / (N × Ae) · Imax = Bsat × N × Ae / L\nVulling = Bmax / Bsat"),
+            {{"L (µH)","100"},{"Ipiek (A)","2"},{"N","20"},{"Ae (mm²)","50"},{"Bsat (T)","0.3"}},
+            {QStringLiteral("Bmax"),tr("Max stroom"),tr("Vulling")}, {"T","A","%"},
+            [](const Values &v) -> Values {
+                const double l = v[0] * 1e-6, ae = v[3] * 1e-6;
+                const double b = l * v[1] / (v[2] * ae);
+                return {b, v[4] * v[2] * ae / l, b / v[4] * 100};
+            }, {}, tr("Ae is het effectieve kerndoorsnede-oppervlak; Bsat de verzadigingsinductie.")},
+        {tr("RC-snubber"), QStringLiteral("R = √(L/C) · Csnub = 3 × C · P ≈ Csnub × U² × f"),
+            {{"L (µH)","100"},{"C (pF)","100"},{"U (V)","24"},{"f (kHz)","100"}},
+            {tr("Weerstand"),tr("Condensator"),tr("Vermogen")}, {"Ω","F","W"},
+            [](const Values &v) -> Values {
+                const double c = 3 * v[1] * 1e-12;
+                return {std::sqrt(v[0] * 1e-6 / (v[1] * 1e-12)), c, c * v[2] * v[2] * v[3] * 1000};
+            }, {}, tr("Benadering voor een RC-snubber over een schakelaar of diode.")},
+        {tr("TVS-beveiliging"), QStringLiteral("Ppp = Vc × Ipp · Vbr ≈ 1,1 × Vwm · marge = Vc / Vwm"),
+            {{tr("Werkspanning (V)"),"12"},{tr("Klemspanning (V)"),"20"},{tr("Piekstroom (A)"),"5"}},
+            {tr("Piekvermogen"),tr("Marge Vwm → Vc"),tr("Vbr-richtwaarde")}, {"W","×","V"},
+            [](const Values &v) -> Values {
+                if (v[1] <= v[0])
+                    return {};
+                return {v[1] * v[2], v[1] / v[0], 1.1 * v[0]};
+            }, tr("De klemspanning moet hoger zijn dan de werkspanning."),
+            tr("Vwm is de maximale bedrijfsspanning; Vbr is een richtwaarde.")},
+        {tr("Inschakelstroom"), QStringLiteral("Ipk = U / Rcold · I²t ≈ ½ × C × U² / Rcold\nE = ½ × C × U² · Ppk = U² / Rcold"),
+            {{"U (V)","12"},{"C (µF)","1000"},{"Rcold (Ω)","10"}},
+            {tr("Piekstroom"),QStringLiteral("I²t"),tr("Energie"),tr("Piekvermogen")}, {"A","A²·s","J","W"},
+            [](const Values &v) -> Values {
+                const double c = v[1] * 1e-6;
+                return {v[0] / v[2], 0.5 * c * v[0] * v[0] / v[2], 0.5 * c * v[0] * v[0], v[0] * v[0] / v[2]};
+            }, {}, tr("Vergelijk I²t met de waarde van de zekering of PTC.")},
+        {tr("Accuduur"), QStringLiteral("t = C × (1 − rest) / I · E = C × U × η"),
+            {{tr("Capaciteit (mAh)"),"2000"},{tr("Belasting (mA)"),"500"},{"U (V)","3.7"},{tr("Rendement (%)"),"85"},{tr("Rest (%)"),"10"}},
+            {tr("Looptijd"),tr("Bruikbare lading"),tr("Energie")}, {"h","mAh","Wh"},
+            [](const Values &v) -> Values {
+                const double usable = v[0] * (1 - v[4] / 100);
+                if (usable <= 0)
+                    return {};
+                return {usable / v[1], usable, usable / 1000 * v[2] * v[3] / 100};
+            }, tr("De restlading moet onder 100 % liggen."),
+            tr("Bruikbare capaciteit boven de ontlaaddrempel; rendement van de omzetter.")},
+        {tr("Wisselvermogen"), QStringLiteral("P = U × I × cosφ · S = U × I · Q = √(S² − P²)\nDriefasen: × √3"),
+            {{"U (V)","230"},{"I (A)","10"},{"cosφ","0.8"},{tr("Fasen (1/3)"),"1"}},
+            {tr("Werkzaam"),tr("Blind"),tr("Schijnbaar")}, {"W","var","VA"},
+            [](const Values &v) -> Values {
+                if (v[2] <= 0 || v[2] > 1)
+                    return {};
+                double factor = 0;
+                if (std::abs(v[3] - 1) < 1e-9)
+                    factor = 1;
+                else if (std::abs(v[3] - 3) < 1e-9)
+                    factor = std::sqrt(3.0);
+                else
+                    return {};
+                const double s = v[0] * v[1] * factor;
+                const double p = s * v[2];
+                return {p, std::sqrt(std::max(0.0, s * s - p * p)), s};
+            }, tr("Gebruik cosφ tussen 0 en 1 en 1 of 3 fasen."),
+            tr("Enkelfasig of driefasig; Q volgt uit P en S.")},
+        {tr("Transformatorrendement"), QStringLiteral("η = Pout / Pin × 100 · Pverlies = Pin − Pout\nRegulatie = (Unl − Ufl) / Ufl × 100"),
+            {{"Pin (W)","110"},{"Pout (W)","100"},{"Unl (V)","12"},{"Ufl (V)","11.5"}},
+            {tr("Rendement"),tr("Verlies"),tr("Regulatie")}, {"%","W","%"},
+            [](const Values &v) -> Values {
+                if (v[1] > v[0] || v[2] < v[3])
+                    return {};
+                return {v[1] / v[0] * 100, v[0] - v[1], (v[2] - v[3]) / v[3] * 100};
+            }, tr("Controleer of Pin groter is dan Pout en Unl groter dan Ufl."),
+            tr("Nullast- en belastspanning gemeten bij dezelfde ingangsspanning.")},
+        {tr("AWG-draad"), QStringLiteral("d = 0,127 × 92^((36 − AWG) / 39) mm\nA = πd² / 4 · R = 0,0175 / A"),
+            {{"AWG","20"}},
+            {tr("Diameter"),tr("Doorsnede"),tr("Weerstand")}, {"mm","mm²","Ω/m"},
+            [](const Values &v) -> Values {
+                const double d = 0.127 * std::pow(92.0, (36 - v[0]) / 39);
+                const double a = std::acos(-1.) * d * d / 4;
+                return {d, a, 0.0175 / a};
+            }, {}, tr("Koper bij 20 °C; weerstand in Ω per meter.")},
+        {tr("Spoorimpedantie"), QStringLiteral("Zo ≈ 87 / √(εr + 1,41) × ln(5,98H / (0,8W + T))\nεeff ≈ (εr + 1)/2 + (εr − 1)/(2√(1 + 12H/W))"),
+            {{"W (mm)","0.3"},{"H (mm)","0.2"},{"T (mm)","0.035"},{"εr","4.6"}},
+            {QStringLiteral("Zo"),QStringLiteral("εeff"),tr("Looptijd"),QStringLiteral("L'"),QStringLiteral("C'")},
+            {"Ω","×","s/m","H/m","F/m"},
+            [](const Values &v) -> Values {
+                if (v[3] <= 1)
+                    return {};
+                const double denominator = 0.8 * v[0] + v[2];
+                const double argument = 5.98 * v[1] / denominator;
+                if (denominator <= 0 || argument <= 0)
+                    return {};
+                const double zo = 87 / std::sqrt(v[3] + 1.41) * std::log(argument);
+                const double eeff = (v[3] + 1) / 2 + (v[3] - 1) / (2 * std::sqrt(1 + 12 * v[1] / v[0]));
+                const double c = 299792458.0;
+                const double root = std::sqrt(eeff);
+                return {zo, eeff, root / c, zo * root / c, root / (c * zo)};
+            }, tr("Gebruik εr > 1 en geldige afmetingen."),
+            tr("Microstrip op buitenlaag, IPC-2141A-benadering; quasi-statisch.")},
+        {tr("Spoor/smeltstroom"), QStringLiteral("R = 0,0175 × l / (w × t) · ΔU = I × R · P = I² × R\nOnderdonk: Ifuse = A_cmil × √(log10(1 + (Tm − Ta)/(234 + Ta)) / (33 × t_s))"),
+            {{"l (mm)","50"},{"w (mm)","1"},{"t (µm)","35"},{"I (A)","2"},{tr("Tijd (s)"),"1"}},
+            {tr("Weerstand"),tr("Spanningsval"),tr("Vermogen"),tr("Smeltstroom")}, {"Ω","V","W","A"},
+            [](const Values &v) -> Values {
+                const double length = v[0] / 1000;
+                const double area = v[1] * v[2] * 1e-3;
+                const double r = 0.0175 * length / area;
+                const double areaMil = (v[1] * 39.3701) * (v[2] * 0.0393701);
+                const double areaCmil = areaMil * 4 / std::acos(-1.);
+                const double logarithm = std::log10(1 + (1083.0 - 25.0) / (234.0 + 25.0));
+                return {r, v[3] * r, v[3] * v[3] * r, areaCmil * std::sqrt(logarithm / (33 * v[4]))};
+            }, {}, tr("Onderdonk voor koper: smelt bij 1083 °C, omgeving 25 °C.")},
+        {tr("Kristal/CL"), QStringLiteral("C₁ = C₂ = 2 × (CL − Cstray)\nΔf = f × ppm × 10⁻⁶ · fout = f + Δf"),
+            {{"f (MHz)","16"},{"ppm","20"},{"CL (pF)","12"},{"Cstray (pF)","3"}},
+            {QStringLiteral("C₁ = C₂"),tr("Afwijking"),tr("Frequentie")}, {"F","Hz","Hz"},
+            [](const Values &v) -> Values {
+                if (v[2] <= v[3])
+                    return {};
+                const double frequency = v[0] * 1e6;
+                const double error = frequency * v[1] * 1e-6;
+                return {2 * (v[2] - v[3]) * 1e-12, error, frequency + error};
+            }, tr("CL moet groter zijn dan Cstray."),
+            tr("Cstray is de strooicapaciteit op de print; ppm is de opgegeven afwijking.")}
+    };
     add(tr("Kleurcode"), decoder());
     add(tr("Wet van Ohm"), calculator(tools[0], ToolDiagramKind::Ohm));
     add(tr("Spanningsdeler"), calculator(tools[1], ToolDiagramKind::Divider));
@@ -1560,6 +2155,36 @@ QWidget *makeToolset(QWidget *parent, std::function<void()> closePage)
     add(tr("7-segment"), sevensegment());
     add(tr("Toroidkern"), calculator(more[24], ToolDiagramKind::ToroidCore));
     add(tr("Koellichaam"), calculator(more[25], ToolDiagramKind::Heatsink));
+    add(tr("Impedantie/fase"), calculator(extra[0], ToolDiagramKind::ImpedancePhase));
+    add(tr("RC-laadcurve"), calculator(extra[1], ToolDiagramKind::RcCharge));
+    add(tr("LC-kring"), calculator(extra[2], ToolDiagramKind::LcCircuit));
+    add(tr("RMS/crestfactor"), waveformpage());
+    add(tr("Stijgtijd/BW"), risetimepage());
+    add(tr("C/L-netwerk"), calculator(extra[3], ToolDiagramKind::ReactiveNetwork));
+    add(tr("E-reekscombinatie"), eseriespair());
+    add(tr("Belaste deler"), calculator(extra[4], ToolDiagramKind::LoadedDivider));
+    add(tr("Stroom-shunt"), calculator(extra[5], ToolDiagramKind::CurrentShunt));
+    add(tr("NTC / PT100"), temperaturepage());
+    add(tr("Sallen-Key"), calculator(extra[6], ToolDiagramKind::SallenKey));
+    add(tr("Differentieversterker"), calculator(extra[7], ToolDiagramKind::DifferenceAmp));
+    add(tr("Opamp-snelheid"), calculator(extra[8], ToolDiagramKind::OpampSpeed));
+    add(tr("I²C-pull-up"), calculator(extra[9], ToolDiagramKind::I2cPullup));
+    add(tr("ADC-ingang"), calculator(extra[10], ToolDiagramKind::AdcInput));
+    add(tr("Buck-converter"), calculator(extra[11], ToolDiagramKind::BuckConverter));
+    add(tr("Boost-converter"), calculator(extra[12], ToolDiagramKind::BoostConverter));
+    add(tr("Gelijkrichter"), calculator(extra[13], ToolDiagramKind::RectifierSmoothing));
+    add(tr("MOSFET-gate"), calculator(extra[14], ToolDiagramKind::MosfetGate));
+    add(tr("Spoelverzadiging"), calculator(extra[15], ToolDiagramKind::InductorSaturation));
+    add(tr("RC-snubber"), calculator(extra[16], ToolDiagramKind::RcSnubber));
+    add(tr("TVS-beveiliging"), calculator(extra[17], ToolDiagramKind::TvsProtection));
+    add(tr("Inschakelstroom"), calculator(extra[18], ToolDiagramKind::Inrush));
+    add(tr("Accuduur"), calculator(extra[19], ToolDiagramKind::BatteryRuntime));
+    add(tr("Wisselvermogen"), calculator(extra[20], ToolDiagramKind::AcPower));
+    add(tr("Transformatorrendement"), calculator(extra[21], ToolDiagramKind::TransformerEfficiency));
+    add(tr("AWG-draad"), calculator(extra[22], ToolDiagramKind::WireAwg));
+    add(tr("Spoorimpedantie"), calculator(extra[23], ToolDiagramKind::TraceImpedance));
+    add(tr("Spoor/smeltstroom"), calculator(extra[24], ToolDiagramKind::TraceResistance));
+    add(tr("Kristal/CL"), calculator(extra[25], ToolDiagramKind::CrystalLoad));
     for (int i = 0; i < 6; ++i)
         keys->setColumnStretch(i,1);
     fitCurrentPage();

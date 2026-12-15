@@ -77,6 +77,36 @@ void ToolSchematicPainter::paint(ToolDiagramKind kind, int segments)
     case ToolDiagramKind::SevenSegment: drawSevenSegment(segments); break;
     case ToolDiagramKind::ToroidCore: drawToroidCore(); break;
     case ToolDiagramKind::Heatsink: drawHeatsink(); break;
+    case ToolDiagramKind::ImpedancePhase: drawImpedancePhase(); break;
+    case ToolDiagramKind::RcCharge: drawRcCharge(); break;
+    case ToolDiagramKind::LcCircuit: drawLcCircuit(); break;
+    case ToolDiagramKind::RmsCrest: drawRmsCrest(); break;
+    case ToolDiagramKind::RiseTime: drawRiseTime(); break;
+    case ToolDiagramKind::ReactiveNetwork: drawReactiveNetwork(); break;
+    case ToolDiagramKind::ESeriesPair: drawESeriesPair(); break;
+    case ToolDiagramKind::LoadedDivider: drawLoadedDivider(); break;
+    case ToolDiagramKind::CurrentShunt: drawCurrentShunt(); break;
+    case ToolDiagramKind::TemperatureSensor: drawTemperatureSensor(); break;
+    case ToolDiagramKind::SallenKey: drawSallenKey(); break;
+    case ToolDiagramKind::DifferenceAmp: drawDifferenceAmp(); break;
+    case ToolDiagramKind::OpampSpeed: drawOpampSpeed(); break;
+    case ToolDiagramKind::I2cPullup: drawI2cPullup(); break;
+    case ToolDiagramKind::AdcInput: drawAdcInput(); break;
+    case ToolDiagramKind::BuckConverter: drawBuckConverter(); break;
+    case ToolDiagramKind::BoostConverter: drawBoostConverter(); break;
+    case ToolDiagramKind::RectifierSmoothing: drawRectifierSmoothing(); break;
+    case ToolDiagramKind::MosfetGate: drawMosfetGate(); break;
+    case ToolDiagramKind::InductorSaturation: drawInductorSaturation(); break;
+    case ToolDiagramKind::RcSnubber: drawRcSnubber(); break;
+    case ToolDiagramKind::TvsProtection: drawTvsProtection(); break;
+    case ToolDiagramKind::Inrush: drawInrush(); break;
+    case ToolDiagramKind::BatteryRuntime: drawBatteryRuntime(); break;
+    case ToolDiagramKind::AcPower: drawAcPower(); break;
+    case ToolDiagramKind::TransformerEfficiency: drawTransformerEfficiency(); break;
+    case ToolDiagramKind::WireAwg: drawWireAwg(); break;
+    case ToolDiagramKind::TraceImpedance: drawTraceImpedance(); break;
+    case ToolDiagramKind::TraceResistance: drawTraceResistance(); break;
+    case ToolDiagramKind::CrystalLoad: drawCrystalLoad(); break;
     }
 }
 

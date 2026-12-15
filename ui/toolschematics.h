@@ -23,7 +23,13 @@ enum class ToolDiagramKind {
     Flipflop, Tl431, CurrentLimit, TransistorRegulator, CurrentMirror, BatteryCharger,
     Lm3xxCharger, BjtSaturation, Mosfet, HighLowPass, SchmittTrigger, SignalGenerator,
     Darlington, LadderDac, LongTailPair, BuckBoost, LogicGates, Units, CableDiameter,
-    ElectronicFilter, SevenSegment, ToroidCore, Heatsink
+    ElectronicFilter, SevenSegment, ToroidCore, Heatsink,
+    ImpedancePhase, RcCharge, LcCircuit, RmsCrest, RiseTime, ReactiveNetwork,
+    ESeriesPair, LoadedDivider, CurrentShunt, TemperatureSensor, SallenKey,
+    DifferenceAmp, OpampSpeed, I2cPullup, AdcInput, BuckConverter, BoostConverter,
+    RectifierSmoothing, MosfetGate, InductorSaturation, RcSnubber, TvsProtection,
+    Inrush, BatteryRuntime, AcPower, TransformerEfficiency, WireAwg,
+    TraceImpedance, TraceResistance, CrystalLoad
 };
 
 class ToolDiagram final : public QWidget {
@@ -150,4 +156,34 @@ private:
     void drawElectronicFilter();
     void drawToroidCore();
     void drawHeatsink();
+    void drawImpedancePhase();
+    void drawRcCharge();
+    void drawLcCircuit();
+    void drawRmsCrest();
+    void drawRiseTime();
+    void drawReactiveNetwork();
+    void drawESeriesPair();
+    void drawLoadedDivider();
+    void drawCurrentShunt();
+    void drawTemperatureSensor();
+    void drawSallenKey();
+    void drawDifferenceAmp();
+    void drawOpampSpeed();
+    void drawI2cPullup();
+    void drawAdcInput();
+    void drawBuckConverter();
+    void drawBoostConverter();
+    void drawRectifierSmoothing();
+    void drawMosfetGate();
+    void drawInductorSaturation();
+    void drawRcSnubber();
+    void drawTvsProtection();
+    void drawInrush();
+    void drawBatteryRuntime();
+    void drawAcPower();
+    void drawTransformerEfficiency();
+    void drawWireAwg();
+    void drawTraceImpedance();
+    void drawTraceResistance();
+    void drawCrystalLoad();
 };

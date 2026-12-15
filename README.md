@@ -4,7 +4,7 @@
 
 Connect your OpenOSC-equipped scopemeter over USB and work on a larger screen. DGscope puts the controls where you would expect them on a bench oscilloscope, with dedicated channel, timebase and trigger controls next to the waveform. The desktop app supports **English and Dutch**. Use the flag button in the toolbar to switch languages.
 
-**[DGscope 2.4 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/2.4-windows/DGscope-2.4-windows-x64.exe)** · [Release notes](https://github.com/davegrond/DGscope/releases)
+**[DGscope 2.5 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/2.5-windows/DGscope-2.5-windows-x64.exe)** · [Release notes](https://github.com/davegrond/DGscope/releases)
 
 ![Oscilloscope with automatic time and voltage markers, a waveform overview and physical-style controls](docs/beta/oscilloscope.png)
 
@@ -30,11 +30,11 @@ The scope, overview and analysis plots share a recessed display. The channel, ti
 
 ## Toolset
 
-The **Toolset** is a bench-side collection of 54 calculators. Its menu shows every tool as a key in one grid.
+The **Toolset** is a bench-side collection of 84 calculators. Its menu shows every tool as a key in one grid.
 
-[![Toolset menu with 54 keys, from colour code and Ohm's law to heatsink and toroid core](docs/beta/toolset-menu.png)](docs/beta/toolset-menu.png)
+[![Toolset menu with 84 keys, from colour code and Ohm's law to crystal load and trace fusing current](docs/beta/toolset-menu.png)](docs/beta/toolset-menu.png)
 
-Choose a key and one compact card spans the available width. The schematic sits top left, the formula and explanation bottom left and the inputs top right. The results share the right-hand cell under the inputs when they fit; otherwise they take their own cell bottom right. **Back to menu** returns to the grid. Every drawing uses a 560 × 420 canvas with true component proportions and closed current loops.
+Choose a key and one compact card spans the available width. The schematic sits top left, the formula and explanation bottom left and the inputs top right. The results share the right-hand cell under the inputs when they fit; otherwise they take their own cell bottom right. **Back to menu** returns to the grid. Every drawing uses a 560 × 420 canvas with true component proportions and closed current loops. The 30 newer tools add impedance and phase, RC and LC networks, RMS and crest factor, rise time, E-series pairs, loaded dividers, current shunts, temperature sensors, Sallen-Key and difference amplifiers, op-amp speed, I²C pull-up, ADC input, buck and boost converters, rectifiers, MOSFET gate drive, inductor saturation, RC snubbers, TVS protection, inrush current, battery runtime, AC power, transformer efficiency, AWG wire, trace impedance, trace fusing current and crystal load.
 
 The **Kleurcode** page shows the resistor colour code on its own: four- and five-band resistors sit side by side, with the horizontal resistor, the band selectors and the value beside the schematic.
 
