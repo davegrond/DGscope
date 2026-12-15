@@ -1,5 +1,13 @@
 # Changelog
 
+## DGscope 2.16 – 2026-12-15
+
+The Decoder panel now offers full-record decoding on the PC alongside the existing meter decoder. Stop the acquisition or take a single capture, then choose the PC tab to inspect raw samples.
+
+- Decode UART, RS-232, RS-485, I²C, SPI, CAN and CAN FD, LIN, DMX512, Modbus RTU, 1-Wire, MDIO, WS2812 and infrared (NEC and RC5).
+- Search decoded events, show only errors, select a row to locate it on the waveform or export the whole event list to CSV.
+- Manual SCPI queries with arguments now receive their replies. Multimeter CSV logging stops and reports a file error if it cannot write the data.
+
 ## DGscope 2.15 – 2026-12-15
 
 The Windows Toolset now has 108 calculators. Four new rows keep the original 84 keys in place and add 24 tools with schematics or signal plots, formulas and live results.
