@@ -1,5 +1,11 @@
 # Changelog
 
+## DGscope 2.6 – 2026-12-15
+
+DGscope 2.6 gives the Toolset menu one extra pixel of vertical space between its keys. All 84 tools still fit in one grid without a scrollbar.
+
+- **More space between the Toolset rows.** The vertical gap between the menu keys grows from 8 to 9 pixels; the horizontal gap stays 8 pixels. All 14 rows keep room inside the menu card at 1600 × 900 and larger window sizes, without overlap or a scrollbar.
+
 ## DGscope 2.5 – 2026-12-15
 
 DGscope 2.5 completes the Toolset with 30 new electronics calculators and dedicated waveform, rise-time, E-series and temperature pages. The menu now holds 84 tools.

@@ -1416,7 +1416,8 @@ QWidget *makeToolset(QWidget *parent, std::function<void()> closePage)
     menuCardLayout->setContentsMargins(kInstrumentMargins);
     menuCardLayout->setSpacing(kInstrumentSpacing);
     auto *keys = new QGridLayout;
-    keys->setSpacing(8);
+    keys->setHorizontalSpacing(8);
+    keys->setVerticalSpacing(9);
     menuCardLayout->addLayout(keys);
     menuCardLayout->addStretch(1);
     menuLayout->addWidget(menuCard, 1);
