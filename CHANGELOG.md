@@ -1,5 +1,13 @@
 # Changelog
 
+## DGscope 2.11 – 2026-12-15
+
+DGscope 2.11 matches the Windows front-panel LCDs to the selected theme.
+
+- Standard, Navy, Ocean and Night use deep blue backlighting with bright digits.
+- Black, Dark Mode, Mono and OLED use near-black displays. Other dark themes draw the backlight from their own palette.
+- White and Warm Light keep the reflective grey-green LCD with dark digits.
+
 ## DGscope 2.10 – 2026-12-15
 
 DGscope 2.10 gives the Windows front panel recessed LCD readouts. The grey-green glass, dark digits and faint inactive segments make the displays easy to distinguish from the surrounding keys.
