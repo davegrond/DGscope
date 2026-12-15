@@ -175,6 +175,29 @@ protected:
     }
 };
 
+// Match the backlight to the instrument case, independently of probe colours.
+inline QColor lcdBacklight(theme::Mode mode)
+{
+    using Mode = theme::Mode;
+    switch (mode) {
+    case Mode::White:
+    case Mode::WarmLight:
+        return QColor("#adbda1");
+    case Mode::Black:
+    case Mode::DarkMode:
+    case Mode::Mono:
+    case Mode::Oled:
+        return theme::color("#0b1120");
+    case Mode::Standard:
+    case Mode::Navy:
+    case Mode::Ocean:
+    case Mode::Night:
+        return QColor("#0a3052");
+    default:
+        return theme::color("#162631");
+    }
+}
+
 class Display final : public QLabel {
 public:
     using QLabel::QLabel;
@@ -185,17 +208,19 @@ protected:
         p.setRenderHint(QPainter::Antialiasing);
         const QRectF frame = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
         const QRectF glass = frame.adjusted(2, 2, -2, -2);
+        const QColor backlight = lcdBacklight(theme::selected());
+        const bool reflective = backlight.lightness() > 150;
         // A dark upper lip and a light lower edge recess the LCD into the case.
         QLinearGradient rim(0, 0, 0, height());
         rim.setColorAt(0, QColor("#04090b"));
-        rim.setColorAt(1, QColor("#60717a"));
+        rim.setColorAt(1, reflective ? QColor("#60717a") : theme::color("#536775"));
         p.setPen(QPen(rim, 1));
-        p.setBrush(QColor("#080f11"));
+        p.setBrush(reflective ? QColor("#080f11") : QColor("#030609"));
         p.drawRoundedRect(frame, 3, 3);
         QLinearGradient polarizer(glass.topLeft(), glass.bottomLeft());
-        polarizer.setColorAt(0, QColor("#72816d"));
-        polarizer.setColorAt(3.0 / glass.height(), QColor("#adbda1"));
-        polarizer.setColorAt(1, QColor("#bac9ac"));
+        polarizer.setColorAt(0, reflective ? QColor("#72816d") : backlight.darker(175));
+        polarizer.setColorAt(3.0 / glass.height(), backlight);
+        polarizer.setColorAt(1, reflective ? QColor("#bac9ac") : backlight.lighter(115));
         p.setPen(Qt::NoPen);
         p.setBrush(polarizer);
         p.drawRoundedRect(glass, 1.5, 1.5);
@@ -204,7 +229,7 @@ protected:
 
         const QRectF area = glass.adjusted(2, 1, -2, -1);
         p.setClipRect(area);
-        p.setPen(QColor("#152319"));
+        p.setPen(reflective ? QColor("#152319") : theme::color("#eef5fa"));
         const int space = text().lastIndexOf(QLatin1Char(' '));
         const QString number = text().left(space);
         const QString unit = space < 0 ? QString() : text().mid(space + 1);
