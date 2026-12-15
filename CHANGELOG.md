@@ -1,5 +1,11 @@
 # Changelog
 
+## DGscope 2.17 – 2026-12-15
+
+The README now introduces the oscilloscope, Android client, shared themes and composite video decoder first. A linked contents row helps readers jump to setup, measurements, protocol decoding, calculators and build instructions. The existing screenshots now appear alongside the features they illustrate.
+
+This is a documentation release. Instrument controls and measurement behaviour are unchanged.
+
 ## DGscope 2.16 – 2026-12-15
 
 The Decoder panel now offers full-record decoding on the PC alongside the existing meter decoder. Stop the acquisition or take a single capture, then choose the PC tab to inspect raw samples.
