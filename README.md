@@ -15,7 +15,7 @@ The scope, overview and analysis plots share a recessed display. The channel, ti
 - **Oscilloscope.** View two channels live. Set coupling, probe attenuation, voltage scale, timebase and trigger from the side panel. Use averaging and stabilization to make repetitive signals easier to read. Inspect a full capture in the overview and place time and voltage markers by hand or automatically. Hover over a flagged measurement to see why it may be clipped. Copy the plot, grid and markers included, to the clipboard as a PNG image from its context menu or with **Ctrl+Shift+C**.
 - **Signal generator.** Preview the waveform before applying it. Set the frequency in Hz, kHz or MHz, choose an output level and use presets or load a custom waveform. The green output indicator shows when the meter has confirmed that the generator is on.
 - **Multimeter.** Read the large seven-segment display, scaled colour bar and measurement history. Select the measuring function directly and save readings to CSV.
-- **Signal analysis.** View a frequency spectrum alongside the waveform. Follow a spectral peak and adjust the frequency span. Drag the divider to resize Spectrum, Bode or Decoder, or double-click it to reset the panel height. DGscope remembers each panel's height. Serial decoding and Bode sweeps depend on the features advertised by the connected OpenOSC firmware.
+- **Signal analysis.** View a frequency spectrum alongside the waveform. Follow a spectral peak and adjust the frequency span. Drag the divider to resize Spectrum, Bode or Decoder, or double-click it to reset the panel height. DGscope remembers each panel's height. Meter-side decoding and Bode sweeps depend on the features advertised by the connected OpenOSC firmware.
 - **X-Y (Lissajous).** The toolbar button opens a window with CH1 on the X axis and CH2 on the Y axis, both from the same capture instants. A quarter-period shift draws a circle; two signals in phase draw a line. Under the plot it reads the phase of CH2 against CH1 in degrees, the amplitude ratio in dB and the frequency from CH1. The reading uses one Fourier term at that frequency, so a DC offset does not move it.
 - **Device maintenance.** Browse supported files on the meter and preview recordings in the app. A step-by-step firmware wizard for the ZT703S displays the installed and downloaded versions and guides you through the F1 and F2 update stages.
 - **On-screen measurements.** Click a reading to choose what it shows. Drag any row to move that channel’s three readings to another corner. Dropping on the other channel swaps their positions. DGscope remembers both the measurements and their locations. In **Display → Graph**, turn the brief lighting of dials and displays on or off.
@@ -27,6 +27,16 @@ The scope, overview and analysis plots share a recessed display. The channel, ti
 - **Link state.** The status bar says **LIVE**, **OLD 2.4 s** or **NO LINK**
   right after the clock frequency. It updates every half second.
 - **Connection check.** On the system page, **Check connection** verifies the selected port, IDN, firmware, mode, 200 MHz clock and live frames with read-only queries. It reuses an online link or opens the selected port; the result can be copied from the dialog.
+
+## Protocol decoder
+
+Open **Decoder** and choose **Meter** for the instrument decoder or **PC** to analyze a full capture locally. Press **STOP** or **Single** and select the protocol, channel and bit rate where applicable. PC decoding requires raw samples, one point per sample. The available record depth depends on the instrument and the number of enabled channels.
+
+The PC tab supports UART, RS-232, RS-485, I²C, SPI, CAN and CAN FD, LIN, DMX512, Modbus RTU, 1-Wire, MDIO, WS2812 and infrared (NEC and RC5). Search the event table or show only errors. Select a row to locate the event on the waveform. CSV export includes all events, even when a filter is active.
+
+![PC decoder with a selected byte in a simulated UART capture](docs/beta/decoder-pc.png)
+
+The PC decoder is adapted from [zoyi_gui](https://github.com/fletto2/zoyi_gui/tree/8e84c46) under the MIT license.
 
 ## Toolset
 

@@ -1,3 +1,4 @@
+#include "core/decode.h"
 #include "waveview.h"
 
 #include "controldock.h" // fmt::seconds / fmt::volts
@@ -343,6 +344,7 @@ void WaveView::setBrightness(int grid, int ch1, int ch2)
 
 void WaveView::resetCapture()
 {
+    m_decode.reset();
     followAutoScale();
     m_followAutoScale = false;
     m_have = m_haveRec = m_deep = false;
@@ -767,6 +769,8 @@ void WaveView::drawXY(QPainter &p, const Grid &g)
 
 void WaveView::setFrame(const WaveFrame &f)
 {
+    if (f.running)
+        m_decode.reset();
     // Stopped with the deep record: stopped frames still in flight carry a
     // window slice only, the deep record is better.
     if (m_deep && !f.running && !m_followAutoScale)
@@ -1937,6 +1941,7 @@ void WaveView::paintEvent(QPaintEvent *event)
 
     drawLogicBadges(p, g);
     drawRippleMarkers(p, g);
+    drawDecode(p, g);
     drawCursors(p, g);
     drawScopeReadouts(p, g);
 
@@ -3347,4 +3352,160 @@ QStringList WaveView::reportMeasurements() const
         }
     }
     return lines;
+}
+
+void WaveView::setDecode(std::shared_ptr<const dec::Result> result, int channel)
+{
+    // A result is of the stopped record on screen: none while the scope runs.
+    if (result && (!m_have || m_frame.running))
+        result.reset();
+    m_decode = std::move(result);
+    m_decodeCh = qBound(0, channel, 1);
+    m_decodeMaxLen = 0.0;
+    m_decodeTypLen = 0.0;
+    m_decodeMark0 = 0.0;
+    m_decodeMark1 = -1.0;
+    if (m_decode && !m_decode->events.empty()) {
+        // The longest event, and the usual length of one with a value (the
+        // median): a byte or a frame, not the one-sample marks around them
+        // (an I2C START). With no such event, the median of them all.
+        std::vector<int64_t> len, all;
+        len.reserve(m_decode->events.size());
+        for (const dec::Event &e : m_decode->events) {
+            const int64_t n = e.end - e.start;
+            m_decodeMaxLen = qMax(m_decodeMaxLen, double(n) * m_decode->dt);
+            (e.bits > 0 ? len : all).push_back(n);
+        }
+        std::vector<int64_t> &use = len.empty() ? all : len;
+        const auto mid = use.begin() + std::ptrdiff_t(use.size() / 2);
+        std::nth_element(use.begin(), mid, use.end());
+        m_decodeTypLen = double(*mid) * m_decode->dt;
+    }
+    update();
+}
+
+void WaveView::showSpan(double t0, double t1)
+{
+    if (!m_have || m_frame.running || t1 < t0)
+        return;
+    m_decodeMark0 = t0;
+    m_decodeMark1 = t1;
+    const double len = qMax(t1 - t0, 1e-12);
+    // Keep the zoom when the event fits with room to spare, else zoom out to
+    // it. Zoom in on an event far smaller than the view, but to no less than
+    // a usual event would get: a one-sample mark (an I2C START) is shown
+    // among the bytes around it, not as 40 samples of a flat line.
+    if (m_span <= 0.0 || len > m_span * 0.8) {
+        m_span = len * 4.0;
+    } else if (len * 200.0 < m_span) {
+        const double want = qMax(qMax(len, m_decodeTypLen) * 20.0, m_frame.baseInt * 40.0);
+        if (want < m_span)
+            m_span = want;
+    }
+    m_center = (t0 + t1) / 2.0;
+    clampView();
+    if (!m_deep)
+        emit viewWindowChanged(m_center, m_span);
+    m_liveDirty = true;
+    update();
+}
+
+void WaveView::drawDecode(QPainter &p, const Grid &g)
+{
+    if (!m_decode || m_decode->events.empty() || m_span <= 0.0 || g.w <= 0)
+        return;
+    if (!m_have || m_frame.running)
+        return; // events of a stopped record: not over live traces
+    const dec::Result &r = *m_decode;
+    const double t0 = m_center - m_span / 2.0, t1 = t0 + m_span;
+    const double pxPerS = double(g.w) / m_span;
+    const int laneH = 18;
+    const double laneY = g.y + g.h - laneH - 2, y = laneY;
+    // Events are in start order: from the first that can still be in view.
+    const auto &ev = r.events;
+    const double from = t0 - m_decodeMaxLen;
+    size_t i = size_t(std::lower_bound(ev.begin(), ev.end(), from, [&](const dec::Event &e, double t) {
+                          return r.timeOf(e.start) < t;
+                      }) - ev.begin());
+    p.save();
+    QFont f(theme::monoFont());
+    f.setPixelSize(10);
+    p.setFont(f);
+    const QFontMetrics fm(f);
+    const QColor base = theme::channel(m_decodeCh);
+    int drawn = 0;
+    // An event that spans the ones after it (a DMX packet over its slots) goes in a lane
+    // of its own above the flags, so neither hides the other.
+    const double ySpan = y - laneH - 16;
+    double lastRightOf[2] = {-1e9, -1e9};
+    // Marks: events with no value that are too short to box at any useful
+    // zoom (an I2C START or STOP is one sample). Once the usual event is wide
+    // enough to carry its label, a mark gets a small flag above the lane.
+    const bool showFlags = m_decodeTypLen * pxPerS >= 14.0;
+    const int flagH = 12;
+    double lastFlagRight = -1e9;
+    p.setClipRect(QRect(g.x, g.y, g.w, g.h));
+    for (; i < ev.size(); ++i) {
+        const dec::Event &e = ev[i];
+        const double es = r.timeOf(e.start), ee = r.timeOf(e.end);
+        if (es > t1)
+            break;
+        if (ee < t0)
+            continue;
+        const double x0 = g.x + (es - t0) * pxPerS, x1 = g.x + (ee - t0) * pxPerS;
+        const QColor col = (e.flags & dec::ErrorFlags) ? theme::color("#f87171")
+                           : (e.flags & (dec::Partial | dec::Ambiguous)) ? theme::color("#facc15")
+                                                                        : base;
+        const double w = qMax(1.0, x1 - x0);
+        const bool spans = i + 1 < ev.size() && ev[i + 1].start >= e.start && ev[i + 1].start < e.end
+                           && ev[i + 1].end <= e.end && ev[i + 1].end - ev[i + 1].start < e.end - e.start;
+        double &lastRight = lastRightOf[spans];
+        const double y = spans ? ySpan : laneY;
+        if (w < 3.0) {
+            // Too many to box: a tick, and at most one per pixel.
+            if (x0 - lastRight < 1.0)
+                continue;
+            p.setPen(col);
+            const QString mark = showFlags && e.bits == 0 ? QString::fromStdString(r.textOf(e).label) : QString();
+            const double fw = fm.horizontalAdvance(mark) + 6.0;
+            const double fx = x0 - fw / 2.0;
+            if (!mark.isEmpty() && fx >= lastFlagRight + 1.0) {
+                QColor fill = col;
+                fill.setAlpha(46);
+                p.setBrush(fill);
+                const QRectF flag(fx, y - flagH - 1, fw, flagH);
+                p.drawRoundedRect(flag, 2, 2);
+                p.drawText(flag, Qt::AlignCenter, mark);
+                p.drawLine(QPointF(x0, y - 1), QPointF(x0, y + laneH));
+                lastFlagRight = fx + fw;
+            } else {
+                p.drawLine(QPointF(x0, y + 3), QPointF(x0, y + laneH - 3));
+            }
+            lastRight = x0;
+            continue;
+        }
+        QColor fill = col;
+        fill.setAlpha(46);
+        p.setPen(QPen(col, 1.0));
+        p.setBrush(fill);
+        const QRectF box(x0, y, w, laneH);
+        p.drawRoundedRect(box, 3, 3);
+        const QString label = QString::fromStdString(r.textOf(e).label);
+        if (w > 12 && !label.isEmpty()) {
+            const QString shown = fm.elidedText(label, Qt::ElideRight, int(w) - 4);
+            if (!shown.isEmpty() && shown != QStringLiteral("\u2026"))
+                p.drawText(box.adjusted(2, 0, -2, 0), Qt::AlignCenter, shown);
+        }
+        lastRight = x1;
+        if (++drawn > 4000)
+            break; // the rest are hidden behind these at this zoom
+    }
+    // The event picked in the table.
+    if (m_decodeMark1 >= m_decodeMark0 && m_decodeMark1 >= t0 && m_decodeMark0 <= t1) {
+        const double x0 = g.x + (m_decodeMark0 - t0) * pxPerS, x1 = g.x + (m_decodeMark1 - t0) * pxPerS;
+        QColor hl = base;
+        hl.setAlpha(36);
+        p.fillRect(QRectF(x0, g.y, qMax(2.0, x1 - x0), g.h - 2 * laneH - flagH - 8), hl);
+    }
+    p.restore();
 }

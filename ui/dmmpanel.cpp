@@ -898,7 +898,7 @@ void DmmPanel::applyResult(const QString &text)
                          : std::isfinite(logged) ? QString::number(logged, 'g', 10)
                                                  : QString())
                      << ',' << unit << '\n';
-            m_logOut.flush();
+            flushLog();
         }
     }
 }
@@ -951,6 +951,15 @@ void DmmPanel::applyRanges(const QString &text)
     m_range->setEnabled(m_range->count() > 0);
 }
 
+void DmmPanel::flushLog()
+{
+    m_logOut.flush();
+    if (m_logOut.status() != QTextStream::Ok || !m_logFile.flush()) {
+        m_log->setChecked(false);
+        emit logError(tr("DMM-log gestopt. Kan %1 niet schrijven.").arg(m_logFile.fileName()));
+    }
+}
+
 void DmmPanel::toggleLog(bool on)
 {
     if (!on) {
@@ -973,10 +982,13 @@ void DmmPanel::toggleLog(bool on)
     }
     m_logFile.setFileName(path);
     if (!m_logFile.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        emit logError(tr("DMM-log gestopt. Kan %1 niet schrijven.").arg(path));
         const QSignalBlocker b(m_log);
         m_log->setChecked(false);
         return;
     }
     m_logOut.setDevice(&m_logFile);
+    m_logOut.resetStatus();
     m_logOut << "time,function,value,unit\n";
+    flushLog();
 }

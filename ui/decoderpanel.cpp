@@ -246,7 +246,7 @@ DecoderPanel::DecoderPanel(Request request, Command command, WaveView *view, QWi
     m_table->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_table->verticalHeader()->setMinimumSectionSize(20);
     m_table->verticalHeader()->setDefaultSectionSize(22);
-    m_table->setMinimumHeight(header->sizeHint().height() + 3 * m_table->verticalHeader()->defaultSectionSize()
+    m_table->setMinimumHeight(header->sizeHint().height() + m_table->verticalHeader()->defaultSectionSize()
                             + 2 * m_table->frameWidth() + 2);
     header->setStretchLastSection(true);
     layout->addWidget(m_table, 1);

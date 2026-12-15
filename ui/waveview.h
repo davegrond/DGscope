@@ -1,6 +1,8 @@
 #pragma once
 
 #include <optional>
+#include <memory>
+namespace dec { struct Result; }
 #include <array>
 
 #include <QElapsedTimer>
@@ -91,6 +93,8 @@ public:
     // (rec.running == false) is the deep record: it replaces the displayed
     // frame, and wheel/drag then zoom and pan in it locally, no re-fetch.
     void setRecord(const WaveFrame &rec);
+    void setDecode(std::shared_ptr<const dec::Result> result, int channel);
+    void showSpan(double t0, double t1);
     const WaveFrame &record() const { return m_rec; }
     QRectF timeRect() const;
     double timeToX(double seconds) const;
@@ -384,6 +388,11 @@ private:
     void moveCursor(int marker, const QPoint &pos);
     int cursorAt(const QPoint &pos) const;
     void drawCursors(QPainter &p, const Grid &g);
+    void drawDecode(QPainter &p, const Grid &g);
+    std::shared_ptr<const dec::Result> m_decode;
+    int m_decodeCh = 0;
+    double m_decodeMaxLen = 0.0, m_decodeTypLen = 0.0;
+    double m_decodeMark0 = 0.0, m_decodeMark1 = -1.0;
     void drawLogicBadges(QPainter &p, const Grid &g);
     void drawRippleMarkers(QPainter &p, const Grid &g);
     void drawSimulationTag(QPainter &p, const Grid &g); // SIMULATIE, bottom right

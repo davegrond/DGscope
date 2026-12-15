@@ -36,6 +36,7 @@ signals:
     void wantRequest(int tag, const QString &cmd, bool raw, const QString &key);
     void wantSet(const QString &cmd);
     void continuityChanged(bool closed);
+    void logError(const QString &message);
 
 private:
     enum Tag { TRes = 20, TStat, TRanges, TUnit, TType };
@@ -46,6 +47,7 @@ private:
     void applyStats(const QString &text);
     void applyRanges(const QString &text);
     void toggleLog(bool on);
+    void flushLog();
     void setReadout(const QString &value, const QString &unit = {});
     QString unitFor(int fn) const;
     void setContinuity(bool closed);

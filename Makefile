@@ -50,7 +50,7 @@ RES_OBJ    := $(BUILD)/dgscope_version.o
 # Headers containing Q_OBJECT.
 # core/x.h -> $(BUILD)/moc_core/x.cpp (mirrored under BUILD, keeps names unique).
 MOC_HEADERS := core/scpiclient.h core/framepump.h core/remotehub.h core/mcpserver.h core/remoteserver.h \
-               core/remoteapi.h core/virtualmeter.h ui/mainwindow.h ui/waveview.h \
+               core/remoteapi.h core/virtualmeter.h ui/mainwindow.h ui/waveview.h ui/pcdecoderpanel.h \
                ui/overview.h ui/virtualdialog.h ui/controldock.h ui/measbar.h ui/dmmpanel.h \
                ui/genpanel.h ui/analysispanel.h ui/serverdialog.h
 MOC_OBJS    := $(patsubst %.h,$(BUILD)/moc_%.o,$(MOC_HEADERS))
@@ -86,7 +86,14 @@ TEST_OBJ := $(BUILD)/tests/dgscope_regressions.o
 $(TEST_TARGET): $(TEST_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) $(MOC_OBJS)
 	$(CXX) -static -mconsole -o $@ $^ $(QT_LIBS)
 
-test: $(TEST_TARGET)
+DECODER_TEST := $(BUILD)/decoder-tests.exe
+DECODER_CASES := $(filter-out $(TEST_OBJ),$(patsubst %.cpp,$(BUILD)/%.o,$(wildcard tests/*.cpp)))
+
+$(DECODER_TEST): $(DECODER_CASES) $(filter $(BUILD)/core/decode%.o,$(OBJS))
+	$(CXX) -static -mconsole -o $@ $^
+
+test: $(TEST_TARGET) $(DECODER_TEST)
+	./$(DECODER_TEST)
 	QT_ENABLE_HIGHDPI_SCALING=0 QT_SCALE_FACTOR=1 ./$(TEST_TARGET)
 
 check-version:
@@ -173,6 +180,8 @@ app-shot: $(APPSHOT_TARGET)
 	./$(APPSHOT_TARGET) --out docs/beta/nl/toolset-colour-code.png --lang nl --theme night --toolset 0
 	./$(APPSHOT_TARGET) --out docs/beta/toolset-wheatstone.png --lang en --theme night --toolset 20
 	./$(APPSHOT_TARGET) --out docs/beta/nl/toolset-wheatstone.png --lang nl --theme night --toolset 20
+	./$(APPSHOT_TARGET) --out docs/beta/decoder-pc.png --lang en --theme night --decoder
+	./$(APPSHOT_TARGET) --out docs/beta/nl/decoder-pc.png --lang nl --theme night --decoder
 
 GALLERYSHOT_TARGET := $(BUILD)/galleryshot.exe
 GALLERYSHOT_OBJ := $(BUILD)/tools/galleryshot.o
@@ -254,7 +263,7 @@ clean:
 # itself would write C:/..., which never matches. Moc objects need a .d too:
 # a class with no explicit destructor gets its vtable in moc_<class>.o, so a
 # header it only includes can change its layout. Flag changes need make -B.
--include $(OBJS:.o=.d) $(MOC_OBJS:.o=.d) $(TEST_OBJ:.o=.d) $(PANELSHOT_OBJ:.o=.d) $(APPSHOT_OBJ:.o=.d) $(GALLERYSHOT_OBJ:.o=.d) \
+-include $(OBJS:.o=.d) $(MOC_OBJS:.o=.d) $(TEST_OBJ:.o=.d) $(DECODER_CASES:.o=.d) $(PANELSHOT_OBJ:.o=.d) $(APPSHOT_OBJ:.o=.d) $(GALLERYSHOT_OBJ:.o=.d) \
          $(MCPSTAND_OBJ:.o=.d) $(DIALOGSHOT_OBJ:.o=.d)
 
 .PHONY: all clean test check-version panel-shot app-shot gallery-shot dialog-shot screenshots mcp-stand release-links check-release-links release publish verify-release

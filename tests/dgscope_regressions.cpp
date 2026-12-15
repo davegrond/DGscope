@@ -1,3 +1,7 @@
+#include "ui/pcdecoderpanel.h"
+#include "tests/uartcapture.h"
+#include <QTableView>
+#include <QTabWidget>
 #include "core/version.h"
 #include "core/diagnosticreport.h"
 #include "core/linkdiagnostics.h"
@@ -1880,6 +1884,64 @@ void checkInteractiveReadouts()
     dial.setValue(32);
     require(light->isHidden(), "disabling feedback stops and suppresses lighting");
     std::puts("PASS: clickable measurements, corner swapping and dial feedback");
+}
+
+void checkPcDecoder()
+{
+    MainWindow window(QString(), false, nullptr, false);
+    window.resize(1600, 1050);
+    window.show();
+    QApplication::processEvents();
+    auto *input = window.findChild<QLineEdit *>("cmdInput");
+    int queries = 0, commands = 0;
+    QObject::connect(&window, &MainWindow::wantQuery, &window, [&] { ++queries; });
+    QObject::connect(&window, &MainWindow::wantCommand, &window, [&] { ++commands; });
+    for (const char *line : {"WAV:MEAS? REC", "DEC:LIN:LENG? 3", "CHAN1:DISP 1", R"(SYST:SET "?" 1)"}) {
+        input->setText(line);
+        QMetaObject::invokeMethod(&window, "sendManual");
+    }
+    require(queries == 2 && commands == 2, "SCPI query headers can precede arguments");
+
+    auto *pc = window.findChild<PcDecoderPanel *>();
+    auto *tabs = window.findChild<QTabWidget *>("decoderTabs");
+    auto *table = window.findChild<QTableView *>("pcEvents");
+    auto *proto = window.findChild<QComboBox *>("pcProtocol");
+    auto *key = window.findChild<QPushButton *>("decoderButton");
+    require(pc && tabs && table && proto && key && proto->count() == 13, "both decoder tabs available");
+    key->click();
+    require(tabs->currentIndex() == 0, "meter decoder remains the default");
+    WaveFrame rec = uartCapture();
+    pc->setRecord(rec);
+    require(!table->model()->rowCount(), "hidden PC decoder waits");
+    tabs->setCurrentWidget(pc);
+    QApplication::processEvents();
+    require(table->model()->rowCount() == 600, "full UART capture exceeds the meter event limit");
+    int spans = 0;
+    QObject::connect(pc, &PcDecoderPanel::showSpan, &window, [&](double a, double b) {
+        if (a < b) ++spans;
+    });
+    table->selectRow(550);
+    pc->setRecord(rec);
+    require(spans == 1 && table->currentIndex().row() == 550, "a repeated record keeps the selection");
+    auto *errors = pc->findChild<QCheckBox *>("pcErrors");
+    require(errors, "PC error filter available");
+    errors->click();
+    require(!table->model()->rowCount(), "error filter hides valid UART events");
+    errors->click();
+    require(table->model()->rowCount() == 600, "clearing the filter restores all events");
+    proto->setCurrentIndex(3);
+    require(!table->model()->rowCount(), "I2C requires the missing second channel");
+    proto->setCurrentIndex(0);
+    rec.ch[0].stride = 2;
+    pc->setRecord(rec);
+    require(!table->model()->rowCount(), "decimated data clears the result");
+    rec.ch[0].stride = 1;
+    pc->setRecord(rec);
+    require(table->model()->rowCount() == 600, "raw capture restores the table");
+    rec.running = true;
+    pc->setRecord(rec);
+    require(!table->model()->rowCount(), "running clears held events");
+    std::puts("PASS: PC decoder and SCPI queries with arguments");
 }
 
 void checkScopeControlsGrip()
@@ -4173,6 +4235,7 @@ int main(int argc, char **argv)
     checkToolset();
     checkComposite();
     checkInteractiveReadouts();
+    checkPcDecoder();
     checkScopeControlsGrip();
     checkMeasurementStats();
     checkMeasurementLog();

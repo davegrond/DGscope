@@ -1347,18 +1347,22 @@ QMenu#appearanceThemeMenu::item:checked { font-weight: bold; background: #355a6b
 QMenu::item:selected {
     background: #1b2c47;
 }
-QTabBar#meterSettingsTabs::tab {
+QTabWidget#decoderTabs::pane {
+    background: #0b1120;
+    border: 1px solid #243449;
+}
+QTabWidget#decoderTabs QTabBar::tab, QTabBar#meterSettingsTabs::tab {
     background: #0d1726;
     border: 1px solid #243449;
     border-radius: 4px;
     color: #e2e8f0;
     padding: 6px 12px;
 }
-QTabBar#meterSettingsTabs::tab:selected {
+QTabWidget#decoderTabs QTabBar::tab:selected, QTabBar#meterSettingsTabs::tab:selected {
     background: #12304a;
     border-color: #3a85ba;
 }
-QTableWidget#decoderEvents {
+QTableView#pcEvents, QTableWidget#decoderEvents {
     background: #0d1726;
     alternate-background-color: #101c30;
     border: 1px solid #243449;
@@ -1367,7 +1371,7 @@ QTableWidget#decoderEvents {
     selection-background-color: #12304a;
     selection-color: #e2e8f0;
 }
-QTableWidget#decoderEvents QHeaderView::section {
+QTableView#pcEvents QHeaderView::section, QTableWidget#decoderEvents QHeaderView::section {
     background: #132034;
     color: #e2e8f0;
     border: none;

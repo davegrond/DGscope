@@ -1,3 +1,7 @@
+#include "ui/pcdecoderpanel.h"
+#include "tests/uartcapture.h"
+#include <QTableView>
+#include <QTabWidget>
 // Renders the complete DGscope main window with a simulated meter state to a
 // PNG, so the screenshots on the GitHub front page (and in the release notes)
 // show the whole app instead of only a strip of the control dock:
@@ -187,6 +191,7 @@ int main(int argc, char **argv)
                                           QStringLiteral("px"), QStringLiteral("1050"));
     const QCommandLineOption lineOption(QStringLiteral("video-line"));
     const QCommandLineOption labOption(QStringLiteral("monitors"));
+    const QCommandLineOption decoderOption(QStringLiteral("decoder"));
     const QCommandLineOption toolsetOption(QStringLiteral("toolset"), QStringLiteral("Tool index"), QStringLiteral("index"));
     const QCommandLineOption videoOption(QStringLiteral("video"));
     const QCommandLineOption ntscOption(QStringLiteral("ntsc"));
@@ -201,7 +206,7 @@ int main(int argc, char **argv)
     const QCommandLineOption rippleOption({QStringLiteral("ripple")},
         QStringLiteral("Show the ripple overlay: a 100 mV ripple on a 5 V rail with its Vpp badge."));
     parser.addOptions({out, off, themeOption, languageOption, widthOption, heightOption, virtualOption,
-                       logicOption, rippleOption, triggerOption, cardsOption, spectrumOption, videoOption, ntscOption, labOption, lineOption, toolsetOption});
+                       logicOption, rippleOption, triggerOption, cardsOption, spectrumOption, videoOption, ntscOption, labOption, lineOption, toolsetOption, decoderOption});
     parser.process(app);
 
     language::EnglishTranslator english;
@@ -262,6 +267,8 @@ int main(int argc, char **argv)
     WaveFrame shown = makeFrame(spectrum ? 0.002 : 0.005, 4000, 1000, 41, spectrum);
     WaveFrame record = makeFrame(0.020, 20000, 1000, 41, spectrum);
     record.full = true;
+    if (parser.isSet(decoderOption))
+        shown = record = uartCapture();
     for (int c = 0; c < 2; ++c) {
         if (offChannels.contains(QString::number(c + 1))) {
             record.ch[c].valid = false;
@@ -392,12 +399,43 @@ int main(int argc, char **argv)
             continue;
         if (label->text().startsWith(QStringLiteral("Opname"))
             || label->text().startsWith(QStringLiteral("Capture")))
-            label->setText(QStringLiteral("25 MS/s · 64K"));
+            label->setText(parser.isSet(decoderOption) ? QStringLiteral("1.152 MS/s · 64K") : QStringLiteral("25 MS/s · 64K"));
         else if (label->text().startsWith(QStringLiteral("Trigger")))
             label->setText(QStringLiteral("Trigger CH1 ↗"));
     }
     if (auto *link = window.findChild<QLabel *>(QStringLiteral("linkChip"))) {
         theme::setRichText(link, QStringLiteral("<span style=\"color:#4ade80\">&#9679;</span>  COM6 — OpenOSC 0.23.3"));
+    }
+    if (parser.isSet(decoderOption)) {
+        const auto uart = uartCapture();
+        auto *pc = window.findChild<PcDecoderPanel *>();
+        auto *tabs = window.findChild<QTabWidget *>("decoderTabs");
+        auto *table = window.findChild<QTableView *>("pcEvents");
+        auto *key = window.findChild<QPushButton *>("decoderButton");
+        if (!pc || !tabs || !table || !key)
+            return 2;
+        key->click();
+        tabs->setCurrentWidget(pc);
+        view->resetCapture();
+        view->setRecord(uart);
+        view->setTrigger(1, 1.65, true);
+
+        bar->setFrame(uart);
+        bar->setCounter(false, 0, 0, 1);
+        horiz->setHoriz(uart.scal, uart.pos);
+        QMetaObject::invokeMethod(&window, "onAcqStatus", Q_ARG(QString, QStringLiteral("STOP")));
+        auto state = simulatedState({"2"}, 1.0, -1.65, false);
+        state.tele.mdep = uart.recN;
+        dock->setState(state);
+        pc->setState(state);
+        pc->setRecord(uart);
+        if (table->model()->rowCount() != 600)
+            return 2;
+        QApplication::processEvents();
+        table->selectRow(300);
+        table->scrollTo(table->currentIndex(), QAbstractItemView::PositionAtCenter);
+        if (labels.size() >= 4)
+            labels[2]->setText(QStringLiteral("1.152 MS/s · 64K"));
     }
     }
 

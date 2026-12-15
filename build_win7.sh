@@ -25,7 +25,7 @@ INC="-isystem $QT_DIR/include"
 for m in QtCore QtGui QtWidgets QtSerialPort QtNetwork; do INC="$INC -isystem $QT_DIR/include/$m"; done
 CXXFLAGS="-std=c++17 -O2 -g -Wall -Wextra -DQT_NO_DEBUG -DZOYI_SHARED_QT -DUNICODE -D_UNICODE \
   -DQT_CORE_LIB -DQT_GUI_LIB -DQT_WIDGETS_LIB -DQT_SERIALPORT_LIB $INC -I."
-MOC_HEADERS="core/scpiclient.h core/framepump.h ui/mainwindow.h ui/waveview.h \
+MOC_HEADERS="core/scpiclient.h core/framepump.h ui/mainwindow.h ui/waveview.h ui/pcdecoderpanel.h \
   ui/overview.h ui/controldock.h ui/measbar.h ui/dmmpanel.h ui/genpanel.h ui/analysispanel.h"
 
 mkdir -p "$BUILD/moc" "$OUT"

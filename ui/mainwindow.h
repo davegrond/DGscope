@@ -1,5 +1,7 @@
 #pragma once
 
+class QTabWidget;
+
 #include <QElapsedTimer>
 #include <QMainWindow>
 #include <QPointer>
@@ -260,6 +262,8 @@ private:
     class QAction *m_bodeAct = nullptr;
     class QAction *m_eyeAct = nullptr;
     class DecoderPanel *m_decoder = nullptr;
+    class PcDecoderPanel *m_pcDecoder = nullptr;
+    QTabWidget *m_decoderTabs = nullptr;
     class QAction *m_decoderAct = nullptr;
     QString m_capsShown;          // model + firmware announced this link
     void updateLowerPanels();

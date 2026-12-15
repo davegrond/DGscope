@@ -24,6 +24,8 @@
 #include "genpanel.h"
 #include "analysispanel.h"
 #include "decoderpanel.h"
+#include "pcdecoderpanel.h"
+#include <QTabWidget>
 #include "scopesettingspanel.h"
 #include "devicesettingspanel.h"
 #include "meterfilespanel.h"
@@ -1360,6 +1362,9 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(stabilize, &QPushButton::toggled, m_view, &WaveView::setStabilized);
     connect(stableTrigger, &QPushButton::toggled, m_view, &WaveView::setStableTrigger);
     connect(m_dmm, &DmmPanel::wantRequest, this, &MainWindow::wantLatestRequest);
+    connect(m_dmm, &DmmPanel::logError, this, [this](const QString &message) {
+        statusBar()->showMessage(message, 10000);
+    });
     connect(m_dmm, &DmmPanel::wantSet, this, &MainWindow::wantSet);
     connect(m_dmm, &DmmPanel::continuityChanged, this, &MainWindow::continuityChanged);
     connect(m_gen, &GenPanel::wantRequest, this, &MainWindow::wantRequest);
@@ -2099,8 +2104,15 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     }, [this](const QString &cmd) {
         emit wantSet(cmd);
     }, m_view, m_lowerPane);
-    lowerLayout->addWidget(m_decoder);
-    m_decoder->hide();
+    m_decoderTabs = new QTabWidget(m_lowerPane);
+    m_decoderTabs->setObjectName("decoderTabs");
+    m_pcDecoder = new PcDecoderPanel(m_decoderTabs);
+    m_decoderTabs->addTab(m_decoder, tr("Meter"));
+    m_decoderTabs->addTab(m_pcDecoder, tr("PC · volledige opname"));
+    connect(m_pcDecoder, &PcDecoderPanel::decoded, m_view, &WaveView::setDecode);
+    connect(m_pcDecoder, &PcDecoderPanel::showSpan, m_view, &WaveView::showSpan);
+    lowerLayout->addWidget(m_decoderTabs);
+    m_decoderTabs->hide();
     for (auto *selected : {m_spectrumAct, m_bodeAct, m_eyeAct, m_decoderAct}) {
         connect(selected, &QAction::toggled, this, [this, selected](bool shown) {
             if (shown)
@@ -2312,8 +2324,11 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     // Frames and console notes cross back to the UI thread (queued).
     connect(m_pump, &FramePump::frame, m_view, [this](const WaveFrame &frame) {
         m_frameClock.start();
-        if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty())
+        if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty()) {
             m_view->setFrame(frame);
+            if (frame.running)
+                m_pcDecoder->setRecord(frame);
+        }
     });
     connect(m_pump, &FramePump::frame, this, [this](const WaveFrame &frame) {
         if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty()
@@ -2338,8 +2353,10 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
             m_video->held({});
     });
     connect(m_pump, &FramePump::record, m_view, [this](const WaveFrame &record) {
-        if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty())
+        if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty()) {
             m_view->setRecord(record);
+            m_pcDecoder->setRecord(record);
+        }
     });
     connect(m_pump, &FramePump::frame, this, [this](const WaveFrame &) {
         if (m_connectionSession && m_connectionSession->waitingForFrames()) {
@@ -2774,6 +2791,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
                            s.trig.source);
     });
     connect(m_horiz, &HorizBar::rollChanged, m_pump, &FramePump::setRoll);
+    connect(m_pcDecoder, &PcDecoderPanel::depthRequested, m_pump, &FramePump::setRecordDepth);
+    connect(m_pump, &FramePump::stateChanged, m_pcDecoder, &PcDecoderPanel::setState);
     connect(m_horiz, &HorizBar::recordDepthChanged, m_pump, &FramePump::setRecordDepth);
     connect(m_view, &WaveView::channelOffsetRequested, m_pump,
             [this](int ch, double v) {
@@ -2968,18 +2987,18 @@ bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, long *r
 void MainWindow::lockMinimumWindowSize()
 {
     const bool showLowerPane = !m_lowerPane->isHidden();
-    const bool showDecoder = !m_decoder->isHidden();
+    const bool showDecoder = !m_decoderTabs->isHidden();
     const bool showAnalysis = !m_analysis->isHidden();
     m_meas->show();
 
     // Reserve room for either lower panel, even when both are closed at startup.
     m_lowerPane->show();
     m_analysis->hide();
-    m_decoder->show();
+    m_decoderTabs->show();
     m_scopeSplitter->refresh();
     layout()->activate();
     QSize minimum = minimumSizeHint();
-    m_decoder->hide();
+    m_decoderTabs->hide();
     m_analysis->show();
     m_scopeSplitter->refresh();
     layout()->activate();
@@ -2990,7 +3009,7 @@ void MainWindow::lockMinimumWindowSize()
     minimum.rheight() += kWindowCaseMargins.top() + kWindowCaseMargins.bottom()
                          - currentMargins.top() - currentMargins.bottom();
     minimum.setWidth(qMax(minimum.width(), kMinimumWindowWidth));
-    m_decoder->setVisible(showDecoder);
+    m_decoderTabs->setVisible(showDecoder);
     m_analysis->setVisible(showAnalysis);
     m_lowerPane->setVisible(showLowerPane);
     setMinimumSize(minimum);
@@ -3131,6 +3150,7 @@ void MainWindow::requestMeterMode(const QString &mode)
     m_horiz->setOnline(false);
     m_dmm->setActive(false);
     m_gen->setActive(false);
+    m_pcDecoder->reset();
     m_decoder->setActive(false);
     updateLowerPanels();
     emit wantPumpStop();
@@ -3870,6 +3890,7 @@ void MainWindow::onClosed()
     updateInstrumentButtons();
     showInstrumentPanel();
     m_analysis->reset();
+    m_pcDecoder->reset();
     m_decoder->setActive(false);
     if (m_xy)
         m_xy->clear();
@@ -4142,7 +4163,7 @@ void MainWindow::updateLowerPanels()
     if (analysis)
         m_analysis->setPage(bode ? AnalysisPanel::Bode
                                  : eye ? AnalysisPanel::Eye : AnalysisPanel::Spectrum);
-    m_decoder->setVisible(decoder);
+    m_decoderTabs->setVisible(decoder);
     m_analysis->setVisible(analysis);
 
     QString heightKey;
@@ -4202,6 +4223,8 @@ void MainWindow::setMeterMode(const QString &mode, bool refresh)
     m_controls->setOnline(scope);
     m_horiz->setOnline(scope);
     m_meas->setOnline(scope);
+    if (!scope)
+        m_pcDecoder->reset();
     m_decoder->setActive(scope);
     m_dmm->setActive(mode == QLatin1String("DMM"));
     m_gen->setActive(mode == QLatin1String("GEN"));
@@ -4654,7 +4677,9 @@ void MainWindow::sendManual()
     if (cmd.isEmpty())
         return;
     m_input->clear();
-    if (cmd.endsWith(QLatin1Char('?')))
+    // A query may have arguments after its header, e.g. WAV:MEAS? REC.
+    static const QRegularExpression queryHeader(QStringLiteral(R"((?:^|;)\s*[^;\s?]+\?(?=\s|;|$))"));
+    if (queryHeader.match(cmd).hasMatch())
         emit wantQuery(cmd, ++m_cookie);
     else
         emit wantCommand(cmd, ++m_cookie);
