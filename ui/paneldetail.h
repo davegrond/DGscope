@@ -175,29 +175,6 @@ protected:
     }
 };
 
-// Match the backlight to the instrument case, independently of probe colours.
-inline QColor lcdBacklight(theme::Mode mode)
-{
-    using Mode = theme::Mode;
-    switch (mode) {
-    case Mode::White:
-    case Mode::WarmLight:
-        return QColor("#adbda1");
-    case Mode::Black:
-    case Mode::DarkMode:
-    case Mode::Mono:
-    case Mode::Oled:
-        return theme::color("#0b1120");
-    case Mode::Standard:
-    case Mode::Navy:
-    case Mode::Ocean:
-    case Mode::Night:
-        return QColor("#0a3052");
-    default:
-        return theme::color("#162631");
-    }
-}
-
 class Display final : public QLabel {
 public:
     using QLabel::QLabel;
@@ -208,8 +185,11 @@ protected:
         p.setRenderHint(QPainter::Antialiasing);
         const QRectF frame = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
         const QRectF glass = frame.adjusted(2, 2, -2, -2);
-        const QColor backlight = lcdBacklight(theme::selected());
-        const bool reflective = backlight.lightness() > 150;
+        const auto mode = theme::selected();
+        const bool reflective = mode == theme::Mode::White || mode == theme::Mode::WarmLight;
+        // Dark glass takes its tint from the surrounding panel.
+        const QColor panelColor = theme::color("#162631");
+        const QColor backlight = reflective ? QColor("#adbda1") : panelColor.darker(215);
         // A dark upper lip and a light lower edge recess the LCD into the case.
         QLinearGradient rim(0, 0, 0, height());
         rim.setColorAt(0, QColor("#04090b"));
@@ -220,7 +200,7 @@ protected:
         QLinearGradient polarizer(glass.topLeft(), glass.bottomLeft());
         polarizer.setColorAt(0, reflective ? QColor("#72816d") : backlight.darker(175));
         polarizer.setColorAt(3.0 / glass.height(), backlight);
-        polarizer.setColorAt(1, reflective ? QColor("#bac9ac") : backlight.lighter(115));
+        polarizer.setColorAt(1, reflective ? QColor("#bac9ac") : panelColor.darker(155));
         p.setPen(Qt::NoPen);
         p.setBrush(polarizer);
         p.drawRoundedRect(glass, 1.5, 1.5);
