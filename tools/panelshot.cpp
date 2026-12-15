@@ -18,6 +18,7 @@
 #include <cstdio>
 
 #include "ui/controldock.h"
+#include "ui/language.h"
 #include "ui/theme.h"
 
 #if defined(_WIN32)
@@ -92,9 +93,14 @@ int main(int argc, char **argv)
     const QCommandLineOption widthOption({QStringLiteral("w"), QStringLiteral("width")},
                                          QStringLiteral("Panel width in pixels."),
                                          QStringLiteral("px"), QStringLiteral("340"));
-    parser.addOptions({out, off, themeOption, widthOption});
+    const QCommandLineOption languageOption(QStringLiteral("lang"), QStringLiteral("Interface language: en or nl."),
+                                            QStringLiteral("code"), QStringLiteral("nl"));
+    parser.addOptions({out, off, themeOption, widthOption, languageOption});
     parser.process(app);
 
+    language::EnglishTranslator english;
+    if (parser.value(languageOption) == QLatin1String("en"))
+        app.installTranslator(&english);
     const QString themeName = parser.value(themeOption).toLower();
     theme::apply(theme::fromId(themeName, theme::saved()));
 
@@ -106,11 +112,11 @@ int main(int argc, char **argv)
     dock.setAttribute(Qt::WA_DontShowOnScreen, true);
     dock.setOnline(true);
     dock.setState(simulatedState(channelsToSwitchOff(parser.value(off))));
-    dock.resize(qMax(470, parser.value(widthOption).toInt()), 100);
+    dock.resize(qMax(366, parser.value(widthOption).toInt()), 100);
     dock.show();
     QCoreApplication::processEvents();
     dock.adjustSize();
-    dock.resize(qMax(470, parser.value(widthOption).toInt()), dock.height());
+    dock.resize(qMax(366, parser.value(widthOption).toInt()), dock.height());
     QCoreApplication::processEvents();
 
     const QString file = parser.value(out);

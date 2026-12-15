@@ -13,7 +13,6 @@
 class QCheckBox;
 class QStackedWidget;
 class QVBoxLayout;
-class QHBoxLayout;
 class QLabel;
 class QPushButton;
 class ScopeDial;
@@ -28,7 +27,7 @@ class ControlDock : public QWidget {
 public:
     explicit ControlDock(QWidget *parent = nullptr);
     void setFrontSections(QWidget *acquisition, QWidget *horizontal, QWidget *instruments);
-    void addTriggerControls(QWidget *controls, QHBoxLayout *actions);
+    void addTriggerControls(ScopeDial *dial, QLabel *value, QPushButton *force, QPushButton *stable);
     void addTriggerSettings(QComboBox *field, QWidget *page);
     void showTriggerSettings(bool advanced);
     bool triggerSettingsShown() const;
@@ -60,6 +59,7 @@ signals:
     void scopeReadoutMaskChanged(int ch, unsigned mask);
 
 protected:
+    void paintEvent(QPaintEvent *) override;
     bool eventFilter(QObject *o, QEvent *e) override;
 
 private:
@@ -111,6 +111,7 @@ private:
     QPushButton *m_toggleBtn = nullptr;
     QWidget *m_fullBox = nullptr;
     QWidget *m_channelBox = nullptr;
+    QFrame *m_triggerFrame = nullptr;
     QWidget *m_triggerPage = nullptr;
     QPushButton *m_triggerType = nullptr;
     QPushButton *m_triggerZero = nullptr;
@@ -161,8 +162,6 @@ private:
 // Time/Div card: timebase, position, roll and record depth.
 class HorizBar : public QFrame {
     Q_OBJECT
-protected:
-    void paintEvent(QPaintEvent *event) override;
 public:
     HorizBar(ScopeDial *timeDial, QPushButton *center, QWidget *parent = nullptr);
 

@@ -140,8 +140,8 @@ $(PANELSHOT_TARGET): $(PANELSHOT_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) $(MO
 # Regenerate the front-panel screenshots the release notes embed, rendered from
 # a simulated meter state (see tools/panelshot.cpp).
 panel-shot: $(PANELSHOT_TARGET)
-	./$(PANELSHOT_TARGET) --out docs/beta/channel-off-lcds.png --theme night
-	./$(PANELSHOT_TARGET) --out docs/beta/nl/channel-off-lcds.png --theme night
+	./$(PANELSHOT_TARGET) --out docs/beta/channel-off-lcds.png --theme night --lang en
+	./$(PANELSHOT_TARGET) --out docs/beta/nl/channel-off-lcds.png --theme night --lang nl
 
 APPSHOT_TARGET := $(BUILD)/appshot.exe
 APPSHOT_OBJ := $(BUILD)/tools/appshot.o

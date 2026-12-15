@@ -8,6 +8,29 @@
 
 namespace panel {
 
+inline const QBrush &caseGrain()
+{
+    // A small repeatable satin texture on the case only. Reuse it across
+    // repaints, including partial exposes and changes of colour scheme.
+    static const QBrush grain = [] {
+        QImage tile(256, 96, QImage::Format_ARGB32_Premultiplied);
+        quint32 seed = 12345;
+        for (int y = 0; y < tile.height(); ++y) {
+            seed = seed * 1664525u + 1013904223u;
+            const int streak = int(seed >> 28) - 8;
+            int grainValue = 0;
+            for (int x = 0; x < tile.width(); ++x) {
+                seed = seed * 1664525u + 1013904223u;
+                grainValue = (7 * grainValue + int(seed >> 26) - 32) / 8;
+                const int v = streak + grainValue;
+                tile.setPixel(x, y, v > 0 ? qRgba(v, v, v, v) : qRgba(0, 0, 0, -v));
+            }
+        }
+        return QBrush(tile);
+    }();
+    return grain;
+}
+
 // Paint inside the existing stylesheet border, without changing layout metrics.
 inline void recess(QWidget *widget)
 {

@@ -1194,7 +1194,8 @@ void checkFunctionPanels()
         auto *first = window.findChild<QWidget *>(prefix + QLatin1Char('1'));
         auto *second = window.findChild<QWidget *>(prefix + QLatin1Char('2'));
         require(first && second && first->size() == second->size()
-                    && first->mapTo(&window, QPoint()).x() == second->mapTo(&window, QPoint()).x(),
+                    && first->mapTo(&window, QPoint()).y() == second->mapTo(&window, QPoint()).y()
+                    && first->mapTo(&window, QPoint()).x() < second->mapTo(&window, QPoint()).x(),
                 "both channels align their dials, captions and LCDs");
     }
     auto *keys = window.findChild<QWidget *>(QStringLiteral("instrumentKeys"));
@@ -1223,16 +1224,29 @@ void checkFunctionPanels()
     const auto bounds = [dock](QWidget *w) { return QRect(w->mapTo(dock, QPoint()), w->size()); };
     const int compactHeight = window.minimumHeight();
     int compactDiameter = 0;
-    for (int height : {compactHeight, 1200, compactHeight}) {
+    auto *secondDial = window.findChild<QWidget *>("scopeScaleDial2");
+    auto *timeDial = window.findChild<QWidget *>("scopeTimeDial");
+    auto *levelDial = window.findChild<QWidget *>("scopeLevelDial");
+    require(secondDial && timeDial && levelDial && dock->width() <= 370,
+            "the narrow front panel contains all four dials");
+    for (int height : {compactHeight, 1050, 1200, compactHeight}) {
         window.resize(window.width(), height);
         QApplication::processEvents();
-        // Crossing the dial size threshold posts a second layout request.
+        // Resizing the dials posts a second layout request.
         QApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
         require(audio->height() == theme::kScopeDisplayHeight && system->height() < 175,
                 "the audio LCD and controls stay bounded on a tall display");
+        require(dock->rect().contains(bounds(keys)) && dock->mapTo(&window, QPoint(0, dock->height())).y() <= window.height(),
+                "the complete control panel fits after shrinking the window");
+        require(dial->size() == secondDial->size() && dial->size() == timeDial->size()
+                    && dial->size() == levelDial->size()
+                    && bounds(timeDial).center().x() == bounds(dial).center().x()
+                    && bounds(levelDial).center().x() == bounds(secondDial).center().x()
+                    && bounds(timeDial).center().y() == bounds(levelDial).center().y(),
+                "all four dials have equal size in two aligned columns");
         if (!compactDiameter)
             compactDiameter = dial->width();
-        require((height == 1200 ? dial->width() > compactDiameter : dial->width() == compactDiameter)
+        require((height > compactHeight ? dial->width() > compactDiameter : dial->width() == compactDiameter)
                     && bounds(dial->parentWidget()).contains(bounds(dial)),
                 "dials expand and return to compact size when the window shrinks");
         require(bounds(time).right() < bounds(trigger).left()
@@ -1240,8 +1254,8 @@ void checkFunctionPanels()
                     && bounds(time).bottom() == bounds(trigger).bottom(),
                 "time and trigger share a row with matching margins");
         require(bounds(time).contains(bounds(buffer)) && bounds(time).contains(bounds(center))
-                    && bounds(roll).right() == bounds(center).right()
-                    && bounds(config).right() == bounds(zero).right()
+                    && bounds(roll).right() < bounds(center).left() && bounds(roll).top() == bounds(center).top()
+                    && bounds(zero).right() < bounds(config).left() && bounds(config).top() == bounds(zero).top()
                     && bounds(trigger).right() - bounds(config).right() >= theme::kScopeCardMargins.right()
                     && bounds(config).top() - bounds(trigger).top() >= theme::kScopeCardMargins.top(),
                 "time and trigger actions align with an inset from the frame");
@@ -1253,7 +1267,8 @@ void checkFunctionPanels()
         dock->showTriggerSettings(true);
         QApplication::processEvents();
         require(field->isVisible() && value->isVisible() && bounds(config) == before && bounds(zero) == level
-                    && bounds(trigger).contains(bounds(field)) && bounds(trigger).contains(bounds(value))
+                    && dock->rect().contains(bounds(field)) && dock->rect().contains(bounds(value))
+                    && bounds(field).top() > bounds(trigger).bottom() && bounds(value).top() > bounds(field).bottom()
                     && !bounds(field).intersects(before),
                 "advanced settings fit the card without shifting the reset or back button");
         dock->showTriggerSettings(false);

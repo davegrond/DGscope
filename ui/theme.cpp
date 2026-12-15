@@ -503,29 +503,6 @@ QWidget#scopeScreenHeader {
 }
 QWidget#scopeScreenHeader QLabel { color: #c9dde9; font-size: 11px; }
 QWidget#scopeScreenHeader QLabel#scopeScreenChannel { color: %CH1_HEADER%; font-weight: bold; }
-QWidget#controlDock[frontPanel="true"] {
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #24313a,stop:0.13 #17222b,stop:1 #101e28);
-    border: 1px solid #495a65;
-    border-top-color: #748590;
-    border-bottom-color: #637681;
-    border-radius: 6px;
-}
-QWidget#controlDock[frontPanel="true"] QFrame#scopeAcquisition,
-QWidget#controlDock[frontPanel="true"] QWidget#horiz,
-QWidget#controlDock[frontPanel="true"] QFrame#frontTriggerCard,
-QWidget#controlDock[frontPanel="true"] QFrame#card {
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #111a22,stop:0.05 #17222b,stop:0.65 #161f27,stop:0.98 #101e28,stop:1 #24313a);
-    border: 1px solid #495a65;
-    border-top-color: #111a22;
-    border-bottom-color: #637681;
-    border-radius: 6px;
-}
-QWidget#controlDock[frontPanel="true"] QFrame#card[channelNumber="1"] {
-    border-top-color: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #334651,stop:0.09 %CH1_HEADER%,stop:0.58 #334651);
-}
-QWidget#controlDock[frontPanel="true"] QFrame#card[channelNumber="2"] {
-    border-top-color: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #334651,stop:0.09 %CH2_HEADER%,stop:0.58 #334651);
-}
 QWidget#controlDock[frontPanel="true"] QFrame#scopeDetailCard {
     background: #0c1b27;
     border: 1px solid #334651;
@@ -1452,48 +1429,50 @@ QFrame[instrumentCard="true"] QPushButton[mainAction="true"]:pressed {
     background: #162631;
     border-color: #4b5a64;
 }
-QWidget#controlDock[frontPanel="true"] { background: #0b1120; border: none; }
+QWidget#controlDock[frontPanel="true"],
 QWidget#controlDock[frontPanel="true"] QFrame#scopeAcquisition,
 QWidget#controlDock[frontPanel="true"] QWidget#horiz,
 QWidget#controlDock[frontPanel="true"] QFrame#frontTriggerCard,
 QWidget#controlDock[frontPanel="true"] QFrame#instrumentKeys,
 QWidget#controlDock[frontPanel="true"] QFrame#card[channelCard="true"] {
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #202b34,stop:1 #0b1120);
-    border: 1px solid #495a65; border-radius: 10px;
+    background: transparent; border: none;
 }
-QWidget#controlDock[frontPanel="true"] QFrame#card[channelNumber="1"] { border-top-color: %CH1_HEADER%; }
-QWidget#controlDock[frontPanel="true"] QFrame#card[channelNumber="2"] { border-top-color: %CH2_HEADER%; }
-QWidget#controlDock[frontPanel="true"] QFrame#card[channelCard="true"] QLabel[cls="cardTitle"],
-QWidget#controlDock[frontPanel="true"] QFrame#scopeAcquisition QLabel[cls="cardTitle"] {
-    font-size: 15px; font-weight: bold;
+QWidget#controlDock[frontPanel="true"] QLabel { font-size: 12px; }
+QWidget#controlDock[frontPanel="true"] QLabel[cls="cardTitle"] {
+    font-size: 14px; font-weight: bold; letter-spacing: 1px;
 }
-QWidget#controlDock[frontPanel="true"] QFrame#card[channelCard="true"] QLabel { font-size: 13px; }
-QWidget#controlDock[frontPanel="true"] QFrame#card[channelCard="true"] QPushButton {
-    font-size: 13px; font-weight: bold; border-radius: 6px;
-}
+QWidget#controlDock[frontPanel="true"] QLabel[dialValue="true"],
 QWidget#controlDock[frontPanel="true"] QFrame#card[channelCard="true"] QLabel[dialValue="true"] {
-    font-size: 21px; border-color: #495a65;
+    font-size: 18px; border-color: #495a65; color: #dcf7ff;
 }
-QWidget#controlDock[frontPanel="true"] QFrame#card[channelCard="true"] QLabel[cls="val"] {
-    color: #72dcff; background: #060d1b;
-}
+QWidget#controlDock[frontPanel="true"] QPushButton,
 QWidget#controlDock[frontPanel="true"] QPushButton[panelKey="true"] {
-    border-radius: 8px; border: 1px solid #637681;
-    font-size: 13px; font-weight: bold; padding: 0;
+    border-radius: 5px; border: 1px solid #111a22;
+    border-top-color: #748590; border-bottom: 2px solid #111a22;
+    font-size: 12px; font-weight: 600; padding: 0;
+    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #536672,stop:1 #394d5a);
 }
-QWidget#controlDock[frontPanel="true"] QPushButton[panelKey="true"]:checked {
-    background: %KEY%; border-color: #38bdf8;
+QWidget#controlDock[frontPanel="true"] QPushButton:hover { border-color: #6ccce5; }
+QWidget#controlDock[frontPanel="true"] QPushButton:checked,
+QWidget#controlDock[frontPanel="true"] QPushButton[pageSelector="true"]:checked {
+    background: #a9c2d1; color: #10232d;
 }
-QWidget#controlDock[frontPanel="true"] QPushButton#panelRun:checked { background: %KEY%; border-color: #34d399; }
+QWidget#controlDock[frontPanel="true"] QPushButton#panelRun:checked {
+    background: #65cf9c; color: #082b20;
+}
 QWidget#controlDock[frontPanel="true"] QPushButton#scopeAutoscale:enabled {
-    background: %KEY_RED%; border: 2px solid #ff7581;
+    background: #efad74; color: #3e2715; border: 1px solid #111a22;
 }
 QWidget#controlDock[frontPanel="true"] QFrame#card[channelNumber="1"] QPushButton:checked {
-    color: %CH1%; border: 2px solid %CH1%; background: #293a46;
+    background: %CH1%; color: #0b1120;
 }
 QWidget#controlDock[frontPanel="true"] QFrame#card[channelNumber="2"] QPushButton:checked {
-    color: %CH2%; border: 2px solid %CH2%; background: #293a46;
+    background: %CH2%; color: #0b1120;
 }
+QWidget#controlDock[frontPanel="true"] QFrame#card[channelCard="true"] QPushButton[functionIcon="true"]:checked {
+    background: #394d5a;
+}
+QWidget#controlDock[frontPanel="true"] QPushButton:pressed { border: 2px solid #101e28; }
 QFrame#measCard { background: #060d1b; border: 1px solid #495a65; border-radius: 9px; }
 QLabel[cls="measCh"] { font-size: 14px; }
 QFrame#measSep { background: #495a65; }

@@ -150,7 +150,7 @@ void waitMs(int ms)
 
 int main(int argc, char **argv)
 {
-    // Logical pixels, like the existing 1440x960 screenshots on the front page.
+    // Logical pixels, like the existing 1600x1050 screenshots on the front page.
     qputenv("QT_ENABLE_HIGHDPI_SCALING", "0");
     qputenv("QT_SCALE_FACTOR", "1");
 
@@ -181,10 +181,10 @@ int main(int argc, char **argv)
                                             QStringLiteral("code"), QStringLiteral("en"));
     const QCommandLineOption widthOption({QStringLiteral("w"), QStringLiteral("width")},
                                          QStringLiteral("Window width in pixels."),
-                                         QStringLiteral("px"), QStringLiteral("1440"));
+                                         QStringLiteral("px"), QStringLiteral("1600"));
     const QCommandLineOption heightOption({QStringLiteral("H"), QStringLiteral("height")},
                                           QStringLiteral("Window height in pixels."),
-                                          QStringLiteral("px"), QStringLiteral("960"));
+                                          QStringLiteral("px"), QStringLiteral("1050"));
     const QCommandLineOption lineOption(QStringLiteral("video-line"));
     const QCommandLineOption labOption(QStringLiteral("monitors"));
     const QCommandLineOption toolsetOption(QStringLiteral("toolset"), QStringLiteral("Tool index"), QStringLiteral("index"));

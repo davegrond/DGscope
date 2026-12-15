@@ -180,23 +180,9 @@ protected:
         style()->drawControl(QStyle::CE_PushButton, &option, &painter, this);
 
         if (property("panelKey").toBool()) {
-            if (isEnabled() && isChecked()) {
-                const QColor accent = theme::color(objectName() == QLatin1String("panelRun")
-                                                   ? "#4ade80" : "#38bdf8");
-                painter.setRenderHint(QPainter::Antialiasing);
-                for (int i = 4; i > 0; --i) {
-                    QColor edge = accent;
-                    edge.setAlpha(i == 1 ? 230 : 55 / i);
-                    painter.setPen(QPen(edge, 1.5));
-                    painter.drawRoundedRect(QRectF(rect()).adjusted(i, i, -i, -i), 8 - i, 8 - i);
-                }
-            }
-            const int size = qBound(18, height() - 29, 32);
-            const int top = (height() - size - 18) / 2;
-            glyph.paint(&painter, QRect((width() - size) / 2, top, size, size),
-                        Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
-            painter.setPen(option.palette.color(QPalette::ButtonText));
-            painter.drawText(0, top + size + 2, width(), 16, Qt::AlignCenter, label);
+            const bool active = isEnabled() && (isChecked() || objectName() == QLatin1String("scopeAutoscale"));
+            painter.setPen(active ? QColor("#10232d") : option.palette.color(QPalette::ButtonText));
+            painter.drawText(rect(), Qt::AlignCenter, label);
             return;
         }
         constexpr int gap = 5;
@@ -248,7 +234,7 @@ QIcon audioIcon(bool on)
 const qint16 kZoyiVid = 0x0483; // STMicro CDC
 const qint16 kZoyiPid = 0x572A;
 constexpr int kLinkChipMaxWidth = 300;
-constexpr int kFrontPanelHeightIncrease = 40;
+constexpr int kFrontPanelHeight = 1050;
 constexpr qreal kCaseRadius = 24.0;
 constexpr QMargins kWindowCaseMargins(7, 8, 7, 7);
 constexpr QMargins kFullScreenCaseMargins(7, 3, 7, 4);
@@ -529,7 +515,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     setAttribute(Qt::WA_TranslucentBackground);
     const QSettings preferences;
     loadVirtualSources();
-    resize(1600, 900 + kFrontPanelHeightIncrease);
+    resize(1600, kFrontPanelHeight);
     updateCaseMargins();
 
     // --- Toolbar --------------------------------------
@@ -1410,33 +1396,19 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         updateGripLabel(collapsed);
     });
 
-    const auto section = [this](const QString &title) {
-        auto *card = new panel::Card(m_controls);
-        card->setObjectName(QStringLiteral("card"));
+    const auto section = [this](const QString &name) {
+        auto *card = new QFrame(m_controls);
+        card->setObjectName(name);
         auto *layout = new QVBoxLayout(card);
-        layout->setContentsMargins(theme::kScopeCardMargins);
-        layout->setSpacing(theme::kScopeCardSpacing);
-        if (!title.isEmpty()) {
-            auto *label = new QLabel(title, card);
-            label->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-            label->setProperty("cls", QStringLiteral("cardTitle"));
-            layout->addWidget(label);
-        }
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(8);
         return card;
     };
-    auto *acquisition = section(tr("SYSTEEM"));
-    acquisition->setObjectName(QStringLiteral("scopeAcquisition"));
+    auto *acquisition = section(QStringLiteral("scopeAcquisition"));
     auto *systemLayout = qobject_cast<QVBoxLayout *>(acquisition->layout());
-    auto *systemHeader = new QHBoxLayout;
-    auto *title = systemLayout->itemAt(0)->widget();
-    systemLayout->removeWidget(title);
-    systemHeader->addWidget(title);
-    systemHeader->addStretch();
-    systemLayout->addLayout(systemHeader);
     auto *acqRow = new QHBoxLayout;
     systemLayout->addLayout(acqRow);
-    auto *instruments = section(QString());
-    instruments->setObjectName(QStringLiteral("instrumentKeys"));
+    auto *instruments = section(QStringLiteral("instrumentKeys"));
     auto *instrumentRow = new QHBoxLayout;
     auto *analysisRow = new QHBoxLayout;
     auto *keys = qobject_cast<QVBoxLayout *>(instruments->layout());
@@ -1445,11 +1417,11 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     const auto panelKey = [](QPushButton *key, const QString &caption) {
         key->setProperty("panelKey", true);
         key->setText(caption.toUpper());
-        key->setMinimumSize(88, 46);
-        key->setMaximumSize(QWIDGETSIZE_MAX, 90);
+        key->setMinimumSize(0, 32);
+        key->setMaximumSize(QWIDGETSIZE_MAX, 38);
         key->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     };
-    panelKey(m_run, tr("Start"));
+    panelKey(m_run, QStringLiteral("RUN/STOP"));
     panelKey(m_arm, tr("Eenmalig"));
     auto *singleLed = InstrumentLed::onButton(m_arm, InstrumentLed::Accent::Active, false);
     connect(m_arm, &QPushButton::pressed, singleLed, [singleLed] { singleLed->setLit(true); });
@@ -1476,7 +1448,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         toolKey->setChecked(m_scopeStack->currentWidget() == m_toolset);
         updateLowerPanels();
     });
-    for (auto *key : {m_run, m_arm, toolKey, m_autoscale})
+    for (auto *key : {m_run, m_arm, m_autoscale, toolKey})
         acqRow->addWidget(key, 1);
 
     m_generatorButton = iconButton(instrumentRow, "generatorButton", tr("Generator"),
@@ -1552,10 +1524,10 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     // Channel and volume sit under the function buttons, so the toolbar only
     // carries the on/off speaker.
     auto *audioRow = new QHBoxLayout;
-    audioRow->setSpacing(4);
+    audioRow->setSpacing(12);
     // Two extra pixels separate the audio row from the function buttons.
     audioRow->setContentsMargins(0, 2, 0, 0);
-    auto *audioLabel = new QLabel(tr("Audio"), acquisition);
+    auto *audioLabel = new QLabel(tr("Audio").toUpper(), acquisition);
     audioLabel->setProperty("cls", QStringLiteral("rowLabel"));
     audioRow->addWidget(audioLabel);
     auto *audioChannel = new QComboBox(acquisition);
@@ -1574,8 +1546,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     audioValue->setAlignment(Qt::AlignCenter);
     audioValue->setFixedSize(43, theme::kScopeDisplayHeight);
     audioRow->addWidget(audioValue);
-    audioVolume->setFixedWidth(108);
-    systemHeader->addLayout(audioRow);
+    systemLayout->addLayout(audioRow);
     m_audio.setChannel(audioChannel->currentIndex());
     m_audio.setVolume(audioVolume->value());
     connect(audioChannel, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
@@ -1588,36 +1559,19 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         audioValue->setText(QStringLiteral("%1%").arg(value));
     });
 
-    auto *triggerControls = new QWidget(m_controls);
-    auto *triggerGrid = new QGridLayout(triggerControls);
-    triggerGrid->setContentsMargins(0, 0, 0, 0);
-    triggerGrid->setSpacing(theme::kScopeCardSpacing);
-    triggerGrid->setColumnStretch(2, 1);
-    auto *levelDial = new ScopeDial(triggerControls);
+    auto *levelDial = new ScopeDial(m_controls);
     levelDial->setObjectName(QStringLiteral("scopeLevelDial"));
     levelDial->setAccessibleName(tr("Triggerniveau"));
     levelDial->setToolTip(tr("Triggerniveau: klik links of rechts op de knop, sleep omhoog of omlaag, of gebruik het scrollwiel"));
     levelDial->setTriggerAccent();
-    triggerGrid->addWidget(levelDial, 0, 0, 2, 1, Qt::AlignTop);
-    auto *levelLabel = new QLabel(tr("Niveau"), triggerControls);
-    levelLabel->setObjectName(QStringLiteral("scopeLevelDialLabel"));
-    levelLabel->setFixedSize(theme::kScopeControlLabelWidth, theme::kScopeDisplayHeight);
-    triggerGrid->addWidget(levelLabel, 0, 1);
-    auto *levelValue = new panel::Display(QStringLiteral("\u2014"), triggerControls);
+    auto *levelValue = new panel::Display(QStringLiteral("\u2014"), m_controls);
     levelValue->setProperty("cls", QStringLiteral("val"));
     levelValue->setProperty("dialValue", true);
     levelDial->linkDisplay(levelValue);
     levelValue->setObjectName(QStringLiteral("scopeLevelDialValue"));
-    levelValue->setFixedSize(theme::kScopeDisplayWidth, theme::kScopeDisplayHeight);
+    levelValue->setFixedHeight(30);
     levelValue->setAlignment(Qt::AlignCenter);
-    triggerGrid->addWidget(levelValue, 0, 2, Qt::AlignLeft);
-    auto *triggerActions = new QHBoxLayout;
-    triggerGrid->addWidget(new QLabel(tr("Acties"), triggerControls), 1, 1);
-    triggerActions->setSpacing(theme::kScopeButtonGroupGap);
-    for (auto *button : {m_force, stableTrigger})
-        triggerActions->addWidget(button);
-    triggerGrid->addLayout(triggerActions, 1, 2, 1, 2);
-    m_controls->addTriggerControls(triggerControls, triggerActions);
+    m_controls->addTriggerControls(levelDial, levelValue, m_force, stableTrigger);
     const auto dialSteps = [](ScopeDial *dial, std::function<void(int)> step) {
         QObject::connect(dial, &QDial::valueChanged, dial,
                          [previous = dial->value(), step](int value) mutable {
@@ -1653,7 +1607,6 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         levelDial->setEnabled(online);
         m_run->setEnabled(online);
         if (!online) {
-            m_run->setText(tr("Start").toUpper());
             m_run->setChecked(false);
             m_run->setAccessibleName(tr("Start opname"));
             m_run->setToolTip(tr("Start opname") + QLatin1Char('\n') + tr("Start of stop de golfvormopname (spatiebalk)"));
@@ -2856,11 +2809,11 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         addDockWidget(Qt::RightDockWidgetArea, m_leftDock);
         setCorner(Qt::BottomRightCorner, Qt::BottomDockWidgetArea);
         readouts->setVisible(m_scopeStack->currentWidget() == scopeScreen);
-        m_leftDock->setFixedWidth(510);
+        m_leftDock->setFixedWidth(366);
         m_leftDock->show();
         m_controls->setCollapsed(false);
 
-        m_adjustRestoredHeight = restored && !s.value(QStringLiteral("window/frontPanelHeightAdjusted")).toBool();
+        m_adjustRestoredHeight = restored && !s.value(QStringLiteral("window/compactPanelHeightAdjusted")).toBool();
         m_autoReAct->setChecked(s.value(QStringLiteral("link/reconnect"), true).toBool());
         m_parAct->setChecked(s.value(QStringLiteral("link/parallel"), false).toBool());
     }
@@ -2921,24 +2874,7 @@ void MainWindow::paintEvent(QPaintEvent *event)
     painter.fillRect(event->rect(), Qt::transparent);
     painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
 
-    // A small repeatable satin texture on the case only. Reuse it across
-    // repaints, including partial exposes and changes of colour scheme.
-    static const QBrush grain = [] {
-        QImage tile(256, 96, QImage::Format_ARGB32_Premultiplied);
-        quint32 seed = 12345;
-        for (int y = 0; y < tile.height(); ++y) {
-            seed = seed * 1664525u + 1013904223u;
-            const int streak = int(seed >> 28) - 8;
-            int grainValue = 0;
-            for (int x = 0; x < tile.width(); ++x) {
-                seed = seed * 1664525u + 1013904223u;
-                grainValue = (7 * grainValue + int(seed >> 26) - 32) / 8;
-                const int v = streak + grainValue;
-                tile.setPixel(x, y, v > 0 ? qRgba(v, v, v, v) : qRgba(0, 0, 0, -v));
-            }
-        }
-        return QBrush(tile);
-    }();
+    const QBrush &grain = panel::caseGrain();
     if (!hasRoundedCase()) {
         painter.fillRect(event->rect(), theme::color("#27323c"));
         painter.fillRect(event->rect(), grain);
@@ -3073,7 +3009,7 @@ void MainWindow::showEvent(QShowEvent *event)
     const QRect available = display ? display->availableGeometry() : geometry();
     QRect fitted = geometry();
     if (m_adjustRestoredHeight)
-        fitted.setHeight(fitted.height() + kFrontPanelHeightIncrease);
+        fitted.setHeight(qMax(fitted.height(), kFrontPanelHeight));
     fitted.setSize(fitted.size().boundedTo(available.size()).expandedTo(minimumSize()));
     fitted.moveLeft(qBound(available.left(), fitted.left(),
                            qMax(available.left(), available.right() - fitted.width() + 1)));
@@ -3106,7 +3042,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
     }
     QSettings s;
     s.setValue(QStringLiteral("window/geometry"), saveGeometry());
-    s.setValue(QStringLiteral("window/frontPanelHeightAdjusted"), true);
+    s.setValue(QStringLiteral("window/compactPanelHeightAdjusted"), true);
     // Do not persist docks hidden by Clean view.
     if (!m_clean)
         s.setValue(QStringLiteral("window/state"), saveState());
@@ -4024,7 +3960,6 @@ void MainWindow::onAcqStatus(const QString &stat)
     m_statTrig->setText(QStringLiteral("<b>%1</b>").arg(m_chip->text()));
     const QString cls = m_acqRunning ? QStringLiteral("primary") : QString();
     const QString text = m_acqRunning ? tr("Loopt") : tr("Gestopt");
-    m_run->setText(m_acqRunning ? tr("Loopt").toUpper() : tr("Start").toUpper());
     m_run->setChecked(m_acqRunning);
     m_screenRun->setText(text);
     if (m_run->property("cls").toString() != cls) {
