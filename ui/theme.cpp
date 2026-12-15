@@ -1445,34 +1445,14 @@ QWidget#controlDock[frontPanel="true"] QLabel[dialValue="true"],
 QWidget#controlDock[frontPanel="true"] QFrame#card[channelCard="true"] QLabel[dialValue="true"] {
     font-size: 18px; border-color: #495a65; color: #dcf7ff;
 }
-QWidget#controlDock[frontPanel="true"] QPushButton,
-QWidget#controlDock[frontPanel="true"] QPushButton[panelKey="true"] {
-    border-radius: 5px; border: 1px solid #111a22;
-    border-top-color: #748590; border-bottom: 2px solid #111a22;
-    font-size: 12px; font-weight: 600; padding: 0;
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #536672,stop:1 #394d5a);
+QWidget#controlDock[frontPanel="true"] QLabel#scopeLevelDialLabel,
+QWidget#controlDock[frontPanel="true"] QLabel#scopeTimeDialLabel,
+QWidget#controlDock[frontPanel="true"] QLabel[objectName^="scopeScaleLabel"] {
+    font-size: 11px; font-weight: bold; letter-spacing: 0.8px;
 }
-QWidget#controlDock[frontPanel="true"] QPushButton:hover { border-color: #6ccce5; }
-QWidget#controlDock[frontPanel="true"] QPushButton:checked,
-QWidget#controlDock[frontPanel="true"] QPushButton[pageSelector="true"]:checked {
-    background: #a9c2d1; color: #10232d;
+QWidget#controlDock[frontPanel="true"] QComboBox {
+    background: #131f29; border: 1px solid #495a65; border-radius: 4px;
 }
-QWidget#controlDock[frontPanel="true"] QPushButton#panelRun:checked {
-    background: #65cf9c; color: #082b20;
-}
-QWidget#controlDock[frontPanel="true"] QPushButton#scopeAutoscale:enabled {
-    background: #efad74; color: #3e2715; border: 1px solid #111a22;
-}
-QWidget#controlDock[frontPanel="true"] QFrame#card[channelNumber="1"] QPushButton:checked {
-    background: %CH1%; color: #0b1120;
-}
-QWidget#controlDock[frontPanel="true"] QFrame#card[channelNumber="2"] QPushButton:checked {
-    background: %CH2%; color: #0b1120;
-}
-QWidget#controlDock[frontPanel="true"] QFrame#card[channelCard="true"] QPushButton[functionIcon="true"]:checked {
-    background: #394d5a;
-}
-QWidget#controlDock[frontPanel="true"] QPushButton:pressed { border: 2px solid #101e28; }
 QFrame#measCard { background: #060d1b; border: 1px solid #495a65; border-radius: 9px; }
 QLabel[cls="measCh"] { font-size: 14px; }
 QFrame#measSep { background: #495a65; }

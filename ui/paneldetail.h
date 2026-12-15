@@ -5,6 +5,7 @@
 #include <QFrame>
 #include <QLabel>
 #include <QPainter>
+#include <QPushButton>
 
 namespace panel {
 
@@ -89,6 +90,91 @@ inline void digits(QPainter &p, QPointF origin, const QString &text)
     p.drawText(origin, text);
 }
 
+// Position the visible glyphs, excluding font leading and side bearings.
+inline void centeredText(QPainter &p, QPointF center, const QString &caption)
+{
+    const QFontMetricsF metrics(p.font(), p.device());
+    p.drawText(center - metrics.tightBoundingRect(caption).center(), caption);
+}
+
+class Key : public QPushButton {
+public:
+    using QPushButton::QPushButton;
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        const bool panelKey = property("panelKey").toBool();
+        const bool stacked = panelKey && !icon().isNull();
+        const bool compact = height() < 48;
+        const bool active = isChecked() && isEnabled();
+        const bool autoscale = objectName() == QLatin1String("scopeAutoscale") && isEnabled();
+        const bool light = palette().color(QPalette::Window).lightness() > 150;
+        QColor accent = theme::color("#56cceb");
+        if (property("accentChannel").isValid())
+            accent = theme::channel(property("accentChannel").toInt());
+        else if (property("triggerKey").toBool())
+            accent = theme::color("#fb923c");
+        else if (objectName() == QLatin1String("panelRun"))
+            accent = theme::color("#86efac");
+
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const QRectF face = QRectF(rect()).adjusted(0.9, 0.9, -0.9, -0.9);
+        const qreal radius = panelKey ? 6 : 4;
+        QLinearGradient surface(0, 0, 0, height());
+        surface.setColorAt(0, autoscale ? QColor("#89454f") : theme::color("#293a46").lighter(light ? 106 : 142));
+        surface.setColorAt(0.55, autoscale ? QColor("#69323b") : theme::color("#293a46"));
+        surface.setColorAt(1, autoscale ? QColor("#50272d") : theme::color("#293a46").darker(118));
+        QColor edge = autoscale ? QColor("#b36a71") : theme::color("#536775");
+        if (active || hasFocus() || (underMouse() && isEnabled()))
+            edge = accent;
+        p.setBrush(surface);
+        p.setPen(QPen(edge, active || hasFocus() ? 1.5 : 1));
+        p.drawRoundedRect(face, radius, radius);
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QColor(255, 255, 255, light ? 85 : 35));
+        p.drawLine(face.topLeft() + QPointF(radius, 1.5), face.topRight() + QPointF(-radius, 1.5));
+        if (isDown()) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(0, 0, 0, 65));
+            p.drawRoundedRect(face, radius, radius);
+        }
+
+        const QPointF center = face.center();
+        QColor ink = autoscale ? QColor("#fff1f1") : theme::color("#eef5fa");
+        if (active)
+            ink = accent;
+        if (!isEnabled())
+            ink = theme::color("#8c9aa8");
+        if (stacked || text().isEmpty()) {
+            const int size = stacked ? qBound(14, height() - 25, 21) : iconSize().height();
+            QPixmap glyph = icon().pixmap(QSize(size, size), devicePixelRatioF());
+            if (!glyph.isNull()) {
+                QPainter tint(&glyph);
+                tint.setCompositionMode(QPainter::CompositionMode_SourceIn);
+                tint.fillRect(glyph.rect(), ink);
+                tint.end();
+                const qreal offset = stacked ? (compact ? 7 : 9) : 0;
+                const QSizeF logical = glyph.deviceIndependentSize();
+                const QPointF origin = center - QPointF(logical.width() / 2, logical.height() / 2 + offset);
+                p.drawPixmap(origin, glyph);
+            }
+        }
+        if (!text().isEmpty()) {
+            QFont label = font();
+            label.setPixelSize(panelKey ? 11 : 12);
+            label.setWeight(panelKey ? QFont::Bold : QFont::DemiBold);
+            if (panelKey)
+                label.setLetterSpacing(QFont::AbsoluteSpacing, 0.35);
+            p.setFont(label);
+            p.setPen(ink);
+            const qreal offset = stacked ? (compact ? 9 : 12) : 0;
+            centeredText(p, center + QPointF(0, offset), text());
+        }
+    }
+};
+
 class Display final : public QLabel {
 public:
     using QLabel::QLabel;
@@ -100,11 +186,23 @@ protected:
         if (text().isEmpty())
             return;
         p.setPen(palette().color(foregroundRole()));
-        const QFontMetricsF fm(font(), this);
         const QRectF area(contentsRect());
         p.setClipRect(area);
-        digits(p, QPointF(area.center().x() - fm.horizontalAdvance(text()) / 2,
-                          area.center().y() - fm.tightBoundingRect(text()).center().y()), text());
+        const int space = text().lastIndexOf(QLatin1Char(' '));
+        if (!property("dialValue").toBool() || space < 1) {
+            centeredText(p, area.center(), text());
+            return;
+        }
+        const QString number = text().left(space);
+        const QString unit = text().mid(space + 1);
+        QFont unitFont = theme::sansFont();
+        unitFont.setPixelSize(12);
+        unitFont.setWeight(QFont::DemiBold);
+        const qreal numberWidth = QFontMetricsF(font(), this).tightBoundingRect(number).width();
+        const qreal unitWidth = QFontMetricsF(unitFont, this).tightBoundingRect(unit).width();
+        centeredText(p, area.center() - QPointF((unitWidth + 6) / 2, 0), number);
+        p.setFont(unitFont);
+        centeredText(p, area.center() + QPointF((numberWidth + 6) / 2, 1), unit);
     }
 };
 

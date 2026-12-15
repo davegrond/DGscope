@@ -56,6 +56,8 @@ protected:
 
     void paintEvent(QPaintEvent *) override
     {
+        if (!m_lit && m_button && m_button->property("panelKey").toBool())
+            return;
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
         const QPointF center = QRectF(rect()).center();
@@ -81,7 +83,7 @@ protected:
 private:
     void moveToCorner()
     {
-        const int inset = m_button->property("panelKey").toBool() ? 1 : 3;
+        constexpr int inset = 3;
         move(m_button->width() - width() - inset, inset);
     }
     void syncButton()

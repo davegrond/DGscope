@@ -162,13 +162,17 @@ void refreshConsoleColors(QTextDocument *document, const QHash<QRgb, QColor> &co
     cursor.endEditBlock();
 }
 
-class ToolbarButton : public QPushButton {
+class ToolbarButton : public panel::Key {
 public:
-    using QPushButton::QPushButton;
+    using panel::Key::Key;
 
 protected:
-    void paintEvent(QPaintEvent *) override
+    void paintEvent(QPaintEvent *event) override
     {
+        if (property("panelKey").toBool()) {
+            panel::Key::paintEvent(event);
+            return;
+        }
         QStyleOptionButton option;
         initStyleOption(&option);
         const QString label = option.text;
@@ -179,12 +183,6 @@ protected:
         QPainter painter(this);
         style()->drawControl(QStyle::CE_PushButton, &option, &painter, this);
 
-        if (property("panelKey").toBool()) {
-            const bool active = isEnabled() && (isChecked() || objectName() == QLatin1String("scopeAutoscale"));
-            painter.setPen(active ? QColor("#10232d") : option.palette.color(QPalette::ButtonText));
-            painter.drawText(rect(), Qt::AlignCenter, label);
-            return;
-        }
         constexpr int gap = 5;
         const int iconWidth = glyph.isNull() ? 0 : iconSize().width();
         const int labelWidth = fontMetrics().horizontalAdvance(label);
@@ -567,11 +565,11 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     setScopeIconButton(m_arm, tr("Eenmalige opname"), scopeIcon({{{2,11},{5,11},{5,5},{11,5},{11,11},{14,11}}}),
                        tr("Wacht op een trigger en houd daarna één opname vast (A)"));
     connect(m_arm, &QPushButton::clicked, this, [this] { emit wantArm(); });
-    m_center = new QPushButton(tr("Centreren"), this);
+    m_center = new panel::Key(tr("Centreren"), this);
     setScopeIconButton(m_center, tr("Centreren"),
         scopeIcon({{{8,2},{8,14}}, {{2,8},{6,8},{4,6}}, {{6,8},{4,10}}, {{14,8},{10,8},{12,6}}, {{10,8},{12,10}}}),
         tr("Centreer het triggerpunt horizontaal (C)"));
-    m_force = new QPushButton(tr("Forceer trigger"), this);
+    m_force = new panel::Key(tr("Forceer trigger"), this);
     setScopeIconButton(m_force, tr("Forceer trigger"),
         scopeIcon({{{9,1},{4,9},{8,9},{7,15},{13,6},{9,6},{9,1}}}),
         tr("Forceer direct één trigger"));
@@ -630,7 +628,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     });
     addToolbarSeparator(tlay);
 
-    auto *stableTrigger = new QPushButton(tr("S-Trigger"), this);
+    auto *stableTrigger = new panel::Key(tr("S-Trigger"), this);
     stableTrigger->setObjectName(QStringLiteral("stableTriggerButton"));
     stableTrigger->setCheckable(true);
     stableTrigger->setChecked(preferences.value(QStringLiteral("trace/stableTrigger"), false).toBool());
@@ -1407,18 +1405,21 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     auto *acquisition = section(QStringLiteral("scopeAcquisition"));
     auto *systemLayout = qobject_cast<QVBoxLayout *>(acquisition->layout());
     auto *acqRow = new QHBoxLayout;
+    acqRow->setSpacing(6);
     systemLayout->addLayout(acqRow);
     auto *instruments = section(QStringLiteral("instrumentKeys"));
     auto *instrumentRow = new QHBoxLayout;
     auto *analysisRow = new QHBoxLayout;
+    instrumentRow->setSpacing(8);
+    analysisRow->setSpacing(8);
     auto *keys = qobject_cast<QVBoxLayout *>(instruments->layout());
     keys->addLayout(instrumentRow);
     keys->addLayout(analysisRow);
     const auto panelKey = [](QPushButton *key, const QString &caption) {
         key->setProperty("panelKey", true);
         key->setText(caption.toUpper());
-        key->setMinimumSize(0, 32);
-        key->setMaximumSize(QWIDGETSIZE_MAX, 38);
+        key->setMinimumSize(0, 38);
+        key->setMaximumSize(QWIDGETSIZE_MAX, 64);
         key->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     };
     panelKey(m_run, QStringLiteral("RUN/STOP"));
@@ -1540,11 +1541,11 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     audioVolume->setRange(0, 100);
     audioVolume->setValue(QSettings().value(QStringLiteral("audio/volume"), 40).toInt());
     audioRow->addWidget(audioVolume, 1);
-    auto *audioValue = new QLabel(QStringLiteral("%1%").arg(audioVolume->value()), acquisition);
+    auto *audioValue = new panel::Display(QStringLiteral("%1%").arg(audioVolume->value()), acquisition);
     audioValue->setProperty("cls", QStringLiteral("val"));
     audioValue->setObjectName(QStringLiteral("scopeAudioVolumeValue"));
     audioValue->setAlignment(Qt::AlignCenter);
-    audioValue->setFixedSize(43, theme::kScopeDisplayHeight);
+    audioValue->setFixedSize(59, theme::kScopeDisplayHeight);
     audioRow->addWidget(audioValue);
     systemLayout->addLayout(audioRow);
     m_audio.setChannel(audioChannel->currentIndex());

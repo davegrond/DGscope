@@ -153,7 +153,7 @@ protected:
         // Reserve three pixels below the scale for the shadow, even in a short row.
         const double radius = qMin(width(), height() - 3) / 2.0;
         p.translate(width() / 2.0, (height() - 3) / 2.0);
-        const double capRadius = radius - 7.3;
+        const double capRadius = radius - 9.5;
         const double rimRadius = capRadius + 2.4;
         const int range = maximum() - minimum() + (wrapping() ? 1 : 0);
         const double position = double(value() - minimum()) / qMax(1, range);
@@ -182,30 +182,13 @@ protected:
 
         // A fixed light source illuminates the knurling and the recessed face.
         // Draw the scale separately so its fine divisions stay sharp at every DPI.
-        for (int i = 0; i < 12; ++i) {
-            const bool major = i % 3 == 0;
+        for (int i = -10; i <= 10; ++i) {
+            const bool major = i % 2 == 0;
             p.save();
-            p.rotate(i * 30.0);
+            p.rotate(i * 15.0);
             p.setPen(QPen(light ? theme::color("#94a3b8") : QColor(220, 227, 231), major ? 1.15 : 0.9,
                           Qt::SolidLine, Qt::RoundCap));
-            p.drawLine(QPointF(0, -radius + 0.9), QPointF(0, -radius + (major ? 3.5 : 3.0)));
-            p.restore();
-        }
-
-        // The narrow luminous arc follows the pointer, including wrap-around.
-        if (isEnabled()) {
-            p.save();
-            p.rotate(angle);
-            p.setBrush(Qt::NoBrush);
-            const qreal r = radius - 4.5;
-            const QRectF scale(-r, -r, 2 * r, 2 * r);
-            QColor glow = accent;
-            glow.setAlpha(58);
-            p.setPen(QPen(glow, 4, Qt::SolidLine, Qt::RoundCap));
-            p.drawArc(scale, 73 * 16, 34 * 16);
-            p.setPen(QPen(accent, 1.45, Qt::SolidLine, Qt::RoundCap));
-            p.drawArc(scale, 76 * 16, 28 * 16);
-            p.drawLine(QPointF(0, -r), QPointF(0, -radius + 1));
+            p.drawLine(QPointF(0, -radius + 0.9), QPointF(0, -radius + (major ? 5.2 : 3.2)));
             p.restore();
         }
 
@@ -266,7 +249,7 @@ protected:
         p.drawEllipse(QPointF(), capRadius, capRadius);
         p.save();
         p.rotate(angle);
-        const double pointerHead = m_channel >= 0 ? -rimRadius + 0.2 : -capRadius + 1.5;
+        const double pointerHead = -capRadius + 1.0;
         const QLineF pointer(0, pointerHead, 0, -capRadius + 13.9);
         QColor halo = accent;
         halo.setAlpha(m_channel >= 0 || m_triggerAccent ? 26 : 10);
