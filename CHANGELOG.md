@@ -1,5 +1,13 @@
 # Changelog
 
+## DGscope 2.9 – 2026-12-15
+
+DGscope 2.9 brings the Android panel's visual style to the Windows oscilloscope.
+
+- **Centred controls.** Acquisition and instrument keys now show a line icon above the caption. Text is centred on the visible letters, independently of the indicator lamp.
+- **Recessed dial groups.** Two inset sections pair the channels and the timebase and trigger controls. Matching dials have finer graduations, and active keys use coloured outlines on the brushed-metal panel.
+- **Clearer readouts.** Each scale display centres its digits and unit together. The compact layout keeps the icons visible at 1600 × 900.
+
 ## DGscope 2.8 – 2026-12-15
 
 DGscope 2.8 gives the Windows oscilloscope a narrower front panel and more space for the waveform.
