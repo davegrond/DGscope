@@ -1,5 +1,13 @@
 # Changelog
 
+## DGscope 2.8 – 2026-12-15
+
+DGscope 2.8 gives the Windows oscilloscope a narrower front panel and more space for the waveform.
+
+- **Four matching dials.** CH1 and CH2 sit side by side above the timebase and trigger level. All four dials resize together, with the digital readouts directly below them.
+- **One brushed-metal face.** The panel uses the same grain and colours as the top bar. Compact keys group acquisition, audio, trigger actions and the six instrument shortcuts. Advanced trigger settings use two full-width rows.
+- **More room for traces.** The control dock shrinks from 510 to 366 pixels. The default window is 1600 × 1050, with a compact layout for shorter screens. The updated screenshots show the new panel in Dutch and English.
+
 ## DGscope 2.7 – 2026-12-15
 
 DGscope 2.7 refreshes all 84 desktop Toolset pages to make circuits, inputs and results easier to read.
