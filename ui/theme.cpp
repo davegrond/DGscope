@@ -1096,7 +1096,11 @@ QFrame[instrumentCard="true"] QComboBox {
     min-height: 20px;
 }
 QFrame[instrumentCard="true"] QComboBox:disabled { color: #8c9aa8; }
-QWidget#toolsetPage QPushButton[reservedTool="true"]:disabled,
+QWidget#toolsetPage QPushButton[reservedTool="true"]:disabled {
+    background: #1a2632;
+    border: 1px dashed #42525e;
+    color: #7f8c99;
+}
 QFrame[instrumentCard="true"] QPushButton,
 QFrame#instrumentScreenHeader QPushButton {
     background: %KEY%;

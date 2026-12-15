@@ -4,7 +4,7 @@
 
 Connect your OpenOSC-equipped scopemeter over USB and work on a larger screen. DGscope puts the controls where you would expect them on a bench oscilloscope, with dedicated channel, timebase and trigger controls next to the waveform. The desktop app supports **English and Dutch**. Use the flag button in the toolbar to switch languages.
 
-**[DGscope 2.1 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/2.1-windows/DGscope-2.1-windows-x64.exe)** · [Release notes](https://github.com/davegrond/DGscope/releases)
+**[DGscope 2.2 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/2.2-windows/DGscope-2.2-windows-x64.exe)** · [Release notes](https://github.com/davegrond/DGscope/releases)
 
 ![Oscilloscope with automatic time and voltage markers, a waveform overview and physical-style controls](docs/beta/oscilloscope.png)
 
@@ -31,6 +31,10 @@ The scope, overview and analysis plots share a recessed display. The channel, ti
 ## Screenshots
 
 These screenshots show the English interface with example measurements. The app also includes a Dutch interface. [Browse the Dutch screenshots](docs/beta/nl)
+
+**Toolset** · The **Toolset** is a bench-side collection of 24 calculators. It opens with all keys in one grid. Choose a key and the grid makes room for a large schematic and the inputs; **Back to menu** returns to the grid. The dashed keys mark functions from the QTronics Toolset that follow in a later round. The resistor colour code is the showcase: pick four or five bands and read the value, tolerance and range.
+
+[![Toolset with the resistor colour code: a large resistor drawing, four band selectors and the value 4.7 kΩ ±5%](docs/beta/toolset-colour-code.png)](docs/beta/toolset-colour-code.png)
 
 **Phone app** · The Android app turns your phone into a portrait front panel. The scope, multimeter and generator share a recessed screen, illuminated keys and a strip of digital readouts. Tap **GEN** or **DMM** to switch instruments. Tap **SCOPE** or use Android Back to return. The help key opens the controls for the instrument in use.
 

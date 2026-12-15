@@ -1,8 +1,8 @@
 #include "toolset.h"
 #include "instrumentchrome.h"
 #include "theme.h"
+#include "toolschematics.h"
 
-#include <QButtonGroup>
 #include <QComboBox>
 #include <QGridLayout>
 #include <QLineEdit>
@@ -53,17 +53,6 @@ QLabel *label(const QString &text, bool display = false)
     return l;
 }
 
-QVBoxLayout *card(QBoxLayout *parent, int stretch = 0)
-{
-    auto *frame = new QFrame;
-    frame->setProperty("instrumentCard", true);
-    auto *layout = new QVBoxLayout(frame);
-    layout->setContentsMargins(kInstrumentMargins);
-    layout->setSpacing(kInstrumentSpacing);
-    parent->addWidget(frame, stretch);
-    return layout;
-}
-
 QLineEdit *field(const QString &initial)
 {
     auto *edit = new QLineEdit(initial);
@@ -92,8 +81,14 @@ public:
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
         p.translate(width() / 2., height() / 2.);
-        const auto scale = qMin(width() / 820., height() / 160.);
-        p.scale(scale, scale);
+        if (height() > width() * 0.85) {
+            p.rotate(90);
+            const auto scale = qMin(height() / 820., width() / 160.);
+            p.scale(scale, scale);
+        } else {
+            const auto scale = qMin(width() / 820., height() / 160.);
+            p.scale(scale, scale);
+        }
         QLinearGradient wire(0,-6,0,6);
         wire.setColorAt(0, QColor("#727d88"));
         wire.setColorAt(.4, Qt::white);
@@ -120,34 +115,55 @@ QWidget *decoder()
 {
     auto *page = new QWidget;
     auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+    auto *formula = label(tr("Weerstandskleurcode      ·      4 of 5 banden"), true);
+    formula->setWordWrap(true);
+    layout->addWidget(formula);
+
+    auto *bodyLayout = new QHBoxLayout;
+    bodyLayout->setSpacing(18);
+    auto *left = new QFrame;
+    left->setProperty("instrumentCard", true);
+    auto *leftLayout = new QVBoxLayout(left);
+    leftLayout->setContentsMargins(16, 16, 16, 16);
+    leftLayout->setSpacing(8);
+    auto *body = new Resistor;
+    body->setMinimumHeight(200);
+    body->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    leftLayout->addWidget(body, 1);
+    leftLayout->addWidget(label(tr("Kies de banden rechts.")));
+    bodyLayout->addWidget(left, 3);
+
+    auto *side = new QVBoxLayout;
+    side->setSpacing(8);
+    bodyLayout->addLayout(side, 2);
+    side->addStretch(1);
     auto *top = new QHBoxLayout;
-    layout->addLayout(top);
-    top->addWidget(label(tr("Weerstandskleurcode")));
+    top->addWidget(label(tr("Aantal banden")));
     top->addStretch();
     auto *count = new QComboBox;
     count->setObjectName("bandCount");
-    count->addItems({tr("4 banden"),tr("5 banden")});
+    count->addItems({tr("4 banden"), tr("5 banden")});
     top->addWidget(count);
-    auto *body = new Resistor;
-    body->setFixedHeight(96);
-    layout->addWidget(body);
-    layout->addSpacing(14);
+    side->addLayout(top);
 
     const QStringList names = {tr("Zwart"), tr("Bruin"), tr("Rood"), tr("Oranje"), tr("Geel"),
         tr("Groen"), tr("Blauw"), tr("Violet"), tr("Grijs"), tr("Wit"), tr("Goud"), tr("Zilver")};
     const QStringList titles = {tr("Cijfer 1"), tr("Cijfer 2"), tr("Cijfer 3"), tr("Factor"), tr("Tolerantie")};
     const double tolerance[] = {0,1,2,0,0,.5,.25,.1,.05,0,5,10};
     auto *grid = new QGridLayout;
-    grid->setSpacing(10);
-    layout->addLayout(grid);
+    grid->setSpacing(8);
+    side->addLayout(grid);
     QList<QComboBox *> boxes;
     for (int i = 0; i < 5; ++i) {
         auto *box = new QComboBox;
         box->setObjectName(QStringLiteral("band%1").arg(i));
         box->setAccessibleName(titles[i]);
         boxes << box;
-        grid->addWidget(label(titles[i]),0,i);
-        grid->addWidget(box,1,i);
+        grid->addWidget(label(titles[i]), i, 0);
+        grid->addWidget(box, i, 1);
+        grid->setColumnStretch(1, 1);
         for (int j = 0; j < names.size(); ++j) {
             if ((i == 0 && !j) || (i < 3 && j > 9) || (i == 4 && !tolerance[j]))
                 continue;
@@ -164,17 +180,18 @@ QWidget *decoder()
         }
         box->setCurrentIndex(box->findData(QList<int>{4,7,0,2,10}[i]));
     }
-    layout->addSpacing(16);
+    side->addSpacing(8);
     auto *result = label("",true);
     result->setObjectName("resistorValue");
     auto *range = label("");
-    layout->addWidget(result);
-    layout->addWidget(range);
-    layout->addStretch(1);
+    side->addWidget(result);
+    side->addWidget(range);
+    side->addStretch(1);
+    layout->addLayout(bodyLayout, 1);
     auto refresh = [=] {
         const bool five = count->currentIndex() == 1;
         boxes[2]->setVisible(five);
-        grid->itemAtPosition(0,2)->widget()->setVisible(five);
+        grid->itemAtPosition(2,0)->widget()->setVisible(five);
         body->bands.clear();
         for (int i = 0; i < 5; ++i)
             if (five || i != 2)
@@ -208,38 +225,64 @@ struct Calculator {
     QString emptyMessage = {};
 };
 
-QWidget *calculator(const Calculator &spec)
+QWidget *calculator(const Calculator &spec, ToolDiagramKind diagram)
 {
     auto *page = new QWidget;
     auto *layout = new QVBoxLayout(page);
-    layout->addStretch(1);
-    layout->addWidget(label(spec.title));
-    layout->addWidget(label(spec.formula,true));
-    layout->addStretch(1);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+    auto *formula = label(spec.formula, true);
+    formula->setWordWrap(true);
+    layout->addWidget(formula);
+
+    auto *body = new QHBoxLayout;
+    body->setSpacing(18);
+    auto *sketch = new ToolDiagram(diagram);
+    sketch->setMinimumWidth(420);
+    body->addWidget(sketch, 3);
+
+    auto *side = new QVBoxLayout;
+    side->setSpacing(10);
+    body->addLayout(side, 2);
+    side->addStretch(1);
     auto *grid = new QGridLayout;
-    grid->setSpacing(12);
-    layout->addLayout(grid);
+    grid->setSpacing(10);
+    side->addLayout(grid);
     QList<QLineEdit *> edits;
     for (const auto &input : spec.fields) {
+        const int i = edits.size();
         auto *edit = field(input.initial);
         edit->setAccessibleName(input.name);
-        grid->addWidget(label(input.name),0,edits.size());
-        grid->addWidget(edit,1,edits.size());
+        const int row = (i / 2) * 2;
+        const int col = i % 2;
+        grid->addWidget(label(input.name), row, col);
+        grid->addWidget(edit, row + 1, col);
         edits << edit;
     }
+    grid->setColumnStretch(0, 1);
+    grid->setColumnStretch(1, 1);
     auto *notice = label("");
-    layout->addWidget(notice);
+    notice->setWordWrap(true);
+    side->addWidget(notice);
     auto *results = new QGridLayout;
-    layout->addLayout(results);
+    results->setSpacing(10);
+    side->addLayout(results);
     QList<QLabel *> displays;
+    const bool singleOutput = spec.outputs.size() == 1;
     for (const QString &title : spec.outputs) {
-        auto *output = label("",true);
-        output->setObjectName(QStringLiteral("result%1").arg(displays.size()));
-        results->addWidget(label(title),0,displays.size());
-        results->addWidget(output,1,displays.size());
+        const int i = displays.size();
+        auto *output = label("", true);
+        output->setObjectName(QStringLiteral("result%1").arg(i));
+        const int row = singleOutput ? 0 : (i / 2) * 2;
+        const int col = singleOutput ? 0 : i % 2;
+        results->addWidget(label(title), row, col, 1, singleOutput ? 2 : 1);
+        results->addWidget(output, row + 1, col, 1, singleOutput ? 2 : 1);
         displays << output;
     }
-    layout->addStretch(1);
+    results->setColumnStretch(0, 1);
+    results->setColumnStretch(1, 1);
+    side->addStretch(1);
+    layout->addLayout(body, 1);
     auto refresh = [=] {
         Values v;
         for (auto *edit : edits) {
@@ -277,31 +320,41 @@ QWidget *componentcode()
 {
     auto *page = new QWidget;
     auto *layout = new QVBoxLayout(page);
-    layout->addStretch(1);
-    auto *top = new QHBoxLayout;
-    layout->addLayout(top);
-    top->addWidget(label(tr("Componentcode")));
-    top->addStretch();
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+    auto *formula = label(tr("104 → 100 nF      ·      472 → 4.7 kΩ"), true);
+    formula->setWordWrap(true);
+    layout->addWidget(formula);
+
+    auto *body = new QHBoxLayout;
+    body->setSpacing(18);
+    auto *sketch = new ToolDiagram(ToolDiagramKind::ComponentCode);
+    sketch->setMinimumWidth(420);
+    body->addWidget(sketch, 3);
+
+    auto *side = new QVBoxLayout;
+    side->setSpacing(10);
+    body->addLayout(side, 2);
+    side->addStretch(1);
     auto *mode = new QComboBox;
     mode->setObjectName("codeMode");
     mode->addItems({tr("Condensator"), tr("SMD-weerstand")});
-    top->addWidget(mode);
-    auto *value = label("", true);
-    value->setObjectName("result0");
-    layout->addWidget(value);
+    side->addWidget(label(tr("Soort")));
+    side->addWidget(mode);
     auto *edit = field("104");
     edit->setObjectName("codeInput");
     edit->setAccessibleName(tr("Code"));
-    edit->setMaximumWidth(260);
-    auto *row = new QHBoxLayout;
-    row->addStretch();
-    row->addWidget(edit);
-    row->addStretch();
-    layout->addLayout(row);
+    side->addWidget(label(tr("Code")));
+    side->addWidget(edit);
+    auto *value = label("", true);
+    value->setObjectName("result0");
+    side->addWidget(value);
     auto *detail = label("");
     detail->setObjectName("codeDetail");
-    layout->addWidget(detail);
-    layout->addStretch(1);
+    detail->setWordWrap(true);
+    side->addWidget(detail);
+    side->addStretch(1);
+    layout->addLayout(body, 1);
     auto refresh = [=] {
         const QString code = edit->text().trimmed().toUpper();
         QString text = QStringLiteral("—");
@@ -376,35 +429,52 @@ QWidget *eseries()
 {
     auto *page = new QWidget;
     auto *layout = new QVBoxLayout(page);
-    layout->addStretch(1);
-    layout->addWidget(label(tr("E-reeks")));
-    auto *top = new QHBoxLayout;
-    top->setSpacing(12);
-    layout->addLayout(top);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+    auto *formula = label(tr("E-reeks      ·      kies een waarde en een reeks"), true);
+    formula->setWordWrap(true);
+    layout->addWidget(formula);
+
+    auto *body = new QHBoxLayout;
+    body->setSpacing(18);
+    auto *sketch = new ToolDiagram(ToolDiagramKind::ESeries);
+    sketch->setMinimumWidth(420);
+    body->addWidget(sketch, 3);
+
+    auto *side = new QVBoxLayout;
+    side->setSpacing(10);
+    body->addLayout(side, 2);
+    side->addStretch(1);
     auto *edit = field("500");
     edit->setObjectName("seriesValue");
     edit->setAccessibleName(tr("Waarde"));
-    top->addWidget(edit);
+    side->addWidget(label(tr("Waarde (Ω)")));
+    side->addWidget(edit);
     auto *series = new QComboBox;
     series->setObjectName("seriesBox");
     series->addItems({QStringLiteral("E6"), QStringLiteral("E12"), QStringLiteral("E24"), QStringLiteral("E96")});
     series->setCurrentIndex(1);
-    top->addWidget(series);
+    side->addWidget(label(tr("Reeks")));
+    side->addWidget(series);
     auto *grid = new QGridLayout;
-    layout->addLayout(grid);
+    grid->setSpacing(10);
+    side->addLayout(grid);
     const QStringList titles = {tr("Naar beneden"), tr("Naar boven"), tr("Dichtstbij")};
     QList<QLabel *> displays;
     for (int i = 0; i < titles.size(); ++i) {
         auto *output = label("", true);
         output->setObjectName(QStringLiteral("result%1").arg(i));
-        grid->addWidget(label(titles[i]), 0, i);
-        grid->addWidget(output, 1, i);
+        grid->addWidget(label(titles[i]), i, 0);
+        grid->addWidget(output, i, 1);
         displays << output;
     }
+    grid->setColumnStretch(1, 1);
     auto *detail = label("");
     detail->setObjectName("seriesDetail");
-    layout->addWidget(detail);
-    layout->addStretch(1);
+    detail->setWordWrap(true);
+    side->addWidget(detail);
+    side->addStretch(1);
+    layout->addLayout(body, 1);
     const QList<QList<double>> tables = {
         {1.0, 1.5, 2.2, 3.3, 4.7, 6.8},
         {1.0, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2},
@@ -457,18 +527,30 @@ QWidget *decibel()
 {
     auto *page = new QWidget;
     auto *layout = new QVBoxLayout(page);
-    layout->addStretch(1);
-    auto *top = new QHBoxLayout;
-    layout->addLayout(top);
-    top->addWidget(label(tr("Decibel")));
-    top->addStretch();
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+    auto *formula = label(QStringLiteral("dB = 20 × log₁₀(U₁ / U₂)      ·      dB = 10 × log₁₀(P₁ / P₂)"), true);
+    formula->setWordWrap(true);
+    layout->addWidget(formula);
+
+    auto *body = new QHBoxLayout;
+    body->setSpacing(18);
+    auto *sketch = new ToolDiagram(ToolDiagramKind::Decibel);
+    sketch->setMinimumWidth(420);
+    body->addWidget(sketch, 3);
+
+    auto *side = new QVBoxLayout;
+    side->setSpacing(10);
+    body->addLayout(side, 2);
+    side->addStretch(1);
     auto *mode = new QComboBox;
     mode->setObjectName("decibelMode");
     mode->addItems({tr("Spanning"), tr("Vermogen")});
-    top->addWidget(mode);
+    side->addWidget(label(tr("Soort")));
+    side->addWidget(mode);
     auto *grid = new QGridLayout;
-    grid->setSpacing(12);
-    layout->addLayout(grid);
+    grid->setSpacing(10);
+    side->addLayout(grid);
     const QStringList names = {tr("Waarde 1"), tr("Waarde 2")};
     const QStringList initials = {QStringLiteral("2"), QStringLiteral("1")};
     QList<QLineEdit *> edits;
@@ -479,10 +561,14 @@ QWidget *decibel()
         grid->addWidget(edit, 1, i);
         edits << edit;
     }
+    grid->setColumnStretch(0, 1);
+    grid->setColumnStretch(1, 1);
     auto *notice = label("");
-    layout->addWidget(notice);
+    notice->setWordWrap(true);
+    side->addWidget(notice);
     auto *results = new QGridLayout;
-    layout->addLayout(results);
+    results->setSpacing(10);
+    side->addLayout(results);
     const QStringList titles = {tr("Versterking"), tr("Verhouding")};
     QList<QLabel *> displays;
     for (int i = 0; i < titles.size(); ++i) {
@@ -492,7 +578,10 @@ QWidget *decibel()
         results->addWidget(output, 1, i);
         displays << output;
     }
-    layout->addStretch(1);
+    results->setColumnStretch(0, 1);
+    results->setColumnStretch(1, 1);
+    side->addStretch(1);
+    layout->addLayout(body, 1);
     auto refresh = [=] {
         bool okA = false, okB = false;
         const double a = parse(edits[0]->text(), &okA);
@@ -522,27 +611,74 @@ QWidget *makeToolset(QWidget *parent, std::function<void()> closePage)
     auto *header = new InstrumentHeader("Toolset", "toolset", tr("Sluiten"), page);
     QObject::connect(header->closeButton(), &QPushButton::clicked, page, closePage);
     layout->addWidget(header);
+
+    auto *viewStack = new QStackedWidget;
+    viewStack->setObjectName("toolViews");
+    layout->addWidget(viewStack, 1);
+
+    auto *menuPage = new QWidget;
+    menuPage->setObjectName("toolMenu");
+    auto *menuLayout = new QVBoxLayout(menuPage);
+    menuLayout->setContentsMargins(0, 0, 0, 0);
+    auto *menuCard = new QFrame;
+    menuCard->setProperty("instrumentCard", true);
+    auto *menuCardLayout = new QVBoxLayout(menuCard);
+    menuCardLayout->setContentsMargins(kInstrumentMargins);
+    menuCardLayout->setSpacing(kInstrumentSpacing);
     auto *keys = new QGridLayout;
-    card(layout)->addLayout(keys);
+    keys->setSpacing(8);
+    menuCardLayout->addLayout(keys);
+    auto *menuNote = label(tr("Grijze knoppen volgen in een volgende ronde."));
+    menuCardLayout->addWidget(menuNote);
+    menuCardLayout->addStretch(1);
+    menuLayout->addWidget(menuCard, 1);
+    viewStack->addWidget(menuPage);
+
+    auto *toolPage = new QWidget;
+    toolPage->setObjectName("toolView");
+    auto *toolLayout = new QVBoxLayout(toolPage);
+    toolLayout->setContentsMargins(0, 0, 0, 0);
+    toolLayout->setSpacing(8);
+    auto *backRow = new QHBoxLayout;
+    backRow->setSpacing(10);
+    auto *back = new QPushButton(tr("Terug naar menu"));
+    back->setObjectName("toolBack");
+    back->setMinimumHeight(34);
+    auto *title = new QLabel;
+    title->setObjectName("toolTitle");
+    title->setProperty("cls", "cardTitle");
+    backRow->addWidget(back);
+    backRow->addWidget(title);
+    backRow->addStretch(1);
+    toolLayout->addLayout(backRow);
+    auto *contentCard = new QFrame;
+    contentCard->setProperty("instrumentCard", true);
+    auto *contentLayout = new QVBoxLayout(contentCard);
+    contentLayout->setContentsMargins(kInstrumentMargins);
+    contentLayout->setSpacing(kInstrumentSpacing);
     auto *pages = new QStackedWidget;
     pages->setObjectName("toolPages");
-    card(layout,1)->addWidget(pages);
-    auto *group = new QButtonGroup(page);
+    contentLayout->addWidget(pages);
+    toolLayout->addWidget(contentCard, 1);
+    viewStack->addWidget(toolPage);
+    QObject::connect(back, &QPushButton::clicked, viewStack, [=] { viewStack->setCurrentWidget(menuPage); });
+
     auto makeKey = [=](const QString &name, int i) {
         auto *key = new QPushButton(name);
         key->setObjectName(QStringLiteral("toolKey%1").arg(i));
-        key->setProperty("pageSelector",true);
+        key->setProperty("pageSelector", true);
         key->setMinimumHeight(40);
-        keys->addWidget(key,i/6,i%6);
+        keys->addWidget(key, i / 6, i % 6);
         return key;
     };
     auto add = [=](const QString &name, QWidget *widget) {
         const int i = pages->addWidget(widget);
         auto *key = makeKey(name, i);
-        key->setCheckable(true);
-        group->addButton(key);
-        key->setChecked(!i);
-        QObject::connect(key,&QPushButton::clicked,pages,[=] { pages->setCurrentIndex(i); });
+        QObject::connect(key, &QPushButton::clicked, page, [=] {
+            title->setText(name);
+            pages->setCurrentIndex(i);
+            viewStack->setCurrentWidget(toolPage);
+        });
     };
     const QList<Calculator> tools = {
         {tr("Wet van Ohm"),"I = U / R      ·      P = U × I",
@@ -605,7 +741,7 @@ QWidget *makeToolset(QWidget *parent, std::function<void()> closePage)
                 double w = 2*std::acos(-1.)*v[0];
                 return {1/(w*v[1]*1e-9),w*v[2]*1e-3};
             }},
-        {tr("Transformator"),"Us = Up × Ns / Np      ·      Is = Us / R      ·      S = Us × Is",
+        {tr("Transformator"),"Us = Up × Ns / Np      ·      Is = Us / R\nS = Us × Is",
             {{tr("Primair (V)"),"230"},{"Np","1000"},{"Ns","100"},{"Belasting (Ω)","12"}},
             {tr("Secundair"),tr("Stroom"),tr("Vermogen")}, {"V","A","VA"},
             [](const Values &v) -> Values {
@@ -652,30 +788,49 @@ QWidget *makeToolset(QWidget *parent, std::function<void()> closePage)
                 return {drop,r,drop*v[1]};
             }}
     };
-    add(tr("Kleurcode"),decoder());
-    add(tr("Wet van Ohm"),calculator(tools[0]));
-    add(tr("Spanningsdeler"),calculator(tools[1]));
-    add(tr("Ledweerstand"),calculator(tools[2]));
-    add(tr("RC-filter"),calculator(tools[3]));
-    add(tr("Weerstanden"),calculator(tools[4]));
-    add(tr("LM317"),calculator(tools[5]));
-    add(tr("555 astabiel"),calculator(tools[6]));
-    add(tr("555 monostabiel"),calculator(tools[7]));
-    add(tr("Zener"),calculator(tools[8]));
-    add(tr("78xx"),calculator(tools[9]));
-    add(tr("Transistorbasis"),calculator(tools[10]));
-    add(tr("Componentcode"),componentcode());
-    add(tr("E-reeks"),eseries());
-    add(tr("Reactantie"),calculator(tools[11]));
-    add(tr("Transformator"),calculator(tools[12]));
-    add(tr("Antenne"),calculator(tools[13]));
-    add(tr("Decibel"),decibel());
-    add(tr("Accu"),calculator(tools[14]));
-    add(tr("Leds in serie"),calculator(tools[15]));
-    add(tr("Wheatstone"),calculator(tools[16]));
-    add(tr("Opamp"),calculator(tools[17]));
-    add(tr("Sporenbreedte"),calculator(tools[18]));
-    add(tr("Kabelverlies"),calculator(tools[19]));
+    add(tr("Kleurcode"), decoder());
+    add(tr("Wet van Ohm"), calculator(tools[0], ToolDiagramKind::Ohm));
+    add(tr("Spanningsdeler"), calculator(tools[1], ToolDiagramKind::Divider));
+    add(tr("Ledweerstand"), calculator(tools[2], ToolDiagramKind::LedResistor));
+    add(tr("RC-filter"), calculator(tools[3], ToolDiagramKind::RcFilter));
+    add(tr("Weerstanden"), calculator(tools[4], ToolDiagramKind::Resistors));
+    add(tr("LM317"), calculator(tools[5], ToolDiagramKind::Lm317));
+    add(tr("555 astabiel"), calculator(tools[6], ToolDiagramKind::Astable555));
+    add(tr("555 monostabiel"), calculator(tools[7], ToolDiagramKind::Monostable555));
+    add(tr("Zener"), calculator(tools[8], ToolDiagramKind::Zener));
+    add(tr("78xx"), calculator(tools[9], ToolDiagramKind::Regulator78xx));
+    add(tr("Transistorbasis"), calculator(tools[10], ToolDiagramKind::Transistor));
+    add(tr("Componentcode"), componentcode());
+    add(tr("E-reeks"), eseries());
+    add(tr("Reactantie"), calculator(tools[11], ToolDiagramKind::Reactance));
+    add(tr("Transformator"), calculator(tools[12], ToolDiagramKind::Transformer));
+    add(tr("Antenne"), calculator(tools[13], ToolDiagramKind::Antenna));
+    add(tr("Decibel"), decibel());
+    add(tr("Accu"), calculator(tools[14], ToolDiagramKind::Battery));
+    add(tr("Leds in serie"), calculator(tools[15], ToolDiagramKind::LedsSeries));
+    add(tr("Wheatstone"), calculator(tools[16], ToolDiagramKind::Wheatstone));
+    add(tr("Opamp"), calculator(tools[17], ToolDiagramKind::Opamp));
+    add(tr("Sporenbreedte"), calculator(tools[18], ToolDiagramKind::TraceWidth));
+    add(tr("Kabelverlies"), calculator(tools[19], ToolDiagramKind::CableLoss));
+    const QStringList reserved = {
+        tr("Kirchhoff"), tr("Condensator"), tr("Spoel"), tr("Transformator VA"),
+        tr("Led op hoogspanning"), tr("Lading uit hoogspanning"), tr("Transformatorloos"),
+        tr("Flipflop"), tr("TL431"), tr("Stroombegrenzing"), tr("Transistorregelaar"),
+        tr("Stroomspiegel"), tr("Acculader"), tr("3× acculader"), tr("BJT-verzadiging"),
+        tr("MOSFET"), tr("Hoog/laagdoorlaat"), tr("Schmitt-trigger"), tr("Signaalgenerator"),
+        tr("Darlington/Sziklai"), tr("Ladder-DAC"), tr("Long-tailed pair"), tr("Buck-boost"),
+        tr("Logische poorten"), tr("Eenheden"), tr("Kabeldiameter"), tr("Elektronisch filter"),
+        tr("7-segment"), tr("Toroidkern"), tr("Koellichaam")
+    };
+    for (int i = 0; i < reserved.size(); ++i) {
+        auto *key = new QPushButton(reserved[i]);
+        key->setObjectName(QStringLiteral("toolReserved%1").arg(i));
+        key->setProperty("reservedTool", true);
+        key->setMinimumHeight(40);
+        key->setEnabled(false);
+        key->setToolTip(tr("Volgt in een volgende ronde."));
+        keys->addWidget(key, (24 + i) / 6, (24 + i) % 6);
+    }
     for (int i = 0; i < 6; ++i)
         keys->setColumnStretch(i,1);
     return page;

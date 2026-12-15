@@ -411,11 +411,16 @@ int main(int argc, char **argv)
 
     if (parser.isSet(toolsetOption)) {
         auto *key = window.findChild<QPushButton *>(QStringLiteral("toolsetButton"));
-        auto *tool = window.findChild<QPushButton *>(QStringLiteral("toolKey") + parser.value(toolsetOption));
-        if (!key || !tool)
+        if (!key)
             return 2;
         key->click();
-        tool->click();
+        const QString toolName = parser.value(toolsetOption);
+        if (toolName != QLatin1String("menu")) {
+            auto *tool = window.findChild<QPushButton *>(QStringLiteral("toolKey") + toolName);
+            if (!tool)
+                return 2;
+            tool->click();
+        }
         waitMs(150);
     }
     if (parser.isSet(videoOption)) {

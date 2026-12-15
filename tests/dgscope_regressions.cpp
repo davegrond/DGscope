@@ -69,6 +69,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QSlider>
 #include <QSet>
@@ -1398,7 +1399,22 @@ void checkToolset()
     require(key && key->isEnabled() && tools, "toolset available offline");
     key->click();
     require(key->isChecked() && tools->count() == 24, "twenty-four built-in calculators");
-    require(window.findChild<QPushButton *>("toolKey23") != nullptr, "the reserved keys are gone");
+    require(window.findChild<QPushButton *>("toolKey23") != nullptr, "nineteen reserved keys are live tools now");
+    auto *menu = window.findChild<QWidget *>("toolMenu");
+    auto *toolView = window.findChild<QWidget *>("toolView");
+    auto *back = window.findChild<QPushButton *>("toolBack");
+    auto *menuTitle = window.findChild<QLabel *>("toolTitle");
+    require(menu && toolView && back && menuTitle, "the toolset has a menu, a tool view and a back key");
+    require(!menu->isHidden() && toolView->isHidden(), "the menu opens first and the tool view stays hidden");
+    auto *reserved = window.findChild<QPushButton *>("toolReserved0");
+    require(reserved && !reserved->isEnabled(), "the next-round keys are visible placeholders");
+    require(window.findChildren<QPushButton *>(QRegularExpression("^toolReserved\\d+$")).size() == 30,
+            "the menu shows all next-round keys");
+    window.findChild<QPushButton *>("toolKey1")->click();
+    require(!toolView->isHidden() && menu->isHidden(), "the key strip hides when a tool opens");
+    require(menuTitle->text() == "Wet van Ohm", "the tool title follows the selected key");
+    back->click();
+    require(!menu->isHidden() && toolView->isHidden(), "the back key returns to the menu");
     auto *r = tools->findChild<QLabel *>("resistorValue");
     require(r && r->text().startsWith("4.7 kΩ"), "four-band default");
     tools->findChild<QComboBox *>("bandCount")->setCurrentIndex(1);
@@ -1415,6 +1431,8 @@ void checkToolset()
         auto *page = tools->currentWidget();
         auto *result = page->findChild<QLabel *>("result0");
         require(tools->currentIndex() == i && result, "every tool key opens its page");
+        require(page->findChild<QWidget *>("toolDiagram") != nullptr,
+                "every tool page has a schematic");
         if (i == 22)
             require(result->text().endsWith("µm"), "trace width shown in micrometres");
         else
