@@ -2,80 +2,34 @@
 
 **A bilingual desktop oscilloscope, signal generator and multimeter for the ZOYI ZT703S and ZT706S.**
 
-Connect your OpenOSC-equipped scopemeter over USB and work on a larger screen. DGscope puts the controls where you would expect them on a bench oscilloscope, with dedicated channel, timebase and trigger controls next to the waveform. The desktop app supports **English and Dutch**. Use the flag button in the toolbar to switch languages.
+Connect your OpenOSC-equipped scopemeter over USB to see both channels on a larger screen. Adjust the timebase and trigger beside the waveform, then inspect a single pulse, decode a transmission or reconstruct a video frame from the same samples. You can also try DGscope with its built-in virtual meter.
 
 **[DGscope 2.16 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/2.16-windows/DGscope-2.16-windows-x64.exe)** · [Release notes](https://github.com/davegrond/DGscope/releases)
 
 ![Oscilloscope with automatic time and voltage markers, a waveform overview and physical-style controls](docs/beta/oscilloscope.png)
 
-## From waveform to measurement
+Use the flag in the desktop toolbar to switch between **English and Dutch**. The desktop examples here show the English interface. [Browse the Dutch screenshots](docs/beta/nl).
 
-The scope, overview and analysis plots share a recessed display. The channel, timebase and trigger dials have knurled rims and colour-coded pointers. The illuminated keys show which functions are active. Math and Bode sit below the waveform. Use the sun icon beside the theme controls to toggle trace glow.
+[Android client](#android-client) · [Themes](#themes) · [Video decoder](#composite-video-decoder) · [Getting started](#getting-started) · [Measurements](#from-waveform-to-measurement) · [Protocol decoder](#protocol-decoder) · [Toolset](#toolset) · [Build from source](#build-from-source)
 
-- **Oscilloscope.** View two channels live. Set coupling, probe attenuation, voltage scale, timebase and trigger from the side panel. Use averaging and stabilization to make repetitive signals easier to read. Inspect a full capture in the overview and place time and voltage markers by hand or automatically. Hover over a flagged measurement to see why it may be clipped. Copy the plot, grid and markers included, to the clipboard as a PNG image from its context menu or with **Ctrl+Shift+C**.
-- **Signal generator.** Preview the waveform before applying it. Set the frequency in Hz, kHz or MHz, choose an output level and use presets or load a custom waveform. The green output indicator shows when the meter has confirmed that the generator is on.
-- **Multimeter.** Read the large seven-segment display, scaled colour bar and measurement history. Select the measuring function directly and save readings to CSV.
-- **Signal analysis.** View a frequency spectrum alongside the waveform. Follow a spectral peak and adjust the frequency span. Drag the divider to resize Spectrum, Bode or Decoder, or double-click it to reset the panel height. DGscope remembers each panel's height. Meter-side decoding and Bode sweeps depend on the features advertised by the connected OpenOSC firmware.
-- **X-Y (Lissajous).** The toolbar button opens a window with CH1 on the X axis and CH2 on the Y axis, both from the same capture instants. A quarter-period shift draws a circle; two signals in phase draw a line. Under the plot it reads the phase of CH2 against CH1 in degrees, the amplitude ratio in dB and the frequency from CH1. The reading uses one Fourier term at that frequency, so a DC offset does not move it.
-- **Device maintenance.** Browse supported files on the meter and preview recordings in the app. A step-by-step firmware wizard for the ZT703S displays the installed and downloaded versions and guides you through the F1 and F2 update stages.
-- **On-screen measurements.** Click a reading to choose what it shows. Drag any row to move that channel’s three readings to another corner. Dropping on the other channel swaps their positions. DGscope remembers both the measurements and their locations. In **Display → Graph**, turn the brief lighting of dials and displays on or off.
-- **Virtual meter.** With no instrument connected, the empty plot offers **Start virtual meter** and the **Simulator** key with the CPU icon opens the virtual meter settings. Each channel gets a sine, square, triangle or sawtooth wave with its own amplitude, frequency, phase, DC level and AC/DC coupling; the display carries a **SIMULATION** tag and the meter's readouts and frequency counter follow the simulated signal. The virtual settings page can also couple CH1, CH2 or both to the generator output, after which that probe follows the generator's waveform, frequency, level and output state; the generator page itself is unchanged and uncoupling restores the channel's manual settings. The same virtual link opens the **Multimeter** and **Generator** pages: V DC, V AC and the frequency readout follow CH1, the other DMM functions have fixed values, and the generator output only reaches the simulated scope through an explicit virtual coupling. A connected hardware meter always takes priority and disables the virtual coupling.
-- **Bench report.** **Rapport (PDF)** on the Capture page writes a two-page PDF
-  of the bench: page one has the plot with the meter, firmware and app versions,
-  page two has the time/div, the channel settings, the trigger level and the
-  measurements on screen. **Ctrl+Shift+E** opens the same dialog.
-- **Link state.** The status bar says **LIVE**, **OLD 2.4 s** or **NO LINK**
-  right after the clock frequency. It updates every half second.
-- **Connection check.** On the system page, **Check connection** verifies the selected port, IDN, firmware, mode, 200 MHz clock and live frames with read-only queries. It reuses an online link or opens the selected port; the result can be copied from the dialog.
+<a id="screenshots"></a>
 
-## Protocol decoder
+## Android client
 
-Open **Decoder** and choose **Meter** for the instrument decoder or **PC** to analyze a full capture locally. Press **STOP** or **Single** and select the protocol, channel and bit rate where applicable. PC decoding requires raw samples, one point per sample. The available record depth depends on the instrument and the number of enabled channels.
+Keep the meter connected to your PC and use your phone as a portrait front panel at the bench. Download the Android panel APK from the [DGscope releases](https://github.com/davegrond/DGscope/releases) and connect both devices to the same trusted network.
 
-The PC tab supports UART, RS-232, RS-485, I²C, SPI, CAN and CAN FD, LIN, DMX512, Modbus RTU, 1-Wire, MDIO, WS2812 and infrared (NEC and RC5). Search the event table or show only errors. Select a row to locate the event on the waveform. CSV export includes all events, even when a filter is active.
+1. Open **MCP Server** on the desktop. The server is off by default.
+2. Start the server and enable **Ook op het netwerk** (LAN access).
+3. Scan the QR code in the server dialog with the Android app. It saves the address and port for the next session. You can also enter them manually.
 
-![PC decoder with a selected byte in a simulated UART capture](docs/beta/decoder-pc.png)
+> **Network access**
+> The server has no password or TLS. Any device that can reach the port can view measurements and control the scope. Leave LAN access off when you do not need it.
 
-The PC decoder is adapted from [zoyi_gui](https://github.com/fletto2/zoyi_gui/tree/8e84c46) under the MIT license.
+If the PC is unavailable at startup or the link drops, the app switches to its own VIRTUAL meter and checks for the PC every five seconds. It reconnects automatically when the PC answers.
 
-## Toolset
+### Using the front panel
 
-The **Toolset** is a bench-side collection of 108 calculators. Its menu shows every tool as a key in one grid.
-
-[![Toolset menu with 108 keys including RF matching, timing and oscilloscope calculations](docs/beta/toolset-menu.png)](docs/beta/toolset-menu.png)
-
-Choose a key to see the schematic, formula, inputs and results together. **Back to menu** returns to the grid. The drawings use IEC-style rectangular resistors and logic gates.
-
-The last four rows group 24 additional calculators by topic.
-
-| Area | Calculators |
-| --- | --- |
-| RF | T and π attenuators, reflection and SWR, RF power and dBm, quarter-wave matching, coaxial cable |
-| Components | Series and parallel capacitors, uncoupled inductors, star to delta, delta to star, resistor drift, thermal noise |
-| Conversion and timing | ADC effective bits, clock jitter, alias frequency, PWM pulses, 16-bit timer registers, AVR UART baud rate |
-| Measurements and transients | Record length, FFT bin spacing, phase delay, RL step response, inductor energy, capacitor ESR |
-
-[![Wheatstone bridge with four IEC resistor symbols and a voltmeter](docs/beta/toolset-wheatstone.png)](docs/beta/toolset-wheatstone.png)
-
-The **Kleurcode** page shows the resistor colour code on its own: four- and five-band resistors sit side by side, with the horizontal resistor, the band selectors and the value beside the schematic.
-
-[![Toolset colour code page with four- and five-band resistors, a horizontal 4.7 kΩ ±5% resistor, the formula and the band selectors](docs/beta/toolset-colour-code.png)](docs/beta/toolset-colour-code.png)
-
-## Screenshots
-
-These screenshots show the English interface with example measurements. The app also includes a Dutch interface. [Browse the Dutch screenshots](docs/beta/nl)
-
-**Phone app** · The Android app turns your phone into a portrait front panel. The scope, multimeter and generator share a recessed screen, illuminated keys and a strip of digital readouts. Tap **GEN** or **DMM** to switch instruments. Tap **SCOPE** or use Android Back to return. The help key opens the controls for the instrument in use.
-
-- **Oscilloscope.** Both channels have Vpp, RMS and frequency readouts. Tap the left or right side of a dial to step it, or drag vertically to turn it. On the plot, tap left or right for the time base and above or below the centre for the selected channel’s V/div.
-- **Multimeter.** All 13 functions are one tap away. The trend, minimum, average and maximum use the last 180 valid readings. HOLD pauses the graph. Changing function or switching REL starts a fresh series.
-- **Generator.** Choose from six waveforms and preview two cycles. Adjust frequency and square-wave duty with the dials or the separate − and + keys. The output indicator follows the meter. In VIRTUAL mode, connect CH1 or CH2 to view the generated signal on the scope.
-
-Scan the QR code to save the PC address. If the PC is unavailable at startup or the link drops, the app switches to its own VIRTUAL meter and checks for the PC every five seconds. It reconnects automatically when the PC answers.
-
-The app plays a short tube effect when it starts and when it closes: a dot becomes a line, the line opens into the picture, and on the way out it falls back to a line and a dot. The chalk key (✎) stops the meter and opens a white chalk layer over the plot, with an eraser, a clear key and a done key.
-
-**Settings and themes** · Open **Settings** and choose **Themes** for all 17 palettes, **Display** for grid and axis brightness and channel colours, or **System** for the connection and app updates. Standard is the default on new installations. The app remembers your choice after a restart. Grid and axis brightness can be set independently from 50% to 250% in steps of ten. Both start at 130%.
+The scope, multimeter and generator share a recessed screen, illuminated keys and a strip of digital readouts. Tap **GEN** or **DMM** to switch instruments. Tap **SCOPE** or use Android Back to return. The help key explains the controls for the active instrument.
 
 <table>
 <tr>
@@ -96,73 +50,32 @@ The app plays a short tube effect when it starts and when it closes: a dot becom
 </tr>
 </table>
 
-| Signal generator | Multimeter |
-| --- | --- |
-| [![Square-wave preview and generator settings](docs/beta/signal-generator.png)](docs/beta/signal-generator.png) | [![Large multimeter reading with colour bar and history](docs/beta/multimeter.png)](docs/beta/multimeter.png) |
+- **Oscilloscope.** Both channels have Vpp, RMS and frequency readouts. Tap the left or right side of a dial to step it, or drag vertically to turn it. On the plot, tap left or right for the time base and above or below the centre for the selected channel’s V/div.
+- **Multimeter.** All 13 functions are one tap away. The trend, minimum, average and maximum use the last 180 valid readings. HOLD pauses the graph. Changing function or switching REL starts a fresh series.
+- **Generator.** Choose from six waveforms and preview two cycles. Adjust frequency and square-wave duty with the dials or the separate − and + keys. The output indicator follows the meter. In VIRTUAL mode, connect CH1 or CH2 to view the generated signal on the scope.
 
-**1/0 logic levels** · The **1/0** button puts a **1** at the top of every high pulse and a **0** at the bottom of every low pulse. Each channel uses its own high and low levels, so a 3.3 V and a 1.8 V logic family are both labelled period by period, each at its own frequency; a floating or analog line gets **?** at its own level. When the pulses pack so tightly that the labels would overlap, the per-pulse labels stay off instead of piling up; zoom in or widen the window and they return.
-
-[![Logic-level 1 and 0 badges above and below every pulse on two digital channels at different frequencies](docs/beta/logic-levels.png)](docs/beta/logic-levels.png)
-
-**Ripple** · The **Ripple** button finds the periodic ripple on a supply and draws its top and bottom markers with a Vpp and frequency badge. A **?** replaces the reading when noise, clipping or too little vertical resolution makes the measurement unreliable.
-
-[![AC-coupled 100 mV ripple with top and bottom markers and a 100.0 mVpp badge](docs/beta/ripple.png)](docs/beta/ripple.png)
-
-**Spectrum analyzer** · The time-domain signal remains visible above the frequency plot.
-
-[![Scope waveform and spectrum centered on a 1 kHz peak](docs/beta/spectrum-analyzer.png)](docs/beta/spectrum-analyzer.png)
-
-**Virtual meter** · Simulated signals on both channels, without an instrument.
-
-[![Virtual meter with a Philips PAL signal on CH1 and a square wave on CH2](docs/beta/virtual-meter.png)](docs/beta/virtual-meter.png)
+To annotate a trace, tap the chalk key (✎). It stops the meter and opens a white chalk layer over the plot with an eraser, a clear key and a done key. A short tube effect plays when the app opens and closes. A dot expands into a line and then a picture, reversing on exit.
 
 ## Themes
 
 Windows and Android share **17 themes**. Standard, Black, White, Dark blue, Dark gray, Dark green, Dark purple, Warm light and Dark mode are joined by Night, Amber, Green, Ocean, Mono, OLED, Plum and Ember. Existing selections are preserved.
 
-Click the theme button in the desktop toolbar to pick a palette directly or open **Settings → Themes** on Android. Both apps let you customise the two channel colours. The separate Instrument Theme Editor changes the meter's own display.
+Click the theme button in the desktop toolbar to pick a palette directly or open **Settings → Themes** on Android. Both apps let you customise the two channel colours. The separate [Instrument Theme Editor](#wave-sketch-and-instrument-themes) changes the meter's own display.
 
 | White | Dark blue | Dark mode |
 | --- | --- | --- |
 | [![Light theme with a white scope background](docs/beta/theme-light.png)](docs/beta/theme-light.png) | [![Dark blue theme with a navy control panel](docs/beta/theme-navy.png)](docs/beta/theme-navy.png) | [![Deep dark theme with a near-black scope background](docs/beta/theme-dark-mode.png)](docs/beta/theme-dark-mode.png) |
 | [![Android in White](docs/beta/android-theme-light.png)](docs/beta/android-theme-light.png) | [![Android in Dark blue](docs/beta/android-theme-navy.png)](docs/beta/android-theme-navy.png) | [![Android in Dark mode](docs/beta/android-theme-dark-mode.png)](docs/beta/android-theme-dark-mode.png) |
 
-## Image Converter
+### Android display settings
 
-**Image Converter** turns photos and diagrams into 320 × 240 RGB PNG files for the OpenOSC screenshot viewer on the ZT703S and ZT706S. It works offline and supports both English and Dutch.
+Open **Settings** and choose **Themes** for all 17 palettes, **Display** for grid and axis brightness and channel colours, or **System** for the connection and app updates. Standard is the default on new installations. The app remembers your choice after a restart. Grid and axis brightness can be set independently from 50% to 250% in steps of ten. Both start at 130%.
 
-1. Open **Instrument menus → Instrument files → Convert images**.
-2. Choose one or more images. Select a file to preview it on a 320 × 240 canvas. Large images are scaled to fit without changing their proportions. Small images are centred at their original size on a black background.
-3. On Windows, start the meter with **F2** held and connect the Recovery drive over USB. Click **Save to instrument** to place the PNG in `openosc/SCREENSHOTS`. If the filename already exists, DGscope adds a numbered suffix. You can also use **Save OpenOSC PNG** to save a local copy.
-4. Safely eject the drive and restart the meter normally. Open **Settings → Files & USB → Screenshots** on the meter.
+<a id="composite-video-analyzer"></a>
 
-The converter supports JPEG, PNG and BMP. See the [original OpenOSC Image Converter](https://github.com/Nikonist/OpenOSC-Image-Converter) and [OpenOSC PNG format](https://github.com/bve/OpenOSC/blob/v0.23.3/src/screenshot/png.cpp) for the device format.
+## Composite video decoder
 
-## Wave Sketch and instrument themes
-
-- **Wave Sketch.** Draw a generator waveform freehand or with straight segments, edit the sample count and rate, and undo changes. Open or save OpenOSC waveform CSV files. You can also use a scope capture as a starting point. On instruments with arbitrary waveform support, **SET** transfers the waveform to the meter.
-- **Instrument Theme Editor.** The pencil icon beside the app theme button opens a colour editor in the scope area. Preview the palette on the scope, multimeter, generator and menu screens. Start from a preset, edit individual colours, then open or save an OpenOSC theme JSON file. With the meter in **Recovery** (restart it while holding **F2**), **Save to instrument** writes the theme to `openosc/UI/theme.json`, sets `display.theme` to `custom` in `settings.json`, keeps a `.bak` of both files and reads them back. The first write also records the original display settings in `settings.json.dgscope`. **Built-in theme** restores `display.theme` to `builtin` and the remembered plot preference after any number of custom writes; **Previous state** restores `settings.json` and `theme.json` from the `.bak` files, one write back. Restart the meter to apply the theme.
-- **Get current instrument theme.** Shut down the meter normally and restart it with **F2** held. Once Windows shows the OpenOSC recovery drive, open the editor and click **Get current instrument theme**. DGscope checks whether the meter was using the built-in appearance or a custom theme. This reads the meter over its recovery drive. The normal COM connection exposes measurement data and supported files. [OpenOSC desktop SCPI](https://github.com/bve/OpenOSC/blob/main/docs/SCPI_DESKTOP.md#files)
-
-| Wave Sketch | Instrument Theme Editor |
-| --- | --- |
-| [![English waveform editor with a stepped-amplitude sine wave](docs/beta/wave-sketch.png)](docs/beta/wave-sketch.png) | [![English instrument theme editor with a live colour preview](docs/beta/instrument-theme-editor.png)](docs/beta/instrument-theme-editor.png) |
-
-## Composite video analyzer
-
-**Turn a scope capture into a still picture.** DGscope finds horizontal and vertical sync in the recorded voltages and combines the fields line by line. Click a line to inspect its sync pulse, colour burst and active video in the waveform below. Zoom with the wheel, drag to pan, or double-click for full screen. Save a clean PNG without the line marker.
-
-### Video Analysis Lab
-
-VIDEO opens with the full display area available for the picture. Click the image to inspect a line and press **Line** to hide the waveform again. **WAVEFORM**, **VECTORSCOPE** and **RGB PARADE** each toggle a separate floating window. Open one or all three, drag their title bars or resize them from the corner. The picture keeps its size. Closing VIDEO also closes its monitors.
-
-| Instrument | What to look for |
-| --- | --- |
-| Waveform | All available composite lines overlaid in IRE. The back porch sets zero and 700 mV represents 100 IRE. The plot uses the latest raw samples for each line. |
-| Vectorscope | Decoded Cb/Cr colour distribution with six 75% targets. Neutral greys fall at the centre. |
-| RGB Parade | Red, green and blue levels across the picture from 0 to 100%. Compare the three traces to check colour balance. |
-
-In **TEST**, add an echo, mains hum, colour loss or weak horizontal sync. Adjust strength and noise to see how the decoder reacts. Try full colour loss and watch the vectorscope collapse towards the centre. Brightness, contrast and colour controls affect the decoded picture and colour monitors only.
+Open **VIDEO** to turn a PAL or NTSC capture into a still picture. DGscope finds horizontal and vertical sync in the recorded voltages and combines the fields line by line. Click a line to inspect its sync pulse, colour burst and active video in the waveform below. Zoom with the wheel, drag to pan, or double-click for full screen. Save a clean PNG without the line marker.
 
 ### Try the Philips PM5544 on a virtual probe
 
@@ -181,6 +94,18 @@ Both screenshots below use the ordinary virtual scope acquisition path. The deco
 
 [![NTSC measurement on CH2 with the Philips PM5544 and three floating monitors](docs/beta/video-ntsc.png)](docs/beta/video-ntsc.png)
 
+### Video Analysis Lab
+
+VIDEO opens with the full display area available for the picture. Click the image to inspect a line and press **Line** to hide the waveform again. **WAVEFORM**, **VECTORSCOPE** and **RGB PARADE** each toggle a separate floating window. Open one or all three, drag their title bars or resize them from the corner. The picture keeps its size. Closing VIDEO also closes its monitors.
+
+| Instrument | What to look for |
+| --- | --- |
+| Waveform | All available composite lines overlaid in IRE. The back porch sets zero and 700 mV represents 100 IRE. The plot uses the latest raw samples for each line. |
+| Vectorscope | Decoded Cb/Cr colour distribution with six 75% targets. Neutral greys fall at the centre. |
+| RGB Parade | Red, green and blue levels across the picture from 0 to 100%. Compare the three traces to check colour balance. |
+
+In **TEST**, add an echo, mains hum, colour loss or weak horizontal sync. Adjust strength and noise to see how the decoder reacts. Try full colour loss and watch the vectorscope collapse towards the centre. Brightness, contrast and colour controls affect the decoded picture and colour monitors only.
+
 ### More ways to capture
 
 - **TEST** generates samples inside the analyzer. Try the Philips card, colour bars, grey steps, checkerboard or a local PNG/JPEG. Add noise and compare 1×, 4×, 16× and 64× averaging.
@@ -191,92 +116,188 @@ The simulator runs entirely in software. It does not drive the instrument's phys
 
 ## Getting started
 
+To start measuring with a physical instrument, use a ZT703S or ZT706S running [OpenOSC firmware](https://github.com/bve/OpenOSC/releases) with desktop SCPI support. On Windows 10 and 11 you can run the standalone 64-bit executable directly.
+
 1. On the meter, enable **Settings → Files & USB → USB Remote**.
 2. Connect the meter over USB, run the Windows executable and select the meter's COM port.
 3. Choose English or Dutch with the flag button. Use **AUTO** to let the scope set its initial scale and trigger.
 
-- **Windows 10 and 11:** Run the standalone 64-bit executable directly.
+### Check the connection
 
-DGscope checks once a day for a newer release and shows a notice in the status bar. Click it to open the release page; right-click it to stop checking. When a meter is connected, DGscope also checks once a day whether OpenOSC has a newer release for that model. On the ZT703S the notice opens firmware maintenance; on the ZT706S it opens the OpenOSC release page. Right-click the notice to hide that version or stop firmware checks.
+The status bar says **LIVE**, **OLD 2.4 s** or **NO LINK** right after the clock frequency. It updates every half second.
+ Check the meter's high-speed clock setting if the app connects but no waveform data arrives.
 
-The meter needs [OpenOSC firmware](https://github.com/bve/OpenOSC/releases) with desktop SCPI support. Check the meter's high-speed clock setting if the app connects but no waveform data arrives.
+On the system page, **Check connection** verifies the selected port, IDN, firmware, mode, 200 MHz clock and live frames with read-only queries. It reuses an online link or opens the selected port. You can copy the result from the dialog.
+
+### Try the virtual meter
+
+With no instrument connected, the empty plot offers **Start virtual meter** and the **Simulator** key with the CPU icon opens the virtual meter settings. Each channel gets a sine, square, triangle or sawtooth wave with its own amplitude, frequency, phase, DC level and AC/DC coupling. The display carries a **SIMULATION** tag and the meter's readouts and frequency counter follow the simulated signal.
+
+The virtual settings page can also couple CH1, CH2 or both to the generator output, after which that probe follows the generator's waveform, frequency, level and output state. The generator page itself is unchanged and uncoupling restores the channel's manual settings.
+
+The same virtual link opens the **Multimeter** and **Generator** pages. V DC, V AC and the frequency readout follow CH1, the other DMM functions have fixed values, and the generator output only reaches the simulated scope through an explicit virtual coupling. A connected hardware meter always takes priority and disables the virtual coupling.
+
+[![Virtual meter with a Philips PAL signal on CH1 and a square wave on CH2](docs/beta/virtual-meter.png)](docs/beta/virtual-meter.png)
+
+## From waveform to measurement
+
+The scope, overview and analysis plots share a recessed display. The channel, timebase and trigger dials have knurled rims and colour-coded pointers. The illuminated keys show which functions are active. Math and Bode sit below the waveform. Use the sun icon beside the theme controls to toggle trace glow.
+
+View two channels live. Set coupling, probe attenuation, voltage scale, timebase and trigger from the side panel. Use averaging and stabilization to make repetitive signals easier to read. Inspect a full capture in the overview and place time and voltage markers by hand or automatically. Hover over a flagged measurement to see why it may be clipped.
+
+Click a reading to choose what it shows. Drag any row to move that channel’s three readings to another corner. Dropping on the other channel swaps their positions. DGscope remembers both the measurements and their locations. In **Display → Graph**, turn the brief lighting of dials and displays on or off.
+
+### Signal generator and multimeter
+
+| Signal generator | Multimeter |
+| --- | --- |
+| [![Square-wave preview and generator settings](docs/beta/signal-generator.png)](docs/beta/signal-generator.png) | [![Large multimeter reading with colour bar and history](docs/beta/multimeter.png)](docs/beta/multimeter.png) |
+
+In **Generator**, preview the waveform before applying it. Set the frequency in Hz, kHz or MHz, choose an output level and use presets or load a custom waveform. The green output indicator shows when the meter has confirmed that the generator is on.
+
+Switch to **Multimeter** for a large seven-segment display, a scaled colour bar and a history of readings. Select the measuring function directly and save readings to CSV.
+
+### Logic levels and ripple
+
+The **1/0** button puts a **1** at the top of every high pulse and a **0** at the bottom of every low pulse. Each channel uses its own high and low levels, so a 3.3 V and a 1.8 V logic family are both labelled period by period, each at its own frequency. A floating or analog line gets **?** at its own level. When the pulses pack so tightly that the labels would overlap, the per-pulse labels stay off instead of piling up. Zoom in or widen the window and they return.
+
+[![Logic-level 1 and 0 badges above and below every pulse on two digital channels at different frequencies](docs/beta/logic-levels.png)](docs/beta/logic-levels.png)
+
+The **Ripple** button finds the periodic ripple on a supply and draws its top and bottom markers with a Vpp and frequency badge. A **?** replaces the reading when noise, clipping or too little vertical resolution makes the measurement unreliable.
+
+[![AC-coupled 100 mV ripple with top and bottom markers and a 100.0 mVpp badge](docs/beta/ripple.png)](docs/beta/ripple.png)
+
+### Spectrum, Bode and X-Y
+
+Open **Spectrum** to see the frequency plot below the time-domain signal. Follow a spectral peak and adjust the frequency span. Drag the divider to resize Spectrum, Bode or Decoder, or double-click it to reset the panel height. DGscope remembers each panel's height. Meter-side decoding and Bode sweeps depend on the features advertised by the connected OpenOSC firmware.
+
+[![Scope waveform and spectrum centered on a 1 kHz peak](docs/beta/spectrum-analyzer.png)](docs/beta/spectrum-analyzer.png)
+
+The **X-Y (Lissajous)** toolbar button opens a window with CH1 on the X axis and CH2 on the Y axis, both from the same capture instants. A quarter-period shift draws a circle. Two signals in phase draw a line. Under the plot it reads the phase of CH2 against CH1 in degrees, the amplitude ratio in dB and the frequency from CH1. The reading uses one Fourier term at that frequency, so a DC offset does not move it.
+
+### Save a measurement
+
+Copy the plot, grid and markers included, to the clipboard as a PNG image from its context menu or with **Ctrl+Shift+C**.
+
+For a complete record, press **Ctrl+Shift+E** or choose **Rapport (PDF)** on the Capture page. The first page of the PDF shows the plot and the meter, firmware and app versions. The second page lists time/div, channel settings, trigger level and the measurements on screen.
+
+## Protocol decoder
+
+Open **Decoder** and choose **Meter** for the instrument decoder or **PC** to analyze a full capture locally. Press **STOP** or **Single** and select the protocol, channel and bit rate where applicable. PC decoding requires raw samples, one point per sample. The available record depth depends on the instrument and the number of enabled channels.
+
+The PC tab supports UART, RS-232, RS-485, I²C, SPI, CAN and CAN FD, LIN, DMX512, Modbus RTU, 1-Wire, MDIO, WS2812 and infrared (NEC and RC5). Search the event table or show only errors. Select a row to locate the event on the waveform. CSV export includes all events, even when a filter is active.
+
+![PC decoder with a selected byte in a simulated UART capture](docs/beta/decoder-pc.png)
+
+## Toolset
+
+Use the **Toolset** to check a circuit value or plan a capture. Its menu puts all 108 calculators in a single grid.
+
+[![Toolset menu with 108 keys including RF matching, timing and oscilloscope calculations](docs/beta/toolset-menu.png)](docs/beta/toolset-menu.png)
+
+Choose a key to see the schematic, formula, inputs and results together. **Back to menu** returns to the grid. The drawings use IEC-style rectangular resistors and logic gates.
+
+The last four rows group 24 additional calculators by topic.
+
+| Area | Calculators |
+| --- | --- |
+| RF | T and π attenuators, reflection and SWR, RF power and dBm, quarter-wave matching, coaxial cable |
+| Components | Series and parallel capacitors, uncoupled inductors, star to delta, delta to star, resistor drift, thermal noise |
+| Conversion and timing | ADC effective bits, clock jitter, alias frequency, PWM pulses, 16-bit timer registers, AVR UART baud rate |
+| Measurements and transients | Record length, FFT bin spacing, phase delay, RL step response, inductor energy, capacitor ESR |
+
+[![Wheatstone bridge with four IEC resistor symbols and a voltmeter](docs/beta/toolset-wheatstone.png)](docs/beta/toolset-wheatstone.png)
+
+The **Kleurcode** page shows the resistor colour code on its own: four- and five-band resistors sit side by side, with the horizontal resistor, the band selectors and the value beside the schematic.
+
+[![Toolset colour code page with four- and five-band resistors, a horizontal 4.7 kΩ ±5% resistor, the formula and the band selectors](docs/beta/toolset-colour-code.png)](docs/beta/toolset-colour-code.png)
+
+## Wave Sketch and instrument themes
+
+You can send a custom waveform to the generator or change the appearance of the instrument itself. Both editors let you preview your changes on the desktop.
+
+| Wave Sketch | Instrument Theme Editor |
+| --- | --- |
+| [![English waveform editor with a stepped-amplitude sine wave](docs/beta/wave-sketch.png)](docs/beta/wave-sketch.png) | [![English instrument theme editor with a live colour preview](docs/beta/instrument-theme-editor.png)](docs/beta/instrument-theme-editor.png) |
+
+- **Wave Sketch.** Draw a generator waveform freehand or with straight segments, edit the sample count and rate, and undo changes. Open or save OpenOSC waveform CSV files. You can also use a scope capture as a starting point. On instruments with arbitrary waveform support, **SET** transfers the waveform to the meter.
+- **Instrument Theme Editor.** The pencil icon beside the app theme button opens a colour editor in the scope area. Preview the palette on the scope, multimeter, generator and menu screens. Start from a preset, edit individual colours, then open or save an OpenOSC theme JSON file. With the meter in **Recovery** (restart it while holding **F2**), **Save to instrument** writes the theme to `openosc/UI/theme.json`, sets `display.theme` to `custom` in `settings.json`, keeps a `.bak` of both files and reads them back. The first write also records the original display settings in `settings.json.dgscope`. **Built-in theme** restores `display.theme` to `builtin` and the remembered plot preference after any number of custom writes. **Previous state** restores `settings.json` and `theme.json` from the `.bak` files, one write back. Restart the meter to apply the theme.
+- **Get current instrument theme.** Shut down the meter normally and restart it with **F2** held. Once Windows shows the OpenOSC recovery drive, open the editor and click **Get current instrument theme**. DGscope checks whether the meter was using the built-in appearance or a custom theme. This reads the meter over its recovery drive. The normal COM connection exposes measurement data and supported files. [OpenOSC desktop SCPI](https://github.com/bve/OpenOSC/blob/main/docs/SCPI_DESKTOP.md#files)
+
+## Image Converter
+
+**Image Converter** turns photos and diagrams into 320 × 240 RGB PNG files for the OpenOSC screenshot viewer on the ZT703S and ZT706S. It works offline and supports both English and Dutch.
+
+1. Open **Instrument menus → Instrument files → Convert images**.
+2. Choose one or more images. Select a file to preview it on a 320 × 240 canvas. Large images are scaled to fit without changing their proportions. Small images are centred at their original size on a black background.
+3. On Windows, start the meter with **F2** held and connect the Recovery drive over USB. Click **Save to instrument** to place the PNG in `openosc/SCREENSHOTS`. If the filename already exists, DGscope adds a numbered suffix. You can also use **Save OpenOSC PNG** to save a local copy.
+4. Safely eject the drive and restart the meter normally. Open **Settings → Files & USB → Screenshots** on the meter.
+
+The converter supports JPEG, PNG and BMP. See the [original OpenOSC Image Converter](https://github.com/Nikonist/OpenOSC-Image-Converter) and [OpenOSC PNG format](https://github.com/bve/OpenOSC/blob/v0.23.3/src/screenshot/png.cpp) for the device format.
+
+## Device maintenance and updates
+
+Browse supported files on the meter and preview recordings in the app. A step-by-step firmware wizard for the ZT703S displays the installed and downloaded versions and guides you through the F1 and F2 update stages.
+
+DGscope checks once a day for a newer release and shows a notice in the status bar. Click it to open the release page. Right-click it to stop checking. When a meter is connected, DGscope also checks once a day whether OpenOSC has a newer release for that model. On the ZT703S the notice opens firmware maintenance. On the ZT706S it opens the OpenOSC release page. Right-click the notice to hide that version or stop firmware checks.
 
 ## AI and phone access
 
-The app can serve the scope to a local AI client (MCP) and to a phone on the
-same network. The meter stays on USB and DGscope stays the only program that
-talks to it. Both front doors read the frames the app already fetches.
+The same server that connects the [Android client](#android-client) also serves local AI clients over MCP. DGscope keeps the USB connection to the meter and shares the frames it already retrieves with both types of client.
 
 Open **MCP Server** on the desktop panel to configure the server and display the QR code. The server is off by default.
 
-- **MCP** listens on `http://127.0.0.1:8731/mcp` (Streamable HTTP, protocol
-  revision 2026-07-28). Tools: `device_status`, `get_settings`,
-  `capture_waveform`, `get_measurements`, `screenshot`, `set_channel`,
-  `set_timebase`, `set_trigger`, `run_control`. Resources:
-  `dgscope://status`, `dgscope://settings`, `dgscope://waveform/1`,
-  `dgscope://waveform/2`, `dgscope://screenshot.png`.
+### Connect an MCP client
 
-  Claude Desktop config:
+MCP listens on `http://127.0.0.1:8731/mcp` using Streamable HTTP (protocol revision 2026-07-28).
 
-  ```json
-  {
-    "mcpServers": {
-      "dgscope": {
-        "type": "http",
-        "url": "http://127.0.0.1:8731/mcp"
-      }
+- **Tools** — `device_status`, `get_settings`, `capture_waveform`, `get_measurements`, `screenshot`, `set_channel`, `set_timebase`, `set_trigger`, `run_control`.
+- **Resources** — `dgscope://status`, `dgscope://settings`, `dgscope://waveform/1`, `dgscope://waveform/2`, `dgscope://screenshot.png`.
+
+For Claude Desktop, add the following server configuration.
+
+```json
+{
+  "mcpServers": {
+    "dgscope": {
+      "type": "http",
+      "url": "http://127.0.0.1:8731/mcp"
     }
   }
-  ```
+}
+```
 
-- **Phone.** Turn on *Ook op het netwerk* (LAN access) and scan the QR code in
-  the server dialog with the DGscope Android app. The code carries the address
-  and the port, so the app connects at once and remembers it for next time.
-  Typing the address by hand works too. The server has **no password**: every
-  device that can reach the port may watch and drive the scope. That is on
-  purpose, because the data is not secret; leave LAN access off if you do not
-  want that.
+### Shared control and network access
 
-When two clients write, the newest writer holds control for three seconds and
-the others stay read-only. Writes are capped at 20 per second per client.
-There is no password and no TLS: every device that reaches the port can read
-and drive the scope, so turn LAN access on only on a network you trust. From
-another network you also need a port forward in your router.
+When two clients send commands, the most recent writer holds control for three seconds. Other clients can still read measurements during that time. Each client can send up to 20 write commands per second.
+
+Keep LAN access on a trusted network. The server provides neither authentication nor TLS. Direct access from another network would require router port forwarding and would expose full instrument control to anyone who could reach the port.
 
 Without the GUI, `make mcp-stand` starts the same endpoints on the internal
 virtual meter for testing with MCP Inspector or a phone.
 
 ## Feedback
 
-Found a bug or have an idea? [Open an issue](https://github.com/davegrond/DGscope/issues/new/choose). For a bug, use **Info → Probleem melden** in the app (the English interface calls it **Report a problem**). DGscope shows a report with its version, operating system and Qt versions and the current meter connection. Review the text, copy it and paste it into the bug report. The report contains no measurements or SCPI traffic; it does include the COM port and the meter model and firmware.
+Found a bug or have an idea? [Open an issue](https://github.com/davegrond/DGscope/issues/new/choose). For a bug, use **Info → Probleem melden** in the app (the English interface calls it **Report a problem**). DGscope shows a report with its version, operating system and Qt versions and the current meter connection. Review the text, copy it and paste it into the bug report. The report contains no measurements or SCPI traffic. It does include the COM port and the meter model and firmware.
 
 ## Build from source
 
 The app is written in C++17 and uses Qt Widgets, Serial Port, Network and zlib. The downloadable Windows build was built and tested on Windows 10 and 11. The source also contains build targets for macOS and Linux.
 
-- **Windows:** Install [MSYS2](https://www.msys2.org/). From UCRT64, run `setup_msys2.sh` once, then `make`. Run `make test` to run the Windows regression tests without a connected instrument. Run `make screenshots` to rewrite the front-page screenshots in `docs/beta` from a simulated meter state. Before a release, `make release-links VERSION=1.0` points only the download links above at the new tags; `make check-release-links` fails when a label and its URL disagree.
+- **Windows:** Install [MSYS2](https://www.msys2.org/). From UCRT64, run `setup_msys2.sh` once, then `make`. Run `make test` to run the Windows regression tests without a connected instrument. Run `make screenshots` to rewrite the front-page screenshots in `docs/beta` from a simulated meter state. Before a release, `make release-links VERSION=1.0` points only the download links above at the new tags. `make check-release-links` fails when a label and its URL disagree.
 - **macOS:** Install Qt with Homebrew and run `make -f Makefile.mac zip`.
 - **Linux:** Install `qt6-base-dev`, `libqt6serialport6-dev` and `zlib1g-dev`, then run `make -f Makefile.linux`.
 
 ## Releasing
 
-Write the release highlights in `release/1.0.md`, then run this from the UCRT64 shell:
+For example, to publish version 1.0, write the highlights in `release/1.0.md` and run the following command from UCRT64.
 
     make publish VERSION=1.0
 
-This preflights the current tree, bumps `core/version.h`, points the download
-links above at the new tags, regenerates the screenshots in `docs/beta`,
-prepends `CHANGELOG.md`, commits, tags and pushes the release. The tag
-workflow builds the Windows package, verifies the draft and publishes it; then
-`make publish` copies the published EXE and the APK into `build/local/`, so
-the release can be started from the checkout. Use `make sync-local
-VERSION=1.0` to fetch those files again without a new release. Use
-`make release` to prepare and push without the workflow check, or
-`make verify-release VERSION=1.0` to check an existing release. Use
-`make screenshots` or `make release-links` for those steps on their own.
+This preflights the current tree, bumps `core/version.h`, points the download links above at the new tags, regenerates the screenshots in `docs/beta`, prepends `CHANGELOG.md`, commits, tags and pushes the release. The tag workflow builds the Windows package, verifies the draft and publishes it. Then `make publish` copies the published EXE and the APK into `build/local/`, so the release can be started from the checkout. Use `make sync-local VERSION=1.0` to fetch those files again without a new release. Use `make release` to prepare and push without the workflow check, or `make verify-release VERSION=1.0` to check an existing release. Use `make screenshots` or `make release-links` for those steps on their own.
 
 ## Credits and license
 
 The embedded [Philips PM5544 test card by Ebnz](https://commons.wikimedia.org/wiki/File:Philips_PM5544.svg) is used under [CC BY 2.5](https://creativecommons.org/licenses/by/2.5/). DGscope uses the Wikimedia Commons PNG rasterization and simulates composite encoding and decoding, which changes the reproduced image.
 
-DGscope is a fork of [fletto2/zoyi_gui](https://github.com/fletto2/zoyi_gui) and uses [OpenOSC firmware by bve and contributors](https://github.com/bve/OpenOSC). This repository is distributed under the [MIT License](LICENSE).
+DGscope uses [OpenOSC firmware by bve and contributors](https://github.com/bve/OpenOSC). This repository is distributed under the [MIT License](LICENSE).
