@@ -1069,6 +1069,46 @@ QFrame#scopeSettingGroup {
     border-radius: 4px;
 }
 QLabel#scopeSettingLabel { font-size: 12px; }
+QFrame[toolBlock="true"] {
+    background: #162330;
+    border: 1px solid #3f5361;
+    border-radius: 6px;
+}
+QLabel[blockTitle="true"] {
+    color: #7dd3e8;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    padding: 0 0 2px 0;
+}
+QLabel[toolField="true"] {
+    color: #a9bcc9;
+    font-size: 11px;
+    font-weight: 600;
+}
+QLabel[toolField="true"][toolCompact="true"] { font-size: 10px; }
+QLabel[toolFormula="true"] {
+    background: #0d1726;
+    color: #d7e7f2;
+    border: 1px solid #31485a;
+    border-radius: 5px;
+    padding: 8px 10px;
+    font-size: 13px;
+}
+QLabel[toolTable="true"] {
+    background: #0d1726;
+    border: 1px solid #31485a;
+    border-radius: 5px;
+    color: #d7e7f2;
+    padding: 8px;
+    font-size: 13px;
+}
+QLabel[toolNote="true"] {
+    color: #9fb6c6;
+    font-size: 11px;
+    padding: 2px 1px;
+}
+QLabel[toolNote="true"][toolHelp="true"] { color: #8fa6b6; }
 QWidget#toolsetPage QLineEdit, QLabel[toolDisplay="true"] {
     background: #0d1726;
     color: #e2edf5;
@@ -1079,6 +1119,10 @@ QWidget#toolsetPage QLineEdit, QLabel[toolDisplay="true"] {
 }
 QWidget#toolsetPage QLineEdit:focus { border-color: #6ccce5; }
 QLabel[toolDisplay="true"] { font-size: 26px; font-weight: bold; }
+QLabel[toolDisplay="true"][toolCompact="true"] {
+    font-size: 18px;
+    padding: 4px 6px;
+}
 QFrame#scopeSettingGroup QLineEdit {
     background: #0d1726;
     border: 1px solid #4e6879;
@@ -1096,11 +1140,6 @@ QFrame[instrumentCard="true"] QComboBox {
     min-height: 20px;
 }
 QFrame[instrumentCard="true"] QComboBox:disabled { color: #8c9aa8; }
-QWidget#toolsetPage QPushButton[reservedTool="true"]:disabled {
-    background: #1a2632;
-    border: 1px dashed #42525e;
-    color: #7f8c99;
-}
 QFrame[instrumentCard="true"] QPushButton,
 QFrame#instrumentScreenHeader QPushButton {
     background: %KEY%;

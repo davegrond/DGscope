@@ -39,6 +39,7 @@
 #include "ui/serverdialog.h"
 #include "ui/settle.h"
 #include "ui/theme.h"
+#include "ui/toolschematics.h"
 #include "ui/virtualdialog.h"
 #include "ui/waveview.h"
 
@@ -1398,18 +1399,16 @@ void checkToolset()
     auto *tools = window.findChild<QStackedWidget *>("toolPages");
     require(key && key->isEnabled() && tools, "toolset available offline");
     key->click();
-    require(key->isChecked() && tools->count() == 24, "twenty-four built-in calculators");
-    require(window.findChild<QPushButton *>("toolKey23") != nullptr, "nineteen reserved keys are live tools now");
+    require(key->isChecked() && tools->count() == 54, "fifty-four built-in calculators");
+    require(window.findChild<QPushButton *>("toolKey53") != nullptr, "all thirty former placeholders open a tool");
     auto *menu = window.findChild<QWidget *>("toolMenu");
     auto *toolView = window.findChild<QWidget *>("toolView");
     auto *back = window.findChild<QPushButton *>("toolBack");
     auto *menuTitle = window.findChild<QLabel *>("toolTitle");
     require(menu && toolView && back && menuTitle, "the toolset has a menu, a tool view and a back key");
     require(!menu->isHidden() && toolView->isHidden(), "the menu opens first and the tool view stays hidden");
-    auto *reserved = window.findChild<QPushButton *>("toolReserved0");
-    require(reserved && !reserved->isEnabled(), "the next-round keys are visible placeholders");
-    require(window.findChildren<QPushButton *>(QRegularExpression("^toolReserved\\d+$")).size() == 30,
-            "the menu shows all next-round keys");
+    require(window.findChildren<QPushButton *>(QRegularExpression("^toolReserved\\d+$")).isEmpty(),
+            "no disabled placeholder keys remain in the menu");
     window.findChild<QPushButton *>("toolKey1")->click();
     require(!toolView->isHidden() && menu->isHidden(), "the key strip hides when a tool opens");
     require(menuTitle->text() == "Wet van Ohm", "the tool title follows the selected key");
@@ -1440,6 +1439,16 @@ void checkToolset()
         auto *input = page->findChild<QLineEdit *>();
         input->setText("0");
         require(result->text() == "—", "invalid input clears result");
+    }
+    for (int i = 0; i < 54; ++i) {
+        window.findChild<QPushButton *>(QStringLiteral("toolKey%1").arg(i))->click();
+        auto *page = tools->currentWidget();
+        int blocks = 0;
+        for (auto *widget : page->findChildren<QWidget *>())
+            if (widget->property("toolBlock").toBool())
+                ++blocks;
+        require(blocks == 4, "every tool page is divided in four blocks");
+        require(page->findChild<QWidget *>("toolDiagram") != nullptr, "every tool page has a schematic");
     }
     window.findChild<QPushButton *>("toolKey1")->click();
     auto *ohms = tools->currentWidget();
@@ -1490,8 +1499,124 @@ void checkToolset()
     dbPage->findChild<QComboBox *>("decibelMode")->setCurrentIndex(1);
     require(dbPage->findChild<QLabel *>("result0")->text() == "3.0103 dB", "power ratio in decibels");
 
+    auto openTool = [&](int index) -> QWidget * {
+        window.findChild<QPushButton *>(QStringLiteral("toolKey%1").arg(index))->click();
+        return tools->currentWidget();
+    };
+    auto labelText = [](QWidget *page, const QString &name) -> QString {
+        auto *label = page->findChild<QLabel *>(name);
+        return label ? label->text() : QString();
+    };
+    auto expectResults = [&](int index, const QStringList &values) {
+        QWidget *page = openTool(index);
+        for (int i = 0; i < values.size(); ++i) {
+            const QString actual = labelText(page, QStringLiteral("result%1").arg(i));
+            if (actual != values[i])
+                std::fprintf(stderr, "tool %d result %d: expected '%s' got '%s'\n", index, i,
+                             qPrintable(values[i]), qPrintable(actual));
+            require(actual == values[i], "new tool result matches its formula");
+        }
+    };
+
+    expectResults(24, {"20 mA", "220 mA"});
+    expectResults(25, {"1.2 mC", "7.2 mJ"});
+    expectResults(26, {"1.60694 µH"});
+    expectResults(27, {"72 W", "434.783 mA"});
+    expectResults(28, {"276.802 nF", "11.4996 kΩ"});
+    expectResults(29, {"2.4 W", "292.764 nF", "585.529 nF"});
+    expectResults(30, {"1.38584 µF", "108.423 Ω", "30 Ω"});
+    expectResults(31, {"724.638 Hz", "1.38 ms"});
+    expectResults(32, {"5 V", "700 Ω"});
+    expectResults(33, {"44 Ω", "862.5 Ω"});
+    expectResults(34, {"5.7 V", "315 Ω", "114 mW"});
+    expectResults(35, {"1.13 mA", "1.10784 mA"});
+    expectResults(36, {"200 mA", "6 Ω", "240 mW"});
+    expectResults(37, {"200 mA", "6.25 Ω", "2.5248 kΩ", "18.15 V"});
+
+    QWidget *bjt = openTool(38);
+    require(labelText(bjt, "result0") == "10 mA" && labelText(bjt, "result1") == "2 V"
+                && labelText(bjt, "resultNote") == "Actief", "BJT in the active region");
+    bjt->findChildren<QLineEdit *>().at(2)->setText("1000");
+    require(labelText(bjt, "result0") == "12 mA" && labelText(bjt, "result1") == "100 mV"
+                && labelText(bjt, "resultNote") == "Verzadigd", "BJT saturation clamps Vce");
+
+    QWidget *mos = openTool(39);
+    require(labelText(mos, "result0") == "4.9505 V" && labelText(mos, "result1") == "1.19403 A"
+                && labelText(mos, "result2") == "11.9403 V" && labelText(mos, "result3") == "71.2854 mW"
+                && labelText(mos, "resultNote") == "Volledig aan", "MOSFET fully on");
+    mos->findChildren<QLineEdit *>().at(0)->setText("2.5");
+    require(labelText(mos, "resultNote") == "Lineair", "MOSFET linear region");
+    mos->findChildren<QLineEdit *>().at(0)->setText("1");
+    require(labelText(mos, "resultNote") == "Uit" && labelText(mos, "result1") == "0 A",
+            "MOSFET off below Vth");
+
+    expectResults(40, {"1.59155 kHz", "100 µs"});
+    expectResults(41, {"2.5 V", "-2.5 V", "5 V"});
+    expectResults(42, {"1 ms", "500 µs", "5 Vpp"});
+    expectResults(43, {"5000 ×", "3.6 mA", "4.3 mA"});
+
+    QWidget *dac = openTool(44);
+    require(labelText(dac, "result0") == "-3.4375 V", "ladder DAC default bits");
+    dac->findChild<QLineEdit *>("dacBits")->setText("1111");
+    require(labelText(dac, "result0") == "-4.6875 V", "ladder DAC all bits high");
+    dac->findChild<QLineEdit *>("dacBits")->setText("102");
+    require(labelText(dac, "result0") == "—", "ladder DAC rejects non-binary bits");
+
+    expectResults(45, {"1.13 mA", "565 µA", "21.9712 mS", "219.712 ×", "0.5 ×",
+        "52.8577 dB", "2.19712 V"});
+    expectResults(46, {"29.4118 %", "117.647 µH", "58.8235 µF"});
+
+    QWidget *logic = openTool(47);
+    require(labelText(logic, "result0") == "0" && labelText(logic, "logicDetail") == "1 AND 0 = 0",
+            "AND gate default");
+    auto *table = logic->findChild<QLabel *>("logicTable");
+    require(table && table->text().contains("1 1 | 1") && table->text().contains("0 1 | 0"),
+            "truth table follows the selected gate");
+    logic->findChild<QComboBox *>("logicGate")->setCurrentIndex(1);
+    require(labelText(logic, "result0") == "1" && labelText(logic, "logicDetail") == "1 OR 0 = 1",
+            "OR gate output");
+    logic->findChild<QComboBox *>("logicGate")->setCurrentIndex(2);
+    require(!logic->findChild<QComboBox *>("logicB")->isEnabled() && labelText(logic, "result0") == "0",
+            "NOT gate ignores B");
+    logic->findChild<QComboBox *>("logicA")->setCurrentIndex(0);
+    logic->findChild<QComboBox *>("logicGate")->setCurrentIndex(5);
+    logic->findChild<QComboBox *>("logicB")->setCurrentIndex(1);
+    require(labelText(logic, "result0") == "1" && labelText(logic, "logicDetail") == "0 XOR 1 = 1",
+            "XOR gate output");
+
+    QWidget *units = openTool(48);
+    require(labelText(units, "result0") == "1000 Ω" && labelText(units, "unitDetail") == "1 kΩ = 1000 Ω",
+            "unit converter default from kΩ to Ω");
+    units->findChild<QComboBox *>("unitCategory")->setCurrentIndex(4);
+    units->findChild<QComboBox *>("unitFrom")->setCurrentIndex(2);
+    units->findChild<QComboBox *>("unitTo")->setCurrentIndex(3);
+    require(labelText(units, "result0") == "1000 nF", "unit converter microfarad to nanofarad");
+    units->findChild<QLineEdit *>("unitValue")->setText("abc");
+    require(labelText(units, "result0") == "—", "unit converter rejects text");
+
+    expectResults(49, {"8.69565 A", "0.900171 mm²", "16 A"});
+    expectResults(50, {"15.9155 Hz", "159.155 Hz", "10 Ω"});
+
+    QWidget *seg = openTool(51);
+    require(labelText(seg, "result0") == "0x7F" && labelText(seg, "result1") == "0b01111111",
+            "seven segment common cathode default");
+    auto *segDiagram = static_cast<ToolDiagram *>(seg->findChild<QWidget *>("toolDiagram"));
+    require(segDiagram && segDiagram->segments() == 0x7F, "segment drawing follows the mask");
+    seg->findChild<QComboBox *>("segDigit")->setCurrentIndex(0);
+    require(labelText(seg, "result0") == "0x3F", "seven segment digit zero");
+    seg->findChild<QComboBox *>("segMode")->setCurrentIndex(1);
+    require(labelText(seg, "result0") == "0xC0" && labelText(seg, "result1") == "0b11000000",
+            "seven segment common anode inverts the mask");
+    seg->findChild<QCheckBox *>("segDp")->setChecked(true);
+    require(labelText(seg, "result0") == "0x40" && segDiagram->segments() == 0xBF,
+            "seven segment decimal point sets bit 7");
+
+    expectResults(52, {"32 ×", "55 mm²", "61.2611 mm"});
+    expectResults(53, {"3 °C/W", "277.778 cm²"});
+
     window.findChild<QPushButton *>("toolsetScreenClose")->click();
     require(!key->isChecked(), "close toolset");
+    std::puts("PASS: toolset has 54 tools, four blocks and closing schematics");
 }
 
 void checkComposite()
