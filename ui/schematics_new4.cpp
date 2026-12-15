@@ -2,110 +2,38 @@
 
 #include <QCoreApplication>
 
-void ToolSchematicPainter::gateAnd(Pt at, const QString &label)
-{
-    const qreal x = at.x();
-    const qreal y = at.y();
-    const qreal h = 68;
-    const bool bubble = label == QLatin1String("NAND");
-    QPainterPath path;
-    path.moveTo(x, y);
-    path.lineTo(x + 42, y);
-    path.arcTo(QRectF(x + 8, y, 68, h), 90, -180);
-    path.lineTo(x, y + h);
-    path.closeSubpath();
-    QLinearGradient shade(x, y, x + 76, y + h);
-    shade.setColorAt(0, body.lighter(120));
-    shade.setColorAt(1, body.darker(112));
-    p.setPen(QPen(ink, 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    p.setBrush(shade);
-    p.drawPath(path);
-    p.setBrush(Qt::NoBrush);
-    p.setPen(pen);
-    p.drawLine(Pt(x - 24, y + 20), Pt(x, y + 20));
-    p.drawLine(Pt(x - 24, y + 48), Pt(x, y + 48));
-    const qreal outX = bubble ? x + 84 : x + 76;
-    if (bubble) {
-        p.setBrush(panel);
-        p.drawEllipse(Pt(x + 80, y + 34), 4, 4);
-        p.setBrush(Qt::NoBrush);
-    }
-    p.drawLine(Pt(outX, y + 34), Pt(outX + 24, y + 34));
-    text(x + 36, y + 34, label, accent, 11);
-}
-
-void ToolSchematicPainter::gateOr(Pt at, const QString &label, bool exclusive)
-{
-    const qreal x = at.x();
-    const qreal y = at.y();
-    const qreal h = 68;
-    const bool bubble = label == QLatin1String("NOR") || label == QLatin1String("XNOR");
-    QPainterPath path;
-    path.moveTo(x, y);
-    path.quadTo(x + 34, y, x + 78, y + h / 2);
-    path.quadTo(x + 34, y + h, x, y + h);
-    path.quadTo(x + 24, y + h / 2, x, y);
-    QLinearGradient shade(x, y, x + 78, y + h);
-    shade.setColorAt(0, body.lighter(120));
-    shade.setColorAt(1, body.darker(112));
-    p.setPen(QPen(ink, 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    p.setBrush(shade);
-    p.drawPath(path);
-    p.setBrush(Qt::NoBrush);
-    p.setPen(pen);
-    QPainterPath back;
-    if (exclusive) {
-        back.moveTo(x - 10, y - 4);
-        back.quadTo(x + 16, y + h / 2, x - 10, y + h + 4);
-        p.drawPath(back);
-    }
-    p.drawLine(Pt(x - 24, y + 17), Pt(x + 6, y + 17));
-    p.drawLine(Pt(x - 24, y + 51), Pt(x + 6, y + 51));
-    const qreal outX = bubble ? x + 86 : x + 78;
-    if (bubble) {
-        p.setBrush(panel);
-        p.drawEllipse(Pt(x + 82, y + 34), 4, 4);
-        p.setBrush(Qt::NoBrush);
-    }
-    p.drawLine(Pt(outX, y + 34), Pt(outX + 24, y + 34));
-    text(x + 36, y + 34, label, accent, 11);
-}
-
 void ToolSchematicPainter::drawLogicGates()
 {
-    gateAnd(Pt(95, 85), QStringLiteral("AND"));
-    gateOr(Pt(345, 85), QStringLiteral("OR"));
-    gateOr(Pt(95, 245), QStringLiteral("XOR"), true);
-    text(60, 105, QStringLiteral("A"), amber, 11);
-    text(60, 133, QStringLiteral("B"), amber, 11);
-    text(220, 119, QStringLiteral("Y"), amber, 12);
-    text(310, 105, QStringLiteral("A"), amber, 11);
-    text(310, 133, QStringLiteral("B"), amber, 11);
-    text(470, 119, QStringLiteral("Y"), amber, 12);
-    text(60, 262, QStringLiteral("A"), amber, 11);
-    text(60, 296, QStringLiteral("B"), amber, 11);
-    text(220, 279, QStringLiteral("Y"), amber, 12);
-
-    const qreal x = 385, y = 245, h = 68;
-    QPolygonF triangle;
-    triangle << Pt(x, y) << Pt(x, y + h) << Pt(x + 96, y + h / 2);
-    QLinearGradient shade(x, y, x + 96, y + h);
-    shade.setColorAt(0, body.lighter(120));
-    shade.setColorAt(1, body.darker(112));
-    p.setPen(QPen(ink, 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    p.setBrush(shade);
-    p.drawPolygon(triangle);
-    p.setBrush(Qt::NoBrush);
-    p.setPen(pen);
-    p.drawLine(Pt(360, y + 34), Pt(x, y + 34));
-    p.setBrush(panel);
-    p.drawEllipse(Pt(x + 100, y + 34), 4, 4);
-    p.setBrush(Qt::NoBrush);
-    p.drawLine(Pt(x + 104, y + 34), Pt(x + 128, y + 34));
-    text(x + 36, y + 34, QStringLiteral("NOT"), accent, 11);
-    text(352, 279, QStringLiteral("A"), amber, 11);
-    text(532, 279, QStringLiteral("Y"), amber, 12);
-    text(280, 30, QCoreApplication::translate("Toolset", "Logische poorten"), accent, 12);
+    // IEC 60617-12: the operator belongs inside the functional block.
+    auto gate = [&](qreal x, qreal y, const QString &name, const QString &op, bool invert = false) {
+        const QRectF block(x - 48, y - 36, 96, 72);
+        auto input = [&](qreal pin, const QString &label) {
+            wire({Pt(x - 88, pin), Pt(block.left(), pin)});
+            terminal(Pt(x - 88, pin));
+            text(x - 105, pin, label, amber, 14);
+        };
+        if (invert) {
+            input(y, QStringLiteral("A"));
+        } else {
+            input(y - 18, QStringLiteral("A"));
+            input(y + 18, QStringLiteral("B"));
+        }
+        wire({Pt(block.right(), y), Pt(x + 88, y)});
+        terminal(Pt(x + 88, y));
+        text(x + 105, y, QStringLiteral("Y"), amber, 14);
+        p.setPen(QPen(ink, 2.4, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin));
+        p.setBrush(panel);
+        p.drawRect(block);
+        if (invert)
+            p.drawEllipse(Pt(block.right() + 5, y), 5, 5);
+        p.setBrush(Qt::NoBrush);
+        text(x, y, op, ink, 20);
+        text(x, y + 60, name, accent, 15);
+    };
+    gate(150, 112, QStringLiteral("AND"), QStringLiteral("&"));
+    gate(410, 112, QStringLiteral("OR"), QStringLiteral("≥1"));
+    gate(150, 292, QStringLiteral("XOR"), QStringLiteral("=1"));
+    gate(410, 292, QStringLiteral("NOT"), QStringLiteral("1"), true);
 }
 
 void ToolSchematicPainter::drawUnits()

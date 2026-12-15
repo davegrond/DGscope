@@ -1407,6 +1407,40 @@ void checkMeasurementHelp(const QString &lowerBound, const QString &uncertain)
     }
 }
 
+void checkSchematicSymbols()
+{
+    QPalette palette;
+    palette.setColor(QPalette::Base, Qt::white);
+    palette.setColor(QPalette::WindowText, Qt::black);
+    palette.setColor(QPalette::Link, Qt::blue);
+    QImage image(560, 420, QImage::Format_RGB32);
+    auto render = [&](ToolDiagramKind kind) {
+        image.fill(Qt::white);
+        QPainter painter(&image);
+        ToolSchematicPainter(painter, palette).paint(kind);
+    };
+    auto outline = [&](int x, int y) { return image.pixelColor(x, y) == QColor(Qt::black); };
+    auto clear = [&](int x, int y) { return image.pixelColor(x, y) == QColor(Qt::white); };
+
+    render(ToolDiagramKind::Ohm);
+    for (int x = 253; x <= 307; ++x)
+        require(outline(x, 130) && outline(x, 150) && clear(x, 140),
+                "a horizontal IEC resistor has two straight sides and no wire through it");
+    render(ToolDiagramKind::Divider);
+    require(outline(270, 175) && outline(290, 175) && clear(280, 175),
+            "vertical resistor keeps its rectangular outline");
+    render(ToolDiagramKind::Wheatstone);
+    require(outline(213, 143) && outline(227, 157) && clear(220, 150),
+            "diagonal bridge resistors rotate with their leads");
+    render(ToolDiagramKind::LogicGates);
+    for (int x : {150, 410})
+        for (int y : {112, 292})
+            require(outline(x - 48, y - 28) && outline(x + 48, y + 28),
+                    "IEC logic gates have rectangular blocks");
+    require(outline(468, 292) && clear(463, 292), "inverter has a hollow output bubble");
+    std::puts("PASS: IEC resistor outlines and rectangular logic gates");
+}
+
 void checkToolset()
 {
     MainWindow window(QString(), false, nullptr, false);
@@ -4099,6 +4133,7 @@ int main(int argc, char **argv)
     checkHardwarePriority();
     checkMathAndReference();
     checkMathAutoScale();
+    checkSchematicSymbols();
     checkToolset();
     checkComposite();
     checkInteractiveReadouts();

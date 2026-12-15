@@ -100,8 +100,6 @@ private:
     void chip(QRectF rect, const QString &title, int pixels = 15);
     void dimension(qreal x1, qreal x2, qreal y, const QColor &color);
     void dimensionV(qreal y1, qreal y2, qreal x, const QColor &color);
-    void gateAnd(Pt at, const QString &label);
-    void gateOr(Pt at, const QString &label, bool exclusive = false);
     void drawSevenSegment(int mask);
 
     void drawOhm();

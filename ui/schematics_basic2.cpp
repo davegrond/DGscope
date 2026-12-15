@@ -183,7 +183,7 @@ void ToolSchematicPainter::drawOpamp()
     wire({Pt(60, 167), Pt(95, 167)});
     resistor(Pt(95, 167), Pt(205, 167));
     wire({Pt(205, 167), Pt(280, 167)});
-    dot(Pt(245, 167));
+    dot(Pt(260, 167));
     opamp(QRectF(300, 125, 130, 150));
     wire({Pt(280, 233), Pt(280, 290)});
     ground(Pt(280, 290));

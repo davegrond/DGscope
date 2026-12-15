@@ -82,32 +82,31 @@ void ToolSchematicPainter::drawRcFilter()
 
 void ToolSchematicPainter::drawResistors()
 {
-    terminal(Pt(40, 150));
-    wire({Pt(40, 150), Pt(80, 150)});
-    resistor(Pt(80, 150), Pt(170, 150));
-    wire({Pt(170, 150), Pt(190, 150)});
-    resistor(Pt(190, 150), Pt(280, 150));
-    wire({Pt(280, 150), Pt(305, 150)});
-    terminal(Pt(305, 150));
-    text(125, 112, QStringLiteral("R₁"), ink, 13);
-    text(235, 112, QStringLiteral("R₂"), ink, 13);
-    text(172, 208, QCoreApplication::translate("Toolset", "Serie"), accent, 14);
+    // Place the two networks on the same baseline with matching terminals.
+    wire({Pt(40, 210), Pt(70, 210)});
+    resistor(Pt(70, 210), Pt(150, 210));
+    resistor(Pt(150, 210), Pt(230, 210));
+    wire({Pt(230, 210), Pt(260, 210)});
+    terminal(Pt(40, 210));
+    terminal(Pt(260, 210));
+    text(110, 178, QStringLiteral("R₁"), ink, 15);
+    text(190, 178, QStringLiteral("R₂"), ink, 15);
+    text(150, 340, QCoreApplication::translate("Toolset", "Serie"), accent, 15);
 
-    terminal(Pt(340, 200));
-    wire({Pt(340, 200), Pt(390, 200)});
-    dot(Pt(390, 200));
-    wire({Pt(390, 200), Pt(390, 125), Pt(410, 125)});
-    resistor(Pt(410, 125), Pt(490, 125));
-    wire({Pt(490, 125), Pt(515, 125), Pt(515, 200)});
-    dot(Pt(515, 200));
-    wire({Pt(390, 200), Pt(390, 275), Pt(410, 275)});
-    resistor(Pt(410, 275), Pt(490, 275));
-    wire({Pt(490, 275), Pt(515, 275), Pt(515, 200)});
-    wire({Pt(515, 200), Pt(535, 200)});
-    terminal(Pt(535, 200));
-    text(450, 95, QStringLiteral("R₁"), ink, 13);
-    text(450, 305, QStringLiteral("R₂"), ink, 13);
-    text(452, 350, QCoreApplication::translate("Toolset", "Parallel"), accent, 14);
+    wire({Pt(300, 210), Pt(340, 210)});
+    wire({Pt(480, 210), Pt(520, 210)});
+    for (int y : {150, 270}) {
+        wire({Pt(340, 210), Pt(340, y), Pt(370, y)});
+        resistor(Pt(370, y), Pt(450, y));
+        wire({Pt(450, y), Pt(480, y), Pt(480, 210)});
+    }
+    terminal(Pt(300, 210));
+    terminal(Pt(520, 210));
+    dot(Pt(340, 210));
+    dot(Pt(480, 210));
+    text(410, 118, QStringLiteral("R₁"), ink, 15);
+    text(410, 238, QStringLiteral("R₂"), ink, 15);
+    text(410, 340, QCoreApplication::translate("Toolset", "Parallel"), accent, 15);
 }
 
 void ToolSchematicPainter::drawLm317()
@@ -116,14 +115,14 @@ void ToolSchematicPainter::drawLm317()
     chip(QRectF(185, 130, 130, 60), QStringLiteral("LM317"), 15);
     wire({Pt(55, 160), Pt(185, 160)});
     dot(Pt(130, 160));
-    wire({Pt(130, 160), Pt(130, 237)});
+    wire({Pt(130, 160), Pt(130, 241)});
     capacitor(Pt(130, 244), true);
     wire({Pt(130, 247), Pt(130, 330)});
     wire({Pt(315, 160), Pt(495, 160)});
     terminal(Pt(495, 160));
     dot(Pt(380, 160));
     dot(Pt(440, 160));
-    wire({Pt(440, 160), Pt(440, 237)});
+    wire({Pt(440, 160), Pt(440, 241)});
     capacitor(Pt(440, 244), true);
     wire({Pt(440, 247), Pt(440, 330)});
     wire({Pt(380, 160), Pt(380, 166)});
@@ -259,12 +258,12 @@ void ToolSchematicPainter::drawRegulator78xx()
     chip(QRectF(190, 125, 140, 60), QStringLiteral("78xx"), 16);
     wire({Pt(55, 150), Pt(190, 150)});
     dot(Pt(125, 150));
-    wire({Pt(125, 150), Pt(125, 237)});
+    wire({Pt(125, 150), Pt(125, 241)});
     capacitor(Pt(125, 244), true);
     wire({Pt(125, 247), Pt(125, 330)});
     wire({Pt(330, 150), Pt(495, 150)});
     dot(Pt(410, 150));
-    wire({Pt(410, 150), Pt(410, 237)});
+    wire({Pt(410, 150), Pt(410, 241)});
     capacitor(Pt(410, 244), true);
     wire({Pt(410, 247), Pt(410, 330)});
     wire({Pt(260, 185), Pt(260, 330)});

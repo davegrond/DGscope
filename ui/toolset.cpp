@@ -66,7 +66,9 @@ private:
         case Kind::ESeries: case Kind::ESeriesPair: case Kind::Wheatstone:
         case Kind::LoadedDivider: case Kind::CurrentShunt: case Kind::TemperatureSensor:
             stroke("#facc15");
-            p.drawPolyline(QPolygonF{{0,0},{3,0},{5,-5},{8,5},{11,-5},{14,5},{16,0},{19,0}});
+            p.drawLine(0, 0, 3, 0);
+            p.drawRect(QRectF(3, -2.5, 13, 5));
+            p.drawLine(16, 0, 19, 0);
             break;
         case Kind::LedResistor: case Kind::LedsSeries: case Kind::LedHv:
         case Kind::Zener: case Kind::TvsProtection: case Kind::RectifierSmoothing:

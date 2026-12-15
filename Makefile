@@ -171,6 +171,8 @@ app-shot: $(APPSHOT_TARGET)
 	./$(APPSHOT_TARGET) --out docs/beta/nl/toolset-menu.png --lang nl --theme night --toolset menu
 	./$(APPSHOT_TARGET) --out docs/beta/toolset-colour-code.png --lang en --theme night --toolset 0
 	./$(APPSHOT_TARGET) --out docs/beta/nl/toolset-colour-code.png --lang nl --theme night --toolset 0
+	./$(APPSHOT_TARGET) --out docs/beta/toolset-wheatstone.png --lang en --theme night --toolset 20
+	./$(APPSHOT_TARGET) --out docs/beta/nl/toolset-wheatstone.png --lang nl --theme night --toolset 20
 
 GALLERYSHOT_TARGET := $(BUILD)/galleryshot.exe
 GALLERYSHOT_OBJ := $(BUILD)/tools/galleryshot.o

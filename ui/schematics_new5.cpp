@@ -231,58 +231,66 @@ void ToolSchematicPainter::drawTemperatureSensor()
 
 void ToolSchematicPainter::drawSallenKey()
 {
-    opamp(QRectF(320, 140, 120, 110));
-    terminal(Pt(45, 195));
-    wire({Pt(45, 195), Pt(75, 195)});
-    resistor(Pt(75, 195), Pt(155, 195));
-    wire({Pt(155, 195), Pt(185, 195)});
-    dot(Pt(185, 195));
-    resistor(Pt(185, 195), Pt(285, 195));
-    wire({Pt(285, 195), Pt(300, 195), Pt(300, 219), Pt(320, 219)});
-    wire({Pt(185, 195), Pt(185, 245)});
-    capacitor(Pt(185, 248), true);
-    wire({Pt(185, 251), Pt(185, 320)});
-    terminal(Pt(45, 320));
-    wire({Pt(45, 320), Pt(185, 320)});
-    ground(Pt(135, 320));
-    wire({Pt(440, 195), Pt(505, 195)});
-    terminal(Pt(505, 195));
-    dot(Pt(470, 195));
-    wire({Pt(470, 195), Pt(470, 80), Pt(260, 80), Pt(260, 171), Pt(300, 171)});
-    text(115, 162, QStringLiteral("R₁"), ink, 12);
-    text(235, 162, QStringLiteral("R₂"), ink, 12);
-    text(225, 248, QStringLiteral("C"), ink, 12);
-    text(450, 80, QStringLiteral("K"), accent, 13);
-    text(280, 375, QStringLiteral("f · Q"), accent, 13);
+    // Equal-component low-pass with non-inverting gain K = 1 + Rf/Rg.
+    opamp(QRectF(330, 150, 120, 100));
+    wire({Pt(40, 222), Pt(60, 222)});
+    terminal(Pt(40, 222));
+    resistor(Pt(60, 222), Pt(150, 222));
+    wire({Pt(150, 222), Pt(180, 222)});
+    resistor(Pt(180, 222), Pt(270, 222));
+    wire({Pt(270, 222), Pt(310, 222)});
+    wire({Pt(160, 222), Pt(160, 360), Pt(217, 360)});
+    capacitor(Pt(220, 360), false);
+    wire({Pt(223, 360), Pt(490, 360), Pt(490, 200)});
+    wire({Pt(285, 222), Pt(285, 277)});
+    capacitor(Pt(285, 280), true);
+    wire({Pt(285, 283), Pt(285, 320)});
+    ground(Pt(285, 320));
+    wire({Pt(470, 200), Pt(520, 200)});
+    terminal(Pt(520, 200));
+    wire({Pt(490, 200), Pt(490, 85), Pt(440, 85)});
+    resistor(Pt(440, 85), Pt(340, 85));
+    wire({Pt(340, 85), Pt(280, 85), Pt(280, 178), Pt(310, 178)});
+    resistor(Pt(280, 85), Pt(180, 85));
+    wire({Pt(180, 85), Pt(130, 85), Pt(130, 125)});
+    ground(Pt(130, 125));
+    for (Pt node : {Pt(160, 222), Pt(285, 222), Pt(280, 85), Pt(490, 200)})
+        dot(node);
+    text(105, 192, QStringLiteral("R₁"), ink, 14);
+    text(225, 192, QStringLiteral("R₂"), ink, 14);
+    text(230, 55, QStringLiteral("Rg"), ink, 14);
+    text(390, 55, QStringLiteral("Rf"), ink, 14);
+    text(220, 390, QStringLiteral("C₁"), ink, 14);
+    text(320, 280, QStringLiteral("C₂"), ink, 14);
 }
 
 void ToolSchematicPainter::drawDifferenceAmp()
 {
-    opamp(QRectF(290, 145, 120, 110));
-    terminal(Pt(50, 165));
-    wire({Pt(50, 165), Pt(80, 165)});
-    resistor(Pt(80, 165), Pt(165, 165));
-    wire({Pt(165, 165), Pt(220, 165)});
-    resistor(Pt(220, 165), Pt(270, 165));
-    wire({Pt(270, 165), Pt(270, 176), Pt(290, 176)});
-    text(122, 130, QStringLiteral("Rin"), ink, 12);
-    text(245, 130, QStringLiteral("Rf"), ink, 12);
-    terminal(Pt(50, 255));
-    wire({Pt(50, 255), Pt(80, 255)});
-    resistor(Pt(80, 255), Pt(170, 255));
-    wire({Pt(170, 255), Pt(230, 255), Pt(230, 224), Pt(290, 224)});
-    dot(Pt(230, 255));
-    wire({Pt(230, 255), Pt(230, 290)});
-    resistor(Pt(230, 290), Pt(230, 355));
-    wire({Pt(230, 355), Pt(230, 375)});
-    ground(Pt(230, 375));
-    wire({Pt(410, 200), Pt(505, 200)});
+    opamp(QRectF(290, 150, 120, 100));
+    for (int y : {178, 222}) {
+        wire({Pt(50, y), Pt(85, y)});
+        terminal(Pt(50, y));
+        resistor(Pt(85, y), Pt(185, y));
+        wire({Pt(185, y), Pt(270, y)});
+        dot(Pt(230, y));
+    }
+    wire({Pt(230, 222), Pt(230, 255)});
+    resistor(Pt(230, 255), Pt(230, 345));
+    wire({Pt(230, 345), Pt(230, 365)});
+    ground(Pt(230, 365));
+    wire({Pt(430, 200), Pt(505, 200)});
     terminal(Pt(505, 200));
+    wire({Pt(465, 200), Pt(465, 80), Pt(405, 80)});
+    resistor(Pt(305, 80), Pt(405, 80));
+    wire({Pt(305, 80), Pt(230, 80), Pt(230, 178)});
     dot(Pt(465, 200));
-    wire({Pt(465, 200), Pt(465, 75), Pt(205, 75), Pt(205, 165)});
-    resistor(Pt(315, 75), Pt(405, 75));
-    text(360, 45, QStringLiteral("Rf"), ink, 12);
-    text(495, 240, QStringLiteral("CMRR"), accent, 11);
+    text(135, 148, QStringLiteral("Rin"), ink, 14);
+    text(135, 252, QStringLiteral("Rin"), ink, 14);
+    text(355, 50, QStringLiteral("Rf"), ink, 14);
+    text(265, 300, QStringLiteral("Rf"), ink, 14);
+    text(50, 148, QStringLiteral("U₁"), amber, 14);
+    text(50, 252, QStringLiteral("U₂"), amber, 14);
+    text(505, 170, QStringLiteral("Uuit"), amber, 14);
 }
 
 void ToolSchematicPainter::drawOpampSpeed()
