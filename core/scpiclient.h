@@ -107,6 +107,13 @@ private:
         bool quiet = false;  // no traffic echo, no auto SYST:ERR? follow-up
         qint64 cookie = 0;
         QString key;         // coalesce key (empty = never replaced)
+        QString pendingWave;
+        QByteArray waveData;
+        bool waveFailed = false;
+        bool waveform() const
+        {
+            return isRaw && cmd.startsWith(QLatin1String("WAV:"), Qt::CaseInsensitive);
+        }
         QString drainFor;    // error check after a quiet NAN answer: its cmd
         bool fromUi = false; // UI lane (never pipelined)
         bool closeAfter = false; // commandThenClose, leaveThenClose

@@ -542,6 +542,7 @@ bool WaveView::captureReference(int channel)
     m_maskReferenceVdiv = chanVdiv(channel);
     m_maskReferenceOffs = chanOffs(channel);
     rebuildMask();
+    evaluateMask();
     update();
     return true;
 }
@@ -556,6 +557,7 @@ bool WaveView::setReferenceFrame(const ChannelFrame &frame, int channel)
     m_maskReferenceVdiv = frame.vdiv > 0 ? frame.vdiv : chanVdiv(channel);
     m_maskReferenceOffs = frame.offs;
     rebuildMask();
+    evaluateMask();
     update();
     return true;
 }
@@ -564,7 +566,7 @@ void WaveView::rebuildMask()
 {
     m_maskBand = m_referenceChannel >= 0 ? mask::build(m_reference, 512, m_maskTolerance)
                                          : mask::Envelope{};
-    m_maskFail = 0.0;
+    m_maskFail = -1.0;
     m_maskMismatch = false;
 }
 
@@ -573,6 +575,7 @@ void WaveView::setMaskEnabled(bool on)
     m_maskOn = on;
     if (on && !m_maskBand.valid() && m_referenceChannel >= 0)
         rebuildMask();
+    evaluateMask();
     update();
 }
 
@@ -580,11 +583,13 @@ void WaveView::setMaskTolerance(double volts)
 {
     m_maskTolerance = std::max(0.0, volts);
     rebuildMask();
+    evaluateMask();
     update();
 }
 
 void WaveView::evaluateMask()
 {
+    m_maskFail = -1.0;
     if (!m_maskOn || !m_maskBand.valid() || m_referenceChannel < 0)
         return;
     const ChannelFrame &live = m_frame.ch[m_referenceChannel];
@@ -599,7 +604,7 @@ void WaveView::evaluateMask()
     const auto result = mask::compare(live, m_maskBand);
     if (!result.valid())
         return;
-    m_maskFail = 0.75 * m_maskFail + 0.25 * result.ratio();
+    m_maskFail = result.ratio();
 }
 
 void WaveView::clearReference()
@@ -607,7 +612,7 @@ void WaveView::clearReference()
     m_reference = {};
     m_referenceChannel = -1;
     m_maskBand = {};
-    m_maskFail = 0.0;
+    m_maskFail = -1.0;
     m_maskMismatch = false;
     update();
 }
@@ -2011,7 +2016,7 @@ void WaveView::drawComparison(QPainter &p, const Grid &g) const
             }
             if (started) {
                 band.closeSubpath();
-                const QColor colour = m_maskMismatch ? theme::color("#f59e0b")
+                const QColor colour = (m_maskMismatch || m_maskFail < 0) ? theme::color("#f59e0b")
                     : m_maskFail > 0.02 ? theme::color("#ef4444") : theme::color("#22c55e");
                 QColor fill = colour;
                 fill.setAlpha(48);
@@ -2020,6 +2025,7 @@ void WaveView::drawComparison(QPainter &p, const Grid &g) const
                 p.drawPath(band);
                 const QString text = m_maskMismatch
                     ? tr("MASKER: instellingen verschillen")
+                    : m_maskFail < 0 ? tr("MASKER: geen geldige samples")
                     : m_maskFail > 0.02
                         ? tr("MASKER FAIL %1%").arg(m_maskFail * 100.0, 0, 'f', 1)
                         : tr("MASKER PASS");

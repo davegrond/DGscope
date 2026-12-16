@@ -28,6 +28,7 @@ public:
     static constexpr int kTagFirst = 20;
     static constexpr int kTagLast = 29;
 
+    bool toolReading(QString &unit, double &value, QString &label) const;
     void setActive(bool on); // polling on/off (page shown and link up)
     void setPrefixed(bool on) { m_prefixed = on; } // SYST:PAR ON: sets go out as DMM:<cmd>
     void onReply(int tag, const QString &text);
@@ -55,6 +56,7 @@ private:
     QTimer *m_timer = nullptr;
     QTimer *m_continuityTimeout = nullptr;
     QElapsedTimer m_statsClock;
+    QElapsedTimer m_resultAge;
     QString m_lastResult;
     bool m_prefixed = false;
     bool m_active = false;

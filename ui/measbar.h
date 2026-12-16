@@ -33,6 +33,12 @@ public:
 
     explicit MeasBar(QWidget *parent = nullptr);
 
+    meas::Result toolReading(int ch) const
+    {
+        if (ch < 0 || ch > 1 || !m_on[ch] || !m_age[ch].isValid() || m_age[ch].elapsed() > 2000)
+            return {};
+        return m_res[ch];
+    }
     void setReadoutMask(int channel, unsigned mask) {
         m_readoutMask[channel] = mask;
         paintValues();
@@ -103,6 +109,7 @@ private:
     bool m_decimated[2] = {false, false};
     bool m_on[2] = {false, false};
     QString m_why[2]; // tooltip when a channel has no values
+    QElapsedTimer m_age[2];
     QElapsedTimer m_last;
     QElapsedTimer m_clock; // seconds since the card came up, for the window
     QPushButton *m_logButton = nullptr;

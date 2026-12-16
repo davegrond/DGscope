@@ -464,7 +464,8 @@ void ScpiClient::pump()
     // Pump lane: write ahead while no UI task waits.
     while (m_queue.empty() && !m_pumpQ.empty()) {
         if (!m_inflight.empty()
-            && (m_inflight.front().fromUi || int(m_inflight.size()) >= m_depth))
+            && (m_inflight.front().fromUi || m_inflight.front().waveform()
+                || m_pumpQ.front().waveform() || int(m_inflight.size()) >= m_depth))
             return;
         Task t = std::move(m_pumpQ.front());
         m_pumpQ.pop_front();
@@ -572,7 +573,24 @@ void ScpiClient::feed(const QByteArray &in)
         }
         // A copy: a response slot may submit, drop or even close the link.
         const Task cur = m_inflight.front();
-        if (cur.isErrCheck && !cur.drainFor.isEmpty()) {
+        if (!cur.pendingWave.isEmpty()) {
+            // A lost acquisition lease pads the block to its declared length.
+            // Keep the entire block private until the error queue is empty.
+            bool ok = false;
+            const int code = line.section(QLatin1Char(','), 0, 0).toInt(&ok);
+            if (ok && code != 0 && ++m_errDrain < 8) {
+                Task next = cur;
+                next.waveFailed = true;
+                m_queue.push_front(std::move(next));
+                emit traffic(QStringLiteral("! SYST:ERR ") + line);
+            } else {
+                const bool valid = ok && code == 0 && !cur.waveFailed;
+                if (!valid)
+                    emit traffic(tr("! %1: ongeldige opname overgeslagen.").arg(cur.pendingWave));
+                emit rawResponse(cur.cookie, cur.pendingWave, valid ? cur.waveData : QByteArray());
+            }
+            finishCurrent();
+        } else if (cur.isErrCheck && !cur.drainFor.isEmpty()) {
             const int code = line.section(QLatin1Char(','), 0, 0).toInt();
             if (code != 0) {
                 emit traffic(tr(". %1 gaf NAN. SYST:ERR %2 bij het ophalen.")
@@ -765,11 +783,29 @@ bool ScpiClient::tryReadBlock()
     }
     if (m_rx.size() < 2 + digits + len + 1)
         return false; // data (plus trailing LF) still in flight
+    const int end = 2 + digits + int(len);
+    const int lf = end + (m_rx.at(end) == '\r' ? 1 : 0);
+    if (lf >= m_rx.size())
+        return false;
+    if (m_rx.at(lf) != '\n') {
+        desyncResync(cur.cmd, "ongeldig einde van gegevensblok");
+        return false;
+    }
     const QByteArray data = m_rx.mid(2 + digits, int(len));
-    m_rx.remove(0, 2 + digits + int(len) + 1);
+    m_rx.remove(0, lf + 1);
     if (!cur.quiet)
         emit traffic(QStringLiteral("<- #%1 bytes").arg(len));
-    emit rawResponse(cur.cookie, cur.cmd, data);
+    if (cur.waveform()) {
+        Task check;
+        check.cmd = QStringLiteral("SYST:ERR?");
+        check.wantsReply = check.isErrCheck = check.quiet = true;
+        check.cookie = cur.cookie;
+        check.pendingWave = cur.cmd;
+        check.waveData = data;
+        m_queue.push_front(std::move(check));
+    } else {
+        emit rawResponse(cur.cookie, cur.cmd, data);
+    }
     finishCurrent();
     return true;
 }

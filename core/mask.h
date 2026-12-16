@@ -36,14 +36,17 @@ inline Envelope build(const ChannelFrame &reference, int columns, double toleran
         return e;
 
     QVector<double> lo(columns, 1e300), hi(columns, -1e300);
+    if (!reference.vHi.isEmpty() && reference.vHi.size() != reference.v.size())
+        return e;
     for (int i = 0; i < reference.v.size(); ++i) {
         const float value = reference.v.at(i);
-        if (!std::isfinite(value))
-            continue;
+        const float high = reference.vHi.isEmpty() ? value : reference.vHi.at(i);
+        if (!std::isfinite(value) || !std::isfinite(high) || high < value)
+            return {};
         const double position = (reference.xorig + i * reference.xinc - t0) / (t1 - t0);
         const int c = std::clamp(int(std::lround(position * (columns - 1))), 0, columns - 1);
         lo[c] = std::min(lo[c], double(value));
-        hi[c] = std::max(hi[c], double(value));
+        hi[c] = std::max(hi[c], double(high));
     }
 
     // A capture is normally denser than the band, but a sparse record can
@@ -98,22 +101,26 @@ struct Result {
 inline Result compare(const ChannelFrame &live, const Envelope &e)
 {
     Result r;
-    if (!e.valid() || !live.valid || !(live.xinc > 0))
+    if (!e.valid() || !live.valid || !(live.xinc > 0) || !std::isfinite(live.xinc)
+        || !std::isfinite(live.xorig))
         return r;
     const double span = e.t1 - e.t0;
+    if (!live.vHi.isEmpty() && live.vHi.size() != live.v.size())
+        return r;
     for (int i = 0; i < live.v.size(); ++i) {
         const double t = live.xorig + i * live.xinc;
         if (t < e.t0 || t > e.t1)
             continue;
         const float value = live.v.at(i);
-        if (!std::isfinite(value))
-            continue;
+        const float high = live.vHi.isEmpty() ? value : live.vHi.at(i);
+        if (!std::isfinite(value) || !std::isfinite(high) || high < value)
+            return {};
         const int c = std::clamp(int(std::lround((t - e.t0) / span * (e.columns - 1))), 0,
                                  e.columns - 1);
         ++r.samples;
-        if (value < e.lo[c] || value > e.hi[c]) {
+        if (value < e.lo[c] || high > e.hi[c]) {
             ++r.outside;
-            r.worst = std::max(r.worst, std::max(e.lo[c] - value, double(value) - e.hi[c]));
+            r.worst = std::max(r.worst, std::max(e.lo[c] - value, double(high) - e.hi[c]));
         }
     }
     return r;

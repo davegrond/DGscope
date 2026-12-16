@@ -78,7 +78,7 @@ private:
 
     void buildPages();
     void protocolChanged();
-    void decodeNow();
+    void decodeNow(bool sensitivity = false);
     void clearResult();   // no result: empty table, nothing on the waveform
     void optionsChanged(); // an option of the protocol or of a line was edited
     void applyFilter();

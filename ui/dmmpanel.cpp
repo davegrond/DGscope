@@ -718,6 +718,7 @@ void DmmPanel::onReply(int tag, const QString &text)
         return;
     switch (tag) {
     case TRes:
+        m_resultAge.start();
         if (text != m_lastResult) {
             m_lastResult = text;
             applyResult(text);
@@ -746,6 +747,30 @@ void DmmPanel::onReply(int tag, const QString &text)
 }
 
 // SYST:DMM:RES? = fn,primary,health,secondary,qty2,rangeIdx,auto,hold,rel,seq,ts
+bool DmmPanel::toolReading(QString &unit, double &value, QString &label) const
+{
+    if (!m_active || !m_resultAge.isValid() || m_resultAge.elapsed() > 2000 || m_filtered)
+        return false;
+    const auto p = m_lastResult.split(QLatin1Char(','));
+    if (p.size() < 10 || p.at(2).trimmed() != "0" || p.at(7).trimmed() != "0"
+        || p.at(8).trimmed() != "0")
+        return false; // unhealthy, held or relative
+    bool ok = false;
+    const int fn = p.at(0).toInt(&ok);
+    if (!ok || (fn != 14 && (fn < 0 || fn >= kFnCount)))
+        return false;
+    value = p.at(1).toDouble(&ok);
+    if (!ok || !std::isfinite(value))
+        return false;
+    unit = fn == 14 ? QStringLiteral("A") : unitFor(fn);
+    if (unit == "Ohm")
+        unit = QStringLiteral("Ω");
+    if (unit == "deg C")
+        unit = QStringLiteral("°C");
+    label = fn == 14 ? tr("Stroomlus") : functionLabel(kFns[fn]);
+    return true;
+}
+
 void DmmPanel::applyResult(const QString &text)
 {
     const QStringList p = text.split(QLatin1Char(','));

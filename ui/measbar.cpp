@@ -229,6 +229,7 @@ void MeasBar::setOnline(bool on)
     if (on)
         return;
     for (int c = 0; c < 2; ++c) {
+        m_age[c].invalidate();
         m_res[c] = meas::Result();
         m_fwRes[c] = meas::Result();
         m_fwHas[c] = false;
@@ -630,6 +631,7 @@ void MeasBar::setFirmwareMeas(int ch, const meas::Result &res)
 {
     if (ch < 0 || ch > 1)
         return;
+    m_age[ch].start();
     m_fwRes[ch] = res;
     m_fwHas[ch] = res.valid;
     if (m_decimated[ch]) {
@@ -665,6 +667,7 @@ void MeasBar::setFrame(const WaveFrame &f)
         }
         const double rate = 1.0 / cf.xinc;
         const double zero = cf.yorg + cf.yref - 128.0;
+        m_age[c].start();
         m_res[c] = meas::screenBasis(codes.constData(), codes.size(), rate, zero, cf.yinc);
         m_on[c] = m_res[c].valid;
         m_why[c].clear();

@@ -986,7 +986,8 @@ void FramePump::onText(qint64 cookieV, const QString &cmd, const QString &answer
     } else if (step == KPre) {
         const QStringList f = answer.split(QLatin1Char(','));
         ChannelFrame &cf = m_rec.ch[ch - 1];
-        if (f.size() >= 10) {
+        cf = ChannelFrame{};
+        if (f.size() >= 10 && f.at(1).trimmed() == QLatin1String("0")) {
             // POIN 0: PRE? describes the whole record (measured on the meter), which is
             // exactly what this chain fetches.
             cf.count = f.at(2).toInt();
@@ -1169,7 +1170,11 @@ bool FramePump::applyCyclePre(int ch, const QString &answer)
             emit info(QStringLiteral("! Onvolledig PRE-antwoord (%1)").arg(answer));
             return false;
         }
-        m_cyclePeak[ch - 1] = f.at(1).toInt() == 1;
+        bool typeOk = false;
+        const int type = f.at(1).toInt(&typeOk);
+        if (!typeOk || (type != 0 && type != 1))
+            return false;
+        m_cyclePeak[ch - 1] = type == 1;
         cf.count = f.at(2).toInt();
         cf.xinc = f.at(4).toDouble();
         cf.xorig = f.at(5).toDouble();
@@ -1287,7 +1292,9 @@ void FramePump::onRaw(qint64 cookieV, const QString &cmd, const QByteArray &data
             return; // chain cancelled by a window group meanwhile
         ChannelFrame &rf = m_rec.ch[ch - 1];
         const int n = data.size();
-        if (rf.yinc > 0.0 && rf.xinc > 0.0 && n > 0) {
+        if (rf.yinc > 0.0 && rf.xinc > 0.0 && n > 0 && n == rf.count
+            && std::isfinite(rf.xinc) && std::isfinite(rf.xorig) && std::isfinite(rf.yinc)
+            && std::isfinite(rf.yorg) && std::isfinite(rf.yref)) {
             rf.v.resize(n);
             const float yorg = float(rf.yorg), yref = float(rf.yref),
                         yinc = float(rf.yinc);
@@ -1296,12 +1303,18 @@ void FramePump::onRaw(qint64 cookieV, const QString &cmd, const QByteArray &data
             rf.count = n;
             rf.valid = true;
         }
-        if (--m_recPending <= 0)
+        if (!rf.valid) {
+            // Do not publish the other half of a failed two-channel acquisition.
+            m_client->dropQueued(QStringLiteral("REC"));
+            m_rec = WaveFrame{};
             finishRecord();
+        } else if (--m_recPending <= 0) {
+            finishRecord();
+        }
         return;
     }
     ChannelFrame &cf = m_cycle.ch[ch - 1];
-    if (!m_cyclePreOk[ch - 1]) {
+    if (!m_cyclePreOk[ch - 1] || (m_cyclePeak[ch - 1] && data.size() % 2)) {
         cf.valid = false; // PRE? was unusable: the block cannot be scaled
         channelDone();
         return;
@@ -1428,6 +1441,7 @@ bool FramePump::parseBlock(const QByteArray &data, int &seq, ChannelFrame (&out)
         int pts = 0;
     };
     Parsed parsed[2];
+    ChannelFrame channels[2];
     for (int k = 0; k < nch; ++k) {
         const int nl = data.indexOf('\n', pos);
         if (nl < 0)
@@ -1444,36 +1458,45 @@ bool FramePump::parseBlock(const QByteArray &data, int &seq, ChannelFrame (&out)
         if (c < 1 || c > 2)
             return false;
         const int idx = c - 1;
-        ChannelFrame &cf = out[idx];
+        ChannelFrame &cf = channels[idx];
         parsed[k].idx = idx;
-        parsed[k].type = f.at(2).toInt();
+        bool typeOk = false;
+        parsed[k].type = f.at(2).toInt(&typeOk);
+        if (!typeOk || (parsed[k].type != 0 && parsed[k].type != 1)
+            || (k && parsed[0].idx == idx)) {
+            if (err)
+                *err = tr("! Ongeldig of niet ondersteund kanaalformaat (%1)").arg(line);
+            return false;
+        }
         parsed[k].pts = f.at(3).toInt();
         cf.count = parsed[k].pts;
-        cf.xinc = f.at(5).toDouble();
-        cf.xorig = f.at(6).toDouble();
-        cf.yinc = f.at(8).toDouble();
-        cf.yorg = f.at(9).toDouble();
-        cf.yref = f.at(10).toDouble();
+        auto number = [&](int field, double &target) {
+            bool ok = false;
+            target = f.at(field).toDouble(&ok);
+            return ok && std::isfinite(target);
+        };
+        if (!number(5, cf.xinc) || !number(6, cf.xorig) || !number(8, cf.yinc)
+            || !number(9, cf.yorg) || !number(10, cf.yref))
+            return false;
         cf.vdiv = cf.yinc * kCodesPerDiv;
         cf.offs = cf.yorg * cf.yinc;
         if (cf.count <= 0 || cf.xinc <= 0.0 || cf.yinc <= 0.0)
             return false;
     }
-    parsedAny = true;
 
     for (int k = 0; k < nch; ++k) {
         const int idx = parsed[k].idx;
         const int pts = parsed[k].pts;
         const int bpp = parsed[k].type == 1 ? 2 : 1;
-        const int need = pts * bpp;
-        if (pos + need > data.size()) {
+        const qint64 need = qint64(pts) * bpp;
+        if (need > data.size() - pos) {
             if (err)
                 *err = QStringLiteral("! Onvolledig gegevensblok (%1 < %2)")
                            .arg(data.size() - pos)
                            .arg(need);
             return false;
         }
-        ChannelFrame &cf = out[idx];
+        ChannelFrame &cf = channels[idx];
         cf.v.resize(pts);
         const float yorg = float(cf.yorg), yref = float(cf.yref), yinc = float(cf.yinc);
         const char *src = data.constData() + pos;
@@ -1492,6 +1515,11 @@ bool FramePump::parseBlock(const QByteArray &data, int &seq, ChannelFrame (&out)
         cf.count = pts;
         cf.valid = pts > 0;
     }
+    if (pos != data.size())
+        return false;
+    for (int i = 0; i < 2; ++i)
+        out[i] = std::move(channels[i]);
+    parsedAny = true;
     return true;
 }
 
@@ -1643,8 +1671,15 @@ void FramePump::readChannel()
 
 void FramePump::channelDone()
 {
-    if (--m_cyclePending <= 0)
-        frameDone();
+    if (--m_cyclePending > 0)
+        return;
+    for (int i = 0; i < 2; ++i) {
+        if (m_chOn[i] && !m_cycle.ch[i].valid) {
+            m_retry.start();
+            return;
+        }
+    }
+    frameDone();
 }
 
 void FramePump::frameDone()

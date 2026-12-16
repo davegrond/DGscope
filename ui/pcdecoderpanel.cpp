@@ -22,6 +22,10 @@
 #include <QStandardItemModel>
 #include <QStackedWidget>
 #include <QTableView>
+#include <QTableWidget>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include "core/thresholdcheck.h"
 #include <QTextStream>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -303,6 +307,11 @@ PcDecoderPanel::PcDecoderPanel(QWidget *parent) : QWidget(parent)
     capture->addWidget(m_auto, 1);
     m_decode = new QPushButton(tr("Decoderen"));
     m_decode->setObjectName("pcDecode");
+    auto *scan = new QPushButton(tr("Drempeltest"));
+    scan->setObjectName("pcThresholdCheck");
+    scan->setToolTip(tr("Vergelijk dezelfde opname bij vijf spanningsdrempels per lijn"));
+    capture->addWidget(scan);
+    connect(scan, &QPushButton::clicked, this, [this] { decodeNow(true); });
     capture->addWidget(m_decode);
 
 
@@ -390,7 +399,7 @@ PcDecoderPanel::PcDecoderPanel(QWidget *parent) : QWidget(parent)
     outer->addLayout(right, 1);
 
     connect(m_proto, qOverload<int>(&QComboBox::currentIndexChanged), this, &PcDecoderPanel::protocolChanged);
-    connect(m_decode, &QPushButton::clicked, this, &PcDecoderPanel::decodeNow);
+    connect(m_decode, &QPushButton::clicked, this, [this] { decodeNow(); });
     connect(m_model, &QAbstractItemModel::modelReset, this, [this, counter] {
         counter->setText(m_result ? QStringLiteral("%1/%2").arg(m_model->rowCount()).arg(m_result->events.size()) : QString());
     });
@@ -912,9 +921,10 @@ bool PcDecoderPanel::rateOf(const QComboBox *box, const QString &what, double &o
     return false;
 }
 
-void PcDecoderPanel::decodeNow()
+void PcDecoderPanel::decodeNow(bool sensitivity)
 {
-    m_optionTimer->stop(); // this decode takes the options as they are now
+    if (!sensitivity)
+        m_optionTimer->stop(); // a scan must not cancel pending edits to the main result
     // Any way out without a result leaves none: the last one is of another
     // record, protocol or set of options.
     QString why;
@@ -933,11 +943,13 @@ void PcDecoderPanel::decodeNow()
     }
     const ProtoDefault &d = kDefaults[p];
     dec::Line lines[kMaxLines];
+    std::vector<float> volts[kMaxLines];
+    float centre[kMaxLines]{}, step[kMaxLines]{}, hysteresis[kMaxLines]{};
     QStringList thrText;
     int64_t samples = 0;
     for (int i = 0; i < d.lines; ++i) {
         const LineRow &row = m_lines[i];
-        std::vector<float> v;
+        auto &v = volts[i];
         if (!sourceVolts(row.source->currentIndex(), v, &why)) {
             fail();
             return;
@@ -953,6 +965,9 @@ void PcDecoderPanel::decodeNow()
         }
         // Hysteresis: a tenth of the swing, at least 20 mV.
         const float hyst = std::max(0.02f, 0.1f * std::fabs(swing));
+        centre[i] = thr;
+        step[i] = std::max(0.01f, std::fabs(swing) * 0.1f);
+        hysteresis[i] = hyst;
         lines[i] = dec::digitize(v.data(), v.size(), thr, hyst, row.invert->isChecked());
         samples = i == 0 ? lines[i].samples : std::min(samples, lines[i].samples);
         thrText << QStringLiteral("%1 %2 V").arg(row.name->text()).arg(double(thr), 0, 'f', 3);
@@ -961,100 +976,159 @@ void PcDecoderPanel::decodeNow()
     }
     const int ch0 = m_lines[0].source->currentIndex() == SCh2 ? 1 : 0;
     const double dt = m_rec.ch[ch0].xinc;
-    auto r = std::make_shared<dec::Result>();
-    switch (p) {
-    case PUart:
-    case PRs232:
-    case PRs485: {
-        dec::UartOptions o;
-        if (!rateOf(m_baud, tr("Baud"), o.baud, &why)) {
-            fail();
-            return;
+    auto decode = [&]() -> std::shared_ptr<dec::Result> {
+        auto r = std::make_shared<dec::Result>();
+        switch (p) {
+        case PUart:
+        case PRs232:
+        case PRs485: {
+            dec::UartOptions o;
+            if (!rateOf(m_baud, tr("Baud"), o.baud, &why)) {
+                return {};
+            }
+            o.dataBits = m_dataBits->value();
+            o.parity = dec::Parity(m_parity->currentIndex());
+            o.stopBits = m_stop->currentIndex() == 0 ? 1.0 : m_stop->currentIndex() == 1 ? 1.5 : 2.0;
+            o.msbFirst = m_order->currentIndex() == 1;
+            dec::decodeUart(lines[0], dt, o, *r);
+            r->protocol = kProtoNames[p];
+            break;
         }
-        o.dataBits = m_dataBits->value();
-        o.parity = dec::Parity(m_parity->currentIndex());
-        o.stopBits = m_stop->currentIndex() == 0 ? 1.0 : m_stop->currentIndex() == 1 ? 1.5 : 2.0;
-        o.msbFirst = m_order->currentIndex() == 1;
-        dec::decodeUart(lines[0], dt, o, *r);
-        r->protocol = kProtoNames[p];
-        break;
-    }
-    case PI2c:
-        dec::decodeI2c(lines[0], lines[1], dt, *r);
-        break;
-    case PSpi: {
-        dec::SpiOptions o;
-        o.mode = m_spiMode->currentIndex();
-        o.bits = m_spiBits->value();
-        o.msbFirst = m_spiOrder->currentIndex() == 0;
-        o.gap = m_spiGap->value() * 1e-6;
-        dec::decodeSpi(lines[0], lines[1], dt, o, *r);
-        break;
-    }
-    case PCan: {
-        dec::CanOptions o;
-        if (!rateOf(m_canRate, tr("Bitsnelheid"), o.bitrate, &why) ||
-            !rateOf(m_canDataRate, tr("FD-bitsnelheid"), o.dataBitrate, &why)) {
-            fail();
-            return;
+        case PI2c:
+            dec::decodeI2c(lines[0], lines[1], dt, *r);
+            break;
+        case PSpi: {
+            dec::SpiOptions o;
+            o.mode = m_spiMode->currentIndex();
+            o.bits = m_spiBits->value();
+            o.msbFirst = m_spiOrder->currentIndex() == 0;
+            o.gap = m_spiGap->value() * 1e-6;
+            dec::decodeSpi(lines[0], lines[1], dt, o, *r);
+            break;
         }
-        o.samplePoint = int(std::lround(m_canSp->value() * 10.0));
-        o.dataSamplePoint = int(std::lround(m_canDataSp->value() * 10.0));
-        dec::decodeCan(lines[0], dt, o, *r);
-        break;
-    }
-    case PLin: {
-        dec::LinOptions o;
-        if (!rateOf(m_linBaud, tr("Baud"), o.baud, &why)) {
-            fail();
-            return;
+        case PCan: {
+            dec::CanOptions o;
+            if (!rateOf(m_canRate, tr("Bitsnelheid"), o.bitrate, &why) ||
+                !rateOf(m_canDataRate, tr("FD-bitsnelheid"), o.dataBitrate, &why)) {
+                return {};
+            }
+            o.samplePoint = int(std::lround(m_canSp->value() * 10.0));
+            o.dataSamplePoint = int(std::lround(m_canDataSp->value() * 10.0));
+            dec::decodeCan(lines[0], dt, o, *r);
+            break;
         }
-        o.checksum = m_linChecksum->currentIndex() == 1   ? dec::LinChecksum::Classic
-                     : m_linChecksum->currentIndex() == 2 ? dec::LinChecksum::Enhanced
-                                                          : dec::LinChecksum::Auto;
-        dec::decodeLin(lines[0], dt, o, *r);
-        break;
-    }
-    case PDmx: {
-        dec::DmxOptions o;
-        o.checkTiming = m_dmxTiming->isChecked();
-        dec::decodeDmx(lines[0], dt, o, *r);
-        break;
-    }
-    case PModbus: {
-        dec::ModbusOptions o;
-        if (!rateOf(m_mbBaud, tr("Baud"), o.baud, &why)) {
-            fail();
-            return;
+        case PLin: {
+            dec::LinOptions o;
+            if (!rateOf(m_linBaud, tr("Baud"), o.baud, &why)) {
+                return {};
+            }
+            o.checksum = m_linChecksum->currentIndex() == 1   ? dec::LinChecksum::Classic
+                         : m_linChecksum->currentIndex() == 2 ? dec::LinChecksum::Enhanced
+                                                              : dec::LinChecksum::Auto;
+            dec::decodeLin(lines[0], dt, o, *r);
+            break;
         }
-        o.parity = dec::Parity(m_mbParity->currentIndex());
-        o.stopBits = m_mbStop->currentIndex() == 0 ? 1.0 : m_mbStop->currentIndex() == 1 ? 1.5 : 2.0;
-        o.clockTolerance = m_mbTol->value() / 100.0;
-        dec::decodeModbus(lines[0], dt, o, *r);
-        break;
-    }
-    case POneWire:
-        dec::decodeOneWire(lines[0], dt, *r);
-        break;
-    case PMdio: {
-        dec::MdioOptions o;
-        o.window = m_mdioWindow->value();
-        dec::decodeMdio(lines[0], lines[1], dt, o, *r);
-        break;
-    }
-    case PWs2812: {
-        dec::Ws2812Options w;
-        w.timing = m_wsTiming->currentIndex() == 1 ? dec::ws2812::Timing::Ws2812bV5 : dec::ws2812::Timing::Ws2812b;
-        dec::decodeWs2812(lines[0], dt, w, *r);
-        break;
-    }
-    case PIr:
-        dec::decodeIr(lines[0], dt, *r);
-        break;
-    default:
+        case PDmx: {
+            dec::DmxOptions o;
+            o.checkTiming = m_dmxTiming->isChecked();
+            dec::decodeDmx(lines[0], dt, o, *r);
+            break;
+        }
+        case PModbus: {
+            dec::ModbusOptions o;
+            if (!rateOf(m_mbBaud, tr("Baud"), o.baud, &why)) {
+                return {};
+            }
+            o.parity = dec::Parity(m_mbParity->currentIndex());
+            o.stopBits = m_mbStop->currentIndex() == 0 ? 1.0 : m_mbStop->currentIndex() == 1 ? 1.5 : 2.0;
+            o.clockTolerance = m_mbTol->value() / 100.0;
+            dec::decodeModbus(lines[0], dt, o, *r);
+            break;
+        }
+        case POneWire:
+            dec::decodeOneWire(lines[0], dt, *r);
+            break;
+        case PMdio: {
+            dec::MdioOptions o;
+            o.window = m_mdioWindow->value();
+            dec::decodeMdio(lines[0], lines[1], dt, o, *r);
+            break;
+        }
+        case PWs2812: {
+            dec::Ws2812Options w;
+            w.timing = m_wsTiming->currentIndex() == 1 ? dec::ws2812::Timing::Ws2812bV5 : dec::ws2812::Timing::Ws2812b;
+            dec::decodeWs2812(lines[0], dt, w, *r);
+            break;
+        }
+        case PIr:
+            dec::decodeIr(lines[0], dt, *r);
+            break;
+        default:
+            return {};
+        }
+        r->t0 = m_rec.ch[ch0].xorig;
+        return r;
+    };
+    const auto r = decode();
+    if (!r) {
+        fail();
         return;
     }
-    r->t0 = m_rec.ch[ch0].xorig;
+    if (sensitivity) {
+        QDialog dialog(this);
+        dialog.setWindowTitle(tr("Drempelgevoeligheid · %1").arg(m_proto->currentText()));
+        auto *layout = new QVBoxLayout(&dialog);
+        auto *help = new QLabel(tr("Per lijn varieert alleen de drempel met ±10% en ±20% van de "
+                                   "signaalzwaai (minimaal 10 mV per stap). De vetgedrukte rij is de "
+                                   "huidige instelling. Gelijke gegevens bewijzen geen foutloze ontvangst."));
+        help->setWordWrap(true);
+        layout->addWidget(help);
+        auto *table = new QTableWidget(d.lines * 5, 8);
+        table->setObjectName("pcThresholdTable");
+        table->setHorizontalHeaderLabels({tr("Lijn"), tr("Drempel"), tr("Gelijk"), tr("Gewijzigd"),
+                                          tr("Weg"), tr("Extra"), tr("Fouten"), tr("Eerste verschil")});
+        table->verticalHeader()->hide();
+        table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        table->setSelectionBehavior(QAbstractItemView::SelectRows);
+        layout->addWidget(table);
+        for (int i = 0; i < d.lines; ++i) {
+            const auto &v = volts[i];
+            auto original = std::move(lines[i]);
+            for (int j = -2; j <= 2; ++j) {
+                const float level = centre[i] + j * step[i];
+                auto trial = r;
+                if (j != 0) {
+                    lines[i] = dec::digitize(v.data(), v.size(), level, hysteresis[i],
+                                             m_lines[i].invert->isChecked());
+                    trial = decode();
+                }
+                const auto diff = dec::compareThreshold(*r, *trial);
+                const QStringList cells = {m_lines[i].name->text(), QString::number(level, 'f', 3) + " V",
+                    QString::number(diff.same), QString::number(diff.changed), QString::number(diff.lost),
+                    QString::number(diff.extra), QString::number(diff.errors),
+                    diff.first >= 0 ? QString::number(r->t0 + diff.first * dt, 'g', 6) + " s"
+                                    : r->events.empty() ? tr("Geen referentie") : QStringLiteral("—")};
+                for (int k = 0; k < cells.size(); ++k) {
+                    auto *item = new QTableWidgetItem(cells[k]);
+                    if (j == 0) {
+                        auto font = item->font();
+                        font.setBold(true);
+                        item->setFont(font);
+                    }
+                    item->setTextAlignment(Qt::AlignCenter);
+                    table->setItem(i * 5 + j + 2, k, item);
+                }
+            }
+            lines[i] = std::move(original);
+        }
+        table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        auto *close = new QDialogButtonBox(QDialogButtonBox::Close);
+        connect(close, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        layout->addWidget(close);
+        dialog.resize(870, d.lines * 170 + 160);
+        dialog.exec();
+        return;
+    }
     m_result = r;
     // The strip takes the colour of the first line's input (CH1 for CH1 - CH2).
     m_resultCh = ch0;

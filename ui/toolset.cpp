@@ -651,7 +651,7 @@ QWidget *eseries()
     Block input = block(tr("Invoer"));
     auto *edit = field("500");
     edit->setObjectName("seriesValue");
-    edit->setAccessibleName(tr("Waarde"));
+    edit->setAccessibleName(tr("Waarde (Ω)"));
     input.layout->addWidget(fieldLabel(tr("Waarde (Ω)")));
     input.layout->addWidget(edit);
     auto *series = new QComboBox;
@@ -1463,6 +1463,7 @@ QWidget *temperaturepage()
         const bool toTemperature = direction->currentIndex() == 0;
         const bool ntc = kind == 2;
         valueLabel->setText(toTemperature ? tr("Weerstand (Ω)") : tr("Temperatuur (°C)"));
+        value->setAccessibleName(valueLabel->text());
         caption->setText(toTemperature ? tr("Temperatuur") : tr("Weerstand"));
         formula->setText(ntc
             ? QStringLiteral("R = R25 × e^(β × (1/T − 1/298,15))\nT = 1 / (1/298,15 + ln(R/R25)/β) − 273,15")

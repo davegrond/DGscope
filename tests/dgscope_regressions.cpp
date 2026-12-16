@@ -1,4 +1,8 @@
 #include "ui/pcdecoderpanel.h"
+#include "ui/toolset.h"
+#include "ui/dmmpanel.h"
+#include "core/thresholdcheck.h"
+#include <QTableWidget>
 #include "tests/uartcapture.h"
 #include <QTableView>
 #include <QTabWidget>
@@ -1473,6 +1477,22 @@ void checkToolset()
             "no disabled placeholder keys remain in the menu");
     window.findChild<QPushButton *>("toolKey1")->click();
     require(!toolView->isHidden() && menu->isHidden(), "the key strip hides when a tool opens");
+    require(tools->currentWidget()->findChildren<QAction *>("toolMeasure").size() == 2,
+            "both Ohm calculator inputs have a physical measurement icon");
+    require(ToolUnit::fromField("I (mA)").factor == 1e-3
+            && ToolUnit::fromField("C (pF)").factor == 1e-12
+            && ToolUnit::fromField("R (kΩ)").base == "Ω"
+            && ToolUnit::fromField("Rendement (%)").base.isEmpty(), "physical field units");
+    DmmPanel meter;
+    meter.setActive(true);
+    QString base, label;
+    double reading = 0;
+    meter.onReply(20, "2,4700,0,0,0,0,1,0,0,10,0");
+    require(meter.toolReading(base, reading, label) && base == "Ω" && reading == 4700,
+            "multimeter resistance in base units");
+    meter.onReply(20, "2,4700,6,0,0,0,1,0,0,11,0");
+    require(!meter.toolReading(base, reading, label), "overload cannot fill a field");
+    meter.setActive(false);
     require(menuTitle->text() == "Wet van Ohm", "the tool title follows the selected key");
     back->click();
     require(!menu->isHidden() && toolView->isHidden(), "the back key returns to the menu");
@@ -1949,6 +1969,25 @@ void checkPcDecoder()
     tabs->setCurrentWidget(pc);
     QApplication::processEvents();
     require(table->model()->rowCount() == 600, "full UART capture exceeds the meter event limit");
+    auto *scan = pc->findChild<QPushButton *>("pcThresholdCheck");
+    require(scan, "threshold scan available");
+    bool checked = false;
+    QTimer::singleShot(0, pc, [&] {
+        auto *grid = pc->findChild<QTableWidget *>("pcThresholdTable");
+        require(grid && grid->rowCount() == 5 && grid->item(2, 2)->text() == "600",
+                "UART threshold scan compares five settings to the selected record");
+        checked = true;
+        grid->window()->close();
+    });
+    scan->click();
+    require(checked && table->model()->rowCount() == 600, "threshold scan preserves decoding");
+    dec::Result baseEvents, otherEvents;
+    baseEvents.events = {{0, 10}, {10, 20}, {20, 30}};
+    otherEvents.events = {{0, 10}, {21, 31}, {40, 50}};
+    otherEvents.events[1].value = 1;
+    const auto diff = dec::compareThreshold(baseEvents, otherEvents);
+    require(diff.same == 1 && diff.lost == 1 && diff.changed == 1 && diff.extra == 1 && diff.first == 10,
+            "a dropped event does not shift later comparisons");
     int spans = 0;
     QObject::connect(pc, &PcDecoderPanel::showSpan, &window, [&](double a, double b) {
         if (a < b) ++spans;
@@ -3946,6 +3985,40 @@ void checkWaterfall()
     std::puts("PASS: waterfall history rows, wrap and rendering");
 }
 
+void checkWaveStatus()
+{
+    ScpiClient client;
+    client.setPipelineDepth(4);
+    QEventLoop loop;
+    QObject::connect(&client, &ScpiClient::opened, &loop, &QEventLoop::quit);
+    client.openVirtual();
+    QTimer::singleShot(2000, &loop, &QEventLoop::quit);
+    loop.exec();
+    auto *meter = client.findChild<VirtualMeter *>();
+    require(meter, "virtual waveform endpoint");
+    QList<QByteArray> blocks;
+    QObject::connect(&client, &ScpiClient::rawResponse, &client,
+                     [&](qint64 id, const QString &cmd, const QByteArray &data) {
+        require(id == blocks.size() + 1 && cmd == "WAV:FRAM?", "wave status preserves identity");
+        blocks.append(data);
+    });
+    // Inject replies synchronously before the virtual endpoint's queued flush.
+    client.submit("WAV:FRAM?", 1, true, true, true);
+    client.submit("WAV:FRAM?", 2, true, true, true);
+    const QByteArray zeros(8, '\0');
+    const QByteArray packet = QByteArray("#18") + zeros + "\n";
+    meter->reply(packet);
+    require(blocks.isEmpty(), "length alone does not validate a waveform");
+    meter->reply("-230,\"Data corrupt\"\n");
+    meter->reply("0,\"No error\"\n");
+    require(blocks.size() == 1 && blocks.first().isEmpty(), "padded waveform rejected");
+    meter->reply(packet);
+    meter->reply("0,\"No error\"\n");
+    require(blocks.size() == 2 && blocks.last() == zeros, "genuine zero samples preserved");
+    client.closePort();
+    std::puts("PASS: waveform status and interrupted acquisition");
+}
+
 void checkMask()
 {
     ChannelFrame reference;
@@ -3970,6 +4043,18 @@ void checkMask()
     const auto wide = mask::build(reference, 200, 0.5);
     require(mask::compare(shifted, wide).outside == 0, "a wider tolerance absorbs the shift");
 
+    ChannelFrame peak = reference;
+    peak.v.fill(1.f, 20);
+    peak.vHi.fill(1.02f, 20);
+    const auto flat = mask::build(peak, 20, 0.05);
+    peak.vHi[8] = 1.25f;
+    const auto single = mask::compare(peak, flat);
+    require(single.outside == 1 && single.ratio() == 0.05 && single.worst > 0.17,
+            "a single upper peak counts immediately, once per interval");
+    require(mask::compare(peak, mask::build(peak, 20, 0.01)).outside == 0,
+            "the reference includes its upper peaks");
+    peak.vHi.removeLast();
+    require(!mask::compare(peak, flat).valid(), "missing maxima cannot pass");
     ChannelFrame empty;
     require(!mask::build(empty, 200, 0.05).valid(), "an empty capture makes no mask");
     std::puts("PASS: mask band, tolerance and violation count");
@@ -4248,6 +4333,7 @@ int main(int argc, char **argv)
     checkVersionIdentity();
     checkSharedThemes();
     checkWaterfall();
+    checkWaveStatus();
     checkMask();
     checkEye();
     checkAudio();
