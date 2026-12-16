@@ -1,5 +1,12 @@
 # Changelog
 
+## DGscope 2.26 – 2026-12-16
+
+The desktop button indicators now have a visible recessed lens in both states. A dark lens with a small reflection marks an inactive function. Active lamps add a colored core and a soft glow.
+
+- All six instrument keys keep their lenses visible, including Generator and Multimeter. Their lights follow the active meter mode.
+- Smaller channel, trigger, roll, filter, alignment and analysis buttons use compact lenses that leave the labels and symbols clear.
+
 ## DGscope 2.25 – 2026-12-16
 
 The desktop oscilloscope now has a recessed screen edge with a subtle shadow. The calibrated grid, LCD readouts and control layout stay in place.
