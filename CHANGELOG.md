@@ -1,5 +1,13 @@
 # Changelog
 
+## DGscope 2.22 – 2026-12-16
+
+DGscope now shows a **startup screen** while the instruments load. It displays the version and build number and closes automatically when the main window appears, without adding a delay.
+
+- The new dual-trace logo and two-tone DGscope name also appear before the trigger status in the desktop toolbar.
+- Light themes use navy and deep teal lettering directly on the brushed surface. Dark themes use the same white and cyan as the startup screen.
+- The trigger status and three controls shift together to make room. The extra divider after the speaker is gone.
+
 ## DGscope 2.21 – 2026-12-16
 
 The **Ulegqin** key now opens the Logic Analyzer in a resizable window with the same brushed finish and rounded case as DGscope. Drag an edge or corner to resize it. Double-click the title bar to maximize or restore the window, or use the minimize, maximize and close buttons.
