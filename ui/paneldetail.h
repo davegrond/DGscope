@@ -112,10 +112,10 @@ inline void glass(QPainter &p, const QRect &bounds)
     p.restore();
 }
 
-inline void digits(QPainter &p, QPointF origin, const QString &text)
+inline void digits(QPainter &p, QPointF origin, const QString &text, qreal inactiveOpacity = 0.075)
 {
     p.save();
-    p.setOpacity(0.075);
+    p.setOpacity(inactiveOpacity);
     const QFontMetricsF fm(p.font(), p.device());
     for (int i = 0; i < text.size(); ++i) {
         if (text[i].isDigit())
@@ -244,6 +244,18 @@ protected:
         p.setPen(Qt::NoPen);
         p.setBrush(polarizer);
         p.drawRoundedRect(glass, 1.5, 1.5);
+
+        // Reflect the upper edge of the glass beneath the segment layer.
+        QLinearGradient film(0, 2, 0, height() - 2);
+        film.setColorAt(0, QColor(0, 0, 0, 175));
+        film.setColorAt(0.20, QColor(172, 210, 231, 25));
+        film.setColorAt(0.45, QColor(204, 232, 255, 10));
+        film.setColorAt(0.47, QColor(170, 220, 255, 1));
+        film.setColorAt(0.92, QColor(120, 182, 214, 11));
+        film.setColorAt(1, QColor(0, 0, 0, 90));
+        p.setBrush(film);
+        p.setPen(QPen(QColor(119, 163, 188, 65), 0.5));
+        p.drawRoundedRect(glass, 1.5, 1.5);
         if (text().isEmpty())
             return;
 
@@ -254,13 +266,13 @@ protected:
         const QString number = text().left(space);
         const QString unit = space < 0 ? QString() : text().mid(space + 1);
         QFont unitFont = theme::sansFont();
-        unitFont.setPixelSize(12);
+        unitFont.setPixelSize(10);
         unitFont.setWeight(QFont::DemiBold);
         const qreal suffix = unit.isEmpty() ? 0 : QFontMetricsF(unitFont, this).tightBoundingRect(unit).width() + 6;
         QFont segments(theme::segmentFamily());
         segments.setHintingPreference(QFont::PreferNoHinting);
         QRectF bounds;
-        for (int size = height() - 8; size >= 9; --size) {
+        for (int size = height() - 2; size >= 9; --size) {
             segments.setPixelSize(size);
             bounds = QFontMetricsF(segments, this).tightBoundingRect(number);
             if (bounds.width() + suffix <= area.width() && bounds.height() <= area.height())
@@ -268,7 +280,7 @@ protected:
         }
         p.setFont(segments);
         const QPointF origin = area.center() - QPointF(suffix / 2, 0) - bounds.center();
-        digits(p, origin, number);
+        digits(p, origin, number, 0.13);
         if (!unit.isEmpty()) {
             p.setFont(unitFont);
             centeredText(p, area.center() + QPointF((bounds.width() + 6) / 2, 1), unit);

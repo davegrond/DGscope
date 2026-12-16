@@ -123,16 +123,12 @@ constexpr double kTickMs = 1000.0 / 60.0;
 // pens on a 1000+ point polyline cost about 210 ms per frame on the Mac:
 // the stroker's round joins make a huge self-overlapping outline that the
 // rasterizer then fills (Mac port, 2026-11-20, `sample` profile, zoomed in
-// with sinc). Here the line is cut into columns `step` wide (one device
-// pixel), each column takes the min/max y of the piecewise linear line
-// within hw of it on either side, and the outline runs hw above the min
-// and hw below the max. That is the line drawn with a square brush 2*hw
-// wide, close to a round pen at these widths.
-QPolygonF thickLineBand(const QPolygonF &poly, double hw, double step)
+// with sinc). Sample the polyline once at half-pixel intervals and reuse
+// those extrema for the fine core and all phosphor layers.
+void drawTraceBands(QPainter &p, const QPolygonF &poly, const QColor &color, bool glow)
 {
-    QPolygonF out;
-    if (poly.size() < 2 || step <= 0.0)
-        return out;
+    const qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
+    const double step = 1.0 / qMax<qreal>(2.0, dpr);
     double xMin = poly.first().x(), xMax = xMin;
     for (const QPointF &pt : poly) {
         xMin = qMin(xMin, pt.x());
@@ -160,28 +156,46 @@ QPolygonF thickLineBand(const QPolygonF &poly, double hw, double step)
             hi[c] = qMax(hi[c], qMax(ya, yb));
         }
     }
-    // Dilate in x by hw: a running window over the neighbor columns.
-    const int r = int(std::ceil(hw / step));
-    QVector<double> dlo(cols), dhi(cols);
-    for (int c = 0; c < cols; ++c) {
-        double l = 1e300, h = -1e300;
-        for (int j = qMax(0, c - r); j <= qMin(cols - 1, c + r); ++j) {
-            l = qMin(l, lo[j]);
-            h = qMax(h, hi[j]);
-        }
-        dlo[c] = l - hw;
-        dhi[c] = h + hw;
-    }
+    QPolygonF out;
     out.reserve(2 * cols + 4);
-    out.append(QPointF(xMin - hw, dlo[0]));
-    for (int c = 0; c < cols; ++c)
-        out.append(QPointF(xMin + (c + 0.5) * step, dlo[c]));
-    out.append(QPointF(xMax + hw, dlo[cols - 1]));
-    out.append(QPointF(xMax + hw, dhi[cols - 1]));
-    for (int c = cols - 1; c >= 0; --c)
-        out.append(QPointF(xMin + (c + 0.5) * step, dhi[c]));
-    out.append(QPointF(xMin - hw, dhi[0]));
-    return out;
+    QVector<double> dlo(cols), dhi(cols);
+    p.setPen(Qt::NoPen);
+    const auto layer = [&](double hw, QColor ink, int alpha) {
+        // Expand each column by the half-width of this band.
+        const int r = int(std::ceil(hw / step));
+        out.clear();
+        for (int c = 0; c < cols; ++c) {
+            double l = 1e300, h = -1e300;
+            for (int j = qMax(0, c - r); j <= qMin(cols - 1, c + r); ++j) {
+                l = qMin(l, lo[j]);
+                h = qMax(h, hi[j]);
+            }
+            dlo[c] = l - hw;
+            dhi[c] = h + hw;
+        }
+        out.append(QPointF(xMin - hw, dlo[0]));
+        for (int c = 0; c < cols; ++c)
+            out.append(QPointF(xMin + (c + 0.5) * step, dlo[c]));
+        out.append(QPointF(xMax + hw, dlo[cols - 1]));
+        out.append(QPointF(xMax + hw, dhi[cols - 1]));
+        for (int c = cols - 1; c >= 0; --c)
+            out.append(QPointF(xMin + (c + 0.5) * step, dhi[c]));
+        out.append(QPointF(xMin - hw, dhi[0]));
+        ink.setAlpha(alpha);
+        p.setBrush(ink);
+        p.drawPolygon(out);
+    };
+    if (glow) {
+        layer(9.0, color, 4);
+        layer(6.0, color, 8);
+        layer(4.0, color, 13);
+        layer(2.4, color, 24);
+        layer(1.45, color, 58);
+    }
+    layer(0.82, color, 175);
+    const bool light = theme::color(theme::kScopePlotBackground).lightness() > 128;
+    layer(0.5, light ? color.darker(120) : color.lighter(138), 255);
+    p.setBrush(Qt::NoBrush);
 }
 
 // Linear voltage of a channel at a display time; NaN outside its window.
@@ -1484,27 +1498,8 @@ void WaveView::drawTraces(QPainter &p, const Grid &g)
                 poly.clear();
             }
         }
-        if (poly.size() >= 2) {
-            // The halo and core use the same sample geometry.
-            const qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
-            const double step = 1.0 / qMax<qreal>(1.0, dpr);
-            p.setPen(Qt::NoPen);
-            if (m_traceGlow) {
-                QColor outerGlow = glowC;
-                outerGlow.setAlpha(10);
-                p.setBrush(outerGlow);
-                p.drawPolygon(thickLineBand(poly, 4.0, step));
-                p.setBrush(glowC);
-                p.drawPolygon(thickLineBand(poly, 2.0, step));
-                QColor innerGlow = glowC;
-                innerGlow.setAlpha(64);
-                p.setBrush(innerGlow);
-                p.drawPolygon(thickLineBand(poly, 1.2, step));
-            }
-            p.setBrush(theme::channel(c));
-            p.drawPolygon(thickLineBand(poly, 0.8, step));
-            p.setBrush(Qt::NoBrush);
-        }
+        if (poly.size() >= 2)
+            drawTraceBands(p, poly, theme::channel(c), m_traceGlow);
         if (!envelope.isEmpty()) {
             // Columns: AA off. Square caps so a flat column (yMin == yMax)
             // still draws. The halo pass is optional; the core stays 2 px wide.

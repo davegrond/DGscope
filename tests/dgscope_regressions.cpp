@@ -776,19 +776,22 @@ void checkTraceGlow()
     const QImage glowing = scope.grab().toImage();
     int opaque = 0;
     int changed = 0;
-    const QColor traceColor = theme::channel(0);
+    // The thin phosphor core contrasts with the glass even with glow off.
+    const QColor traceColor = theme::color(theme::kScopePlotBackground).lightness() > 128
+        ? theme::channel(0).darker(120) : theme::channel(0).lighter(138);
     for (int x = 70; x < sharp.width() - 70; ++x) {
         for (int y = 30; y < sharp.height() - 30; ++y) {
             const QColor off = sharp.pixelColor(x, y);
             const QColor on = glowing.pixelColor(x, y);
-            if (off == traceColor) {
+            if (off.rgb() == traceColor.rgb()) {
                 ++opaque;
                 require(on == off, "glow preserves the opaque square-wave core");
             }
             changed += on != off;
         }
     }
-    require(opaque > 100 && changed > 100, "glow adds visible pixels around a sharp trace");
+    require(opaque > 100, "the fine core contains opaque pixels at the expected color");
+    require(changed > 100, "glow adds visible pixels around a sharp trace");
     scope.setTraceGlow(false);
     require(scope.grab().toImage() == sharp && scope.frame().seq == square.seq,
             "turning off glow restores the same stopped capture pixel for pixel");
