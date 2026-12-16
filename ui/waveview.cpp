@@ -1698,13 +1698,30 @@ void WaveView::paintEvent(QPaintEvent *event)
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
     p.fillRect(rect(), scopeGlass(height()));
-    // A slim inner lip stays outside the calibrated grid.
-    QLinearGradient lip(0, 0, 0, 6);
-    lip.setColorAt(0, QColor(0, 0, 0, 86));
-    lip.setColorAt(0.35, QColor(0, 0, 0, 38));
-    lip.setColorAt(1, Qt::transparent);
-    p.fillRect(0, 0, width(), 6, lip);
-    p.fillRect(1, 0, width() - 2, 1, QColor(206, 232, 255, 43));
+    // Inset glass under the bezel. Draw only the perimeter, before traces
+    // and labels, without changing the calibrated plot or hit coordinates.
+    const bool lightGlass = theme::color(theme::kScopePlotBackground).lightness() > 128;
+    const auto shadow = [&p, lightGlass](QRect strip, QPointF start, QPointF end, int opacity) {
+        if (lightGlass)
+            opacity = opacity * 2 / 3;
+        QLinearGradient fade(start, end);
+        fade.setColorAt(0, QColor(0, 0, 0, opacity));
+        fade.setColorAt(0.4, QColor(0, 0, 0, opacity / 3));
+        fade.setColorAt(1, Qt::transparent);
+        p.fillRect(strip, fade);
+    };
+    const int w = width(), h = height();
+    shadow({0, 0, w, 12}, {0, 0}, {0, 12}, 158);
+    shadow({0, 0, 9, h}, {0, 0}, {9, 0}, 120);
+    shadow({w - 8, 0, 8, h}, {qreal(w), 0}, {w - 8.0, 0}, 96);
+    shadow({0, h - 6, w, 6}, {0, qreal(h)}, {0, h - 6.0}, 76);
+    p.fillRect(0, 0, w, 1, QColor(0, 0, 0, lightGlass ? 80 : 155));
+    if (!lightGlass) {
+        p.fillRect(1, 1, w - 2, 1, QColor(206, 232, 255, 40));
+        p.fillRect(1, 2, 1, h - 3, QColor(206, 232, 255, 25));
+    }
+    p.fillRect(1, h - 1, w - 2, 1, QColor(206, 232, 255, 70));
+    p.fillRect(w - 1, 1, 1, h - 2, QColor(206, 232, 255, 38));
 
     const Grid g = grid();
     const int cx = g.x + g.w / 2;

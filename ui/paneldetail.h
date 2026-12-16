@@ -1,6 +1,7 @@
 #pragma once
 
 #include "theme.h"
+#include "instrumentled.h"
 
 #include <QFrame>
 #include <QLabel>
@@ -174,6 +175,11 @@ protected:
             p.setBrush(QColor(0, 0, 0, 65));
             p.drawRoundedRect(face, radius, radius);
         }
+
+        // These keys are also refreshed with signals blocked. Paint directly
+        // from the checked state so remote changes never leave a stale light.
+        if (active && (property("accentChannel").isValid() || property("triggerKey").toBool()))
+            InstrumentLed::paintLamp(p, QPointF(6, 6), accent, 2.35);
 
         const QPointF center = face.center();
         QColor ink = autoscale ? QColor("#fff1f1") : theme::color("#eef5fa");

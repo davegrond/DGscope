@@ -192,14 +192,14 @@ protected:
         const int labelWidth = fontMetrics().horizontalAdvance(label);
         const int spacing = iconWidth > 0 && !label.isEmpty() ? gap : 0;
         const int centerY = height() / 2;
-        // A button can ask for a small shift of its glyph, so the icon
-        // lines up with the text next to it.
-        const int iconShift = property("iconShift").toInt();
         const int left = (width() - iconWidth - spacing - labelWidth) / 2;
         if (!glyph.isNull()) {
-            const QRect iconRect(left, centerY - iconSize().height() / 2 + iconShift,
-                                 iconWidth, iconSize().height());
+            painter.save();
+            painter.translate((width() - iconWidth - spacing - labelWidth) * 0.5,
+                              (height() - iconSize().height()) * 0.5);
+            const QRect iconRect(QPoint(), iconSize());
             glyph.paint(&painter, iconRect, Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
+            painter.restore();
         }
         painter.setPen(option.palette.color(QPalette::ButtonText));
         const int baseline = centerY + (fontMetrics().capHeight() + 1) / 2;
@@ -1119,8 +1119,6 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         button->setAccessibleName(label);
         button->setToolTip(label);
         button->setProperty("markerButton", true);
-        // The marker glyphs sit one pixel lower, in line with the values.
-        button->setProperty("iconShift", 1);
         button->setIconSize(QSize(theme::kScopeButtonIconSize, theme::kScopeButtonIconSize));
         button->setFixedSize(theme::kScopeButtonWidth, theme::kScopeButtonHeight);
         row->addWidget(button);

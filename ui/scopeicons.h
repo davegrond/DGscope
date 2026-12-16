@@ -11,17 +11,31 @@
 
 class ScopeIconEngine : public QIconEngine {
 public:
-    explicit ScopeIconEngine(const QVector<QPolygonF> &lines) : m_lines(lines) {}
-    QIconEngine *clone() const override { return new ScopeIconEngine(m_lines); }
+    explicit ScopeIconEngine(const QVector<QPolygonF> &lines) : m_lines(lines)
+    {
+        // Use the entire glyph, including single horizontal or vertical strokes.
+        QPolygonF points;
+        for (const auto &line : lines)
+            points += line;
+        const QRectF bounds = points.boundingRect();
+        const qreal extent = qMax(bounds.width(), bounds.height());
+        const qreal scale = 12.5 / qBound(10.0, extent, 14.0);
+        for (auto &line : m_lines)
+            for (auto &point : line)
+                point = (point - bounds.center()) * scale + QPointF(8, 8);
+    }
+    QIconEngine *clone() const override { return new ScopeIconEngine(*this); }
 
     void paint(QPainter *painter, const QRect &rect, QIcon::Mode mode, QIcon::State) override
     {
         painter->save();
-        painter->translate(rect.topLeft());
-        painter->scale(rect.width() / 16.0, rect.height() / 16.0);
+        const qreal scale = qMin(rect.width(), rect.height()) / 16.0;
+        painter->translate(QRectF(rect).center());
+        painter->scale(scale, scale);
+        painter->translate(-8, -8);
         painter->setRenderHint(QPainter::Antialiasing);
         const QColor ink = mode == QIcon::Disabled ? theme::color("#94a3b8") : theme::color("#ffffff");
-        painter->setPen(QPen(ink, 1.45, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter->setPen(QPen(ink, 1.55, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         for (const auto &line : m_lines)
             painter->drawPolyline(line);
         painter->restore();

@@ -46,6 +46,9 @@
 #include "ui/language.h"
 #include "ui/mainwindow.h"
 #include "ui/startupsplash.h"
+#include "ui/paneldetail.h"
+#include "ui/scopeicons.h"
+#include <QSignalBlocker>
 #include "ui/measbar.h"
 #include "ui/overview.h"
 #include "ui/serverdialog.h"
@@ -135,6 +138,31 @@ void checkSharedThemes()
     theme::apply(previous);
     require(seen.size() == int(theme::Mode::Count), "every theme is available on both platforms");
     std::puts("PASS: shared Android and desktop palettes");
+}
+
+void checkPanelDetails()
+{
+    panel::Key key(QStringLiteral("DC"));
+    key.setProperty("accentChannel", 0);
+    key.setCheckable(true);
+    key.resize(34, 28);
+    const auto lamp = [&key] {
+        return key.grab(QRect(4, 4, 4, 4)).toImage();
+    };
+    const auto off = lamp();
+    const QSignalBlocker block(&key);
+    key.setChecked(true);
+    const auto ch1 = lamp();
+    key.setProperty("accentChannel", 1);
+    const auto ch2 = lamp();
+    require(ch1 != off && ch2 != off && ch1 != ch2, "channel lamps follow silent changes");
+    key.setEnabled(false);
+    require(lamp() == off, "disabled channel keys do not glow");
+
+    const QImage glyph = scopeIcon({{{3, 5}, {13, 5}}}).pixmap(16, 16).toImage();
+    require(glyph.pixelColor(8, 7).alpha() > 0 && glyph.pixelColor(8, 8).alpha() > 0
+            && glyph.pixelColor(8, 5).alpha() == 0, "single-stroke icons center on their ink");
+    std::puts("PASS: panel lamps and centered scope icons");
 }
 
 void checkStartupSplash()
@@ -4467,6 +4495,7 @@ int main(int argc, char **argv)
     app.setFont(theme::sansFont());
     app.setStyleSheet(theme::stylesheet());
 
+    checkPanelDetails();
     checkStartupSplash();
     checkVersionIdentity();
     checkSharedThemes();

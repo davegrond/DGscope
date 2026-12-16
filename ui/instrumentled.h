@@ -42,6 +42,30 @@ public:
         update();
     }
 
+    static void paintLamp(QPainter &p, QPointF center, QColor accent, qreal radius)
+    {
+        p.save();
+        p.setRenderHint(QPainter::Antialiasing);
+        const qreal spread = radius * 2.8;
+        QRadialGradient halo(center, spread);
+        QColor glow = accent;
+        glow.setAlpha(145);
+        halo.setColorAt(0, glow);
+        glow.setAlpha(0);
+        halo.setColorAt(1, glow);
+        p.setPen(Qt::NoPen);
+        p.setBrush(halo);
+        p.drawEllipse(center, spread, spread);
+        QRadialGradient lens(center, radius, center - QPointF(0.45, 0.65));
+        lens.setColorAt(0, Qt::white);
+        lens.setColorAt(0.55, accent.lighter(138));
+        lens.setColorAt(1, accent);
+        p.setPen(QPen(QColor(0, 0, 0, 170), 0.65));
+        p.setBrush(lens);
+        p.drawEllipse(center, radius, radius);
+        p.restore();
+    }
+
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override
     {
@@ -64,27 +88,21 @@ protected:
         const QColor accent = theme::color(m_accent == Accent::Running ? "#4ade80"
                                           : m_accent == Accent::Autoscale ? "#ff7581" : "#56cceb");
         if (m_lit) {
-            QColor glow = accent;
-            glow.setAlpha(120);
-            QRadialGradient halo(center, 4.5);
-            halo.setColorAt(0, glow);
-            glow.setAlpha(0);
-            halo.setColorAt(1, glow);
-            painter.setPen(Qt::NoPen);
-            painter.setBrush(halo);
-            painter.drawEllipse(center, 4.5, 4.5);
+            paintLamp(painter, center, accent, width() > 10 ? 3.2 : 2.4);
+            return;
         }
-        // A dark ring keeps the 5 px lamp readable on the flat key face.
         painter.setPen(QPen(theme::color("#060d1b"), 1.0));
-        painter.setBrush(m_lit ? accent : theme::color("#475569"));
+        painter.setBrush(theme::color("#475569"));
         painter.drawEllipse(center, 2.4, 2.4);
     }
 
 private:
     void moveToCorner()
     {
-        constexpr int inset = 3;
-        move(m_button->width() - width() - inset, inset);
+        const bool panel = m_button->property("panelKey").toBool();
+        const int size = panel ? 18 : 10;
+        setFixedSize(size, size);
+        move(panel ? 1 : m_button->width() - size - 1, 1);
     }
     void syncButton()
     {

@@ -203,20 +203,6 @@ protected:
             p.setPen(QPen(edge, 0.6));
             p.setBrush(rim);
             p.drawEllipse(QPointF(), rimRadius, rimRadius);
-            p.save();
-            for (int i = 0; i < 48; ++i) {
-                p.drawLine(QPointF(0, -rimRadius), QPointF(0, -capRadius));
-                p.rotate(7.5);
-            }
-            p.restore();
-            QLinearGradient face(0, -capRadius, 0, capRadius);
-            face.setColorAt(0, Qt::white);
-            face.setColorAt(0.35, metal);
-            face.setColorAt(0.68, metal.darker(118));
-            face.setColorAt(1, Qt::white);
-            p.setPen(QPen(edge, 1.2));
-            p.setBrush(face);
-            p.drawEllipse(QPointF(), capRadius, capRadius);
         } else {
             static const QPixmap face(QStringLiteral(":/displays/dial-cap.png"));
             p.setRenderHint(QPainter::SmoothPixmapTransform);
@@ -227,26 +213,48 @@ protected:
         // Cut alternating highlights into the rim. Lighting stays fixed
         // relative to the case as the knurling turns with the spindle.
         p.save();
-        const int cuts = qRound(rimRadius * 2.4);
+        const int cuts = qMax(1, qRound(rimRadius * 2.1));
         p.rotate(angle);
         for (int i = 0; i < cuts; ++i) {
             const double degrees = angle + i * 360.0 / cuts;
             const double shine = 0.5 + 0.5 * std::cos((degrees + 24) * 0.01745329252);
-            p.setPen(QPen(QColor(0, 0, 0, 110), 1.2));
+            p.setPen(QPen(QColor(0, 0, 0, 170), 1.2));
             p.drawLine(QPointF(0, -rimRadius), QPointF(0, -capRadius - 0.4));
-            p.setPen(QPen(QColor(255, 255, 255, int(22 + 105 * shine)), 0.7));
+            p.setPen(QPen(QColor(255, 255, 255, int(32 + 142 * shine)), 0.7));
             p.drawLine(QPointF(0.7, -rimRadius), QPointF(0.7, -capRadius - 0.4));
             p.rotate(360.0 / cuts);
         }
         p.restore();
-        QLinearGradient reflection(-capRadius * 0.35, -capRadius, capRadius * 0.35, capRadius);
-        reflection.setColorAt(0, QColor(255, 255, 255, 48));
-        reflection.setColorAt(0.46, QColor(255, 255, 255, 0));
-        reflection.setColorAt(0.74, QColor(0, 0, 0, 28));
-        reflection.setColorAt(1, QColor(255, 255, 255, 26));
-        p.setPen(QPen(QColor(0, 0, 0, 135), 1));
-        p.setBrush(reflection);
+        // A turned metal face catches opposing bands of light. Keep the
+        // machining and the chamfer stationary while the index rotates.
+        QConicalGradient steel(QPointF(), 130);
+        const QColor base = light ? QColor("#adbcc9") : QColor("#40464d");
+        const QColor shine = light ? QColor("#edf5fb") : QColor("#838c95");
+        const QColor shade = light ? QColor("#8795a1") : QColor("#21262d");
+        for (double phase : {0.0, 0.5}) {
+            steel.setColorAt(phase, shine);
+            steel.setColorAt(phase + 0.08, base);
+            steel.setColorAt(phase + 0.21, shade);
+            steel.setColorAt(phase + 0.36, base);
+            steel.setColorAt(phase + 0.45, light ? QColor("#d7e1eb") : QColor("#596169"));
+        }
+        steel.setColorAt(1, shine);
+        QLinearGradient bevel(-capRadius * 0.55, -capRadius, capRadius * 0.55, capRadius);
+        bevel.setColorAt(0, QColor("#eef6fa"));
+        bevel.setColorAt(0.35, QColor("#83919c"));
+        bevel.setColorAt(0.75, QColor("#11171c"));
+        bevel.setColorAt(1, QColor("#626e78"));
+        p.setPen(QPen(bevel, 1.25));
+        p.setBrush(steel);
         p.drawEllipse(QPointF(), capRadius, capRadius);
+        const double inner = capRadius - 1.3;
+        QRadialGradient recess(QPointF(), inner);
+        recess.setColorAt(0, QColor(255, 255, 255, 16));
+        recess.setColorAt(0.76, Qt::transparent);
+        recess.setColorAt(1, QColor(0, 0, 0, light ? 42 : 92));
+        p.setBrush(recess);
+        p.setPen(QPen(QColor(0, 0, 0, 140), 0.8));
+        p.drawEllipse(QPointF(), inner, inner);
         p.save();
         p.rotate(angle);
         const double pointerHead = -capRadius + 1.0;
