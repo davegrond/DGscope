@@ -1,5 +1,13 @@
 # Changelog
 
+## DGscope 2.25 – 2026-12-16
+
+The desktop oscilloscope now has a recessed screen edge with a subtle shadow. The calibrated grid, LCD readouts and control layout stay in place.
+
+- All four dials have a satin metal face, a beveled rim and finer grip detail.
+- Integrated indicator lights show the active channel, coupling, trigger settings and running state. The channel lights follow the selected channel colors.
+- Toolbar and panel icons use consistent stroke widths and align to the center of each symbol.
+
 ## DGscope 2.24 – 2026-12-16
 
 The DGscope name now uses silver and muted steel blue on the startup screen and dark desktop toolbars. Light themes use darker slate tones for readability. The dual-trace icon and the alignment of the lettering stay the same.
