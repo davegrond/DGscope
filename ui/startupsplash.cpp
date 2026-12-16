@@ -34,10 +34,10 @@ QFont brandFont(int pixels)
 
 void drawWordmark(QPainter &p, QPoint baseline, bool light)
 {
-    p.setPen(light ? QColor("#122d40") : QColor("#f0f7fb"));
+    p.setPen(light ? QColor("#304456") : QColor("#d1dce4"));
     p.drawText(baseline, "DG");
     baseline.rx() += p.fontMetrics().horizontalAdvance("DG");
-    p.setPen(light ? QColor("#006078") : QColor("#64dcf3"));
+    p.setPen(light ? QColor("#506c80") : QColor("#94b4c9"));
     p.drawText(baseline, "scope");
 }
 
