@@ -1,5 +1,11 @@
 # Changelog
 
+## DGscope 2.27 – 2026-12-16
+
+The desktop oscilloscope now draws a fine signal core with a softer phosphor glow. The core stays bright on dark screens and darkens on light screens for contrast. The toolbar still lets you switch the glow off independently of persistence.
+
+Front-panel LCDs now show larger segmented digits, smaller units and a subtle reflection along the upper edge. Inactive segments remain faintly visible behind the reading.
+
 ## DGscope 2.26 – 2026-12-16
 
 The desktop button indicators now have a visible recessed lens in both states. A dark lens with a small reflection marks an inactive function. Active lamps add a colored core and a soft glow.
