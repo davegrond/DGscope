@@ -4,7 +4,7 @@
 
 Connect your OpenOSC-equipped scopemeter over USB to see both channels on a larger screen. Adjust the timebase and trigger beside the waveform, then inspect a single pulse, decode a transmission or reconstruct a video frame from the same samples. You can also try DGscope with its built-in virtual meter.
 
-**[DGscope 2.19 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/2.19-windows/DGscope-2.19-windows-x64.exe)** · [Release notes](https://github.com/davegrond/DGscope/releases)
+**[DGscope 2.20 for Windows 10 and 11 (64-bit .exe)](https://github.com/davegrond/DGscope/releases/download/2.20-windows/DGscope-2.20-windows-x64.exe)** · [Release notes](https://github.com/davegrond/DGscope/releases)
 
 ![Oscilloscope with automatic time and voltage markers, a waveform overview and physical-style controls](docs/beta/oscilloscope.png)
 

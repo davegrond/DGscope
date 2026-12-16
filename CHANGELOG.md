@@ -1,5 +1,13 @@
 # Changelog
 
+## DGscope 2.20 – 2026-12-16
+
+Open **Logic Analyzer** between Decoder and Simulator to capture eight digital inputs with sigrok-cli or explore the built-in UART and SPI demo. Choose a software trigger, zoom in on decoded events, measure intervals with A/B cursors and export samples or events to CSV.
+
+- The analyzer reuses the 13 PC protocol decoders. Assign D0–D7 independently of the scope probes.
+- The MCP server switch and settings are together on the top toolbar.
+- The README includes a screenshot and setup instructions for the Ulegqin 8-channel USB analyzer. Physical compatibility with that model still needs confirmation. USB acquisition requires a device supported by sigrok’s fx2lafw driver.
+
 ## DGscope 2.19 – 2026-12-16
 
 Open **Decoder → PC → Drempeltest** on a stopped or single capture to compare five voltage thresholds per line. The table shows changed, missing and extra events, errors and the time of the first difference.
