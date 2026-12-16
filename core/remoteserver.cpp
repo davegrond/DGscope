@@ -193,12 +193,7 @@ void RemoteServer::takeWebSockets()
             continue;
         }
         QWebSocket *raw = socket.release();
-        // The socket stays in this thread and RemoteServer owns it; RemoteApi
-        // (in the pump thread) only receives queued calls and writes back the
-        // same way. A hello already in the buffer is delivered once adopt has
-        // connected the socket, because both run in this thread's queue.
         raw->setParent(this);
-        QMetaObject::invokeMethod(m_api, [api = m_api, raw] { api->adopt(raw); },
-                                  Qt::QueuedConnection);
+        m_api->attachSocket(raw);
     }
 }

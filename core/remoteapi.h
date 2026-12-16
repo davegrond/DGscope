@@ -47,10 +47,10 @@ public:
     int clientCount() const { return int(m_clients.size()); }
     QStringList clientNames() const;
 
+    // Called in the socket thread before it returns to its event loop.
+    void attachSocket(QWebSocket *socket);
+
 public slots:
-    // Takes over a socket that lives in the HTTP server's thread. Called as a
-    // queued call from RemoteServer; the socket is never moved or re-parented.
-    void adopt(QWebSocket *socket);
     // Closes every client, for shutdown before the socket owner goes away.
     void closeClients();
 
@@ -75,6 +75,8 @@ private:
         qint64 lastMeasMs[2] = {-1, -1};
     };
 
+    void adopt(QWebSocket *socket);
+    Client *clientFor(QWebSocket *socket) const;
     void onText(Client *client, const QString &text);
     void onHello(Client *client, const QJsonObject &message);
     void onSubscribe(Client *client, const QJsonObject &message);

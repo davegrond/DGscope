@@ -15,12 +15,28 @@ jobs:
     # Release preparation rewrites the README download links; this keeps the
     # visible labels and their URLs in step when one is edited by hand.
     runs-on: ubuntu-latest
+    outputs:
+      windows: ${{ steps.targets.outputs.windows }}
+      android: ${{ steps.targets.outputs.android }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Select platform builds
+        id: targets
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash tools/ci-targets.sh | tee -a "$GITHUB_OUTPUT"
+        shell: bash
+      - name: Test build selection and retry policy
+        run: bash tools/test-ci.sh
       - name: Check the README download links
         run: sh tools/release-links.sh --check
 
   windows:
+    needs: readme-links
+    if: needs.readme-links.outputs.windows == 'true'
     runs-on: windows-latest
     defaults:
       run:
@@ -87,7 +103,10 @@ jobs:
     # Builds the signed APK. A release tag also attaches it to the same release
     # as the Windows executable. The upload key lives in repo secrets, which a
     # pull request from a fork cannot read, so those skip the job.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: readme-links
+    if: >-
+      needs.readme-links.outputs.android == 'true' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -95,14 +114,22 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle.kts
+            android/gradle.properties
+            android/gradle/wrapper/gradle-wrapper.properties
       # The ubuntu runner image already carries the Android SDK; only the two
       # packages this build needs may be missing.
       - name: Install the SDK packages
         run: |
           set -euo pipefail
+          if [[ -f "$ANDROID_HOME/platforms/android-36/android.jar" && -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]]; then
+            exit 0
+          fi
           SDKMANAGER=$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
+          bash tools/retry-download.sh "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
       - name: Write the upload key
         env:
           KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -120,14 +147,14 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ "${GITHUB_REF_NAME#release-}" != "$GITHUB_REF_NAME" ]; then
+          if [[ "$GITHUB_REF" == refs/tags/release-* ]]; then
             VERSION="${GITHUB_REF_NAME#release-}"
           else
             VERSION=$(sed -n 's/^#define DGSCOPE_VERSION "\(.*\)"/\1/p' core/version.h)
           fi
           BUILD=$(sed -n 's/^#define DGSCOPE_BUILD \([0-9]*\)/\1/p' core/version.h)
           cd android
-          ./gradlew --no-daemon assembleRelease \
+          bash ../tools/retry-download.sh ./gradlew --no-daemon assembleRelease \
             -PdgscopeVersion="$VERSION" -PdgscopeBuild="$BUILD"
           SIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           "$SIGNER" verify panel/build/outputs/apk/release/panel-release.apk

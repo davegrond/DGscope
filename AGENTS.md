@@ -12,8 +12,11 @@ is `E:\NAS\Retrocomp\zoyi_gui`, on branch `smooth-nl`, with `fork` pointing at
 
 1. Commit the pending work: stage the files of this change, write an English
    message that says what changed and why, and push it so that `HEAD` matches
-   `fork/smooth-nl`. A publish request includes this commit; do not ask for a
-   separate yes. Leave files you did not touch alone.
+   `fork/smooth-nl`. For a publication only, add the commit trailer
+   `DGscope-CI: release-prep` on its own line to this source commit. This
+   defers platform builds to the mandatory tag workflow. Never use the
+   trailer on ordinary pushes. A publish request includes this commit. Do not
+   ask for a separate yes. Leave files you did not touch alone.
 2. Write the highlights for the next release in `release/<version>.md`, using the
    actual changes. Commit and push that note first: `tools/release.sh` refuses
    to run with a dirty tree.
@@ -21,7 +24,7 @@ is `E:\NAS\Retrocomp\zoyi_gui`, on branch `smooth-nl`, with `fork` pointing at
 
        make publish VERSION=<version>
 
-   This preflights the current tree, bumps `core/version.h`, points the README
+   This preflights the version and README links, bumps `core/version.h`, points the README
    download links at the new release, regenerates the screenshots, prepends
    `CHANGELOG.md`, builds, runs the regression tests, commits, tags
    `release-<version>`, pushes the branch and tag, waits for the tag workflow to

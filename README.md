@@ -302,11 +302,15 @@ The app is written in C++17 and uses Qt Widgets, Serial Port, Network and zlib. 
 
 ## Releasing
 
+Ordinary pushes and pull requests select builds by changed files. Documentation updates run link checks, desktop and Android changes build their respective platforms, and shared version or palette changes build both. Manual runs include the additional platforms.
+
+Only when preparing a release on `smooth-nl`, add `DGscope-CI: release-prep` as a separate trailer in the source commit. The preparation pushes then run lightweight checks. The release script tests the updated version locally and pushes the final branch commit and release tag atomically. The tag always runs the full Windows and Android checks. If preparation stops before tagging, complete the release or trigger a manual build.
+
 For example, to publish version 1.0, write the highlights in `release/1.0.md` and run the following command from UCRT64.
 
     make publish VERSION=1.0
 
-This preflights the current tree, bumps `core/version.h`, points the download links above at the new tags, regenerates the screenshots in `docs/beta`, prepends `CHANGELOG.md`, commits, tags and pushes the release. The tag workflow builds the Windows package, verifies the draft and publishes it. Then `make publish` copies the published EXE and the APK into `build/local/`, so the release can be started from the checkout. Use `make sync-local VERSION=1.0` to fetch those files again without a new release. Use `make release` to prepare and push without the workflow check, or `make verify-release VERSION=1.0` to check an existing release. Use `make screenshots` or `make release-links` for those steps on their own.
+This checks the current version and README links, bumps `core/version.h`, points the download links above at the new tags, regenerates the screenshots in `docs/beta`, prepends `CHANGELOG.md`, commits, tags and pushes the release. The tag workflow builds the Windows package, verifies the draft and publishes it. Then `make publish` copies the published EXE and the APK into `build/local/`, so the release can be started from the checkout. Use `make sync-local VERSION=1.0` to fetch those files again without a new release. Use `make release` to prepare and push without the workflow check, or `make verify-release VERSION=1.0` to check an existing release. Use `make screenshots` or `make release-links` for those steps on their own.
 
 ## Credits and license
 

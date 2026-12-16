@@ -5,7 +5,7 @@
 #   bash tools/release.sh 1.17 --yes
 #
 # The steps are deliberately the same every round:
-#   1. preflight the current build, tests, version and README links
+#   1. preflight version and README links, then build and test the bumped tree once
 #   2. bump the build number in core/version.h
 #   3. point the README download links at 1.17-windows
 #   4. regenerate the front-page screenshots from a simulated meter state
@@ -39,7 +39,7 @@ usage: make release VERSION=1.17
 
 Options:
   --notes FILE        release highlights (default: release/<version>.md)
-  --no-build          skip preflight build/tests, build and screenshots
+  --no-build          skip build, tests and screenshots
   --no-screenshots    keep the screenshots already in docs/beta
   --no-push           prepare and commit locally, but do not push
   --dry-run           print the plan and exit before changing anything
@@ -144,10 +144,6 @@ if [ "$DRY_RUN" = 1 ]; then
     exit 0
 fi
 
-if [ "$DO_BUILD" = 1 ]; then
-    echo "release: preflight build and tests"
-    make -j4 test
-fi
 sh tools/check-version.sh
 sh tools/release-links.sh --check
 
@@ -160,8 +156,7 @@ sh tools/release-links.sh "$RELEASE"
 
 # Build after the bump so the screenshots show the version being released.
 if [ "$DO_BUILD" = 1 ]; then
-    make -j4
-    make test
+    make -j4 all test
 fi
 if [ "$DO_SCREENSHOTS" = 1 ]; then
     make screenshots
@@ -198,6 +193,8 @@ Prepare DGscope $RELEASE downloads
 Version $NEW_VERSION, README links, refreshed screenshots and changelog for
 the DGscope $RELEASE release. The release-$RELEASE tag lets CI build, verify
 and publish the Windows 10/11 package.
+
+DGscope-CI: release-prep
 EOF
 )"
 COMMITTED=1
@@ -217,11 +214,8 @@ if [ "$ASSUME_YES" = 0 ] && [ -t 0 ]; then
     esac
 fi
 
-if ! git push fork smooth-nl; then
-    die "commit and tag are kept; retry git push fork smooth-nl and git push fork release-$RELEASE"
-fi
-if ! git push fork "release-$RELEASE"; then
-    die "commit and tag are kept; retry git push fork release-$RELEASE"
+if ! git push --atomic fork smooth-nl "release-$RELEASE"; then
+    die "commit and tag are kept; retry git push --atomic fork smooth-nl release-$RELEASE"
 fi
 echo
 echo "Pushed. The tag workflow verifies the draft and publishes:"

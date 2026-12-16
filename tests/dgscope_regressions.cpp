@@ -82,6 +82,7 @@
 #include <QSplitter>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QSemaphore>
 #include <QTimer>
 #include <QToolTip>
 #include <QUrl>
@@ -3160,6 +3161,11 @@ void checkPhoneApi()
     QObject::connect(&socket, &QWebSocket::textMessageReceived,
                      [&messages](const QString &text) { messages.append(text); });
     const QUrl wsUrl(QStringLiteral("ws://127.0.0.1:%1/api/v1/ws").arg(server.port()));
+    // Reproduce an immediate hello while the pump is busy. Hold the API
+    // queue until the server has actually received the first message.
+    QSemaphore resumeApi;
+    QMetaObject::invokeMethod(api, [&resumeApi] { resumeApi.tryAcquire(1, 15000); },
+                              Qt::QueuedConnection);
     socket.open(wsUrl);
     require(waitFor([&socket] {
                 return socket.state() == QAbstractSocket::ConnectedState;
@@ -3176,8 +3182,16 @@ void checkPhoneApi()
         }
         return false;
     };
+    auto *peer = server.findChild<QWebSocket *>();
+    require(peer, "server accepted the WebSocket");
+    bool received = false;
+    QObject::connect(peer, &QWebSocket::textMessageReceived, &socket,
+                     [&received](const QString &) { received = true; });
     socket.sendTextMessage(QStringLiteral(
         "{\"type\":\"hello\",\"client\":\"regressions\",\"proto\":1}"));
+    const bool earlyHello = waitFor([&received] { return received; }, 5000);
+    resumeApi.release();
+    require(earlyHello, "server received hello while registration was queued");
     require(waitFor([&hasType] { return hasType("welcome"); }, 5000),
             "the client gets a welcome");
     socket.sendTextMessage(QStringLiteral(

@@ -61,6 +61,29 @@ QStringList RemoteApi::clientNames() const
     return names;
 }
 
+RemoteApi::Client *RemoteApi::clientFor(QWebSocket *socket) const
+{
+    for (auto *client : m_clients)
+        if (socket && client->socket == socket)
+            return client;
+    return nullptr;
+}
+
+void RemoteApi::attachSocket(QWebSocket *socket)
+{
+    // Queue registration first, then wire both signals before the server
+    // can read the first packet. All three events enter the same API queue.
+    const QPointer<QWebSocket> guard(socket);
+    QMetaObject::invokeMethod(this, [this, guard] { adopt(guard.data()); }, Qt::QueuedConnection);
+    connect(socket, &QWebSocket::textMessageReceived, this, [this, guard](const QString &text) {
+        if (auto *client = clientFor(guard.data()))
+            onText(client, text);
+    }, Qt::QueuedConnection);
+    connect(socket, &QWebSocket::disconnected, this, [this, guard] {
+        drop(clientFor(guard.data()));
+    }, Qt::QueuedConnection);
+}
+
 void RemoteApi::adopt(QWebSocket *socket)
 {
     if (!socket)
@@ -80,10 +103,6 @@ void RemoteApi::adopt(QWebSocket *socket)
     client->socket = socket;
     client->id = QStringLiteral("ws-%1").arg(m_nextId++);
     m_clients.append(client);
-    // The socket lives in the server's thread; these signals are queued here.
-    connect(socket, &QWebSocket::textMessageReceived, this,
-            [this, client](const QString &text) { onText(client, text); });
-    connect(socket, &QWebSocket::disconnected, this, [this, client] { drop(client); });
     emit clientsChanged();
     emit clientListChanged(clientNames());
 }
