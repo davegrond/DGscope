@@ -59,7 +59,7 @@ void ScopeBrand::paintEvent(QPaintEvent *)
     p.drawPixmap(QRect(0, 0, logoSize, logoSize), m_logo);
     p.setFont(brandFont(24));
     const QRect ink = p.fontMetrics().tightBoundingRect(text());
-    const int baseline = (height() - ink.height()) / 2 - ink.top();
+    const int baseline = (height() - ink.height()) / 2 - ink.top() + 3;
     drawWordmark(p, QPoint(textStart, baseline), theme::color("#293a46").lightness() > 140);
 }
 
