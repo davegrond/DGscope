@@ -1,5 +1,9 @@
 # Changelog
 
+## DGscope 2.23 – 2026-12-16
+
+The DGscope name in the desktop toolbar now sits three pixels lower to line up with the logo. The logo, trigger status, controls and startup screen stay in their original positions.
+
 ## DGscope 2.22 – 2026-12-16
 
 DGscope now shows a **startup screen** while the instruments load. It displays the version and build number and closes automatically when the main window appears, without adding a delay.
