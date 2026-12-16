@@ -1,5 +1,14 @@
 # Changelog
 
+## DGscope 2.18 – 2026-12-16
+
+Open **Decoder → Terminal** to read UART RX on the CH1 or CH2 probe. Stop or take a single capture, select the baud rate and inspect 8N1 data in ASCII or hex. The popup uses the recorded waveform and does not open a serial port.
+
+- Scope CSV logging checks write errors and records the measurement source. Android identifies automatic fallback to the simulator.
+- Search all 108 Toolset calculators by name. The PC decoder shows the filtered count, jumps between errors and exports visible rows or the full table.
+- The generator preview fills the available space and shows output status and pending waveform changes.
+- Composite video adds tiled monitors, line timing, a burst amplitude estimate and missing-line diagnostics.
+
 ## DGscope 2.17 – 2026-12-15
 
 The README now introduces the oscilloscope, Android client, shared themes and composite video decoder first. A linked contents row helps readers jump to setup, measurements, protocol decoding, calculators and build instructions. The existing screenshots now appear alongside the features they illustrate.
