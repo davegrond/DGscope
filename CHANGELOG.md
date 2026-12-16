@@ -1,5 +1,12 @@
 # Changelog
 
+## DGscope 2.21 – 2026-12-16
+
+The **Ulegqin** key now opens the Logic Analyzer in a resizable window with the same brushed finish and rounded case as DGscope. Drag an edge or corner to resize it. Double-click the title bar to maximize or restore the window, or use the minimize, maximize and close buttons.
+
+- Settings for all 13 protocols fit without scrolling. The decoded event table scrolls independently.
+- Updated English and Dutch screenshots show the new window and shorter panel label.
+
 ## DGscope 2.20 – 2026-12-16
 
 Open **Logic Analyzer** between Decoder and Simulator to capture eight digital inputs with sigrok-cli or explore the built-in UART and SPI demo. Choose a software trigger, zoom in on decoded events, measure intervals with A/B cursors and export samples or events to CSV.
