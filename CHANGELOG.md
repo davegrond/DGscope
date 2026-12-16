@@ -1,5 +1,9 @@
 # Changelog
 
+## DGscope 2.24 – 2026-12-16
+
+The DGscope name now uses silver and muted steel blue on the startup screen and dark desktop toolbars. Light themes use darker slate tones for readability. The dual-trace icon and the alignment of the lettering stay the same.
+
 ## DGscope 2.23 – 2026-12-16
 
 The DGscope name in the desktop toolbar now sits three pixels lower to line up with the logo. The logo, trigger status, controls and startup screen stay in their original positions.
