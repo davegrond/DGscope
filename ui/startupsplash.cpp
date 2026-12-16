@@ -1,0 +1,189 @@
+#include "startupsplash.h"
+#include "core/version.h"
+#include "paneldetail.h"
+#include "theme.h"
+
+#include <QApplication>
+#include <QMouseEvent>
+#include <QPainterPath>
+#include <QScreen>
+
+namespace {
+QPixmap canvas(int width, int height, qreal scale)
+{
+    QPixmap pixmap(qRound(width * scale), qRound(height * scale));
+    pixmap.setDevicePixelRatio(scale);
+    pixmap.fill(Qt::transparent);
+    return pixmap;
+}
+
+QFont lettering(int pixels, QFont::Weight weight)
+{
+    QFont font = QApplication::font();
+    font.setPixelSize(pixels);
+    font.setWeight(weight);
+    return font;
+}
+
+QFont brandFont(int pixels)
+{
+    QFont font = lettering(pixels, QFont::Bold);
+    font.setLetterSpacing(QFont::AbsoluteSpacing, -pixels / 36.0);
+    return font;
+}
+
+void drawWordmark(QPainter &p, QPoint baseline, bool light)
+{
+    p.setPen(light ? QColor("#122d40") : QColor("#f0f7fb"));
+    p.drawText(baseline, "DG");
+    baseline.rx() += p.fontMetrics().horizontalAdvance("DG");
+    p.setPen(light ? QColor("#006078") : QColor("#64dcf3"));
+    p.drawText(baseline, "scope");
+}
+
+constexpr int logoSize = 32;
+constexpr int textStart = logoSize + 6;
+} // namespace
+
+ScopeBrand::ScopeBrand(QWidget *parent)
+    : QLabel(QLatin1String(DGSCOPE_APP_NAME), parent), m_logo(StartupSplash::logo(1))
+{
+    const QFontMetrics metrics(brandFont(24));
+    setFixedSize(textStart + metrics.horizontalAdvance(text()) + 3, logoSize);
+}
+
+void ScopeBrand::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    p.setRenderHints(QPainter::SmoothPixmapTransform | QPainter::TextAntialiasing);
+    p.drawPixmap(QRect(0, 0, logoSize, logoSize), m_logo);
+    p.setFont(brandFont(24));
+    const QRect ink = p.fontMetrics().tightBoundingRect(text());
+    const int baseline = (height() - ink.height()) / 2 - ink.top();
+    drawWordmark(p, QPoint(textStart, baseline), theme::color("#293a46").lightness() > 140);
+}
+
+QPixmap StartupSplash::logo(qreal scale)
+{
+    auto image = canvas(128, 128, scale);
+    QPainter p(&image);
+    p.setRenderHint(QPainter::Antialiasing);
+    // A D-shaped scope bezel with the two traces from the launcher icon.
+    QPainterPath bezel;
+    bezel.moveTo(20, 7);
+    bezel.lineTo(67, 7);
+    bezel.arcTo(10, 7, 114, 114, 90, -180);
+    bezel.lineTo(20, 121);
+    bezel.quadTo(6, 121, 6, 107);
+    bezel.lineTo(6, 21);
+    bezel.quadTo(6, 7, 20, 7);
+    bezel.closeSubpath();
+    QLinearGradient metal(0, 0, 0, 128);
+    metal.setColorAt(0, QColor("#e6f4ff"));
+    metal.setColorAt(.5, QColor("#7495ac"));
+    metal.setColorAt(1, QColor("#c1d9e7"));
+    p.setPen(QPen(QBrush(metal), 6));
+    p.setBrush(QColor("#091722"));
+    p.drawPath(bezel);
+    p.setClipPath(bezel);
+    p.setPen(QPen(QColor(84, 134, 160, 68), 1));
+    for (int i = 16; i < 128; i += 16) {
+        p.drawLine(i, 11, i, 117);
+        p.drawLine(10, i, 120, i);
+    }
+    QPainterPath square;
+    square.moveTo(21, 52);
+    square.lineTo(35, 52);
+    square.lineTo(35, 30);
+    square.lineTo(57, 30);
+    square.lineTo(57, 52);
+    square.lineTo(79, 52);
+    square.lineTo(79, 30);
+    square.lineTo(91, 30);
+    QPainterPath sine;
+    sine.moveTo(21, 81);
+    sine.cubicTo(28, 61, 36, 61, 43, 81);
+    sine.cubicTo(50, 101, 58, 101, 65, 81);
+    sine.cubicTo(72, 61, 80, 61, 87, 81);
+    sine.cubicTo(92, 94, 97, 99, 102, 94);
+    p.setBrush(Qt::NoBrush);
+    auto trace = [&](const QPainterPath &path, QColor color) {
+        QColor glow = color;
+        glow.setAlpha(30);
+        p.setPen(QPen(glow, 11, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawPath(path);
+        p.setPen(QPen(color, 5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawPath(path);
+    };
+    trace(square, QColor("#49dcf5"));
+    trace(sine, QColor("#ffcf4d"));
+    p.end();
+    return image;
+}
+
+QPixmap StartupSplash::artwork(bool english, qreal scale)
+{
+    auto image = canvas(560, 250, scale);
+    QPainter p(&image);
+    p.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing);
+    const QRectF frame(1, 1, 558, 248);
+    QLinearGradient finish(0, 0, 0, 250);
+    finish.setColorAt(0, QColor("#354b5b"));
+    finish.setColorAt(.35, QColor("#203440"));
+    finish.setColorAt(1, QColor("#111e2a"));
+    p.setBrush(finish);
+    p.setPen(QPen(QColor("#70899b"), 1.5));
+    p.drawRoundedRect(frame, 22, 22);
+    p.setPen(Qt::NoPen);
+    p.setBrush(panel::caseGrain());
+    p.drawRoundedRect(frame, 22, 22);
+
+    const QRectF screen(11, 11, 538, 177);
+    QRadialGradient light(105, 78, 410);
+    light.setColorAt(0, QColor("#17384c"));
+    light.setColorAt(1, QColor("#08141e"));
+    p.setPen(QPen(QColor("#506777"), 1));
+    p.setBrush(light);
+    p.drawRoundedRect(screen, 14, 14);
+    p.setPen(QPen(QColor(88, 151, 181, 24), 1));
+    for (int x = 28; x < 549; x += 28)
+        p.drawLine(x, 14, x, 185);
+    for (int y = 28; y < 188; y += 28)
+        p.drawLine(13, y, 547, y);
+    p.drawPixmap(37, 35, logo(scale));
+
+    p.setFont(brandFont(72));
+    drawWordmark(p, QPoint(188, 109), false);
+    auto small = lettering(13, QFont::DemiBold);
+    small.setLetterSpacing(QFont::AbsoluteSpacing, 1.4);
+    p.setFont(small);
+    p.setPen(QColor("#aec8d7"));
+    p.drawText(193, 144, english ? "OSCILLOSCOPE   /   GENERATOR   /   DMM"
+                                 : "OSCILLOSCOOP   /   GENERATOR   /   DMM");
+
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor("#ffcf4d"));
+    p.drawEllipse(QPointF(33, 217), 4, 4);
+    p.setFont(lettering(15, QFont::Medium));
+    p.setPen(QColor("#e2eff5"));
+    p.drawText(QRect(48, 197, 290, 40), Qt::AlignVCenter,
+               english ? QStringLiteral("Loading instruments…") : QStringLiteral("Instrumenten laden…"));
+    p.setPen(QColor("#b2ccda"));
+    p.drawText(QRect(342, 197, 188, 40), Qt::AlignRight | Qt::AlignVCenter,
+               QStringLiteral("v%1   ·   build %2").arg(QLatin1String(DGSCOPE_VERSION)).arg(DGSCOPE_BUILD));
+    p.end();
+    return image;
+}
+
+StartupSplash::StartupSplash(bool english)
+    : QSplashScreen(artwork(english, QApplication::primaryScreen()->devicePixelRatio()))
+{
+    setObjectName("startupSplash");
+    setAttribute(Qt::WA_QuitOnClose, false);
+    setAttribute(Qt::WA_TranslucentBackground);
+}
+
+void StartupSplash::mousePressEvent(QMouseEvent *event)
+{
+    event->accept();
+}

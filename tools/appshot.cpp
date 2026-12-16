@@ -39,6 +39,7 @@
 #include "ui/controldock.h"
 #include "ui/language.h"
 #include "ui/mainwindow.h"
+#include "ui/startupsplash.h"
 #include "ui/measbar.h"
 #include "ui/scopedial.h"
 #include "ui/theme.h"
@@ -191,6 +192,8 @@ int main(int argc, char **argv)
                                           QStringLiteral("px"), QStringLiteral("1050"));
     const QCommandLineOption lineOption(QStringLiteral("video-line"));
     const QCommandLineOption labOption(QStringLiteral("monitors"));
+    const QCommandLineOption splashOption(QStringLiteral("splash"));
+    const QCommandLineOption logoOption(QStringLiteral("splash-logo"));
     const QCommandLineOption analyzerOption(QStringLiteral("logic-analyzer"));
     const QCommandLineOption terminalOption(QStringLiteral("terminal"));
     const QCommandLineOption tilesOption(QStringLiteral("tiles"));
@@ -209,11 +212,18 @@ int main(int argc, char **argv)
     const QCommandLineOption rippleOption({QStringLiteral("ripple")},
         QStringLiteral("Show the ripple overlay: a 100 mV ripple on a 5 V rail with its Vpp badge."));
     parser.addOptions({out, off, themeOption, languageOption, widthOption, heightOption, virtualOption,
-                       logicOption, rippleOption, triggerOption, cardsOption, spectrumOption, videoOption, ntscOption, labOption, lineOption, toolsetOption, decoderOption, terminalOption, analyzerOption, tilesOption});
+                       logicOption, rippleOption, triggerOption, cardsOption, spectrumOption, videoOption, ntscOption, labOption, lineOption, toolsetOption, decoderOption, terminalOption, analyzerOption, splashOption, logoOption, tilesOption});
     parser.process(app);
 
     language::EnglishTranslator english;
     const bool wantEnglish = parser.value(languageOption).toLower() != QLatin1String("nl");
+    const QString file = parser.value(out);
+    QDir().mkpath(QFileInfo(file).absolutePath());
+    if (parser.isSet(splashOption) || parser.isSet(logoOption)) {
+        const auto pixmap = parser.isSet(logoOption) ? StartupSplash::logo(4)
+                                                    : StartupSplash::artwork(wantEnglish, 2);
+        return pixmap.save(file, "PNG") ? 0 : 2;
+    }
     if (wantEnglish)
         app.installTranslator(&english);
 
@@ -487,8 +497,6 @@ int main(int argc, char **argv)
         if (auto *mark = window.findChild<QLabel *>(QStringLiteral("linkMark")))
             mark->setText(QStringLiteral("DEMO"));
     }
-    const QString file = parser.value(out);
-    QDir().mkpath(QFileInfo(file).absolutePath());
     QRect capture = window.rect();
     if (parser.isSet(cardsOption)) {
         auto *time = window.findChild<HorizBar *>();

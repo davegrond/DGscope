@@ -45,6 +45,7 @@
 #include "ui/feedbackdialog.h"
 #include "ui/language.h"
 #include "ui/mainwindow.h"
+#include "ui/startupsplash.h"
 #include "ui/measbar.h"
 #include "ui/overview.h"
 #include "ui/serverdialog.h"
@@ -136,6 +137,24 @@ void checkSharedThemes()
     std::puts("PASS: shared Android and desktop palettes");
 }
 
+void checkStartupSplash()
+{
+    const auto nl = StartupSplash::artwork(false, 2);
+    const auto en = StartupSplash::artwork(true, 2);
+    require(nl.size() == QSize(1120, 500) && nl.devicePixelRatio() == 2,
+            "splash keeps logical dimensions at high DPI");
+    require(nl.toImage() != en.toImage(), "startup status follows the selected language");
+    StartupSplash splash(false);
+    splash.show();
+    QApplication::processEvents();
+    require(splash.isVisible() && !splash.testAttribute(Qt::WA_QuitOnClose), "early startup feedback");
+    QWidget window;
+    window.show();
+    splash.finish(&window);
+    require(window.isVisible() && !splash.isVisible(), "splash hands over to the first window");
+    std::puts("PASS: localized startup splash and window handoff");
+}
+
 void checkVersionIdentity()
 {
     const QString version = QStringLiteral(DGSCOPE_VERSION);
@@ -147,6 +166,19 @@ void checkVersionIdentity()
     MainWindow window(QString(), false, nullptr, false);
     require(window.windowTitle().contains(QStringLiteral("DGscope %1").arg(version)),
             "the window title shows the version");
+    auto *brand = window.findChild<QLabel *>(QStringLiteral("scopeBrand"));
+    auto *chip = window.findChild<QWidget *>(QStringLiteral("stateChip"));
+    auto *audio = window.findChild<QWidget *>(QStringLiteral("audioButton"));
+    require(brand && chip && audio && brand->text() == QStringLiteral("DGscope"),
+            "toolbar contains the wordmark, trigger state and speaker");
+    auto *toolbar = brand->parentWidget()->layout();
+    require(toolbar && toolbar->count() > 0, "toolbar has a control group");
+    auto *row = toolbar->itemAt(0)->layout();
+    require(row && row->indexOf(brand) == 0 && row->indexOf(chip) == 1 && row->indexOf(audio) > 1,
+            "branding precedes the trigger and audio controls");
+    auto *next = row->itemAt(row->indexOf(audio) + 1);
+    require(!next || !next->widget() || next->widget()->objectName() != QStringLiteral("toolbarSeparator"),
+            "no trailing separator after the speaker");
     auto *status = window.findChild<QLabel *>(QStringLiteral("appVersionLabel"));
     require(status && status->text() == QStringLiteral("DGscope %1 (%2)").arg(version, build),
             "the status bar shows the version and build");
@@ -4435,6 +4467,7 @@ int main(int argc, char **argv)
     app.setFont(theme::sansFont());
     app.setStyleSheet(theme::stylesheet());
 
+    checkStartupSplash();
     checkVersionIdentity();
     checkSharedThemes();
     checkWaterfall();

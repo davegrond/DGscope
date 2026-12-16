@@ -33,6 +33,8 @@
 #endif
 
 #include "ui/mainwindow.h"
+#include "ui/startupsplash.h"
+#include <memory>
 #include "ui/theme.h"
 
 // Static Qt: pull the Windows platform plugin in. It is linked first in the
@@ -193,7 +195,7 @@ LONG WINAPI writeCrashDump(EXCEPTION_POINTERS *info)
 #endif
 
 int runWindows(QApplication &app, QString autoPort, bool verbose, bool connectOnStartup,
-               ButtonFeedback &buttonFeedback)
+               ButtonFeedback &buttonFeedback, std::unique_ptr<StartupSplash> splash)
 {
     language::EnglishTranslator english;
     if (language::savedEnglish())
@@ -216,6 +218,10 @@ int runWindows(QApplication &app, QString autoPort, bool verbose, bool connectOn
             });
             QObject::connect(&win, &MainWindow::closeAccepted, &app, [&app] { app.exit(0); });
             win.show();
+            if (splash) {
+                splash->finish(&win);
+                splash.reset();
+            }
             result = app.exec();
         }
         if (reopen) {
@@ -254,6 +260,10 @@ int main(int argc, char **argv)
                                             .arg(QLatin1String(DGSCOPE_VERSION))
                                             .arg(DGSCOPE_BUILD));
     QApplication::setOrganizationName(QStringLiteral("zoyi"));
+    // Paint before font discovery, theme loading, panel construction and USB enumeration.
+    auto splash = std::make_unique<StartupSplash>(language::savedEnglish());
+    splash->show();
+    app.processEvents(QEventLoop::ExcludeUserInputEvents);
     // Fusion renders every QSS rule; the native Windows and macOS styles fight them.
     QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
     QApplication::setFont(theme::sansFont());
@@ -273,5 +283,5 @@ int main(int argc, char **argv)
             autoPort = arg;
     }
 
-    return runWindows(app, autoPort, verbose, true, buttonFeedback);
+    return runWindows(app, autoPort, verbose, true, buttonFeedback, std::move(splash));
 }

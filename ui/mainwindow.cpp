@@ -2,6 +2,7 @@
 #include "mainwindow.h"
 #include "settle.h"
 #include "theme.h"
+#include "startupsplash.h"
 #include "videopanel.h"
 #include "toolset.h"
 #include "logicanalyzer.h"
@@ -550,7 +551,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_chip->setObjectName(QStringLiteral("stateChip"));
     m_chip->setAlignment(Qt::AlignCenter);
     setChipState(QStringLiteral("stop"), tr("OFFLINE"));
-    auto *brand = new QLabel(QLatin1String(DGSCOPE_APP_NAME), topbar);
+    auto *brand = new ScopeBrand(topbar);
     brand->setObjectName(QStringLiteral("scopeBrand"));
     brand->installEventFilter(this);
     tlay->addWidget(brand);
@@ -628,7 +629,6 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         audioToggle->setChecked(false);
         audioToggle->setIcon(audioIcon(false));
     });
-    addToolbarSeparator(tlay);
 
     auto *stableTrigger = new panel::Key(tr("S-Trigger"), this);
     stableTrigger->setObjectName(QStringLiteral("stableTriggerButton"));
