@@ -2512,6 +2512,12 @@ void checkVirtualMeterModes()
         ? multimeterPanel->findChild<QLabel *>(QStringLiteral("dmmReadout")) : nullptr;
     require(view && generator && multimeter && multimeterPanel && generatorPanel && readout,
             "the window has both instrument pages");
+    const auto lit = [](QPushButton *key) {
+        auto *led = key->findChild<QWidget *>("functionLed");
+        require(led && !led->isHidden(), "instrument key has a visible lamp");
+        return led->property("lit").toBool();
+    };
+    require(!lit(generator) && !lit(multimeter), "both instrument lamps start off");
     window.startVirtualMeter();
     QElapsedTimer clock;
     clock.start();
@@ -2526,17 +2532,20 @@ void checkVirtualMeterModes()
         QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
     require(multimeterPanel->isEnabled() && readout->text() != QStringLiteral("-----"),
             "the virtual meter opens a live multimeter page");
+    require(lit(multimeter) && !lit(generator), "only the meter lamp lights in DMM mode");
     generator->click();
     clock.restart();
     while (!generatorPanel->isEnabled() && clock.elapsed() < 6000)
         QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
     require(generatorPanel->isEnabled(), "the virtual meter opens the generator page");
+    require(lit(generator) && !lit(multimeter), "only the generator lamp lights in GEN mode");
     generator->click();
     clock.restart();
     while ((generatorPanel->isEnabled() || !view->hasFrame()) && clock.elapsed() < 6000)
         QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
     require(!generatorPanel->isEnabled() && view->hasFrame(),
             "the virtual meter returns to the scope page");
+    require(!lit(generator) && !lit(multimeter), "both instrument lamps go out in scope mode");
     QMetaObject::invokeMethod(&window, "toggleConnect");
     std::puts("PASS: virtual meter serves DMM and GEN without hardware");
 }

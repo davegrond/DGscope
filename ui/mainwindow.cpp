@@ -637,7 +637,6 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     setScopeIconButton(stableTrigger, tr("Stabiele trigger"),
         scopeIcon({{{1,10},{5,10},{5,5},{9,5}}, {{9,10},{11,12},{15,7}}}),
         tr("Vang een korte onderbreking in het spoor op en zoek in Auto bij een gemiste trigger naar de ingestelde flank."));
-    InstrumentLed::onButton(stableTrigger);
     m_shotAct = new QAction(tr("Schermopname meter"), this);
     m_shotAct->setToolTip(tr("Schermopname van het scherm op de meter (Ctrl+P)"));
     connect(m_shotAct, &QAction::triggered, this, [this] {
@@ -1004,6 +1003,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     mathButton->setToolTip(tr("MATH en metingen") + QLatin1Char('\n')
                            + tr("Kies CH1 + CH2 of CH1 − CH2 en welke waarden de meter toont."));
     summary->addWidget(mathButton);
+    auto *mathLed = InstrumentLed::onButton(mathButton, InstrumentLed::Accent::Active, false);
     // Ripple and the decoder are analysis switches like MATH: text buttons
     // in the measurement row, next to the values they change.
     m_ripple = new QPushButton(tr("RIMPEL"), bottom);
@@ -1104,6 +1104,12 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     summary->addWidget(videoButton);
     m_video = new VideoPanel(m_scopeStack);
     m_scopeStack->addWidget(m_video);
+    for (auto *key : {m_ripple, m_decoderButton, m_logicLevels, m_xyButton, m_eyeButton, m_bodeButton})
+        InstrumentLed::onButton(key);
+    auto *videoLed = InstrumentLed::onButton(videoButton, InstrumentLed::Accent::Active, false);
+    connect(m_scopeStack, &QStackedWidget::currentChanged, videoLed, [this, videoLed] {
+        videoLed->setLit(m_scopeStack->currentWidget() == m_video);
+    });
     connect(videoButton, &QPushButton::clicked, this, [this] {
         m_scopeStack->setCurrentWidget(m_video);
         if (m_virtual && (m_virtualSource[0].video() || m_virtualSource[1].video())) {
@@ -1777,7 +1783,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     });
     m_view->setMaskTolerance(maskTol->value() / 1000.0);
     comparisonLayout->addLayout(refRow);
-    connect(math, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, mathButton](int mode) {
+    connect(math, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, mathButton, mathLed](int mode) {
+        mathLed->setLit(mode != 0);
         m_view->setMathMode(mode);
         QSettings().setValue(QStringLiteral("trace/math"), mode);
         mathButton->setText(mode == 0 ? QStringLiteral("MATH")

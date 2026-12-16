@@ -42,27 +42,54 @@ public:
         update();
     }
 
-    static void paintLamp(QPainter &p, QPointF center, QColor accent, qreal radius)
+    static void paintLamp(QPainter &p, QPointF center, QColor accent, qreal radius, bool lit)
     {
         p.save();
         p.setRenderHint(QPainter::Antialiasing);
-        const qreal spread = radius * 2.8;
-        QRadialGradient halo(center, spread);
-        QColor glow = accent;
-        glow.setAlpha(145);
-        halo.setColorAt(0, glow);
-        glow.setAlpha(0);
-        halo.setColorAt(1, glow);
+        p.translate(center);
+        p.scale(radius, radius);
         p.setPen(Qt::NoPen);
-        p.setBrush(halo);
-        p.drawEllipse(center, spread, spread);
-        QRadialGradient lens(center, radius, center - QPointF(0.45, 0.65));
-        lens.setColorAt(0, Qt::white);
-        lens.setColorAt(0.55, accent.lighter(138));
-        lens.setColorAt(1, accent);
-        p.setPen(QPen(QColor(0, 0, 0, 170), 0.65));
-        p.setBrush(lens);
-        p.drawEllipse(center, radius, radius);
+        const auto disc = [&p](const QBrush &brush, qreal r) {
+            p.setBrush(brush);
+            p.drawEllipse(QPointF(), r, r);
+        };
+
+        // The socket catches light on its lower lip, opposite the lens highlight.
+        QLinearGradient socket(-0.45, -1.2, 0.45, 1.2);
+        socket.setColorAt(0, QColor("#04090d"));
+        socket.setColorAt(0.55, QColor("#17232c"));
+        socket.setColorAt(1, QColor("#acbdc6"));
+        disc(socket, 1.24);
+        disc(QColor("#060c12"), 1.06);
+
+        // A darkened theme can change the ink used for labels. Preserve its
+        // hue but keep the emitter luminous even on a white panel.
+        accent = accent.toHsv();
+        accent.setHsv(accent.hsvHue(), accent.hsvSaturation(), 255);
+        if (lit) {
+            QRadialGradient halo(QPointF(), 2.7);
+            QColor glow = accent;
+            glow.setAlpha(145);
+            halo.setColorAt(0, glow);
+            glow.setAlpha(0);
+            halo.setColorAt(1, glow);
+            disc(halo, 2.7);
+        }
+
+        QRadialGradient lens(QPointF(), 1.0, QPointF(-0.12, -0.10));
+        if (lit) {
+            lens.setColorAt(0, QColor("#fffef6"));
+            lens.setColorAt(0.35, accent.lighter(145));
+            lens.setColorAt(0.74, accent);
+            lens.setColorAt(1, accent.darker(175));
+        } else {
+            lens.setColorAt(0, QColor("#303a43"));
+            lens.setColorAt(0.68, QColor("#182028"));
+            lens.setColorAt(1, QColor("#080d11"));
+        }
+        disc(lens, 0.94);
+        p.setBrush(QColor(246, 254, 255, lit ? 230 : 162));
+        p.drawEllipse(QPointF(-0.28, -0.44), 0.34, 0.18);
         p.restore();
     }
 
@@ -72,7 +99,9 @@ protected:
         if (watched == m_button) {
             if (event->type() == QEvent::Resize || event->type() == QEvent::Show)
                 moveToCorner();
-            if (event->type() == QEvent::EnabledChange || event->type() == QEvent::Show)
+            // Some dialogs clear a check with signals blocked when closing.
+            if (event->type() == QEvent::EnabledChange || event->type() == QEvent::Show
+                || event->type() == QEvent::Paint)
                 syncButton();
         }
         return QWidget::eventFilter(watched, event);
@@ -80,29 +109,21 @@ protected:
 
     void paintEvent(QPaintEvent *) override
     {
-        if (!m_lit && m_button && m_button->property("panelKey").toBool())
-            return;
         QPainter painter(this);
-        painter.setRenderHint(QPainter::Antialiasing);
-        const QPointF center = QRectF(rect()).center();
-        const QColor accent = theme::color(m_accent == Accent::Running ? "#4ade80"
-                                          : m_accent == Accent::Autoscale ? "#ff7581" : "#56cceb");
-        if (m_lit) {
-            paintLamp(painter, center, accent, width() > 10 ? 3.2 : 2.4);
-            return;
-        }
-        painter.setPen(QPen(theme::color("#060d1b"), 1.0));
-        painter.setBrush(theme::color("#475569"));
-        painter.drawEllipse(center, 2.4, 2.4);
+        const QColor accent(m_accent == Accent::Running ? "#4ade80"
+                            : m_accent == Accent::Autoscale ? "#ff5868" : "#47d5ff");
+        const qreal radius = width() > 10 ? 4.0 : width() > 8 ? 2.65 : 2.0;
+        paintLamp(painter, QRectF(rect()).center(), accent, radius, m_lit);
     }
 
 private:
     void moveToCorner()
     {
         const bool panel = m_button->property("panelKey").toBool();
-        const int size = panel ? 18 : 10;
+        const bool strip = m_button->property("cls").toString() == QLatin1String("measMath");
+        const int size = panel ? 22 : strip ? 8 : 10;
         setFixedSize(size, size);
-        move(panel ? 1 : m_button->width() - size - 1, 1);
+        move(panel ? 1 : m_button->width() - size - 1, strip ? 0 : 1);
     }
     void syncButton()
     {
