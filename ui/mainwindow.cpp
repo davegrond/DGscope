@@ -4,6 +4,7 @@
 #include "theme.h"
 #include "videopanel.h"
 #include "toolset.h"
+#include "logicanalyzer.h"
 #include "paneldetail.h"
 
 #include "core/framepump.h"
@@ -1572,11 +1573,32 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         return key;
     };
     analysisKey(m_decoderButton, scopeIcon({{{1,12},{3,12},{3,4},{6,4},{6,12},{9,12},{9,4},{12,4},{12,12},{15,12}}}));
-    m_serverKey = analysisKey(serverSettings, m_serverToggle->icon());
-    m_serverKey->setObjectName(QStringLiteral("panelServer"));
-    panelKey(m_serverKey, tr("MCP-server"));
-    m_serverKey->setChecked(m_serverToggle->isChecked());
-    connect(m_serverKey, &QPushButton::clicked, this, [this] { updateServerToggle(); });
+    auto *logicKey = new ToolbarButton(scopeIcon({
+        {{1,4},{4,4},{4,1},{9,1},{9,4},{15,4}},
+        {{1,9},{7,9},{7,6},{12,6},{12,9},{15,9}},
+        {{1,14},{3,14},{3,11},{6,11},{6,14},{15,14}}}), QString(), instruments);
+    logicKey->setObjectName("panelLogicAnalyzer");
+    logicKey->setAccessibleName(QStringLiteral("Logic Analyzer"));
+    logicKey->setToolTip(tr("Logic Analyzer · 8 digitale USB-ingangen via sigrok"));
+    panelKey(logicKey, QStringLiteral("Logic Analyzer"));
+    logicKey->setCheckable(true);
+    InstrumentLed::onButton(logicKey);
+    analysisRow->addWidget(logicKey, 1);
+    connect(logicKey, &QPushButton::clicked, this, [this, logicKey](bool on) {
+        if (!m_logicAnalyzer) {
+            m_logicAnalyzer = new LogicAnalyzer(this);
+            connect(m_logicAnalyzer, &QDialog::finished, logicKey, [logicKey] {
+                logicKey->setChecked(false);
+            });
+        }
+        if (on) {
+            m_logicAnalyzer->show();
+            m_logicAnalyzer->raise();
+            m_logicAnalyzer->activateWindow();
+        } else {
+            m_logicAnalyzer->close();
+        }
+    });
     m_simulatorKey = analysisKey(m_virtualButton, m_virtualButton->icon());
     m_simulatorKey->setObjectName(QStringLiteral("panelSimulator"));
     panelKey(m_simulatorKey, QStringLiteral("Simulator"));
@@ -4814,8 +4836,6 @@ void MainWindow::updateServerToggle()
     const bool running = m_server && m_server->isListening();
     const QSignalBlocker block(m_serverToggle);
     m_serverToggle->setChecked(running);
-    if (m_serverKey)
-        m_serverKey->setChecked(running);
     m_serverToggle->setToolTip(
         tr("MCP-server") + QLatin1Char('\n')
         + (running ? tr("Aan: %1").arg(serverPageUrl() + QStringLiteral("mcp"))

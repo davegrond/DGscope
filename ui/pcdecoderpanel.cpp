@@ -236,7 +236,7 @@ QString pointsText(int n)
 }
 } // namespace
 
-PcDecoderPanel::PcDecoderPanel(QWidget *parent) : QWidget(parent)
+PcDecoderPanel::PcDecoderPanel(QWidget *parent, bool digital) : QWidget(parent), m_digital(digital)
 {
     static_assert(ProtoCount == sizeof kDefaults / sizeof kDefaults[0], "kDefaults follows Proto");
     static_assert(ProtoCount == sizeof kProtoNames / sizeof kProtoNames[0], "kProtoNames follows Proto");
@@ -268,7 +268,13 @@ PcDecoderPanel::PcDecoderPanel(QWidget *parent) : QWidget(parent)
         row.source = new QComboBox;
         const QString n1 = QStringLiteral("CH%1").arg(0 + 1);
         const QString n2 = QStringLiteral("CH%1").arg(1 + 1);
-        row.source->addItems({n1, n2, QStringLiteral("%1 - %2").arg(n1, n2)});
+        if (digital) {
+            row.source->setObjectName(QStringLiteral("logicInput%1").arg(&row - m_lines));
+            for (int i = 0; i < 8; ++i)
+                row.source->addItem(QStringLiteral("D%1").arg(i));
+        } else {
+            row.source->addItems({n1, n2, QStringLiteral("%1 - %2").arg(n1, n2)});
+        }
         row.autoThr = new QCheckBox(tr("Auto"));
         row.autoThr->setToolTip(tr("Drempel halverwege het lage en hoge niveau van de opname"));
         row.thr = new QDoubleSpinBox;
@@ -282,6 +288,11 @@ PcDecoderPanel::PcDecoderPanel(QWidget *parent) : QWidget(parent)
         h->addWidget(row.autoThr);
         h->addWidget(row.thr, 1);
         h->addWidget(row.invert);
+        if (digital) {
+            row.autoThr->hide();
+            row.thr->hide();
+            h->addStretch();
+        }
         row.name = new QLabel;
         top->addRow(row.name, w);
         connect(row.autoThr, &QCheckBox::toggled, row.thr, [t = row.thr](bool on) { t->setEnabled(!on); });
@@ -298,7 +309,8 @@ PcDecoderPanel::PcDecoderPanel(QWidget *parent) : QWidget(parent)
     m_depth->setToolTip(tr("Opnamediepte per kanaal. Met één kanaal 64K tot 512K punten, met twee kanalen elk 32K tot 256K."));
     for (int n : {32768, 65536, 131072, 262144, 524288})
         m_depth->addItem(pointsText(n), n);
-    capture->addWidget(new QLabel(tr("Diepte")));
+    if (!digital)
+        capture->addWidget(new QLabel(tr("Diepte")));
     capture->addWidget(m_depth);
     m_auto = new QCheckBox(tr("Elke opname"));
     m_auto->setObjectName("pcAuto");
@@ -311,11 +323,18 @@ PcDecoderPanel::PcDecoderPanel(QWidget *parent) : QWidget(parent)
     scan->setObjectName("pcThresholdCheck");
     scan->setToolTip(tr("Vergelijk dezelfde opname bij vijf spanningsdrempels per lijn"));
     capture->addWidget(scan);
+    if (digital) {
+        scan->hide();
+        m_depth->hide();
+        m_auto->setToolTip(tr("Decodeer elke digitale opname automatisch"));
+    }
     connect(scan, &QPushButton::clicked, this, [this] { decodeNow(true); });
     capture->addWidget(m_decode);
 
 
     m_status = new QLabel(tr("Druk op STOP of EENMALIG om de volledige opname te decoderen."));
+    if (digital)
+        m_status->setText(tr("Maak eerst een digitale opname."));
     m_status->setObjectName("pcStatus");
     m_status->setWordWrap(true);
     right->addWidget(m_status);
@@ -394,7 +413,7 @@ PcDecoderPanel::PcDecoderPanel(QWidget *parent) : QWidget(parent)
     auto *settings = new QVBoxLayout;
     settings->addWidget(scroll, 1);
     settings->addLayout(capture);
-    scroll->setFixedWidth(524);
+    scroll->setFixedWidth(digital ? 405 : 524);
     outer->addLayout(settings);
     outer->addLayout(right, 1);
 
@@ -698,7 +717,9 @@ void PcDecoderPanel::protocolChanged()
         if (!on)
             continue;
         row.name->setText(QString::fromLatin1(d.line[i].name));
-        row.source->setCurrentIndex(d.line[i].source);
+        if (m_digital && d.line[i].source == SDiff)
+            row.name->setText(QStringLiteral("RX"));
+        row.source->setCurrentIndex(m_digital ? i : d.line[i].source);
         row.autoThr->setChecked(d.line[i].autoThr);
         row.thr->setValue(d.line[i].thr);
         row.thr->setEnabled(!d.line[i].autoThr);
@@ -781,6 +802,21 @@ void PcDecoderPanel::openTerminal()
     refreshTerminal();
     m_terminal->raise();
     m_terminal->activateWindow();
+}
+
+void PcDecoderPanel::setDigitalCapture(const logic::Capture &capture)
+{
+    if (!m_digital)
+        return;
+    m_optionTimer->stop();
+    m_logic = capture;
+    m_haveRec = capture.valid();
+    clearResult();
+    if (m_haveRec && m_auto->isChecked() && isVisible())
+        decodeNow();
+    else
+        updateStatus(m_haveRec ? tr("Nieuwe opname beschikbaar. Druk op Decoderen.")
+                               : tr("Maak eerst een digitale opname."));
 }
 
 void PcDecoderPanel::setRecord(const WaveFrame &rec)
@@ -869,6 +905,12 @@ void PcDecoderPanel::updateDepth()
 
 bool PcDecoderPanel::usableRecord(QString *why) const
 {
+    if (m_digital) {
+        if (m_logic.valid())
+            return true;
+        *why = tr("Maak eerst een digitale opname.");
+        return false;
+    }
     if (!m_haveRec) {
         *why = tr("Druk op STOP of EENMALIG om de volledige opname te decoderen.");
         return false;
@@ -949,6 +991,18 @@ void PcDecoderPanel::decodeNow(bool sensitivity)
     int64_t samples = 0;
     for (int i = 0; i < d.lines; ++i) {
         const LineRow &row = m_lines[i];
+        if (m_digital) {
+            const int channel = row.source->currentIndex();
+            if (i && channel == m_lines[0].source->currentIndex()) {
+                why = tr("Kies twee verschillende digitale ingangen.");
+                fail();
+                return;
+            }
+            lines[i] = m_logic.line(channel, row.invert->isChecked());
+            samples = lines[i].samples;
+            thrText << row.name->text() + " " + row.source->currentText();
+            continue;
+        }
         auto &v = volts[i];
         if (!sourceVolts(row.source->currentIndex(), v, &why)) {
             fail();
@@ -975,7 +1029,7 @@ void PcDecoderPanel::decodeNow(bool sensitivity)
             thrText << tr("(%1 heeft minder dan 0,1 V signaalzwaai)").arg(row.name->text());
     }
     const int ch0 = m_lines[0].source->currentIndex() == SCh2 ? 1 : 0;
-    const double dt = m_rec.ch[ch0].xinc;
+    const double dt = m_digital ? 1.0 / m_logic.rate : m_rec.ch[ch0].xinc;
     auto decode = [&]() -> std::shared_ptr<dec::Result> {
         auto r = std::make_shared<dec::Result>();
         switch (p) {
@@ -1066,7 +1120,7 @@ void PcDecoderPanel::decodeNow(bool sensitivity)
         default:
             return {};
         }
-        r->t0 = m_rec.ch[ch0].xorig;
+        r->t0 = m_digital ? m_logic.time(0) : m_rec.ch[ch0].xorig;
         return r;
     };
     const auto r = decode();
@@ -1074,7 +1128,7 @@ void PcDecoderPanel::decodeNow(bool sensitivity)
         fail();
         return;
     }
-    if (sensitivity) {
+    if (sensitivity && !m_digital) {
         QDialog dialog(this);
         dialog.setWindowTitle(tr("Drempelgevoeligheid · %1").arg(m_proto->currentText()));
         auto *layout = new QVBoxLayout(&dialog);
@@ -1131,7 +1185,7 @@ void PcDecoderPanel::decodeNow(bool sensitivity)
     }
     m_result = r;
     // The strip takes the colour of the first line's input (CH1 for CH1 - CH2).
-    m_resultCh = ch0;
+    m_resultCh = m_digital ? m_lines[0].source->currentIndex() : ch0;
     m_model->setResult(r);
     m_export->setEnabled(!r->events.empty());
     int errors = 0;

@@ -191,6 +191,7 @@ int main(int argc, char **argv)
                                           QStringLiteral("px"), QStringLiteral("1050"));
     const QCommandLineOption lineOption(QStringLiteral("video-line"));
     const QCommandLineOption labOption(QStringLiteral("monitors"));
+    const QCommandLineOption analyzerOption(QStringLiteral("logic-analyzer"));
     const QCommandLineOption terminalOption(QStringLiteral("terminal"));
     const QCommandLineOption tilesOption(QStringLiteral("tiles"));
     const QCommandLineOption decoderOption(QStringLiteral("decoder"));
@@ -208,7 +209,7 @@ int main(int argc, char **argv)
     const QCommandLineOption rippleOption({QStringLiteral("ripple")},
         QStringLiteral("Show the ripple overlay: a 100 mV ripple on a 5 V rail with its Vpp badge."));
     parser.addOptions({out, off, themeOption, languageOption, widthOption, heightOption, virtualOption,
-                       logicOption, rippleOption, triggerOption, cardsOption, spectrumOption, videoOption, ntscOption, labOption, lineOption, toolsetOption, decoderOption, terminalOption, tilesOption});
+                       logicOption, rippleOption, triggerOption, cardsOption, spectrumOption, videoOption, ntscOption, labOption, lineOption, toolsetOption, decoderOption, terminalOption, analyzerOption, tilesOption});
     parser.process(app);
 
     language::EnglishTranslator english;
@@ -500,6 +501,26 @@ int main(int argc, char **argv)
         capture = bounds(time).united(bounds(trigger)).adjusted(-6, -4, 6, 4);
     }
     QImage image = window.grab(capture).toImage();
+    if (parser.isSet(analyzerOption)) {
+        auto *key = window.findChild<QPushButton *>("panelLogicAnalyzer");
+        if (!key)
+            return 4;
+        key->click();
+        auto *dialog = window.findChild<QDialog *>("logicAnalyzer");
+        if (!dialog)
+            return 4;
+        auto *demo = dialog->findChild<QPushButton *>("logicDemo");
+        auto *table = dialog->findChild<QTableView *>("pcEvents");
+        if (!demo || !table)
+            return 4;
+        demo->click();
+        QApplication::processEvents();
+        if (table->model()->rowCount() < 3)
+            return 4;
+        table->selectRow(2);
+        QApplication::processEvents();
+        image = dialog->grab().toImage();
+    }
     if (parser.isSet(terminalOption)) {
         auto *pc = window.findChild<PcDecoderPanel *>();
         pc->simulated = true;

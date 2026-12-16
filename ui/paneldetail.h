@@ -167,6 +167,10 @@ protected:
             label.setWeight(panelKey ? QFont::Bold : QFont::DemiBold);
             if (panelKey)
                 label.setLetterSpacing(QFont::AbsoluteSpacing, 0.35);
+            if (objectName() == QLatin1String("panelLogicAnalyzer")) {
+                while (label.pixelSize() > 8 && QFontMetrics(label).horizontalAdvance(text()) > width() - 8)
+                    label.setPixelSize(label.pixelSize() - 1);
+            }
             p.setFont(label);
             p.setPen(ink);
             const qreal offset = stacked ? (compact ? 9 : 12) : 0;

@@ -18,7 +18,7 @@ Use the flag in the desktop toolbar to switch between **English and Dutch**. The
 
 Keep the meter connected to your PC and use your phone as a portrait front panel at the bench. Download the Android panel APK from the [DGscope releases](https://github.com/davegrond/DGscope/releases) and connect both devices to the same trusted network.
 
-1. Open **MCP Server** on the desktop. The server is off by default.
+1. Open **Server settings** beside the MCP switch on the top toolbar. The server is off by default.
 2. Start the server and enable **Ook op het netwerk** (LAN access).
 3. Scan the QR code in the server dialog with the Android app. It saves the address and port for the next session. You can also enter them manually.
 
@@ -193,6 +193,18 @@ The PC tab supports UART, RS-232, RS-485, I²C, SPI, CAN and CAN FD, LIN, DMX512
 
 ![PC decoder with a selected byte in a simulated UART capture](docs/beta/decoder-pc.png)
 
+### Logic Analyzer
+
+Open **Logic Analyzer** between Decoder and Simulator to inspect eight digital inputs (D0–D7) with the existing PC protocol decoders. Select a decoded byte to zoom in on its waveform and use cursors A and B to measure timing. The USB analyzer connects directly to the PC and uses its own clock, independent of CH1 and CH2.
+
+**Hardware target** — [Ulegqin 8-channel USB Logic Analyzer, 24 MHz](https://www.amazon.nl/dp/B0GY87RSCN). DGscope requires a device recognized by sigrok’s `fx2lafw` driver. The sigrok demo driver has been tested up to 24 MS/s. Compatibility with this specific Ulegqin model still needs a physical test.
+
+![DGscope Logic Analyzer showing D0–D7 and a selected UART byte on D0 in demo mode](docs/beta/logic-analyzer.png)
+
+1. For a physical capture use an eight-channel FX2 analyzer supported by [sigrok](https://sigrok.org/wiki/Fx2lafw). Install [sigrok-cli](https://sigrok.org/wiki/Downloads) with the matching firmware files. On Windows check the analyzer's USB driver in PulseView. Close PulseView before acquiring in DGscope. Select **sigrok-cli…** if the executable is outside the standard directories and PATH.
+2. Connect one analyzer, select **Find USB**, then choose the sample rate and depth. **Capture** reads one block. The software trigger accepts a block containing the selected edge and sets time zero at its first occurrence. A miss or short transfer leaves the previous capture on screen.
+3. **Demo** works offline. Try UART on D0 at 115200 baud, 8N1, or SPI mode 0 with D1 as CLK and D2 as DATA. Assign digital inputs in the PC decoder and select an event to zoom. Use the wheel to zoom, drag to pan, and left/right click to set A/B. **Samples CSV** exports all eight inputs and timestamps. The decoder has its own event export.
+
 ### Terminal
 
 Open **Decoder → Terminal** and select CH1 or CH2 as the UART RX probe. Use **STOP** or **Single** to capture the signal. Choose or enter the baud rate, then switch between ASCII and hexadecimal or invert the signal. The terminal decodes 8N1 with an automatic voltage threshold. Use at least four raw samples per bit and preferably ten or more.
@@ -257,7 +269,7 @@ DGscope checks once a day for a newer release and shows a notice in the status b
 
 The same server that connects the [Android client](#android-client) also serves local AI clients over MCP. DGscope keeps the USB connection to the meter and shares the frames it already retrieves with both types of client.
 
-Open **MCP Server** on the desktop panel to configure the server and display the QR code. The server is off by default.
+Open **Server settings** beside the MCP switch on the top toolbar to configure the server and display the QR code. The server is off by default.
 
 ### Connect an MCP client
 

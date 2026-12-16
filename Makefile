@@ -182,6 +182,8 @@ app-shot: $(APPSHOT_TARGET)
 	./$(APPSHOT_TARGET) --out docs/beta/nl/toolset-wheatstone.png --lang nl --theme night --toolset 20
 	./$(APPSHOT_TARGET) --out docs/beta/decoder-pc.png --lang en --theme night --decoder
 	./$(APPSHOT_TARGET) --out docs/beta/nl/decoder-pc.png --lang nl --theme night --decoder
+	./$(APPSHOT_TARGET) --out docs/beta/logic-analyzer.png --lang en --theme night --logic-analyzer
+	./$(APPSHOT_TARGET) --out docs/beta/nl/logic-analyzer.png --lang nl --theme night --logic-analyzer
 	./$(APPSHOT_TARGET) --out docs/beta/terminal.png --lang en --theme night --decoder --terminal
 	./$(APPSHOT_TARGET) --out docs/beta/nl/terminal.png --lang nl --theme night --decoder --terminal
 

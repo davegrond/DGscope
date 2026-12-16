@@ -5,6 +5,7 @@
 
 #include "core/devicestate.h"
 #include "core/framepump.h"
+#include "core/logiccapture.h"
 
 class QCheckBox;
 class QComboBox;
@@ -41,7 +42,8 @@ class DecodeModel;
 class PcDecoderPanel : public QWidget {
     Q_OBJECT
 public:
-    explicit PcDecoderPanel(QWidget *parent = nullptr);
+    explicit PcDecoderPanel(QWidget *parent = nullptr, bool digital = false);
+    void setDigitalCapture(const logic::Capture &capture);
     ~PcDecoderPanel() override;
 
     void setRecord(const WaveFrame &rec); // FramePump::record
@@ -60,6 +62,8 @@ protected:
     void hideEvent(QHideEvent *event) override;
 
 private:
+    const bool m_digital;
+    logic::Capture m_logic;
     class Terminal *m_terminal = nullptr;
     void refreshTerminal();
     enum Proto {

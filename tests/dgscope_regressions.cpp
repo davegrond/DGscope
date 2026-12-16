@@ -2,6 +2,7 @@
 #include "ui/toolset.h"
 #include "ui/dmmpanel.h"
 #include "core/thresholdcheck.h"
+#include "core/decode_i2c.h"
 #include <QTableWidget>
 #include "tests/uartcapture.h"
 #include <QTableView>
@@ -3309,6 +3310,73 @@ void checkPhoneApi()
     std::puts("PASS: phone API pairs, serves the page and streams frames over WebSocket");
 }
 
+void checkLogicAnalyzer()
+{
+    logic::Capture record{QByteArray::fromHex("000180ff00"), 1000000, 2, "TEST"};
+    require(record.valid() && record.firstEdge(7, true) == 2 && record.firstEdge(7, false) == 4,
+            "D7 rising and falling software triggers");
+    require(record.firstEdge(3, true) == 3 && record.time(2) == 0 && record.time(1) < 0,
+            "channel order and trigger-relative timing");
+    const auto high = record.line(7, false);
+    require(!high.initial && high.edges.size() == 2 && high.levelAt(3) && !high.levelAt(4)
+                && record.line(7, true).initial, "digital line polarity and edges");
+    MainWindow window(QString(), false, nullptr, false);
+    auto *key = window.findChild<QPushButton *>("panelLogicAnalyzer");
+    require(key && key->isEnabled(), "logic analyzer independent of the scope connection");
+    key->click();
+    auto *dialog = window.findChild<QDialog *>("logicAnalyzer");
+    require(dialog && dialog->isVisible() && key->isChecked(), "logic analyzer opens");
+    auto *source = dialog->findChild<QComboBox *>("logicChannel");
+    auto *trigger = dialog->findChild<QComboBox *>("logicEdge");
+    auto *demo = dialog->findChild<QPushButton *>("logicDemo");
+    auto *save = dialog->findChild<QPushButton *>("logicSave");
+    auto *events = dialog->findChild<QTableView *>("pcEvents");
+    require(source && source->count() == 8 && trigger && demo && save && !save->isEnabled() && events,
+            "eight digital channels with no implicit capture");
+    trigger->setCurrentIndex(2);
+    demo->click();
+    QApplication::processEvents();
+    require(save->isEnabled() && events->model()->rowCount() > 10, "UART demo reaches decoder");
+    require(!dialog->findChild<QPushButton *>("pcThresholdCheck")->isVisible(),
+            "logic samples have no adjustable voltage threshold");
+    auto *protocol = dialog->findChild<QComboBox *>("pcProtocol");
+    auto *clock = dialog->findChild<QComboBox *>("logicInput0");
+    auto *data = dialog->findChild<QComboBox *>("logicInput1");
+    auto *decode = dialog->findChild<QPushButton *>("pcDecode");
+    require(protocol && clock && data && decode, "digital protocol and input selectors");
+    protocol->setCurrentText("SPI");
+    clock->setCurrentIndex(1);
+    data->setCurrentIndex(2);
+    decode->click();
+    require(events->model()->rowCount() > 10, "SPI demo uses D1 and D2");
+    data->setCurrentIndex(1);
+    decode->click();
+    require(!events->model()->rowCount(), "duplicate SPI inputs rejected");
+    logic::Capture bus{{}, 1000000, -1, "TEST"};
+    auto put = [&](bool scl, bool sda) {
+        bus.data.append(5, char((scl ? 0x80 : 0) | (sda ? 0x40 : 0)));
+    };
+    put(true, true);
+    put(true, false);
+    for (int byte : {0xa0, 0x53}) {
+        for (int i = 7; i >= -1; --i) {
+            const bool bit = i >= 0 && (byte & (1 << i));
+            put(false, bit);
+            put(true, bit);
+            put(false, bit);
+        }
+    }
+    put(true, false);
+    put(true, true);
+    dec::Result result;
+    dec::decodeI2c(bus.line(7, false), bus.line(6, false), 1e-6, result);
+    require(result.events.size() >= 4 && result.events[1].value == 0x50 && result.events[2].value == 0x53,
+            "I2C address and byte decoded on D7/D6");
+    dialog->close();
+    require(!key->isChecked(), "closing logic analyzer releases panel key");
+    std::puts("PASS: logic analyzer capture, timing and digital decoding");
+}
+
 void checkServerPage()
 {
     MainWindow window(QString(), false, nullptr, false);
@@ -3317,8 +3385,9 @@ void checkServerPage()
             "the toolbar offers the MCP server button");
     require(toolbarToggle->contextMenuPolicy() == Qt::CustomContextMenu,
             "the MCP button opens the server panel on right-click");
-    auto *panel = window.findChild<QPushButton *>(QStringLiteral("panelServer"));
-    require(panel && !panel->icon().isNull(), "the panel offers MCP server settings");
+    auto *panel = window.findChild<QPushButton *>(QStringLiteral("serverSettingsButton"));
+    require(panel && panel->parentWidget() == toolbarToggle->parentWidget(),
+            "the toolbar offers MCP settings next to its toggle");
     panel->click();
     auto *dialog = window.findChild<ServerDialog *>();
     require(dialog && !dialog->isHidden(), "the Server page opens");
@@ -3330,7 +3399,7 @@ void checkServerPage()
     require(toggle && !toggle->isChecked(), "the server starts off");
     require(!toolbarToggle->isChecked(), "the toolbar button starts off");
     toolbarToggle->click();
-    require(toolbarToggle->isChecked() && panel->isChecked(), "both server buttons show the running server");
+    require(toolbarToggle->isChecked(), "the toolbar shows the running server");
     require(toggle->isChecked(), "the Server window follows the toolbar button");
     require(qr->isHidden(), "a loopback server shows no code a phone could scan");
     toolbarToggle->click();
@@ -4366,6 +4435,7 @@ int main(int argc, char **argv)
     checkLissajous();
     checkXyDialog();
     checkBenchReport();
+    checkLogicAnalyzer();
     checkServerPage();
     checkVirtualGeneratorCoupling();
     checkVirtualGeneratorDialog();

@@ -1,0 +1,501 @@
+#include "logicanalyzer.h"
+
+#include "core/logiccapture.h"
+#include "pcdecoderpanel.h"
+#include "theme.h"
+
+#include <QApplication>
+#include <QComboBox>
+#include <QDir>
+#include <QFileDialog>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QProcess>
+#include <QPushButton>
+#include <QSaveFile>
+#include <QSettings>
+#include <QSplitter>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QTextStream>
+#include <QTimer>
+#include <QVBoxLayout>
+#include <QWheelEvent>
+#include <algorithm>
+#include <cmath>
+
+namespace {
+QString duration(double s)
+{
+    if (std::abs(s) >= 1)
+        return QString::number(s, 'g', 5) + " s";
+    if (std::abs(s) >= .001)
+        return QString::number(s * 1e3, 'g', 5) + " ms";
+    return QString::number(s * 1e6, 'g', 5) + QStringLiteral(" µs");
+}
+
+class TimingView final : public QWidget {
+    logic::Capture record;
+    int start = 0, span = 1, a = -1, b = -1, origin = 0;
+    QPoint press;
+    static constexpr int left = 66;
+    int pixels() const { return qMax(1, width() - left - 12); }
+    int xAt(int index) const { return left + qRound(double(index - start) * pixels() / span); }
+    int indexAt(int x) const
+    {
+        return qBound(0, start + qRound(double(x - left) * span / pixels()), int(record.data.size()) - 1);
+    }
+    void window(int first, int count)
+    {
+        span = qBound(1, count, int(record.data.size()));
+        start = qBound(0, first, int(record.data.size()) - span);
+        update();
+    }
+public:
+    TimingView()
+    {
+        setObjectName("logicTiming");
+        setMinimumSize(580, 280);
+        setToolTip(tr("Wiel om te zoomen, sleep om te verschuiven. Klik voor A, rechtsklik voor B. Dubbelklik voor de hele opname."));
+    }
+    void setCapture(const logic::Capture &capture)
+    {
+        record = capture;
+        fit();
+    }
+    void fit()
+    {
+        if (record.valid()) {
+            a = b = -1;
+            window(0, record.data.size());
+        }
+    }
+    void focusEvent(double t0, double t1)
+    {
+        if (!record.valid() || !(t1 > t0))
+            return;
+        a = qBound(0, qRound(t0 * record.rate) + qMax(0, record.trigger), int(record.data.size()) - 1);
+        b = qBound(a, qRound(t1 * record.rate) + qMax(0, record.trigger), int(record.data.size()));
+        const int pad = qMax(4, (b-a)/2);
+        window(a - pad, b - a + 2 * pad);
+    }
+protected:
+    void wheelEvent(QWheelEvent *e) override
+    {
+        if (!record.valid() || !e->angleDelta().y())
+            return;
+        const double anchor = qBound(0., (e->position().x() - left) / pixels(), 1.);
+        const int next = qBound(qMin(8, int(record.data.size())), e->angleDelta().y() > 0 ? span/2 : span*2, int(record.data.size()));
+        window(start + qRound(anchor * (span-next)), next);
+    }
+    void mouseDoubleClickEvent(QMouseEvent *) override { fit(); }
+    void mousePressEvent(QMouseEvent *e) override
+    {
+        press = e->pos();
+        origin = start;
+    }
+    void mouseMoveEvent(QMouseEvent *e) override
+    {
+        if (record.valid() && e->buttons().testFlag(Qt::LeftButton))
+            window(origin - qRound(double(e->pos().x() - press.x()) * span / pixels()), span);
+    }
+    void mouseReleaseEvent(QMouseEvent *e) override
+    {
+        if (!record.valid() || (e->pos() - press).manhattanLength() >= QApplication::startDragDistance())
+            return;
+        if (e->button() == Qt::LeftButton)
+            a = indexAt(e->pos().x());
+        else if (e->button() == Qt::RightButton)
+            b = indexAt(e->pos().x());
+        update();
+    }
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.fillRect(rect(), theme::color("#0b151e"));
+        p.setFont(theme::monoFont());
+        const int row = (height()-58)/8;
+        const int bottom = 27 + 8*row;
+        const QColor muted = theme::color("#b6cbd8");
+        const auto grid = theme::color("#2c414e");
+        const char *inks[] = {"#ffd45b","#42deff","#82e1a1","#ff9470","#c1a0ff","#e9acda","#9bdcd0","#c9d6ec"};
+        if (record.valid() && a >= 0 && b >= 0) {
+            const int x0 = qMax(left, xAt(qMin(a,b)));
+            const int x1 = qMin(left+pixels(), xAt(qMax(a,b)));
+            if (x1 > x0)
+                p.fillRect(x0, 27, x1-x0, bottom-27, QColor(67,166,224,40));
+        }
+        const int ticks = qMax(2, pixels()/125);
+        for (int i = 0; i <= ticks; ++i) {
+            const int x = left + pixels()*i/ticks;
+            p.setPen(grid);
+            p.drawLine(x, 25, x, bottom);
+            p.setPen(muted);
+            if (record.valid() && i < ticks)
+                p.drawText(x+3, 18, duration(record.time(start) + double(i)*span/ticks/record.rate));
+        }
+        for (int c = 0; c < 8; ++c) {
+            const int y = 27 + row*c;
+            p.setPen(grid);
+            p.drawLine(0, y, width(), y);
+            p.setPen(theme::color(inks[c]));
+            p.drawText(0, y, left, row, Qt::AlignCenter, QStringLiteral("D%1").arg(c));
+        }
+        if (!record.valid())
+            return;
+        // A bit which changes twice within a pixel must still draw a full-height edge.
+        const auto *bytes = reinterpret_cast<const unsigned char *>(record.data.constData());
+        unsigned previous = bytes[start];
+        QVector<QLine> strokes[8];
+        for (int x = 0; x < pixels(); ++x) {
+            const int first = start + int(qint64(x)*span/pixels());
+            const int last = start + int(qint64(x+1)*span/pixels());
+            unsigned changed = 0;
+            for (int i = first; i < last; ++i) {
+                changed |= previous ^ bytes[i];
+                previous = bytes[i];
+            }
+            for (int c = 0; c < 8; ++c) {
+                const int hi = 27 + row*c + row/5, lo = hi + row*3/5;
+                const int y = previous & (1u<<c) ? hi : lo;
+                if (changed & (1u<<c))
+                    strokes[c].append(QLine(left+x, hi, left+x, lo));
+                strokes[c].append(QLine(left+x, y, left+x+1, y));
+            }
+        }
+        for (int c = 0; c < 8; ++c) {
+            p.setPen(QPen(theme::color(inks[c]), 1.5));
+            p.drawLines(strokes[c]);
+        }
+        auto marker = [&](int sample, const QString &name, const QColor &color) {
+            if (sample < start || sample > start + span)
+                return;
+            p.setPen(QPen(color, 1, Qt::DashLine));
+            p.drawLine(xAt(sample), 24, xAt(sample), bottom);
+            p.drawText(xAt(sample)-10, 38, name);
+        };
+        marker(record.trigger, "T", theme::color("#fc9947"));
+        marker(a, "A", theme::color(inks[0]));
+        marker(b, "B", theme::color(inks[1]));
+        QString info = record.source + "   " + QString::number(record.rate/1e6, 'g', 5)
+            + " MS/s   " + QString::number(record.data.size()) + tr(" samples") + "   "
+            + duration(double(span)/record.rate);
+        if (a >= 0)
+            info += "   A " + duration(record.time(a));
+        if (b >= 0)
+            info += "   B " + duration(record.time(b));
+        if (a >= 0 && b >= 0 && a != b)
+            info += QStringLiteral("   Δt ") + duration(double(std::abs(a-b))/record.rate)
+                + QStringLiteral("   1/Δt ") + QString::number(double(record.rate)/std::abs(a-b), 'g', 5) + " Hz";
+        p.setPen(muted);
+        p.drawText(12, height()-10, info);
+    }
+};
+
+QString executable()
+{
+    const QString selected = QSettings().value("logic/cli").toString();
+    if (!selected.isEmpty() && QFileInfo(selected).isExecutable())
+        return selected;
+#ifdef Q_OS_WIN
+    for (const auto &path : {qEnvironmentVariable("LOCALAPPDATA") + "/DGscope/sigrok-cli/sigrok-cli.exe",
+                             qEnvironmentVariable("ProgramFiles") + "/sigrok/sigrok-cli/sigrok-cli.exe",
+                             qEnvironmentVariable("ProgramFiles(x86)") + "/sigrok/sigrok-cli/sigrok-cli.exe"}) {
+        if (QFileInfo(path).isExecutable())
+            return path;
+    }
+#endif
+    return QStandardPaths::findExecutable("sigrok-cli");
+}
+
+QByteArray demo(int rate, int count)
+{
+    // D0 is asynchronous 8N1. D1/D2 carry a synchronous copy, MSB first.
+    const QByteArray text("DGscope 115200\r\n");
+    QByteArray data(count, 0);
+    for (int i = 0; i < count; ++i) {
+        const qint64 half = qint64(i)*230400/rate;
+        const int bit = (half/2)%12;
+        const unsigned byte = quint8(text[(half/24)%text.size()]);
+        const bool rx = bit == 0 || bit >= 10 || (bit >= 2 && (byte & (1u << (bit-2))));
+        const bool active = bit >= 2 && bit < 10;
+        const bool clk = active && (half & 1);
+        const bool tx = active && (byte & (1u << (9-bit)));
+        data[i] = char((rx ? 1 : 0) | (clk ? 2 : 0) | (tx ? 4 : 0) | ((half/8 << 3) & 0xf8));
+    }
+    return data;
+}
+
+class Session final : public QObject {
+    QTemporaryDir directory;
+    QProcess process;
+    QTimer timeout;
+    bool scanning = false;
+    QString cancelled;
+    logic::Capture capture;
+    TimingView *view;
+    PcDecoderPanel *decoder;
+    QComboBox *rate, *depth, *channel, *edge;
+    QPushButton *stop, *save;
+    QWidget *controls;
+    QLabel *status;
+
+    void message(const QString &text)
+    {
+        status->setText(status->fontMetrics().elidedText(text, Qt::ElideRight, qMax(300, status->width()-8)));
+        status->setToolTip(text);
+    }
+    void busy(bool running)
+    {
+        controls->setEnabled(!running);
+        stop->setEnabled(running);
+        save->setEnabled(!running && capture.valid());
+        if (!running)
+            timeout.stop();
+    }
+    void accept(QByteArray bytes, const QString &source)
+    {
+        logic::Capture next{bytes, rate->currentData().toInt(), -1, source};
+        if (!next.valid() || next.data.size() != depth->currentData().toInt()) {
+            message(tr("Onvolledige opname. De vorige opname blijft staan."));
+            return;
+        }
+        if (edge->currentIndex()) {
+            next.trigger = next.firstEdge(channel->currentIndex(), edge->currentIndex() == 1);
+            if (next.trigger < 0) {
+                message(tr("Geen triggerflank in dit blok. De vorige opname blijft staan."));
+                return;
+            }
+        }
+        capture = next;
+        view->setCapture(capture);
+        decoder->setDigitalCapture(capture);
+        save->setEnabled(true);
+        message((capture.trigger < 0 ? tr("Vrije opname") : tr("Trigger op %1 · %2")
+                 .arg(channel->currentText(), edge->currentText()))
+                 + tr("   ·   Wiel om te zoomen, sleep om te verschuiven. Klik voor A, rechtsklik voor B."));
+    }
+    void cancel(const QString &reason)
+    {
+        if (process.state() == QProcess::NotRunning)
+            return;
+        cancelled = reason;
+        process.kill();
+    }
+    void launch(bool scan)
+    {
+        const auto exe = executable();
+        if (exe.isEmpty()) {
+            message(tr("sigrok-cli ontbreekt. Kies het programma via ‘sigrok-cli…’."));
+            return;
+        }
+        scanning = scan;
+        cancelled.clear();
+        QStringList args{"--driver", "fx2lafw"};
+        if (scan) {
+            args << "--scan";
+        } else {
+            if (!directory.isValid()) {
+                message(tr("Geen tijdelijke map beschikbaar."));
+                return;
+            }
+            const auto path = directory.filePath("capture.bin");
+            if (QFile::exists(path) && !QFile::remove(path)) {
+                message(tr("Tijdelijk opnamebestand is bezet."));
+                return;
+            }
+            args << "--config" << "samplerate=" + rate->currentData().toString()
+                 << "--samples" << depth->currentData().toString()
+                 << "--output-format" << "binary" << "--output-file" << path;
+        }
+        busy(true);
+        message(scan ? tr("Zoeken naar FX2-apparaten…") : tr("USB-opname bezig…"));
+        timeout.start(15000 + (scan ? 0 : int(1000.*depth->currentData().toInt()/rate->currentData().toInt())));
+        process.start(exe, args);
+    }
+    void finished(int code, QProcess::ExitStatus exit)
+    {
+        busy(false);
+        const auto error = QString::fromLocal8Bit(process.readAllStandardError()).simplified();
+        const auto output = QString::fromLocal8Bit(process.readAllStandardOutput()).trimmed();
+        if (error.contains("overflow", Qt::CaseInsensitive) && cancelled.isEmpty()) {
+            message(tr("USB-overloop. Verlaag de samplefrequentie. ") + error);
+        } else if (!cancelled.isEmpty()) {
+            message(cancelled);
+        } else if (exit != QProcess::NormalExit || code != 0) {
+            message(tr("USB-fout. Controleer FX2, driver en PulseView. ") + error + " " + output);
+        } else if (scanning) {
+            message(output.contains("fx2lafw", Qt::CaseInsensitive) ? output.simplified()
+                : tr("Geen FX2 gevonden. Controleer USB en WinUSB. Sluit PulseView. ") + error);
+        } else {
+            QFile file(directory.filePath("capture.bin"));
+            if (!file.open(QIODevice::ReadOnly) || file.size() != depth->currentData().toInt()) {
+                message(tr("Geen volledig USB-blok. Controleer de analyzer en de driver. ") + error);
+                return;
+            }
+            accept(file.readAll(), "USB · FX2");
+        }
+    }
+    void exportData()
+    {
+        const auto held = capture;
+        if (!held.valid())
+            return;
+        const auto path = QFileDialog::getSaveFileName(view, tr("Digitale samples opslaan"),
+            QStringLiteral("DGscope-%1-%2Hz.csv").arg(held.source.startsWith("USB") ? "FX2" : "DEMO")
+                                                  .arg(held.rate), "CSV (*.csv)");
+        if (path.isEmpty())
+            return;
+        QSaveFile out(path);
+        if (!out.open(QIODevice::WriteOnly)) {
+            message(out.errorString());
+            return;
+        }
+        QTextStream csv(&out);
+        csv << "source,samplerate_hz,sample,time_s,D0,D1,D2,D3,D4,D5,D6,D7\n";
+        const QString source = held.source + ',' + QString::number(held.rate) + ',';
+        for (int i = 0; i < held.data.size(); ++i) {
+            csv << source << i << ',' << QString::number(held.time(i), 'g', 14);
+            for (int c = 0; c < 8; ++c)
+                csv << ',' << ((quint8(held.data[i]) >> c) & 1);
+            csv << '\n';
+        }
+        csv.flush();
+        message(csv.status() == QTextStream::Ok && out.commit() ? tr("Digitale samples opgeslagen.")
+                                                               : tr("Opslaan mislukt."));
+    }
+public:
+    explicit Session(QDialog *dialog) : QObject(dialog)
+    {
+        auto *root = new QVBoxLayout(dialog);
+        auto *bar = new QHBoxLayout;
+        root->addLayout(bar);
+        controls = new QWidget;
+        auto *row = new QHBoxLayout(controls);
+        row->setContentsMargins(0,0,0,0);
+        bar->addWidget(controls);
+        auto *scan = new QPushButton(tr("Zoek USB"));
+        scan->setObjectName("logicScan");
+        row->addWidget(scan);
+        rate = new QComboBox;
+        rate->setObjectName("logicRate");
+        for (int khz : {100,200,250,500})
+            rate->addItem(QString::number(khz) + " kS/s", khz*1000);
+        for (int mhz : {1,2,3,4,6,8,12,16,24})
+            rate->addItem(QString::number(mhz) + " MS/s", mhz*1000000);
+        rate->setCurrentIndex(rate->findData(8000000));
+        row->addWidget(rate);
+        depth = new QComboBox;
+        depth->setObjectName("logicDepth");
+        for (int k : {16,64,256,512,1024})
+            depth->addItem(QString::number(k) + " Ki", k*1024);
+        depth->setCurrentIndex(1);
+        row->addWidget(depth);
+        auto *length = new QLabel;
+        row->addWidget(length);
+        auto updateDuration = [this, length] {
+            length->setText(duration(depth->currentData().toDouble()/rate->currentData().toDouble()));
+        };
+        connect(depth, &QComboBox::currentIndexChanged, this, updateDuration);
+        connect(rate, &QComboBox::currentIndexChanged, this, updateDuration);
+        updateDuration();
+        row->addSpacing(10);
+        row->addWidget(new QLabel(tr("Trigger")));
+        channel = new QComboBox;
+        channel->setObjectName("logicChannel");
+        for (int c = 0; c < 8; ++c)
+            channel->addItem(QStringLiteral("D%1").arg(c));
+        row->addWidget(channel);
+        edge = new QComboBox;
+        edge->setObjectName("logicEdge");
+        edge->addItems({tr("Vrij"), tr("Stijgend"), tr("Dalend")});
+        edge->setToolTip(tr("Softwaretrigger binnen één opnameblok. De eerste passende flank wordt tijdstip nul."));
+        row->addWidget(edge);
+        auto *start = new QPushButton(tr("Opnemen"));
+        start->setObjectName("logicAcquire");
+        row->addWidget(start);
+        auto *demoButton = new QPushButton(tr("Demo"));
+        demoButton->setObjectName("logicDemo");
+        demoButton->setToolTip(tr("D0 UART 115200 8N1 · D1 SPI CLK · D2 SPI DATA · modus 0"));
+        row->addWidget(demoButton);
+        auto *choose = new QPushButton("sigrok-cli…");
+        row->addWidget(choose);
+        stop = new QPushButton(tr("Stop"));
+        bar->addWidget(stop);
+        auto *fit = new QPushButton(tr("Alles"));
+        bar->addWidget(fit);
+        save = new QPushButton(tr("Samples CSV"));
+        save->setObjectName("logicSave");
+        bar->addWidget(save);
+        status = new QLabel;
+        status->setObjectName("logicStatus");
+        status->setTextFormat(Qt::PlainText);
+        status->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        root->addWidget(status);
+        auto *split = new QSplitter(Qt::Vertical);
+        root->addWidget(split, 1);
+        view = new TimingView;
+        decoder = new PcDecoderPanel(nullptr, true);
+        split->addWidget(view);
+        split->addWidget(decoder);
+        split->setChildrenCollapsible(false);
+        split->setSizes({440,270});
+        connect(decoder, &PcDecoderPanel::showSpan, view, &TimingView::focusEvent);
+        connect(fit, &QPushButton::clicked, view, &TimingView::fit);
+        connect(scan, &QPushButton::clicked, this, [this] { launch(true); });
+        connect(start, &QPushButton::clicked, this, [this] { launch(false); });
+        connect(demoButton, &QPushButton::clicked, this, [this] {
+            if (rate->currentData().toInt() < 1000000) {
+                message(tr("Kies voor de 115200-baud demo minimaal 1 MS/s."));
+                return;
+            }
+            accept(demo(rate->currentData().toInt(), depth->currentData().toInt()), "DEMO");
+        });
+        connect(save, &QPushButton::clicked, this, [this] { exportData(); });
+        connect(choose, &QPushButton::clicked, this, [this] {
+            const QString file = QFileDialog::getOpenFileName(view, tr("Kies sigrok-cli"), executable(),
+#ifdef Q_OS_WIN
+                "sigrok-cli (sigrok-cli.exe)"
+#else
+                "sigrok-cli (sigrok-cli)"
+#endif
+            );
+            if (!file.isEmpty()) {
+                QSettings().setValue("logic/cli", file);
+                message(file);
+            }
+        });
+        timeout.setSingleShot(true);
+        connect(&timeout, &QTimer::timeout, this, [this] { cancel(tr("USB-opname reageert niet.")); });
+        connect(stop, &QPushButton::clicked, this, [this] { cancel(tr("Opname afgebroken.")); });
+        connect(dialog, &QDialog::finished, this, [this] { cancel(tr("Opname afgebroken.")); });
+        connect(&process, &QProcess::finished, this, &Session::finished);
+        connect(&process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+            if (e == QProcess::FailedToStart) {
+                busy(false);
+                message(process.errorString());
+            }
+        });
+        busy(false);
+        status->setText(tr("FX2 · 8 digitale ingangen   |   Zoek USB of kies Demo voor UART op D0 en SPI op D1/D2."));
+    }
+    ~Session() override
+    {
+        process.disconnect(this);
+        if (process.state() != QProcess::NotRunning) {
+            process.kill();
+            process.waitForFinished(2000);
+        }
+    }
+};
+} // namespace
+
+LogicAnalyzer::LogicAnalyzer(QWidget *parent) : QDialog(parent, Qt::Window)
+{
+    setObjectName("logicAnalyzer");
+    setWindowTitle(QStringLiteral("DGscope · Logic Analyzer"));
+    resize(1190, 800);
+    new Session(this);
+}

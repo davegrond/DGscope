@@ -333,7 +333,7 @@ private:
     void applyVirtualSource(int channel, const VirtualSource &source);
     VirtualDialog *m_virtualDialog = nullptr;
     QPushButton *m_simulatorKey = nullptr;
-    QPushButton *m_serverKey = nullptr;
+    class LogicAnalyzer *m_logicAnalyzer = nullptr;
     QPushButton *m_virtualButton = nullptr;
     InstrumentLed *m_virtualLed = nullptr;
     // MCP server on/off in the toolbar: the same switch as the Server page.
