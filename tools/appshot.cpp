@@ -191,6 +191,8 @@ int main(int argc, char **argv)
                                           QStringLiteral("px"), QStringLiteral("1050"));
     const QCommandLineOption lineOption(QStringLiteral("video-line"));
     const QCommandLineOption labOption(QStringLiteral("monitors"));
+    const QCommandLineOption terminalOption(QStringLiteral("terminal"));
+    const QCommandLineOption tilesOption(QStringLiteral("tiles"));
     const QCommandLineOption decoderOption(QStringLiteral("decoder"));
     const QCommandLineOption toolsetOption(QStringLiteral("toolset"), QStringLiteral("Tool index"), QStringLiteral("index"));
     const QCommandLineOption videoOption(QStringLiteral("video"));
@@ -206,7 +208,7 @@ int main(int argc, char **argv)
     const QCommandLineOption rippleOption({QStringLiteral("ripple")},
         QStringLiteral("Show the ripple overlay: a 100 mV ripple on a 5 V rail with its Vpp badge."));
     parser.addOptions({out, off, themeOption, languageOption, widthOption, heightOption, virtualOption,
-                       logicOption, rippleOption, triggerOption, cardsOption, spectrumOption, videoOption, ntscOption, labOption, lineOption, toolsetOption, decoderOption});
+                       logicOption, rippleOption, triggerOption, cardsOption, spectrumOption, videoOption, ntscOption, labOption, lineOption, toolsetOption, decoderOption, terminalOption, tilesOption});
     parser.process(app);
 
     language::EnglishTranslator english;
@@ -469,6 +471,8 @@ int main(int argc, char **argv)
             if (!line) return 5;
             line->setChecked(true);
         }
+        if (parser.isSet(tilesOption))
+            window.findChild<QPushButton *>("videoTiles")->click();
         if (parser.isSet(labOption)) {
             for (int i=0; i<3; ++i)
                 window.findChild<QPushButton *>("videoMonitor"+QString::number(i))->click();
@@ -496,6 +500,15 @@ int main(int argc, char **argv)
         capture = bounds(time).united(bounds(trigger)).adjusted(-6, -4, 6, 4);
     }
     QImage image = window.grab(capture).toImage();
+    if (parser.isSet(terminalOption)) {
+        auto *pc = window.findChild<PcDecoderPanel *>();
+        pc->simulated = true;
+        pc->openTerminal();
+        QApplication::processEvents();
+        auto *dialog = pc->findChild<QDialog *>("uartTerminal");
+        if (!dialog || !dialog->isVisible()) return 4;
+        image = dialog->grab().toImage();
+    }
     // QWidget::grab excludes the floating windows. Include their actual renders.
     if (parser.isSet(videoOption) && parser.isSet(labOption)) {
         QPainter painter(&image);

@@ -7,6 +7,7 @@
 #include <QComboBox>
 #include <QGridLayout>
 #include <QLineEdit>
+#include <QShortcut>
 #include <QPainter>
 #include <QRegularExpression>
 #include <QStackedWidget>
@@ -1740,9 +1741,18 @@ QWidget *makeToolset(QWidget *parent, std::function<void()> closePage)
     auto *menuCardLayout = new QVBoxLayout(menuCard);
     menuCardLayout->setContentsMargins(kInstrumentMargins);
     menuCardLayout->setSpacing(kInstrumentSpacing);
+    auto *search = new QLineEdit;
+    search->setObjectName("toolSearch");
+    search->setPlaceholderText(tr("Zoek in de toolset…"));
+    search->setClearButtonEnabled(true);
+    auto *count = new QLabel;
+    auto *filterRow = new QHBoxLayout;
+    filterRow->addWidget(search, 1);
+    filterRow->addWidget(count);
+    menuCardLayout->addLayout(filterRow);
     auto *keys = new QGridLayout;
     keys->setHorizontalSpacing(8);
-    keys->setVerticalSpacing(7);
+    keys->setVerticalSpacing(5);
     menuCardLayout->addLayout(keys);
     menuCardLayout->addStretch(1);
     menuLayout->addWidget(menuCard, 1);
@@ -1790,6 +1800,7 @@ QWidget *makeToolset(QWidget *parent, std::function<void()> closePage)
         auto *key = new ToolKey(name, diagram->kind());
         key->setObjectName(QStringLiteral("toolKey%1").arg(i));
         key->setProperty("pageSelector", true);
+        key->setProperty("searchName", name);
         keys->addWidget(key, i / 6, i % 6);
         QObject::connect(key, &QPushButton::clicked, page, [=] {
             title->setText(name);
@@ -2507,5 +2518,30 @@ QWidget *makeToolset(QWidget *parent, std::function<void()> closePage)
         add(tool.spec.title, calculator(tool.spec, tool.diagram));
     for (int i = 0; i < 6; ++i)
         keys->setColumnStretch(i,1);
+    QList<QPushButton *> buttons;
+    for (int i = 0; i < keys->count(); ++i)
+        buttons << qobject_cast<QPushButton *>(keys->itemAt(i)->widget());
+    auto filter = [=](const QString &text) {
+        int n = 0;
+        for (auto *button : buttons) {
+            keys->removeWidget(button);
+            const bool hit = button->property("searchName").toString().contains(text.trimmed(), Qt::CaseInsensitive);
+            button->setVisible(hit);
+            if (hit) {
+                keys->addWidget(button, n / 6, n % 6);
+                ++n;
+            }
+        }
+        count->setText(QStringLiteral("%1 / %2").arg(n).arg(buttons.size()));
+    };
+    filter({});
+    QObject::connect(search, &QLineEdit::textChanged, menuPage, filter);
+    QObject::connect(search, &QLineEdit::returnPressed, menuPage, [buttons] {
+        for (auto *b : buttons)
+            if (!b->isHidden()) { b->click(); break; }
+    });
+    auto *escape = new QShortcut(QKeySequence(Qt::Key_Escape), search);
+    escape->setContext(Qt::WidgetShortcut);
+    QObject::connect(escape, &QShortcut::activated, search, &QLineEdit::clear);
     return page;
 }

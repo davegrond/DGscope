@@ -12,7 +12,9 @@ public:
     VideoLab(QHBoxLayout *controls, QWidget *parent);
     void setFrame(const composite::Picture &frame, const QImage &display);
     void closeAll();
+    void addTiles(QHBoxLayout *controls, QHBoxLayout *row, QWidget *parent);
 private:
     QDialog *windows[3];
     QWidget *plots[3];
+    QWidget *tiles[3] = {};
 };

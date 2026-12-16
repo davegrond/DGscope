@@ -155,7 +155,14 @@ VideoPanel::VideoPanel(QWidget *parent) : QWidget(parent)
     lab = new VideoLab(statusRow,this);
     canvas = new VideoCanvas(this);
     canvas->setToolTip(tr("Klik op een lijn. Zoom met het wiel, sleep om te verschuiven. Dubbelklik voor volledig scherm."));
-    layout->addWidget(canvas,1);
+    diagnosis = new QLabel(this);
+    diagnosis->setObjectName("videoDiagnosis");
+    diagnosis->setWordWrap(true);
+    layout->addWidget(diagnosis);
+    auto *displayRow = new QHBoxLayout;
+    displayRow->addWidget(canvas, 2);
+    lab->addTiles(statusRow, displayRow, this);
+    layout->addLayout(displayRow, 1);
     auto *lineButton = new QPushButton(tr("Beeldlijn"),this);
     lineButton->setObjectName("videoLine");
     lineButton->setCheckable(true);
@@ -281,6 +288,7 @@ VideoPanel::VideoPanel(QWidget *parent) : QWidget(parent)
     connect(source,&QComboBox::currentIndexChanged,this,[this,effectRow](int i) {
         effectRow->setVisible(!i);
         lab->setFrame({},{});
+        diagnosis->clear();
         pattern->setEnabled(!i);
         noise->setEnabled(!i);
         canvas->picture = {};
@@ -366,6 +374,7 @@ void VideoPanel::start()
     fault->setEnabled(false);
     strength->setEnabled(false);
     lab->setFrame({},{});
+    diagnosis->clear();
     capture->setText(tr("Stop"));
     save->setEnabled(false);
     stack = {};
@@ -424,6 +433,13 @@ void VideoPanel::consume(const Signal &signal)
         .arg(source->currentText(),format->itemText(result.standard)).arg(result.validLines)
         .arg(result.image.height()).arg(pct).arg(result.rate/1e6,0,'g',5)
         .arg(result.colourLines ? tr("Kleur") : "MONO");
+    const int missing = result.image.height() - result.validLines;
+    QString advice;
+    if (missing) advice = tr("Gebruik één kanaal en een langere opname.");
+    else if (!frame.colourLines) advice = tr("Geen kleur. Controleer burst, standaard en samplefrequentie.");
+    diagnosis->setText(tr("Laatste opname · regel %1 µs · burst ≈ %2 mV piek · ontbrekende lijnen in beeld %3")
+        .arg(frame.lineUs, 0, 'f', 2).arg(frame.burstPeakMv, 0, 'f', 1).arg(missing)
+        + QStringLiteral("   ") + advice);
     notice->setText(info);
     if (pct==100 || attempts >= (source->currentIndex() ? target*6 : target) || (source->currentIndex() && stopped.full)) {
         finish(info + (pct==100 ? "   LOCK" : tr("   Onvolledig")));

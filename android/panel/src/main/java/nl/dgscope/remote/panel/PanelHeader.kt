@@ -37,6 +37,7 @@ fun PanelHeader(
     onSettings: () -> Unit,
     onHelp: () -> Unit,
     onPower: () -> Unit,
+    fallback: Boolean = false,
 ) {
     val ink = when {
         virtual -> ScopeColors.Accent
@@ -50,7 +51,7 @@ fun PanelHeader(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            "DGscope", color = ScopeColors.Text, fontSize = 19.sp, lineHeight = 23.sp,
+            if (virtual && fallback) "OFFLINE" else "DGscope", color = ScopeColors.Text, fontSize = 19.sp, lineHeight = 23.sp,
             fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
         )
         Row(

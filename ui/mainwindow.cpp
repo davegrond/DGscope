@@ -962,6 +962,9 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     header->addWidget(screenTime);
     header->addWidget(screenTrigger);
     header->addStretch();
+    m_screenSource = new QLabel(screenHeader);
+    m_screenSource->setObjectName("scopeSource");
+    header->addWidget(m_screenSource);
     header->addWidget(m_screenRun);
     scopeLayout->addWidget(screenHeader);
     m_view = new WaveView(scopeScreen);
@@ -1150,6 +1153,9 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     readouts->setAllowedAreas(Qt::BottomDockWidgetArea);
     readouts->setTitleBarWidget(new QWidget(readouts));
     m_meas = new MeasBar(readouts);
+    connect(m_meas, &MeasBar::logFailed, this, [this](const QString &message) {
+        statusBar()->showMessage(message, 30000);
+    });
     readouts->setWidget(m_meas);
     addDockWidget(Qt::BottomDockWidgetArea, readouts);
     setCorner(Qt::BottomRightCorner, Qt::BottomDockWidgetArea);
@@ -1194,8 +1200,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     generatorDivider->setFixedHeight(1);
     generatorBody->addWidget(generatorDivider);
     m_gen->addScopePreview(generatorBody);
-    generatorLayout->addWidget(generatorCard);
-    generatorLayout->addStretch(1);
+    generatorLayout->addWidget(generatorCard, 1);
 
     auto *multimeterLayout = instrumentScreen(tr("Multimeter"), QStringLiteral("multimeter"),
                                               m_multimeterScreen, m_multimeterClose);
@@ -2107,6 +2112,11 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_decoderTabs = new QTabWidget(m_lowerPane);
     m_decoderTabs->setObjectName("decoderTabs");
     m_pcDecoder = new PcDecoderPanel(m_decoderTabs);
+    auto *terminal = new QPushButton(tr("Terminal"), m_decoderTabs);
+    terminal->setObjectName("terminalButton");
+    terminal->setToolTip(tr("UART RX via CH1 of CH2"));
+    m_decoderTabs->setCornerWidget(terminal);
+    connect(terminal, &QPushButton::clicked, m_pcDecoder, &PcDecoderPanel::openTerminal);
     m_decoderTabs->addTab(m_decoder, tr("Meter"));
     m_decoderTabs->addTab(m_pcDecoder, tr("PC · volledige opname"));
     connect(m_pcDecoder, &PcDecoderPanel::decoded, m_view, &WaveView::setDecode);
@@ -2355,6 +2365,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(m_pump, &FramePump::record, m_view, [this](const WaveFrame &record) {
         if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty()) {
             m_view->setRecord(record);
+            m_pcDecoder->simulated = m_virtual;
             m_pcDecoder->setRecord(record);
         }
     });
@@ -2762,6 +2773,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(m_view, &WaveView::copyImageRequested, this, &MainWindow::copyWaveform);
     connect(m_view, &WaveView::virtualMeterRequested, this, &MainWindow::startVirtualMeter);
     auto *cancelCursor = new QShortcut(QKeySequence(Qt::Key_Escape), m_view);
+    cancelCursor->setContext(Qt::WidgetWithChildrenShortcut);
     connect(cancelCursor, &QShortcut::activated, m_view, &WaveView::cancelCursorPlacement);
     connect(m_view, &WaveView::readoutClicked, m_controls, &ControlDock::chooseReadout);
     connect(m_meas, &MeasBar::scopeReadoutChanged, m_view, &WaveView::setScopeReadout);
@@ -3578,6 +3590,10 @@ void MainWindow::onOpened(const QString &port)
     m_online = true;
     m_linkAnswered = false; // set when the meter answers a query
     m_virtual = virtualLink;
+    m_screenSource->setText(virtualLink ? tr("SIMULATIE") : tr("METER"));
+    m_screenSource->setStyleSheet(virtualLink ? QStringLiteral("font-weight:bold; color:#df8f20;")
+                                             : QStringLiteral("font-weight:bold;"));
+    m_meas->setLogSource(virtualLink ? QStringLiteral("simulation") : QStringLiteral("meter"));
     m_virtualPending = false;
     m_view->setSimulated(virtualLink);
     if (m_virtualLed)
@@ -3836,6 +3852,8 @@ void MainWindow::onClosed()
         updateConnectionCheck();
     }
     m_online = false;
+    m_screenSource->clear();
+    m_meas->setLogSource({});
     m_video->held({});
     m_virtual = false;
     m_virtualPending = false;
@@ -4268,7 +4286,7 @@ void MainWindow::saveBenchReport()
 
     BenchReport report;
     report.plot = m_view->grab().toImage();
-    report.model = m_firmwareModel;
+    report.model = (m_virtual ? tr("SIMULATIE") + " " : QString()) + m_firmwareModel;
     report.firmware = m_firmwareVersion;
     report.appVersion = QLatin1String(DGSCOPE_VERSION);
     report.mode = m_meterMode;
@@ -4327,7 +4345,7 @@ void MainWindow::saveCsv(bool whole)
             || std::abs(b.xorig - a.xorig) > 1e-12)
             shared = false;
     }
-    out << "# ZOYI " << (whole ? "whole record" : "shown frame") << ", "
+    out << (m_virtual ? "# SIMULATION " : "# ZOYI ") << (whole ? "whole record" : "shown frame") << ", "
         << QDateTime::currentDateTime().toString(Qt::ISODate) << ", timebase "
         << QString::number(f.scal, 'g', 6) << " s/div, seq " << f.seq << '\n';
     QStringList head;

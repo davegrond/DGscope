@@ -25,7 +25,7 @@ Keep the meter connected to your PC and use your phone as a portrait front panel
 > **Network access**
 > The server has no password or TLS. Any device that can reach the port can view measurements and control the scope. Leave LAN access off when you do not need it.
 
-If the PC is unavailable at startup or the link drops, the app switches to its own VIRTUAL meter and checks for the PC every five seconds. It reconnects automatically when the PC answers.
+If the PC is unavailable at startup or the link drops, the app switches to its own VIRTUAL meter and checks for the PC every five seconds. The header shows **OFFLINE** alongside **VIRTUAL** during this fallback. It reconnects automatically when the PC answers.
 
 ### Using the front panel
 
@@ -90,11 +90,13 @@ Both screenshots below use the ordinary virtual scope acquisition path. The deco
 
 [![PAL measurement on CH1 with the Philips PM5544 and its composite line waveform](docs/beta/video-pal.png)](docs/beta/video-pal.png)
 
-**CH2 · NTSC 480i** — the same card with 480 active lines and three floating monitors.
+**CH2 · NTSC 480i** — the same card with 480 active lines and three tiled monitors.
 
-[![NTSC measurement on CH2 with the Philips PM5544 and three floating monitors](docs/beta/video-ntsc.png)](docs/beta/video-ntsc.png)
+[![NTSC measurement on CH2 with the Philips PM5544 and three tiled monitors](docs/beta/video-ntsc.png)](docs/beta/video-ntsc.png)
 
 ### Video Analysis Lab
+
+Choose **Tiles** to see all three monitors alongside the picture. The diagnostic row shows the mean line period and estimated peak colour burst amplitude from the latest capture, plus the number of missing lines in the reconstructed picture. Treat the burst reading as an estimate, especially when the sample rate is low.
 
 VIDEO opens with the full display area available for the picture. Click the image to inspect a line and press **Line** to hide the waveform again. **WAVEFORM**, **VECTORSCOPE** and **RGB PARADE** each toggle a separate floating window. Open one or all three, drag their title bars or resize them from the corner. The picture keeps its size. Closing VIDEO also closes its monitors.
 
@@ -153,7 +155,7 @@ Click a reading to choose what it shows. Drag any row to move that channel’s t
 | --- | --- |
 | [![Square-wave preview and generator settings](docs/beta/signal-generator.png)](docs/beta/signal-generator.png) | [![Large multimeter reading with colour bar and history](docs/beta/multimeter.png)](docs/beta/multimeter.png) |
 
-In **Generator**, preview the waveform before applying it. Set the frequency in Hz, kHz or MHz, choose an output level and use presets or load a custom waveform. The green output indicator shows when the meter has confirmed that the generator is on.
+In **Generator**, preview the waveform before applying it. Set the frequency in Hz, kHz or MHz, choose an output level and use presets or load a custom waveform. The enlarged preview shows frequency, duty cycle where applicable and the output state. The green output indicator shows when the meter has confirmed that the generator is on. Check for pending changes before applying settings.
 
 Switch to **Multimeter** for a large seven-segment display, a scaled colour bar and a history of readings. Select the measuring function directly and save readings to CSV.
 
@@ -177,6 +179,8 @@ The **X-Y (Lissajous)** toolbar button opens a window with CH1 on the X axis and
 
 ### Save a measurement
 
+The scope header distinguishes the physical meter from simulation. Continuous scope CSV logs include a source column. Logging stops on a write failure and reports the number of rows successfully written.
+
 Copy the plot, grid and markers included, to the clipboard as a PNG image from its context menu or with **Ctrl+Shift+C**.
 
 For a complete record, press **Ctrl+Shift+E** or choose **Rapport (PDF)** on the Capture page. The first page of the PDF shows the plot and the meter, firmware and app versions. The second page lists time/div, channel settings, trigger level and the measurements on screen.
@@ -185,13 +189,21 @@ For a complete record, press **Ctrl+Shift+E** or choose **Rapport (PDF)** on the
 
 Open **Decoder** and choose **Meter** for the instrument decoder or **PC** to analyze a full capture locally. Press **STOP** or **Single** and select the protocol, channel and bit rate where applicable. PC decoding requires raw samples, one point per sample. The available record depth depends on the instrument and the number of enabled channels.
 
-The PC tab supports UART, RS-232, RS-485, I²C, SPI, CAN and CAN FD, LIN, DMX512, Modbus RTU, 1-Wire, MDIO, WS2812 and infrared (NEC and RC5). Search the event table or show only errors. Select a row to locate the event on the waveform. CSV export includes all events, even when a filter is active.
+The PC tab supports UART, RS-232, RS-485, I²C, SPI, CAN and CAN FD, LIN, DMX512, Modbus RTU, 1-Wire, MDIO, WS2812 and infrared (NEC and RC5). Search the event table or show only errors. Select a row to locate the event on the waveform. The counter shows visible and total events. Use the arrows to jump between visible errors. The CSV menu exports all events or just the filtered rows with their original indices.
 
 ![PC decoder with a selected byte in a simulated UART capture](docs/beta/decoder-pc.png)
 
+### Terminal
+
+Open **Decoder → Terminal** and select CH1 or CH2 as the UART RX probe. Use **STOP** or **Single** to capture the signal. Choose or enter the baud rate, then switch between ASCII and hexadecimal or invert the signal. The terminal decodes 8N1 with an automatic voltage threshold. Use at least four raw samples per bit and preferably ten or more.
+
+![Terminal reading a simulated UART signal from CH1](docs/beta/terminal.png)
+
+The popup reads the latest full capture and reinterprets it when you change settings. RUN clears the held data. This is a receive-only view of the probe signal. It does not open a serial port or provide a continuous stream between captures.
+
 ## Toolset
 
-Use the **Toolset** to check a circuit value or plan a capture. Its menu puts all 108 calculators in a single grid.
+Use the **Toolset** to check a circuit value or plan a capture. Its menu puts all 108 calculators in a single grid. Type part of a name to filter the keys, press Enter to open the first match or Esc in the search field to restore the full grid.
 
 [![Toolset menu with 108 keys including RF matching, timing and oscilloscope calculations](docs/beta/toolset-menu.png)](docs/beta/toolset-menu.png)
 

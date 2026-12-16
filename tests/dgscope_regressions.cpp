@@ -68,6 +68,7 @@
 #include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QStackedWidget>
 #include <QMouseEvent>
 #include <QNetworkAccessManager>
@@ -1459,6 +1460,13 @@ void checkToolset()
     auto *back = window.findChild<QPushButton *>("toolBack");
     auto *menuTitle = window.findChild<QLabel *>("toolTitle");
     require(menu && toolView && back && menuTitle, "the toolset has a menu, a tool view and a back key");
+    auto *findTool = menu->findChild<QLineEdit *>("toolSearch");
+    require(findTool, "tool search field");
+    findTool->setText("oHm");
+    require(!menu->findChild<QPushButton *>("toolKey1")->isHidden()
+            && menu->findChild<QPushButton *>("toolKey107")->isHidden(), "tools filtered by name");
+    findTool->clear();
+    require(!menu->findChild<QPushButton *>("toolKey107")->isHidden(), "tool grid restored");
     require(!menu->isHidden() && toolView->isHidden(), "the menu opens first and the tool view stays hidden");
     require(window.findChildren<QPushButton *>(QRegularExpression("^toolReserved\\d+$")).isEmpty(),
             "no disabled placeholder keys remain in the menu");
@@ -1778,6 +1786,7 @@ void checkComposite()
         auto frame = decode(signal);
         const int rows = s == Pal ? 576 : s == P288 ? 288 : s == P240 ? 240 : 480;
         std::printf("video %d standard %d: %d / %d colour %d\n", int(s), int(frame.standard), frame.validLines, rows, frame.colourLines);
+        require(frame.lineUs > 63 && frame.lineUs < 65 && frame.burstPeakMv > 1, "line timing and burst measured");
         require(frame.standard == s && frame.validLines == rows && frame.colourLines == rows,
                 "composite decoder locks to the full test pattern from voltage samples alone");
         for (int y : {rows * 2 / 5, rows * 2 / 5 + 1}) {
@@ -1913,6 +1922,29 @@ void checkPcDecoder()
     WaveFrame rec = uartCapture();
     pc->setRecord(rec);
     require(!table->model()->rowCount(), "hidden PC decoder waits");
+    auto *terminalButton = window.findChild<QPushButton *>("terminalButton");
+    require(terminalButton && terminalButton->isVisible(), "Terminal available beside both decoder tabs");
+    terminalButton->click();
+    auto *rx = pc->findChild<QPlainTextEdit *>("terminalRx");
+    auto *baud = pc->findChild<QComboBox *>("terminalBaud");
+    auto *probe = pc->findChild<QComboBox *>("terminalProbe");
+    auto *format = pc->findChild<QComboBox *>("terminalFormat");
+    require(rx && baud && probe && format && rx->toPlainText().startsWith("DGscope 115200")
+            && rx->toPlainText().size() == 600, "Terminal reads probe UART");
+    format->setCurrentIndex(1);
+    require(rx->toPlainText().startsWith("44 47 73"), "Terminal hexadecimal bytes");
+    probe->setCurrentIndex(1);
+    require(rx->toPlainText().isEmpty(), "missing probe clears Terminal");
+    auto other = rec;
+    other.ch[1] = other.ch[0];
+    other.ch[1].xinc *= 12;
+    pc->setRecord(other);
+    baud->setCurrentText("9600");
+    require(rx->toPlainText().startsWith("44 47 73"), "Terminal CH2 at 9600 baud");
+    probe->setCurrentIndex(0);
+    baud->setCurrentText("115200");
+    pc->setRecord(rec);
+    rx->window()->close();
     tabs->setCurrentWidget(pc);
     QApplication::processEvents();
     require(table->model()->rowCount() == 600, "full UART capture exceeds the meter event limit");
@@ -1927,6 +1959,7 @@ void checkPcDecoder()
     require(errors, "PC error filter available");
     errors->click();
     require(!table->model()->rowCount(), "error filter hides valid UART events");
+    require(pc->findChild<QLabel *>("pcCount")->text() == "0/600", "filtered count");
     errors->click();
     require(table->model()->rowCount() == 600, "clearing the filter restores all events");
     proto->setCurrentIndex(3);
@@ -3693,6 +3726,14 @@ void checkMeasurementLog()
             "a row holds the timestamp and the values");
     require(lines.value(2) == QStringLiteral("2026-12-07T10:00:00.250,,1001,"),
             "a missing value leaves its cell empty");
+    file.close();
+    require(!log.write("closed", {}) && log.rows() == 2, "a rejected write never counts as a row");
+    require(!log.open(dir.path(), columns, &error), "a directory cannot be opened for logging");
+    require(log.open(path, columns, &error, "simulation") && log.write("t", {1, 2, 3}),
+            "logging restarts after a failed open");
+    log.close();
+    require(file.open(QIODevice::ReadOnly | QIODevice::Text)
+            && file.readAll().endsWith("t,1,2,3,simulation\n"), "logged values identify their source");
     std::puts("PASS: measurement csv log");
 }
 

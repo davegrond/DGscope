@@ -565,13 +565,13 @@ bool MeasBar::startLog(const QString &path, QString *error)
         return false;
     }
     QString detail;
-    if (!m_log.open(path, columns, &detail)) {
+    if (!m_log.open(path, columns, &detail, m_source)) {
         if (error)
             *error = tr("Kan %1 niet schrijven: %2").arg(path, detail);
         return false;
     }
-    logRow(); // the first row is the state at this moment
-    return true;
+    logRow();
+    return m_log.isOpen();
 }
 
 void MeasBar::stopLog()
@@ -619,7 +619,11 @@ void MeasBar::logRow()
         for (const Slot &slot : m_slots[c])
             if (slot.options & Log)
                 values.append(m_on[c] && m_res[c].has(slot.kind) ? m_res[c].v[slot.kind] : none);
-    m_log.write(QDateTime::currentDateTime().toString(Qt::ISODateWithMs), values);
+    if (!m_log.write(QDateTime::currentDateTime().toString(Qt::ISODateWithMs), values)) {
+        stopLog();
+        emit logFailed(tr("CSV gestopt na %1 rijen. Schrijven mislukt naar %2. Kies een ander bestand.")
+                           .arg(m_log.rows()).arg(m_log.path()));
+    }
 }
 
 void MeasBar::setFirmwareMeas(int ch, const meas::Result &res)

@@ -37,7 +37,7 @@ private:
     VideoLab *lab;
     QComboBox *fault;
     QSlider *strength;
-    QLabel *notice;
+    QLabel *notice, *diagnosis;
     QPushButton *capture, *save;
     QComboBox *source, *format, *quality, *pattern;
     QSlider *line, *light, *contrast, *sat, *noise;

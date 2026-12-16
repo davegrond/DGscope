@@ -46,6 +46,8 @@ public:
 
     void setRecord(const WaveFrame &rec); // FramePump::record
     void setState(const DeviceState &s);  // FramePump::stateChanged (record depth, channels)
+    void openTerminal();
+    bool simulated = false;
     void reset();                         // link closed
 
 signals:
@@ -58,6 +60,8 @@ protected:
     void hideEvent(QHideEvent *event) override;
 
 private:
+    class Terminal *m_terminal = nullptr;
+    void refreshTerminal();
     enum Proto {
         PUart, PRs232, PRs485, PI2c, PSpi, PCan, PLin, PDmx, PModbus, POneWire, PMdio, PWs2812, PIr,
         ProtoCount
@@ -85,7 +89,7 @@ private:
     bool rateOf(const QComboBox *box, const QString &what, double &out, QString *why) const;
     // Volts of one source in the held record; false (with *why) when missing.
     bool sourceVolts(int source, std::vector<float> &out, QString *why) const;
-    void exportCsv();
+    void exportCsv(bool visible);
     void updateDepth();
     void updateStatus(const QString &text);
 

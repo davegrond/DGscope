@@ -1,4 +1,6 @@
 #include "videolab.h"
+#include <QLabel>
+#include <QVBoxLayout>
 #include "theme.h"
 #include <QPainter>
 #include "instrumentchrome.h"
@@ -193,8 +195,34 @@ VideoLab::VideoLab(QHBoxLayout *controls, QWidget *parent) : QObject(parent)
     }
 }
 
+void VideoLab::addTiles(QHBoxLayout *controls, QHBoxLayout *row, QWidget *parent)
+{
+    auto *button = new QPushButton(tr("Tegels"), parent);
+    button->setObjectName("videoTiles");
+    button->setCheckable(true);
+    controls->addWidget(button);
+    auto *column = new QWidget(parent);
+    auto *stack = new QVBoxLayout(column);
+    stack->setContentsMargins(0,0,0,0);
+    const QStringList labels = {"WAVEFORM", "VECTORSCOPE", "RGB PARADE"};
+    for (int i = 0; i < 3; ++i) {
+        stack->addWidget(new QLabel(labels[i], column));
+        tiles[i] = new Monitor(Kind(i), column);
+        stack->addWidget(tiles[i], 1);
+    }
+    row->addWidget(column, 1);
+    column->hide();
+    connect(button, &QPushButton::toggled, column, [this, column, parent](bool on) {
+        if (on) closeAll();
+        for (int i = 0; i < 3; ++i)
+            parent->findChild<QPushButton *>("videoMonitor"+QString::number(i))->setEnabled(!on);
+        column->setVisible(on);
+    });
+}
+
 void VideoLab::setFrame(const composite::Picture &frame, const QImage &display)
 {
+    for (auto *tile : tiles) if (tile) static_cast<Monitor *>(tile)->setFrame(frame, display);
     for (auto *plot : plots) static_cast<Monitor *>(plot)->setFrame(frame, display);
 }
 

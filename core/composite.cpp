@@ -187,6 +187,7 @@ Picture decode(const Signal &in, Standard forced)
     const double omega = tau * carrier(s) / rate;
     const bool pal = s != Ntsc && s != P240;
     for (auto &l : lines) l.burst = burst(l, s);
+    out.lineUs = mean * 1e6 / rate;
     out.standard = s;
     out.rate = rate;
     out.image = QImage(width, active(n)*(prog ? 1 : 2), QImage::Format_RGB32);
@@ -227,6 +228,7 @@ Picture decode(const Signal &in, Standard forced)
         const C ref = std::polar(1., std::arg(l.burst) - tau*(pal ? .375*sign : .5));
         if (colour) ++out.colourLines;
         ++out.validLines;
+        out.burstPeakMv += (1000. * std::abs(l.burst) - out.burstPeakMv) / out.validLines;
         out.lines[l.row] = v.mid(l.start, count);
         for (int i = 0; i < count; ++i) {
             const double sample = (v[l.start+i]-l.black)/scale;

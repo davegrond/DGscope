@@ -40,7 +40,7 @@ Csv::Csv()
 {
 }
 
-bool Csv::open(const QString &path, const QVector<Column> &columns, QString *error)
+bool Csv::open(const QString &path, const QVector<Column> &columns, QString *error, const QString &source)
 {
     close();
     if (columns.isEmpty()) {
@@ -54,13 +54,21 @@ bool Csv::open(const QString &path, const QVector<Column> &columns, QString *err
             *error = m_file.errorString();
         return false;
     }
+    m_out.resetStatus();
     m_path = path;
     m_rows = 0;
     QStringList head{QStringLiteral("time")};
     for (const Column &column : columns)
         head << column.header();
+    m_source = source;
+    if (!source.isEmpty()) head << QStringLiteral("source");
     m_out << head.join(QLatin1Char(',')) << '\n';
     m_out.flush();
+    if (m_out.status() != QTextStream::Ok || !m_file.flush()) {
+        if (error) *error = m_file.errorString();
+        close();
+        return false;
+    }
     return true;
 }
 
@@ -72,17 +80,23 @@ void Csv::close()
     m_file.close();
 }
 
-void Csv::write(const QString &stamp, const QVector<double> &values)
+bool Csv::write(const QString &stamp, const QVector<double> &values)
 {
     if (!m_file.isOpen())
-        return;
+        return false;
     QStringList cells{stamp};
     cells.reserve(values.size() + 1);
     for (double value : values)
         cells << (std::isfinite(value) ? QString::number(value, 'g', 9) : QString());
+    if (!m_source.isEmpty()) cells << m_source;
     m_out << cells.join(QLatin1Char(',')) << '\n';
     m_out.flush();
+    if (m_out.status() != QTextStream::Ok || !m_file.flush()) {
+        close();
+        return false;
+    }
     ++m_rows;
+    return true;
 }
 
 } // namespace measlog

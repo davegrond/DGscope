@@ -309,6 +309,7 @@ private:
     QElapsedTimer m_rippleClock;
     void updateRipple(const WaveFrame &frame);
     void clearRipple();
+    QLabel *m_screenSource = nullptr;
     QLabel *m_screenRun = nullptr;
     ControlDock *m_controls = nullptr;
     HorizBar *m_horiz = nullptr;

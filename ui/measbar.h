@@ -42,6 +42,10 @@ public:
 
     // CSV log of the live values, one row per update and one column per
     // logged measurement. The CSV button asks for the path; these do not.
+    void setLogSource(const QString &source) {
+        if (source != m_source && logging()) stopLog();
+        m_source = source;
+    }
     bool startLog(const QString &path, QString *error = nullptr);
     void stopLog();
     bool logging() const { return m_log.isOpen(); }
@@ -55,6 +59,7 @@ public slots:
     void setCounter(bool known, double hz, int quality, int channel);
 
 signals:
+    void logFailed(const QString &message);
     void scopeReadoutChanged(int ch, meas::Kind kind, const QString &value);
 
 protected:
@@ -103,6 +108,7 @@ private:
     QPushButton *m_logButton = nullptr;
     QLabel *m_counter = nullptr;
     QString m_counterText;
+    QString m_source;
     measlog::Csv m_log;
     bool m_menu = false; // a context menu runs: rebuild once it closed
     bool m_rebuild = false;

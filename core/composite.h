@@ -15,6 +15,8 @@ struct Picture {
     QImage image;
     QVector<QVector<float>> lines;
     double rate = 0;
+    double lineUs = 0;
+    double burstPeakMv = 0;
     int colourLines = 0;
     int validLines = 0;
 };

@@ -159,9 +159,9 @@ $(APPSHOT_TARGET): $(APPSHOT_OBJ) $(filter-out $(BUILD)/main.o,$(OBJS)) $(MOC_OB
 # The complete scope window: the hero shot and the three theme images.
 app-shot: $(APPSHOT_TARGET)
 	./$(APPSHOT_TARGET) --out docs/beta/video-pal.png --lang en --theme night --virtual --video --video-line
-	./$(APPSHOT_TARGET) --out docs/beta/video-ntsc.png --lang en --theme night --virtual --video --ntsc --monitors
+	./$(APPSHOT_TARGET) --out docs/beta/video-ntsc.png --lang en --theme night --virtual --video --ntsc --tiles
 	./$(APPSHOT_TARGET) --out docs/beta/nl/video-pal.png --lang nl --theme night --virtual --video --video-line
-	./$(APPSHOT_TARGET) --out docs/beta/nl/video-ntsc.png --lang nl --theme night --virtual --video --ntsc --monitors
+	./$(APPSHOT_TARGET) --out docs/beta/nl/video-ntsc.png --lang nl --theme night --virtual --video --ntsc --tiles
 	./$(APPSHOT_TARGET) --out docs/beta/oscilloscope.png --lang en --theme night
 	./$(APPSHOT_TARGET) --out docs/beta/nl/oscilloscope.png --lang nl --theme night
 	./$(APPSHOT_TARGET) --out docs/beta/logic-levels.png --lang en --logic --theme night
@@ -182,6 +182,8 @@ app-shot: $(APPSHOT_TARGET)
 	./$(APPSHOT_TARGET) --out docs/beta/nl/toolset-wheatstone.png --lang nl --theme night --toolset 20
 	./$(APPSHOT_TARGET) --out docs/beta/decoder-pc.png --lang en --theme night --decoder
 	./$(APPSHOT_TARGET) --out docs/beta/nl/decoder-pc.png --lang nl --theme night --decoder
+	./$(APPSHOT_TARGET) --out docs/beta/terminal.png --lang en --theme night --decoder --terminal
+	./$(APPSHOT_TARGET) --out docs/beta/nl/terminal.png --lang nl --theme night --decoder --terminal
 
 GALLERYSHOT_TARGET := $(BUILD)/galleryshot.exe
 GALLERYSHOT_OBJ := $(BUILD)/tools/galleryshot.o

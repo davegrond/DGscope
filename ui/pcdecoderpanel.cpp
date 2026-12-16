@@ -7,6 +7,8 @@
 #include <QCoreApplication>
 #include <QSaveFile>
 #include <QFileDialog>
+#include "terminal.h"
+#include <QMenu>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -318,7 +320,8 @@ PcDecoderPanel::PcDecoderPanel(QWidget *parent) : QWidget(parent)
     auto *find = new QHBoxLayout;
     m_search = new QLineEdit;
     m_search->setObjectName("pcSearch");
-    m_search->setPlaceholderText(tr("Zoek op type, gegevens of status"));
+    m_search->setPlaceholderText(tr("Zoeken…"));
+    m_search->setToolTip(tr("Zoek op type, gegevens of status"));
     m_search->setClearButtonEnabled(true);
     m_errorsOnly = new QCheckBox(tr("Alleen fouten"));
     m_errorsOnly->setObjectName("pcErrors");
@@ -327,6 +330,29 @@ PcDecoderPanel::PcDecoderPanel(QWidget *parent) : QWidget(parent)
     m_export->setEnabled(false);
     find->addWidget(m_search, 1);
     find->addWidget(m_errorsOnly);
+    auto *counter = new QLabel;
+    counter->setObjectName("pcCount");
+    find->addWidget(counter);
+    for (int step : {-1, 1}) {
+        auto *jump = new QPushButton(step < 0 ? QStringLiteral("←") : QStringLiteral("→"));
+        jump->setFixedWidth(32);
+        jump->setToolTip(step < 0 ? tr("Vorige fout") : tr("Volgende fout"));
+        jump->setAccessibleName(jump->toolTip());
+        find->addWidget(jump);
+        connect(jump, &QPushButton::clicked, this, [this, step] {
+            if (!m_result) return;
+            const int n = m_model->rowCount();
+            int row = m_table->currentIndex().row();
+            if (row < 0 && step < 0) row = 0;
+            for (int i = 0; i < n; ++i) {
+                row = (row + step + n) % n;
+                if (m_result->events[size_t(m_model->eventAt(row))].flags & dec::ErrorFlags) {
+                    m_table->selectRow(row);
+                    return;
+                }
+            }
+        });
+    }
     find->addWidget(m_export);
     right->addLayout(find);
 
@@ -365,7 +391,13 @@ PcDecoderPanel::PcDecoderPanel(QWidget *parent) : QWidget(parent)
 
     connect(m_proto, qOverload<int>(&QComboBox::currentIndexChanged), this, &PcDecoderPanel::protocolChanged);
     connect(m_decode, &QPushButton::clicked, this, &PcDecoderPanel::decodeNow);
-    connect(m_export, &QPushButton::clicked, this, &PcDecoderPanel::exportCsv);
+    connect(m_model, &QAbstractItemModel::modelReset, this, [this, counter] {
+        counter->setText(m_result ? QStringLiteral("%1/%2").arg(m_model->rowCount()).arg(m_result->events.size()) : QString());
+    });
+    auto *csv = new QMenu(m_export);
+    m_export->setMenu(csv);
+    csv->addAction(tr("Alle gebeurtenissen"), this, [this] { exportCsv(false); });
+    csv->addAction(tr("Zichtbare gebeurtenissen"), this, [this] { exportCsv(true); });
     // The search filters once the typing pauses; an edited option decodes
     // the held record again the same way.
     m_searchTimer = new QTimer(this);
@@ -721,6 +753,27 @@ static bool sameCapture(const WaveFrame &a, const WaveFrame &b)
     return true;
 }
 
+void PcDecoderPanel::refreshTerminal()
+{
+    if (m_terminal && m_terminal->isVisible())
+        m_terminal->display(m_rec, simulated);
+}
+
+void PcDecoderPanel::openTerminal()
+{
+    if (!m_terminal) {
+        m_terminal = new Terminal(this);
+        for (auto *box : m_terminal->findChildren<QComboBox *>())
+            connect(box, &QComboBox::currentTextChanged, this, &PcDecoderPanel::refreshTerminal);
+        for (auto *box : m_terminal->findChildren<QCheckBox *>())
+            connect(box, &QCheckBox::toggled, this, &PcDecoderPanel::refreshTerminal);
+    }
+    m_terminal->show();
+    refreshTerminal();
+    m_terminal->raise();
+    m_terminal->activateWindow();
+}
+
 void PcDecoderPanel::setRecord(const WaveFrame &rec)
 {
     if (rec.running) {
@@ -730,6 +783,7 @@ void PcDecoderPanel::setRecord(const WaveFrame &rec)
         if (m_haveRec) {
             m_haveRec = false;
             m_rec = WaveFrame{};
+            refreshTerminal();
             clearResult();
             updateStatus(tr("Druk op STOP of EENMALIG om de volledige opname te decoderen."));
         }
@@ -744,6 +798,7 @@ void PcDecoderPanel::setRecord(const WaveFrame &rec)
     m_haveRec = true;
     if (same)
         return;
+    refreshTerminal();
     QString why;
     if (!usableRecord(&why)) {
         clearResult(); // the last result is of another record
@@ -774,6 +829,7 @@ void PcDecoderPanel::reset()
     m_depth->setEnabled(false);
     m_haveRec = false;
     m_rec = WaveFrame{};
+    refreshTerminal();
     clearResult();
     updateStatus(tr("Druk op STOP of EENMALIG om de volledige opname te decoderen."));
 }
@@ -1060,13 +1116,20 @@ void PcDecoderPanel::applyFilter()
     }
 }
 
-void PcDecoderPanel::exportCsv()
+void PcDecoderPanel::exportCsv(bool visible)
 {
     // Held here: the dialog runs an event loop, and a new record or a closed link drops the panel's.
     const std::shared_ptr<const dec::Result> held = m_result;
     const dec::Result *r = held.get();
     if (!r)
         return;
+    QVector<int> rows;
+    if (visible) {
+        applyFilter();
+        for (int i = 0; i < m_model->rowCount(); ++i)
+            rows.append(m_model->eventAt(i));
+    }
+    const int count = visible ? int(rows.size()) : int(r->events.size());
     const QString path = QFileDialog::getSaveFileName(this, tr("Gedecodeerde gebeurtenissen opslaan"),
                                                       QStringLiteral("decode.csv"), tr("CSV (*.csv)"));
     if (path.isEmpty())
@@ -1077,11 +1140,12 @@ void PcDecoderPanel::exportCsv()
         return;
     }
     QTextStream out(&f);
-    out << "# " << QString::fromStdString(r->protocol) << ", " << r->events.size() << " events, "
+    out << "# " << QString::fromStdString(r->protocol) << ", " << count << " events, "
         << QString::number(1.0 / r->dt, 'g', 6) << " samples/s\n";
     out << "index,start_s,end_s,type,data,flags,value,aux,check,check_calc,payload\n";
     auto quote = [](QString s) { return QStringLiteral("\"%1\"").arg(s.replace(QLatin1Char('"'), QStringLiteral("\"\""))); };
-    for (size_t i = 0; i < r->events.size(); ++i) {
+    for (int row = 0; row < count; ++row) {
+        const int i = visible ? rows[row] : row;
         const dec::Event &e = r->events[i];
         const dec::Text t = r->textOf(e);
         out << (i + 1) << ',' << QString::number(r->timeOf(e.start), 'g', 12) << ','
@@ -1095,5 +1159,5 @@ void PcDecoderPanel::exportCsv()
         updateStatus(tr("Kan %1 niet schrijven").arg(path));
         return;
     }
-    updateStatus(tr("%1 gebeurtenissen opgeslagen in %2").arg(r->events.size()).arg(path));
+    updateStatus(tr("%1 gebeurtenissen opgeslagen in %2").arg(count).arg(path));
 }

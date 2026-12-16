@@ -439,7 +439,7 @@ fun PanelApp(preview: Boolean = false) {
             Column(Modifier.fillMaxSize().then(scroll), verticalArrangement = Arrangement.spacedBy(PanelGap)) {
                 PanelHeader(
                     state, testOn, mode, notesOn, mode == MeterMode.Scope,
-                    { openNotes() }, { showSettings = true }, { showHelp = true }, quit,
+                    { openNotes() }, { showSettings = true }, { showHelp = true }, quit, autoVirtual,
                 )
                 when (mode) {
                     MeterMode.Dmm -> PanelDmm(

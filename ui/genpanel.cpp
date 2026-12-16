@@ -183,8 +183,8 @@ public:
             break;
         case Size::Scope:
             setObjectName(QStringLiteral("generatorScopePreview"));
-            setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-            setFixedHeight(200);
+            setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+            setMinimumHeight(200);
             break;
         }
         connect(shape, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
@@ -746,7 +746,7 @@ GenPanel::GenPanel(QWidget *parent, bool compact, bool embeddedPreview)
     auto *form = makeForm(signal);
     auto *output = compact ? signal : makeCard(tr("Uitgang"), left);
 
-    m_out = new QPushButton(tr("Uitgang UIT"), this);
+    m_out = new QPushButton(tr("Uitgang onbekend"), this);
     m_out->setCheckable(true);
     m_out->setMinimumHeight(compact ? 22 : 34);
     connect(m_out, &QPushButton::clicked, this,
@@ -1009,9 +1009,32 @@ void GenPanel::addScopePreview(QVBoxLayout *layout)
     auto *preview = new GeneratorPreview(m_shape, m_duty, m_freq, m_unitChoice, m_loadedWave, m_draftWave,
                                          parent, GeneratorPreview::Size::Scope);
     m_scopePreview = preview;
+    auto *summary = new QLabel(parent);
+    summary->setAlignment(Qt::AlignCenter);
+    summary->setStyleSheet(QStringLiteral("font-size: 17px; font-weight: bold;"));
+    layout->addWidget(summary);
+    const auto refresh = [this, summary] {
+        const bool changed = (m_confirmed.contains(TFunc) && m_shape->currentData().isValid()
+                && m_confirmed.value(TFunc) != m_shape->currentData().toString())
+            || (m_confirmed.contains(TFreq)
+            && m_confirmed.value(TFreq) != QString::number(frequencyHz(), 'f', 3))
+            || (!m_duty->isHidden() && m_confirmed.contains(TDuty)
+                && m_confirmed.value(TDuty) != QString::number(m_duty->value(), 'f', 1));
+        summary->setText(tr("Voorbeeld") + QStringLiteral("   %1 %2").arg(m_freq->text(), m_unitChoice->currentText())
+            + (!m_duty->isHidden() ? QStringLiteral("   ·   ") + m_duty->text() : QString())
+            + QStringLiteral("     |     ") + m_out->text()
+            + (changed ? tr("   ·   Wijziging nog niet toegepast") : QString()));
+    };
+    connect(m_freq, qOverload<double>(&QDoubleSpinBox::valueChanged), summary, refresh);
+    connect(m_duty, qOverload<double>(&QDoubleSpinBox::valueChanged), summary, refresh);
+    connect(m_unitChoice, &QComboBox::currentTextChanged, summary, refresh);
+    connect(m_shape, &QComboBox::currentTextChanged, summary, refresh);
+    connect(this, &GenPanel::previewDataChanged, summary, refresh);
+    connect(this, &GenPanel::applyMessage, summary, refresh);
+    refresh();
     preview->setAccessibleName(tr("Voorbeeld van de generatorgolf"));
     connect(this, &GenPanel::previewDataChanged, preview, qOverload<>(&QWidget::update));
-    layout->addWidget(preview);
+    layout->addWidget(preview, 1);
 
     m_sketchPage = new QWidget(parent);
     auto *editor = new QVBoxLayout(m_sketchPage);
@@ -1328,7 +1351,7 @@ void GenPanel::setActive(bool on)
     m_applyTimer->stop();
     m_confirmed.clear();
     m_apply->setText(tr("SET"));
-    setOutputLed(false);
+    updateOutput({});
     setEnabled(on);
     updateSketchControls();
     if (!on)
@@ -1483,6 +1506,11 @@ void GenPanel::finishApply(const QString &error)
     m_apply->setText(tr("SET"));
     setEnabled(m_active);
     updateSketchControls();
+    if (!error.isEmpty()) {
+        m_confirmed.remove(TOut);
+        updateOutput({});
+        if (m_active) readAll();
+    }
     emit applyMessage(error.isEmpty() ? tr("Generatorinstellingen bevestigd.") : error);
     if (error.isEmpty() && m_returnToScope)
         emit returnToScope();
@@ -1494,10 +1522,11 @@ void GenPanel::updateOutput(const QString &state)
     setOutputLed(m_outOn);
     const QSignalBlocker block(m_out);
     m_out->setChecked(m_outOn);
-    m_out->setText(m_outOn ? tr("Uitgang AAN") : tr("Uitgang UIT"));
+    m_out->setText(state.isEmpty() ? tr("Uitgang onbekend") : m_outOn ? tr("Uitgang AAN") : tr("Uitgang UIT"));
     m_out->setProperty("cls", m_outOn ? QStringLiteral("primary") : QString());
     m_out->style()->unpolish(m_out);
     m_out->style()->polish(m_out);
+    emit previewDataChanged();
 }
 
 void GenPanel::setOutputLed(bool lit)
