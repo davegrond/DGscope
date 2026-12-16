@@ -1,5 +1,13 @@
 # Changelog
 
+## DGscope 2.19 – 2026-12-16
+
+Open **Decoder → PC → Drempeltest** on a stopped or single capture to compare five voltage thresholds per line. The table shows changed, missing and extra events, errors and the time of the first difference.
+
+- Use the measurement icon in compatible Toolset fields to copy a recent reading from the connected physical scope or multimeter. DGscope converts the units and keeps manual entry available.
+- The mask test now checks both extrema of each peak interval and evaluates the current capture immediately. Missing samples no longer leave a stale pass result.
+- Waveform transfers are checked for instrument errors before analysis so interrupted, zero-padded blocks are discarded. The parser also rejects unknown formats and malformed channel data.
+
 ## DGscope 2.18 – 2026-12-16
 
 Open **Decoder → Terminal** to read UART RX on the CH1 or CH2 probe. Stop or take a single capture, select the baud rate and inspect 8N1 data in ASCII or hex. The popup uses the recorded waveform and does not open a serial port.
