@@ -236,7 +236,6 @@ const qint16 kZoyiVid = 0x0483; // STMicro CDC
 const qint16 kZoyiPid = 0x572A;
 constexpr int kLinkChipMaxWidth = 300;
 constexpr int kFrontPanelHeight = 1050;
-constexpr qreal kCaseRadius = 24.0;
 constexpr QMargins kWindowCaseMargins(7, 8, 7, 7);
 constexpr QMargins kFullScreenCaseMargins(7, 3, 7, 4);
 // A one-row toolbar needs about 1500 px; 1600 still fits a Full HD screen.
@@ -1578,9 +1577,9 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         {{1,9},{7,9},{7,6},{12,6},{12,9},{15,9}},
         {{1,14},{3,14},{3,11},{6,11},{6,14},{15,14}}}), QString(), instruments);
     logicKey->setObjectName("panelLogicAnalyzer");
-    logicKey->setAccessibleName(QStringLiteral("Logic Analyzer"));
+    logicKey->setAccessibleName(QStringLiteral("Ulegqin · Logic Analyzer"));
     logicKey->setToolTip(tr("Logic Analyzer · 8 digitale USB-ingangen via sigrok"));
-    panelKey(logicKey, QStringLiteral("Logic Analyzer"));
+    panelKey(logicKey, QStringLiteral("Ulegqin"));
     logicKey->setCheckable(true);
     InstrumentLed::onButton(logicKey);
     analysisRow->addWidget(logicKey, 1);
@@ -2982,35 +2981,7 @@ void MainWindow::changeEvent(QEvent *event)
 
 void MainWindow::paintEvent(QPaintEvent *event)
 {
-    QPainter painter(this);
-    painter.setCompositionMode(QPainter::CompositionMode_Source);
-    painter.fillRect(event->rect(), Qt::transparent);
-    painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
-
-    const QBrush &grain = panel::caseGrain();
-    if (!hasRoundedCase()) {
-        painter.fillRect(event->rect(), theme::color("#27323c"));
-        painter.fillRect(event->rect(), grain);
-        return;
-    }
-
-    painter.setRenderHint(QPainter::Antialiasing);
-    const QRectF body = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
-    QLinearGradient caseFinish(0, body.top(), 0, body.bottom());
-    caseFinish.setColorAt(0.0, theme::color("#293a46"));
-    caseFinish.setColorAt(0.075, theme::color("#202b34"));
-    caseFinish.setColorAt(0.90, theme::color("#202b34"));
-    caseFinish.setColorAt(1.0, theme::color("#293a46"));
-    QLinearGradient rim(0, body.top(), 0, body.bottom());
-    rim.setColorAt(0.0, theme::color("#748590"));
-    rim.setColorAt(0.25, theme::color("#495b68"));
-    rim.setColorAt(1.0, theme::color("#111a22"));
-    painter.setBrush(caseFinish);
-    painter.setPen(QPen(QBrush(rim), 1.0));
-    painter.drawRoundedRect(body, kCaseRadius, kCaseRadius);
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(grain);
-    painter.drawRoundedRect(body, kCaseRadius, kCaseRadius);
+    panel::paintCase(this, event->rect(), hasRoundedCase());
 }
 
 void MainWindow::toggleFullScreen()

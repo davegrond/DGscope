@@ -3,6 +3,12 @@
 #include "core/logiccapture.h"
 #include "pcdecoderpanel.h"
 #include "theme.h"
+#include "instrumentchrome.h"
+#include "paneldetail.h"
+#include "scopeicons.h"
+
+#include <QScreen>
+#include <QPaintEvent>
 
 #include <QApplication>
 #include <QComboBox>
@@ -27,6 +33,21 @@
 #include <cmath>
 
 namespace {
+class AnalyzerHeader final : public InstrumentHeader {
+public:
+    explicit AnalyzerHeader(QWidget *parent)
+        : InstrumentHeader(parent->windowTitle(), "logic", QString(), parent, true) {}
+
+protected:
+    void mouseDoubleClickEvent(QMouseEvent *e) override
+    {
+        if (e->button() == Qt::LeftButton) {
+            window()->isMaximized() ? window()->showNormal() : window()->showMaximized();
+            e->accept();
+        }
+    }
+};
+
 QString duration(double s)
 {
     if (std::abs(s) >= 1)
@@ -57,7 +78,7 @@ public:
     TimingView()
     {
         setObjectName("logicTiming");
-        setMinimumSize(580, 280);
+        setMinimumSize(580, 242);
         setToolTip(tr("Wiel om te zoomen, sleep om te verschuiven. Klik voor A, rechtsklik voor B. Dubbelklik voor de hele opname."));
     }
     void setCapture(const logic::Capture &capture)
@@ -367,15 +388,14 @@ class Session final : public QObject {
                                                                : tr("Opslaan mislukt."));
     }
 public:
-    explicit Session(QDialog *dialog) : QObject(dialog)
+    Session(QDialog *dialog, QVBoxLayout *root, QHBoxLayout *title) : QObject(dialog)
     {
-        auto *root = new QVBoxLayout(dialog);
         auto *bar = new QHBoxLayout;
         root->addLayout(bar);
         controls = new QWidget;
         auto *row = new QHBoxLayout(controls);
         row->setContentsMargins(0,0,0,0);
-        bar->addWidget(controls);
+        bar->addWidget(controls, 1);
         auto *scan = new QPushButton(tr("Zoek USB"));
         scan->setObjectName("logicScan");
         row->addWidget(scan);
@@ -401,7 +421,7 @@ public:
         connect(depth, &QComboBox::currentIndexChanged, this, updateDuration);
         connect(rate, &QComboBox::currentIndexChanged, this, updateDuration);
         updateDuration();
-        row->addSpacing(10);
+        row->addStretch(1);
         row->addWidget(new QLabel(tr("Trigger")));
         channel = new QComboBox;
         channel->setObjectName("logicChannel");
@@ -415,20 +435,24 @@ public:
         row->addWidget(edge);
         auto *start = new QPushButton(tr("Opnemen"));
         start->setObjectName("logicAcquire");
-        row->addWidget(start);
+        row->addStretch(1);
         auto *demoButton = new QPushButton(tr("Demo"));
         demoButton->setObjectName("logicDemo");
         demoButton->setToolTip(tr("D0 UART 115200 8N1 · D1 SPI CLK · D2 SPI DATA · modus 0"));
         row->addWidget(demoButton);
+        row->addWidget(start);
         auto *choose = new QPushButton("sigrok-cli…");
-        row->addWidget(choose);
+        title->insertWidget(1, choose);
         stop = new QPushButton(tr("Stop"));
+        for (auto *key : {demoButton, start, stop})
+            key->setFixedWidth(88);
         bar->addWidget(stop);
         auto *fit = new QPushButton(tr("Alles"));
-        bar->addWidget(fit);
+        title->insertWidget(2, fit);
         save = new QPushButton(tr("Samples CSV"));
         save->setObjectName("logicSave");
-        bar->addWidget(save);
+        title->insertWidget(3, save);
+        title->insertSpacing(4, 12);
         status = new QLabel;
         status->setObjectName("logicStatus");
         status->setTextFormat(Qt::PlainText);
@@ -441,7 +465,9 @@ public:
         split->addWidget(view);
         split->addWidget(decoder);
         split->setChildrenCollapsible(false);
-        split->setSizes({440,270});
+        split->setStretchFactor(0, 1);
+        split->setStretchFactor(1, 0);
+        split->setSizes({440, 310});
         connect(decoder, &PcDecoderPanel::showSpan, view, &TimingView::focusEvent);
         connect(fit, &QPushButton::clicked, view, &TimingView::fit);
         connect(scan, &QPushButton::clicked, this, [this] { launch(true); });
@@ -492,10 +518,104 @@ public:
 };
 } // namespace
 
-LogicAnalyzer::LogicAnalyzer(QWidget *parent) : QDialog(parent, Qt::Window)
+LogicAnalyzer::LogicAnalyzer(QWidget *parent)
+    : QDialog(parent, Qt::Window | Qt::FramelessWindowHint | Qt::WindowSystemMenuHint
+                        | Qt::WindowMinMaxButtonsHint | Qt::WindowCloseButtonHint)
 {
     setObjectName("logicAnalyzer");
-    setWindowTitle(QStringLiteral("DGscope · Logic Analyzer"));
-    resize(1190, 800);
-    new Session(this);
+    setWindowTitle(QStringLiteral("DGscope · Ulegqin Logic Analyzer"));
+    setAttribute(Qt::WA_TranslucentBackground);
+    setMouseTracking(true);
+    auto *root = new QVBoxLayout(this);
+    root->setContentsMargins(12, 12, 12, 12);
+    root->setSpacing(6);
+    auto *header = new AnalyzerHeader(this);
+    root->addWidget(header);
+    auto *title = static_cast<QHBoxLayout *>(header->layout());
+    auto *minimize = new QPushButton;
+    minimize->setObjectName("logicMinimize");
+    minimize->setIcon(scopeIcon({{{3,10},{13,10}}}));
+    minimize->setToolTip(tr("Minimaliseren"));
+    m_maximize = new QPushButton;
+    m_maximize->setObjectName("logicMaximize");
+    auto *closeKey = header->closeButton();
+    closeKey->setIcon(scopeIcon({{{3,3},{13,13}}, {{13,3},{3,13}}}));
+    closeKey->setToolTip(tr("Venster sluiten"));
+    title->insertWidget(1, minimize);
+    title->insertWidget(2, m_maximize);
+    updateWindowButtons();
+    for (auto *key : {minimize, m_maximize, closeKey}) {
+        key->setFixedSize(38, 28);
+        key->setAutoDefault(false);
+        key->setAccessibleName(key->toolTip());
+    }
+    connect(minimize, &QPushButton::clicked, this, &QWidget::showMinimized);
+    connect(m_maximize, &QPushButton::clicked, this, [this] {
+        isMaximized() ? showNormal() : showMaximized();
+    });
+    connect(closeKey, &QPushButton::clicked, this, &QWidget::close);
+    new Session(this, root, title);
+    const auto *display = parent ? parent->screen() : screen();
+    resize(QSize(1190, 825).boundedTo(display->availableGeometry().size()));
+}
+
+void LogicAnalyzer::updateWindowButtons()
+{
+    m_maximize->setToolTip(isMaximized() ? tr("Venster herstellen") : tr("Maximaliseren"));
+    m_maximize->setAccessibleName(m_maximize->toolTip());
+    m_maximize->setIcon(isMaximized()
+        ? scopeIcon({{{3,6},{10,6},{10,13},{3,13},{3,6}}, {{6,6},{6,3},{13,3},{13,10},{10,10}}})
+        : scopeIcon({{{3,3},{13,3},{13,13},{3,13},{3,3}}}));
+}
+
+void LogicAnalyzer::paintEvent(QPaintEvent *event)
+{
+    panel::paintCase(this, event->rect(), !isMaximized());
+}
+
+void LogicAnalyzer::changeEvent(QEvent *event)
+{
+    QDialog::changeEvent(event);
+    if (event->type() == QEvent::WindowStateChange && m_maximize) {
+        updateWindowButtons();
+        update();
+    }
+}
+
+Qt::Edges LogicAnalyzer::resizeEdges(QPoint pos) const
+{
+    Qt::Edges edges;
+    if (isMaximized())
+        return edges;
+    if (pos.x() < 11) edges |= Qt::LeftEdge;
+    if (pos.x() >= width()-11) edges |= Qt::RightEdge;
+    if (pos.y() < 11) edges |= Qt::TopEdge;
+    if (pos.y() >= height()-11) edges |= Qt::BottomEdge;
+    return edges;
+}
+
+void LogicAnalyzer::mousePressEvent(QMouseEvent *event)
+{
+    const auto edges = resizeEdges(event->pos());
+    if (event->button() == Qt::LeftButton && edges && windowHandle()
+        && windowHandle()->startSystemResize(edges)) {
+        event->accept();
+        return;
+    }
+    QDialog::mousePressEvent(event);
+}
+
+void LogicAnalyzer::mouseMoveEvent(QMouseEvent *event)
+{
+    const auto edges = resizeEdges(event->pos());
+    const bool horizontal = edges & (Qt::LeftEdge | Qt::RightEdge);
+    const bool vertical = edges & (Qt::TopEdge | Qt::BottomEdge);
+    if (horizontal && vertical)
+        setCursor(edges.testFlag(Qt::LeftEdge) == edges.testFlag(Qt::TopEdge)
+                      ? Qt::SizeFDiagCursor : Qt::SizeBDiagCursor);
+    else if (horizontal || vertical)
+        setCursor(horizontal ? Qt::SizeHorCursor : Qt::SizeVerCursor);
+    else
+        unsetCursor();
+    QDialog::mouseMoveEvent(event);
 }

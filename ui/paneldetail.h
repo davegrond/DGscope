@@ -32,6 +32,40 @@ inline const QBrush &caseGrain()
     return grain;
 }
 
+inline void paintCase(QWidget *widget, const QRect &dirty, bool rounded)
+{
+    constexpr qreal kCaseRadius = 24.0;
+    QPainter painter(widget);
+    painter.setCompositionMode(QPainter::CompositionMode_Source);
+    painter.fillRect(dirty, Qt::transparent);
+    painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+
+    const QBrush &grain = panel::caseGrain();
+    if (!rounded) {
+        painter.fillRect(dirty, theme::color("#27323c"));
+        painter.fillRect(dirty, grain);
+        return;
+    }
+
+    painter.setRenderHint(QPainter::Antialiasing);
+    const QRectF body = QRectF(widget->rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+    QLinearGradient caseFinish(0, body.top(), 0, body.bottom());
+    caseFinish.setColorAt(0.0, theme::color("#293a46"));
+    caseFinish.setColorAt(0.075, theme::color("#202b34"));
+    caseFinish.setColorAt(0.90, theme::color("#202b34"));
+    caseFinish.setColorAt(1.0, theme::color("#293a46"));
+    QLinearGradient rim(0, body.top(), 0, body.bottom());
+    rim.setColorAt(0.0, theme::color("#748590"));
+    rim.setColorAt(0.25, theme::color("#495b68"));
+    rim.setColorAt(1.0, theme::color("#111a22"));
+    painter.setBrush(caseFinish);
+    painter.setPen(QPen(QBrush(rim), 1.0));
+    painter.drawRoundedRect(body, kCaseRadius, kCaseRadius);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(grain);
+    painter.drawRoundedRect(body, kCaseRadius, kCaseRadius);
+}
+
 // Paint inside the existing stylesheet border, without changing layout metrics.
 inline void recess(QWidget *widget)
 {
@@ -167,10 +201,6 @@ protected:
             label.setWeight(panelKey ? QFont::Bold : QFont::DemiBold);
             if (panelKey)
                 label.setLetterSpacing(QFont::AbsoluteSpacing, 0.35);
-            if (objectName() == QLatin1String("panelLogicAnalyzer")) {
-                while (label.pixelSize() > 8 && QFontMetrics(label).horizontalAdvance(text()) > width() - 8)
-                    label.setPixelSize(label.pixelSize() - 1);
-            }
             p.setFont(label);
             p.setPen(ink);
             const qreal offset = stacked ? (compact ? 9 : 12) : 0;

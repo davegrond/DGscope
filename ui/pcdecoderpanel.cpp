@@ -406,14 +406,25 @@ PcDecoderPanel::PcDecoderPanel(QWidget *parent, bool digital) : QWidget(parent),
     tableFont.setPixelSize(13);
     m_table->setFont(tableFont);
     right->addWidget(m_table, 1);
-    auto *scroll = new QScrollArea;
-    scroll->setWidget(side);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
     auto *settings = new QVBoxLayout;
-    settings->addWidget(scroll, 1);
+    if (digital) {
+        // Keep the entire form in the splitter minimum, even on a shorter protocol page.
+        side->setObjectName("logicSettings");
+        side->setMinimumWidth(340);
+        root->setSpacing(4);
+        top->setVerticalSpacing(4);
+        for (auto *form : m_pages->findChildren<QFormLayout *>())
+            form->setVerticalSpacing(4);
+        settings->addWidget(side, 1);
+    } else {
+        auto *scroll = new QScrollArea;
+        scroll->setWidget(side);
+        scroll->setWidgetResizable(true);
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setFixedWidth(524);
+        settings->addWidget(scroll, 1);
+    }
     settings->addLayout(capture);
-    scroll->setFixedWidth(digital ? 405 : 524);
     outer->addLayout(settings);
     outer->addLayout(right, 1);
 
@@ -703,8 +714,10 @@ void PcDecoderPanel::protocolChanged()
         return;
     // A stack is as tall as its tallest page: let only the shown page
     // count, so a short page leaves no gap above the controls below it.
-    for (int i = 0; i < m_pages->count(); ++i)
-        m_pages->widget(i)->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    if (!m_digital) {
+        for (int i = 0; i < m_pages->count(); ++i)
+            m_pages->widget(i)->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    }
     m_pageOf[p]->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     m_pages->setCurrentWidget(m_pageOf[p]);
     m_pages->adjustSize();

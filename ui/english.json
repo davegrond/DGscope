@@ -423,6 +423,8 @@
   "Metingen": "Measurements",
   "Middel naburige meetpunten tot een dunnere lijn. Korte pieken kunnen wegvallen.": "Average nearby samples for a thinner trace. Short peaks may be lost.",
   "Middelen": "Average",
+  "Maximaliseren": "Maximize",
+  "Venster herstellen": "Restore window",
   "Minimaliseren": "Minimize",
   "Modus": "Mode",
   "Multimeterwaarden opslaan": "Save multimeter readings",

@@ -195,7 +195,7 @@ The PC tab supports UART, RS-232, RS-485, I²C, SPI, CAN and CAN FD, LIN, DMX512
 
 ### Logic Analyzer
 
-Open **Logic Analyzer** between Decoder and Simulator to inspect eight digital inputs (D0–D7) with the existing PC protocol decoders. Select a decoded byte to zoom in on its waveform and use cursors A and B to measure timing. The USB analyzer connects directly to the PC and uses its own clock, independent of CH1 and CH2.
+Select **Ulegqin** between Decoder and Simulator to inspect eight digital inputs (D0–D7) with the existing PC protocol decoders. Select a decoded byte to zoom in on its waveform and use cursors A and B to measure timing. The USB analyzer connects directly to the PC and uses its own clock, independent of CH1 and CH2. Drag the window edges to resize it or double-click the title bar to maximize or restore it. Protocol settings stay visible while the event list scrolls.
 
 **Hardware target** — [Ulegqin 8-channel USB Logic Analyzer, 24 MHz](https://www.amazon.nl/dp/B0GY87RSCN). DGscope requires a device recognized by sigrok’s `fx2lafw` driver. The sigrok demo driver has been tested up to 24 MS/s. Compatibility with this specific Ulegqin model still needs a physical test.
 

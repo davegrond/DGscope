@@ -4,6 +4,8 @@
 #include "core/thresholdcheck.h"
 #include "core/decode_i2c.h"
 #include <QTableWidget>
+#include <QScrollArea>
+#include <QAbstractSpinBox>
 #include "tests/uartcapture.h"
 #include <QTableView>
 #include <QTabWidget>
@@ -3322,7 +3324,7 @@ void checkLogicAnalyzer()
                 && record.line(7, true).initial, "digital line polarity and edges");
     MainWindow window(QString(), false, nullptr, false);
     auto *key = window.findChild<QPushButton *>("panelLogicAnalyzer");
-    require(key && key->isEnabled(), "logic analyzer independent of the scope connection");
+    require(key && key->isEnabled() && key->text() == "ULEGQIN", "Ulegqin available without the scope");
     key->click();
     auto *dialog = window.findChild<QDialog *>("logicAnalyzer");
     require(dialog && dialog->isVisible() && key->isChecked(), "logic analyzer opens");
@@ -3372,7 +3374,41 @@ void checkLogicAnalyzer()
     dec::decodeI2c(bus.line(7, false), bus.line(6, false), 1e-6, result);
     require(result.events.size() >= 4 && result.events[1].value == 0x50 && result.events[2].value == 0x53,
             "I2C address and byte decoded on D7/D6");
-    dialog->close();
+    auto *form = dialog->findChild<QWidget *>("logicSettings");
+    auto *maximize = dialog->findChild<QPushButton *>("logicMaximize");
+    auto *minimize = dialog->findChild<QPushButton *>("logicMinimize");
+    auto *closeKey = dialog->findChild<QPushButton *>("logicScreenClose");
+    require(form && maximize && minimize && closeKey && dialog->windowFlags().testFlag(Qt::FramelessWindowHint),
+            "analyzer has the instrument case and window controls");
+    require(!dialog->findChild<QScrollArea *>(), "settings are not in a scroll area");
+    const QSize initial = dialog->size();
+    dialog->resize(dialog->minimumSizeHint());
+    QApplication::processEvents();
+    require(dialog->width() < initial.width() && dialog->height() < initial.height(),
+            "analyzer can shrink from the opening size");
+    for (int i = 0; i < protocol->count(); ++i) {
+        protocol->setCurrentIndex(i);
+        QApplication::processEvents();
+        for (auto *widget : form->findChildren<QWidget *>()) {
+            if (!widget->isVisible() || !(qobject_cast<QComboBox *>(widget)
+                    || qobject_cast<QAbstractSpinBox *>(widget) || qobject_cast<QCheckBox *>(widget)))
+                continue;
+            const QRect field(widget->mapTo(form, QPoint()), widget->size());
+            require(form->rect().contains(field) && field.height() >= widget->minimumSizeHint().height(),
+                    "each digital protocol setting fits at minimum window size");
+        }
+    }
+    maximize->click();
+    QApplication::processEvents();
+    require(dialog->isMaximized(), "analyzer maximizes");
+    maximize->click();
+    QApplication::processEvents();
+    require(!dialog->isMaximized(), "analyzer restores");
+    minimize->click();
+    QApplication::processEvents();
+    require(dialog->isMinimized(), "analyzer minimizes");
+    dialog->showNormal();
+    closeKey->click();
     require(!key->isChecked(), "closing logic analyzer releases panel key");
     std::puts("PASS: logic analyzer capture, timing and digital decoding");
 }
