@@ -1,5 +1,15 @@
 # Changelog
 
+## DGscope 2.36 – 2026-12-17
+
+All 4,145 ICs now have functional categories. Use the new view filter to find 873 parts with specific circuit or functional diagrams, including 63 with live Ulegqin logic checks. The remaining 3,272 have pin function overviews without inferred internal wiring.
+
+- Explore CMOS gates, compact logic, multi-input gates, flip-flops, registers, decoders and multiplexers.
+- Select an amplifier input or output to identify related pins. View timers, isolation channels, current sensors, serial memories and linear regulators.
+- The README includes new LM358 and NE555 diagrams in addition to the logic examples.
+
+Drawings are simplified. Check each package and supply rating against the exact datasheet before connecting hardware. Catalogue and simulated checks passed. Physical measurements are pending.
+
 ## DGscope 2.35 – 2026-12-17
 
 The IC database now shares the Ulegqin Logic Analyzer window frame, draggable title bar and minimize, maximize, restore and close controls. Drag an edge or corner to resize the window. Double-click the title bar to maximize or restore it.
