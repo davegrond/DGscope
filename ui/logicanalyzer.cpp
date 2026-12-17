@@ -1,3 +1,6 @@
+#include "core/logicstream.h"
+#include <QCheckBox>
+#include <QSpinBox>
 #include "logicanalyzer.h"
 
 #include "core/logiccapture.h"
@@ -255,9 +258,14 @@ class Session final : public QObject {
     QProcess process;
     QTimer timeout;
     std::shared_ptr<std::atomic_bool> stopExport;
-    bool scanning = false;
+    bool scanning = false, streaming = false, stopped = false;
+    logic::Stream stream;
+    QTimer preview;
+    QWidget *extra;
+    QCheckBox *continuous;
+    QSpinBox *history, *pattern, *width;
     QString cancelled;
-    logic::Capture capture;
+    logic::Capture &capture;
     TimingView *view;
     PcDecoderPanel *decoder;
     QComboBox *rate, *depth, *channel, *edge;
@@ -273,22 +281,45 @@ class Session final : public QObject {
     void busy(bool running)
     {
         controls->setEnabled(!running);
+        extra->setEnabled(!running);
+        decoder->setEnabled(!running || !streaming);
+        if (!running) preview.stop();
         stop->setEnabled(running);
         save->setEnabled(!running && capture.valid());
         if (!running)
             timeout.stop();
     }
-    void accept(QByteArray bytes, const QString &source)
+    void configure(int percent)
+    {
+        stream.mode = edge->currentIndex();
+        stream.channel = channel->currentIndex();
+        stream.value = pattern->value();
+        stream.width = width->value();
+        stream.start(depth->currentData().toInt(), percent);
+    }
+    void consume()
+    {
+        const auto data = process.readAllStandardOutput();
+        if (data.isEmpty() || stream.done || stopped) return;
+        timeout.start(15000);
+        stream.feed(data);
+        if (stream.done) process.kill();
+    }
+    void accept(QByteArray bytes, const QString &source, bool live = false)
     {
         logic::Capture next{bytes, rate->currentData().toInt(), -1, source};
-        if (!next.valid() || next.data.size() != depth->currentData().toInt()) {
+        if (!next.valid() || (!live && next.data.size() != depth->currentData().toInt())) {
             message(tr("Onvolledige opname. De vorige opname blijft staan."));
             return;
         }
-        if (edge->currentIndex()) {
-            next.trigger = next.firstEdge(channel->currentIndex(), edge->currentIndex() == 1);
+        if (live) {
+            if (stream.done) next.trigger = stream.pre;
+        } else if (edge->currentIndex()) {
+            configure(0);
+            stream.feed(bytes);
+            next.trigger = int(stream.match);
             if (next.trigger < 0) {
-                message(tr("Geen triggerflank in dit blok. De vorige opname blijft staan."));
+                message(tr("Geen trigger in dit blok. De vorige opname blijft staan."));
                 return;
             }
         }
@@ -320,10 +351,17 @@ class Session final : public QObject {
             return;
         }
         scanning = scan;
+        streaming = !scan && continuous->isChecked();
+        stopped = false;
         cancelled.clear();
         QStringList args{"--driver", "fx2lafw"};
         if (scan) {
             args << "--scan";
+        } else if (streaming) {
+            configure(history->value());
+            args << "--config" << "samplerate=" + rate->currentData().toString()
+                 << "--continuous" << "--output-format" << "binary";
+            preview.start(150);
         } else {
             if (!directory.isValid()) {
                 message(tr("Geen tijdelijke map beschikbaar."));
@@ -345,8 +383,20 @@ class Session final : public QObject {
     }
     void finished(int code, QProcess::ExitStatus exit)
     {
+        if (streaming) consume();
         busy(false);
         const auto error = QString::fromLocal8Bit(process.readAllStandardError()).simplified();
+        if (streaming) {
+            streaming = false;
+            view->setCapture(capture);
+            if (error.contains("overflow", Qt::CaseInsensitive))
+                message(tr("USB-overloop. Verlaag de samplefrequentie. ") + error);
+            else if (!cancelled.isEmpty()) message(cancelled);
+            else if ((stream.done || stopped) && stream.count)
+                accept(stream.snapshot(), "USB · FX2", true);
+            else message(tr("USB-stream beëindigd zonder opname. ") + error);
+            return;
+        }
         const auto output = QString::fromLocal8Bit(process.readAllStandardOutput()).trimmed();
         if (error.contains("overflow", Qt::CaseInsensitive) && cancelled.isEmpty()) {
             message(tr("USB-overloop. Verlaag de samplefrequentie. ") + error);
@@ -397,7 +447,7 @@ class Session final : public QObject {
         });
     }
 public:
-    Session(QDialog *dialog, QVBoxLayout *root, QHBoxLayout *title) : QObject(dialog)
+    Session(QDialog *dialog, QVBoxLayout *root, QHBoxLayout *title, logic::Capture &held) : QObject(dialog), capture(held)
     {
         auto *bar = new QHBoxLayout;
         root->addLayout(bar);
@@ -439,8 +489,8 @@ public:
         row->addWidget(channel);
         edge = new QComboBox;
         edge->setObjectName("logicEdge");
-        edge->addItems({tr("Vrij"), tr("Stijgend"), tr("Dalend")});
-        edge->setToolTip(tr("Softwaretrigger binnen één opnameblok. De eerste passende flank wordt tijdstip nul."));
+        edge->addItems({tr("Vrij"), tr("Stijgend"), tr("Dalend"), tr("Patroon"), tr("Korte puls"), tr("Flank ontbreekt"), tr("UART-start")});
+        edge->setToolTip(tr("Softwaretrigger. Bij continu meten stopt de opname na de trigger en de ingestelde naloop."));
         row->addWidget(edge);
         auto *start = new QPushButton(tr("Opnemen"));
         start->setObjectName("logicAcquire");
@@ -462,6 +512,53 @@ public:
         save->setObjectName("logicSave");
         title->insertWidget(3, save);
         title->insertSpacing(4, 12);
+        extra = new QWidget;
+        auto *options = new QHBoxLayout(extra);
+        options->setContentsMargins(0,0,0,0);
+        root->addWidget(extra);
+        continuous = new QCheckBox(tr("Continu via USB"));
+        options->addWidget(continuous);
+        history = new QSpinBox;
+        history->setRange(0,95);
+        history->setSuffix("%");
+        history->setPrefix("Pretrigger  ");
+        history->setValue(50);
+        options->addWidget(history);
+        pattern = new QSpinBox;
+        pattern->setRange(0,255);
+        pattern->setDisplayIntegerBase(16);
+        pattern->setPrefix("D7…D0  0x");
+        options->addWidget(pattern);
+        width = new QSpinBox;
+        width->setRange(1,100000000);
+        width->setValue(70);
+        width->setSuffix(" samples");
+        options->addWidget(width);
+        auto *hint = new QLabel;
+        options->addWidget(hint);
+        options->addStretch();
+        auto updateTrigger = [this,hint] {
+            const int mode = edge->currentIndex();
+            pattern->setVisible(mode == 3);
+            width->setVisible(mode >= 4);
+            channel->setEnabled(mode != 3 && mode != 0);
+            history->setEnabled(continuous->isChecked() && mode != 0);
+            hint->setText(mode == 4 ? tr("Hoge puls korter dan de ingestelde duur") :
+                          mode == 5 ? tr("Geen nieuwe stijgende flank binnen deze duur") :
+                          mode == 6 ? tr("Dalende flank na minstens deze tijd hoog") :
+                          mode == 3 ? tr("Alle acht ingangen gelijk aan de hexwaarde") :
+                          tr("Continu zonder trigger? Druk op Stop om het laatste blok te bewaren."));
+        };
+        connect(edge, &QComboBox::currentIndexChanged, this, updateTrigger);
+        connect(continuous, &QCheckBox::toggled, this, updateTrigger);
+        updateTrigger();
+        connect(&preview, &QTimer::timeout, this, [this] {
+            if (stream.count && !stream.done)
+                view->setCapture({stream.snapshot(), rate->currentData().toInt(), -1, "LIVE"});
+        });
+        connect(&process, &QProcess::readyReadStandardOutput, this, [this] {
+            if (streaming) consume();
+        });
         status = new QLabel;
         status->setObjectName("logicStatus");
         status->setTextFormat(Qt::PlainText);
@@ -504,11 +601,18 @@ public:
         });
         timeout.setSingleShot(true);
         connect(&timeout, &QTimer::timeout, this, [this] { cancel(tr("USB-opname reageert niet.")); });
-        connect(stop, &QPushButton::clicked, this, [this] { cancel(tr("Opname afgebroken.")); });
+        connect(stop, &QPushButton::clicked, this, [this] {
+            if (streaming) {
+                consume();
+                stopped = true;
+                process.kill();
+            } else cancel(tr("Opname afgebroken."));
+        });
         connect(dialog, &QDialog::finished, this, [this] { cancel(tr("Opname afgebroken.")); });
         connect(&process, &QProcess::finished, this, &Session::finished);
         connect(&process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
             if (e == QProcess::FailedToStart) {
+                streaming = false;
                 busy(false);
                 message(process.errorString());
             }
@@ -563,7 +667,7 @@ LogicAnalyzer::LogicAnalyzer(QWidget *parent)
         isMaximized() ? showNormal() : showMaximized();
     });
     connect(closeKey, &QPushButton::clicked, this, &QWidget::close);
-    new Session(this, root, title);
+    new Session(this, root, title, m_capture);
     const auto *display = parent ? parent->screen() : screen();
     resize(QSize(1190, 825).boundedTo(display->availableGeometry().size()));
 }

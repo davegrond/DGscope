@@ -10,7 +10,7 @@ Connect your OpenOSC-equipped scopemeter over USB to see both channels on a larg
 
 Use the flag in the desktop toolbar to switch between **English and Dutch**. The desktop examples here show the English interface. [Browse the Dutch screenshots](docs/beta/nl).
 
-[Android client](#android-client) · [Themes](#themes) · [Video decoder](#composite-video-decoder) · [Getting started](#getting-started) · [Measurements](#from-waveform-to-measurement) · [Protocol decoder](#protocol-decoder) · [Toolset](#toolset) · [Build from source](#build-from-source)
+[Android client](#android-client) · [Themes](#themes) · [Video decoder](#composite-video-decoder) · [Getting started](#getting-started) · [Measurements](#from-waveform-to-measurement) · [Protocol decoder](#protocol-decoder) · [IC database](#ic-database) · [Toolset](#toolset) · [Build from source](#build-from-source)
 
 <a id="screenshots"></a>
 
@@ -202,7 +202,7 @@ Select **Ulegqin** between Decoder and Simulator to inspect eight digital inputs
 ![DGscope Logic Analyzer showing D0–D7 and a selected UART byte on D0 in demo mode](docs/beta/logic-analyzer.png)
 
 1. For a physical capture use an eight-channel FX2 analyzer supported by [sigrok](https://sigrok.org/wiki/Fx2lafw). Install [sigrok-cli](https://sigrok.org/wiki/Downloads) with the matching firmware files. On Windows check the analyzer's USB driver in PulseView. Close PulseView before acquiring in DGscope. Select **sigrok-cli…** if the executable is outside the standard directories and PATH.
-2. Connect one analyzer, select **Find USB**, then choose the sample rate and depth. **Capture** reads one block. The software trigger accepts a block containing the selected edge and sets time zero at its first occurrence. A miss or short transfer leaves the previous capture on screen.
+2. Connect one analyzer, select **Find USB**, then choose the sample rate and depth. **Capture** normally reads one block. The software trigger accepts a block containing the selected edge and sets time zero at its first occurrence. A miss or short transfer leaves the previous capture on screen. Enable **Continuous USB** for a rolling buffer with adjustable pretrigger history. Stop manually to keep the latest samples or trigger on an edge, an eight-bit pattern, a short high pulse, a missing rising edge or a falling edge after an idle-high interval (UART start candidate). Durations are in samples. Decoding runs on the final block.
 3. **Demo** works offline. Try UART on D0 at 115200 baud, 8N1, or SPI mode 0 with D1 as CLK and D2 as DATA. Assign digital inputs in the PC decoder and select an event to zoom. Use the wheel to zoom, drag to pan, and left/right click to set A/B. **Samples CSV** exports all eight inputs and timestamps. The decoder has its own event export.
 
 ### Terminal
@@ -212,6 +212,19 @@ Open **Decoder → Terminal** and select CH1 or CH2 as the UART RX probe. Use **
 ![Terminal reading a simulated UART signal from CH1](docs/beta/terminal.png)
 
 The popup reads the latest full capture and reinterprets it when you change settings. RUN clears the held data. This is a receive-only view of the probe signal. It does not open a serial port or provide a continuous stream between captures.
+
+Choose **Auto** in the baud list to estimate baud rate and polarity in the terminal or the PC UART decoder, including Ulegqin inputs. At least three complete frames and enough single-bit transitions are needed. Confirm the result against known data. A repetitive waveform can be ambiguous.
+
+## IC database
+
+Select **Database** below **Toolset**. Search 4,145 part numbers offline by name or function. Click a numbered pin in the top view to highlight it and see the probe readings. Check the exact package, orientation and ratings against the manufacturer's datasheet before connecting anything. The drawing represents a two-row package and is not to scale.
+
+![IC database with a 74HC00 and probe measurements](docs/beta/ic-database.png)
+
+- **Measure** shows the selected scope channel or the current multimeter reading. Move the probe yourself.
+- **Logic** compares stable samples from a Ulegqin capture with the truth table of supported 74-series gates. Choose the gate and wire the indicated inputs and output to distinct channels. Missing combinations remain untested.
+- **R / L / C** estimates an isolated component from the AC voltage ratio across a series reference resistor and the component. Use a single sine wave and a common ground. The estimate assumes an ideal component.
+- **Datasheet** opens the linked reference when available. **Mouser** searches by part number. External references may change. The embedded [KiCad and ChipDB data](data/ic/README.md) have [separate license terms](data/ic/LICENSE.txt).
 
 ## Toolset
 

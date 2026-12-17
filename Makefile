@@ -196,7 +196,9 @@ app-shot: $(APPSHOT_TARGET)
 	./$(APPSHOT_TARGET) --out docs/beta/decoder-pc.png --lang en --theme night --decoder
 	./$(APPSHOT_TARGET) --out docs/beta/nl/decoder-pc.png --lang nl --theme night --decoder
 	./$(APPSHOT_TARGET) --out docs/beta/logic-analyzer.png --lang en --theme night --logic-analyzer
+	./$(APPSHOT_TARGET) --out docs/beta/ic-database.png --lang en --theme night --database
 	./$(APPSHOT_TARGET) --out docs/beta/nl/logic-analyzer.png --lang nl --theme night --logic-analyzer
+	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-database.png --lang nl --theme night --database
 	./$(APPSHOT_TARGET) --out docs/beta/terminal.png --lang en --theme night --decoder --terminal
 	./$(APPSHOT_TARGET) --out docs/beta/nl/terminal.png --lang nl --theme night --decoder --terminal
 
@@ -255,7 +257,7 @@ $(VERSION_RC): core/version.h tools/version-rc.sh
 $(RES_OBJ): $(VERSION_RC) packaging/DGscope.ico
 	$(WINDRES) -I. -O coff -o $@ $<
 
-$(BUILD)/qrc_displays.cpp: ui/displays.qrc ui/pm5544.png android/shared/src/main/resources/dgscope-palettes.json ui/dial-cap.png ui/zoyi-segments.ttf ui/english.json ui/app-icon.png
+$(BUILD)/qrc_displays.cpp: ui/displays.qrc data/ic/chips.json data/ic/LICENSE.txt ui/pm5544.png android/shared/src/main/resources/dgscope-palettes.json ui/dial-cap.png ui/zoyi-segments.ttf ui/english.json ui/app-icon.png
 	@mkdir -p $(dir $@)
 	$(RCC) -name zoyi_displays $< -o $@
 

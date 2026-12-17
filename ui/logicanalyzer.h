@@ -1,4 +1,5 @@
 #pragma once
+#include "core/logiccapture.h"
 
 #include <QDialog>
 
@@ -8,6 +9,7 @@ class LogicAnalyzer final : public QDialog {
 public:
     explicit LogicAnalyzer(QWidget *parent = nullptr);
 
+    logic::Capture capture() const { return m_capture; }
 protected:
     void paintEvent(QPaintEvent *event) override;
     void changeEvent(QEvent *event) override;
@@ -15,6 +17,7 @@ protected:
     void mouseMoveEvent(QMouseEvent *event) override;
 
 private:
+    logic::Capture m_capture;
     Qt::Edges resizeEdges(QPoint pos) const;
     void updateWindowButtons();
     QPushButton *m_maximize = nullptr;

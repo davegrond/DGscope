@@ -329,6 +329,7 @@ private:
     void applyVirtualSource(int channel, const VirtualSource &source);
     VirtualDialog *m_virtualDialog = nullptr;
     QPushButton *m_simulatorKey = nullptr;
+    class IcBrowser *m_database = nullptr;
     class LogicAnalyzer *m_logicAnalyzer = nullptr;
     QPushButton *m_virtualButton = nullptr;
     InstrumentLed *m_virtualLed = nullptr;

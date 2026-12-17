@@ -1,3 +1,7 @@
+#include "core/autobaud.h"
+#include "core/componentcheck.h"
+#include "core/logicstream.h"
+#include <QListWidget>
 #include "ui/pcdecoderpanel.h"
 #include "core/logiccsv.h"
 #include "core/scopeports.h"
@@ -1481,8 +1485,8 @@ void checkFunctionPanels()
                 "both channels align their dials, captions and LCDs");
     }
     auto *keys = window.findChild<QWidget *>(QStringLiteral("instrumentKeys"));
-    require(keys && keys->findChildren<QPushButton *>().size() == 6,
-            "all six instrument shortcuts are present");
+    require(keys && keys->findChildren<QPushButton *>().size() == 8,
+            "all eight instrument shortcuts are present");
     auto *measurements = window.findChild<MeasBar *>();
     require(measurements && measurements->width() > window.width() * 0.9,
             "the readouts span the scope and the instrument panel");
@@ -2223,6 +2227,12 @@ void checkPcDecoder()
     key->click();
     require(tabs->currentIndex() == 0, "meter decoder remains the default");
     WaveFrame rec = uartCapture();
+    auto line = dec::digitize(rec.ch[0].v.constData(), rec.ch[0].v.size(), 1.5f, 0.1f);
+    auto guess = dec::detectBaud(line, rec.ch[0].xinc);
+    require(guess.baud==115200 && !guess.invert, "automatic UART rate");
+    dec::reverseLine(line);
+    guess = dec::detectBaud(line, rec.ch[0].xinc*12);
+    require(guess.baud==9600 && guess.invert && !dec::detectBaud({},1e-6).baud, "UART polarity and idle rejection");
     pc->setRecord(rec);
     require(!table->model()->rowCount(), "hidden PC decoder waits");
     auto *terminalButton = window.findChild<QPushButton *>("terminalButton");
@@ -2244,6 +2254,8 @@ void checkPcDecoder()
     pc->setRecord(other);
     baud->setCurrentText("9600");
     require(rx->toPlainText().startsWith("44 47 73"), "Terminal CH2 at 9600 baud");
+    baud->setCurrentText("Auto");
+    require(rx->toPlainText().startsWith("44 47 73"), "Terminal CH2 automatic rate");
     probe->setCurrentIndex(0);
     baud->setCurrentText("115200");
     pc->setRecord(rec);
@@ -3773,6 +3785,36 @@ void checkLogicAnalyzer()
     key->click();
     auto *dialog = window.findChild<QDialog *>("logicAnalyzer");
     require(dialog && dialog->isVisible() && key->isChecked(), "logic analyzer opens");
+    logic::Stream ring;
+    ring.mode = logic::Stream::Rising;
+    ring.start(8, 50);
+    ring.feed(QByteArray(12, 0));
+    ring.feed(QByteArray(2, 1));
+    ring.feed(QByteArray(5, 2));
+    require(ring.done && ring.snapshot().toHex()=="0000000001010202", "stream trigger across chunks");
+    ring.mode = logic::Stream::ShortHigh;
+    ring.width = 3;
+    ring.start(8, 0);
+    ring.feed(QByteArray::fromHex("00010100"));
+    require(ring.match==3, "pulse width trigger");
+    require(component::estimate(0,1000,2,1,0)==1000, "divider resistance");
+    const auto obs = component::check({QByteArray::fromHex("0404050506060303"),1000,-1,"test"},
+                                      component::Gate::Nand,0,1,2,1);
+    for (int i=0;i<4;i++) require(obs.good[i]==1 && !obs.bad[i], "NAND stable rows");
+    auto *db = window.findChild<QPushButton *>("databaseButton");
+    require(db, "database key");
+    db->click();
+    auto *search = window.findChild<QLineEdit *>("icSearch");
+    auto *list = window.findChild<QListWidget *>("icList");
+    auto *pin = window.findChild<QComboBox *>("icPin");
+    require(search && list && pin && list->count()>=500, "embedded IC library");
+    search->setText("SN74HC00");
+    require(pin->count()==14 && pin->itemText(13).contains("VCC"), "NAND pinout");
+    search->setText("no_such_device");
+    require(!pin->count(), "empty search clears pinout");
+    search->setText("NE555");
+    require(pin->count()==8 && pin->itemText(0).contains("GND"), "timer pinout");
+    db->click();
     auto *source = dialog->findChild<QComboBox *>("logicChannel");
     auto *trigger = dialog->findChild<QComboBox *>("logicEdge");
     auto *demo = dialog->findChild<QPushButton *>("logicDemo");

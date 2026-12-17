@@ -1,3 +1,4 @@
+#include "core/autobaud.h"
 #include "pcdecoderpanel.h"
 #include "backgroundtask.h"
 #include <functional>
@@ -547,6 +548,7 @@ void PcDecoderPanel::buildPages()
     f->setLabelAlignment(Qt::AlignRight);
     m_baud = new QComboBox;
     m_baud->setEditable(true);
+    m_baud->addItem("Auto");
     for (int b : {1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 250000, 460800, 921600, 1000000})
         m_baud->addItem(QString::number(b));
     m_baud->setCurrentText(QStringLiteral("115200"));
@@ -1024,6 +1026,10 @@ struct PcDecoderPanel::DecodeJob {
     int64_t samples = 0;
     int errors = 0;
 
+    dec::UartOptions uart;
+    const char *autoProtocol = nullptr;
+    QString baudInfo;
+
     void run(QPromise<DecodeJob> &task)
     {
         dec::Line lines[kMaxLines];
@@ -1056,6 +1062,24 @@ struct PcDecoderPanel::DecodeJob {
         if (task.isCanceled())
             return;
         result = std::make_shared<dec::Result>();
+        if (autoProtocol) {
+            const auto guess = dec::detectBaud(lines[0], dt, uart);
+            if (!guess.baud) {
+                why = tr("Baudrate onzeker. Kies handmatig of meet meer bytes.");
+                result.reset();
+                return;
+            }
+            uart.baud = guess.baud;
+            baudInfo = QString("%1 baud · ").arg(guess.baud) + (guess.invert ? tr("Omgekeerd") : tr("Normaal"));
+            decode = [guess, options = uart, step = dt, protocol = autoProtocol](const dec::Line *in, dec::Result &r) {
+                if (guess.invert) {
+                    auto rx = in[0];
+                    dec::reverseLine(rx);
+                    dec::decodeUart(rx, step, options, r);
+                } else dec::decodeUart(in[0], step, options, r);
+                r.protocol = protocol;
+            };
+        }
         decode(lines, *result);
         result->t0 = t0;
         for (const auto &event : result->events)
@@ -1132,7 +1156,7 @@ void PcDecoderPanel::decodeNow(bool sensitivity)
     case PRs232:
     case PRs485: {
         dec::UartOptions o;
-        if (!rateOf(m_baud, tr("Baud"), o.baud, &why)) {
+        if (m_baud->currentText() != "Auto" && !rateOf(m_baud, tr("Baud"), o.baud, &why)) {
             fail();
             return;
         }
@@ -1140,6 +1164,11 @@ void PcDecoderPanel::decodeNow(bool sensitivity)
         o.parity = dec::Parity(m_parity->currentIndex());
         o.stopBits = m_stop->currentIndex() == 0 ? 1.0 : m_stop->currentIndex() == 1 ? 1.5 : 2.0;
         o.msbFirst = m_order->currentIndex() == 1;
+        if (m_baud->currentText() == "Auto") {
+            job.autoProtocol = kProtoNames[p];
+            job.input[0].invert = false;
+            job.uart = o;
+        }
         job.decode = [=](const dec::Line *lines, dec::Result &r) {
             dec::decodeUart(lines[0], dt, o, r);
             r.protocol = kProtoNames[p];
@@ -1266,6 +1295,7 @@ void PcDecoderPanel::present(const DecodeJob &job)
     }
     const double dt = job.dt;
     QStringList thrText;
+    if (!job.baudInfo.isEmpty()) thrText << job.baudInfo;
     for (int i = 0; i < job.count; ++i) {
         const auto &row = m_lines[i];
         const auto &in = job.input[i];

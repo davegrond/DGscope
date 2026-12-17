@@ -1,5 +1,5 @@
 #include "terminal.h"
-#include "core/decode_uart.h"
+#include "core/autobaud.h"
 #include "core/framepump.h"
 #include <QCheckBox>
 #include <QComboBox>
@@ -29,6 +29,7 @@ Terminal::Terminal(QWidget *parent) : QDialog(parent)
     baud = new QComboBox;
     baud->setObjectName("terminalBaud");
     baud->setEditable(true);
+    baud->addItem("Auto");
     for (int n : {300,600,1200,2400,4800,9600,14400,19200,28800,31250,38400,57600,115200,
                   230400,250000,460800,500000,921600,1000000,2000000})
         baud->addItem(QString::number(n));
@@ -37,6 +38,9 @@ Terminal::Terminal(QWidget *parent) : QDialog(parent)
     bar->addWidget(new QLabel("8N1"));
     invert = new QCheckBox(tr("Omkeren"));
     bar->addWidget(invert);
+    connect(baud, &QComboBox::currentTextChanged, invert, [this] {
+        invert->setEnabled(baud->currentText() != "Auto");
+    });
     bar->addStretch();
     format = new QComboBox;
     format->setObjectName("terminalFormat");
@@ -64,7 +68,8 @@ void Terminal::display(const WaveFrame &rec, bool simulated)
     }
     dec::UartOptions options;
     options.baud = baud->currentText().toInt();
-    if (options.baud <= 0 || !std::isfinite(ch.xinc) || ch.xinc <= 0 || ch.isPeak()
+    const bool automatic = baud->currentText() == "Auto";
+    if ((!automatic && options.baud <= 0) || !std::isfinite(ch.xinc) || ch.xinc <= 0 || ch.isPeak()
         || ch.stride != 1 || ch.xinc * options.baud > 0.25000001) {
         status->setText(tr("Controleer de baudrate. Gebruik ruwe data met minstens vier samples per bit."));
         return;
@@ -72,8 +77,20 @@ void Terminal::display(const WaveFrame &rec, bool simulated)
     float lo = 0, hi = 0;
     dec::levels(ch.v.constData(), ch.v.size(), lo, hi);
     const float threshold = (hi + lo) / 2;
-    const auto rx = dec::digitize(ch.v.constData(), ch.v.size(), threshold,
-                                  std::max(0.02f, (hi - lo) * 0.1f), invert->isChecked());
+    auto rx = dec::digitize(ch.v.constData(), ch.v.size(), threshold,
+                                  std::max(0.02f, (hi - lo) * 0.1f), !automatic && invert->isChecked());
+    QString info;
+    if (automatic) {
+        const auto guess = dec::detectBaud(rx, ch.xinc);
+        if (!guess.baud) {
+            output->clear();
+            status->setText(tr("Baudrate onzeker. Kies handmatig of meet meer bytes."));
+            return;
+        }
+        options.baud = guess.baud;
+        if (guess.invert) dec::reverseLine(rx);
+        info = QString(" · %1 baud · ").arg(guess.baud) + (guess.invert ? tr("Omgekeerd") : tr("Normaal"));
+    }
     dec::Result result;
     dec::decodeUart(rx, ch.xinc, options, result);
     QString text;
@@ -95,5 +112,5 @@ void Terminal::display(const WaveFrame &rec, bool simulated)
     text.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
     output->setPlainText(text);
     status->setText((simulated ? tr("SIMULATIE") : tr("Opname")) +
-        tr(" · %1 bytes · %2 fouten · RX-drempel %3 V").arg(count).arg(errors).arg(threshold, 0, 'f', 3));
+        tr(" · %1 bytes · %2 fouten · RX-drempel %3 V").arg(count).arg(errors).arg(threshold, 0, 'f', 3) + info);
 }

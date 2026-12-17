@@ -194,6 +194,7 @@ int main(int argc, char **argv)
     const QCommandLineOption labOption(QStringLiteral("monitors"));
     const QCommandLineOption splashOption(QStringLiteral("splash"));
     const QCommandLineOption logoOption(QStringLiteral("splash-logo"));
+    const QCommandLineOption databaseOption(QStringLiteral("database"));
     const QCommandLineOption analyzerOption(QStringLiteral("logic-analyzer"));
     const QCommandLineOption terminalOption(QStringLiteral("terminal"));
     const QCommandLineOption tilesOption(QStringLiteral("tiles"));
@@ -212,7 +213,7 @@ int main(int argc, char **argv)
     const QCommandLineOption rippleOption({QStringLiteral("ripple")},
         QStringLiteral("Show the ripple overlay: a 100 mV ripple on a 5 V rail with its Vpp badge."));
     parser.addOptions({out, off, themeOption, languageOption, widthOption, heightOption, virtualOption,
-                       logicOption, rippleOption, triggerOption, cardsOption, spectrumOption, videoOption, ntscOption, labOption, lineOption, toolsetOption, decoderOption, terminalOption, analyzerOption, splashOption, logoOption, tilesOption});
+                       logicOption, rippleOption, triggerOption, cardsOption, spectrumOption, videoOption, ntscOption, labOption, lineOption, toolsetOption, decoderOption, terminalOption, databaseOption, analyzerOption, splashOption, logoOption, tilesOption});
     parser.process(app);
 
     language::EnglishTranslator english;
@@ -511,6 +512,15 @@ int main(int argc, char **argv)
         capture = bounds(time).united(bounds(trigger)).adjusted(-6, -4, 6, 4);
     }
     QImage image = window.grab(capture).toImage();
+    if (parser.isSet(databaseOption)) {
+        auto *key = window.findChild<QPushButton *>("databaseButton");
+        if (!key) return 4;
+        key->click();
+        waitMs(150);
+        auto *dialog = window.findChild<QDialog *>("icBrowser");
+        if (!dialog) return 4;
+        image = dialog->grab().toImage();
+    }
     if (parser.isSet(analyzerOption)) {
         auto *key = window.findChild<QPushButton *>("panelLogicAnalyzer");
         if (!key)

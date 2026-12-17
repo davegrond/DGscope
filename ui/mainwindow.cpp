@@ -6,6 +6,7 @@
 #include "videopanel.h"
 #include "toolset.h"
 #include "logicanalyzer.h"
+#include "icbrowser.h"
 #include "paneldetail.h"
 
 #include "core/framepump.h"
@@ -1385,8 +1386,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     auto *instruments = section(QStringLiteral("instrumentKeys"));
     auto *instrumentRow = new QHBoxLayout;
     auto *analysisRow = new QHBoxLayout;
-    instrumentRow->setSpacing(8);
-    analysisRow->setSpacing(8);
+    instrumentRow->setSpacing(4);
+    analysisRow->setSpacing(4);
     auto *keys = qobject_cast<QVBoxLayout *>(instruments->layout());
     keys->addLayout(instrumentRow);
     keys->addLayout(analysisRow);
@@ -1427,8 +1428,10 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         toolKey->setChecked(m_scopeStack->currentWidget() == m_toolset);
         updateLowerPanels();
     });
-    for (auto *key : {m_run, m_arm, m_autoscale, toolKey})
-        acqRow->addWidget(key, 1);
+    acqRow->addWidget(m_run, 1);
+    acqRow->addWidget(m_arm, 1);
+    acqRow->addStretch(1);
+    acqRow->addWidget(m_autoscale, 1);
 
     m_generatorButton = iconButton(instrumentRow, "generatorButton", tr("Generator"),
         scopeIcon({{{1,8},{3,8},{5,3},{7,4},{9,12},{11,13},{13,8},{15,8}}}));
@@ -1507,9 +1510,56 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
             m_logicAnalyzer->close();
         }
     });
+    instrumentRow->addWidget(toolKey, 1);
+    for (int i = 0; i < 4; ++i)
+        instrumentRow->setStretch(i, 1);
     m_simulatorKey = analysisKey(m_virtualButton, m_virtualButton->icon());
     m_simulatorKey->setObjectName(QStringLiteral("panelSimulator"));
     panelKey(m_simulatorKey, QStringLiteral("Simulator"));
+    auto *dbKey = new ToolbarButton(this);
+    dbKey->setObjectName("databaseButton");
+    dbKey->setIcon(scopeIcon({{{4,1},{12,1},{12,15},{4,15},{4,1}},
+                              {{1,4},{4,4}},{{12,4},{15,4}},{{1,12},{4,12}},{{12,12},{15,12}}}));
+    panelKey(dbKey, QStringLiteral("Database"));
+    dbKey->setCheckable(true);
+    InstrumentLed::onButton(dbKey);
+    analysisRow->addWidget(dbKey, 1);
+    connect(dbKey, &QPushButton::clicked, this, [this, dbKey, logicKey](bool on) {
+        if (!m_database) {
+            m_database = new IcBrowser(this);
+            m_database->scope = [this](int c) {
+                return m_online && m_meterMode == "SCOP" && m_modeWant.isEmpty()
+                    ? m_meas->toolReading(c) : meas::Result{};
+            };
+            m_database->source = [this] {
+                return !m_online ? tr("Offline") : m_virtual ? tr("Virtuele meter") : m_port;
+            };
+            m_database->meter = [this]() -> QString {
+                QString unit, label;
+                double value;
+                if (m_online && m_modeWant.isEmpty() && m_meterMode == "DMM"
+                    && m_dmm->toolReading(unit, value, label))
+                    return label + "  " + QString::number(value, 'g', 6) + " " + unit;
+                return {};
+            };
+            m_database->digital = [this] {
+                return m_logicAnalyzer ? m_logicAnalyzer->capture() : logic::Capture{};
+            };
+            m_database->analyzer = [this, logicKey] {
+                if (!m_logicAnalyzer || !m_logicAnalyzer->isVisible()) logicKey->click();
+                else m_logicAnalyzer->raise();
+            };
+            m_database->generator = [this] {
+                m_database->close();
+                if (m_online && m_meterMode != "GEN") m_generatorButton->click();
+            };
+            connect(m_database, &QDialog::finished, dbKey, [dbKey] { dbKey->setChecked(false); });
+        }
+        if (!on) { m_database->close(); return; }
+        m_database->show();
+        m_database->raise();
+        m_database->activateWindow();
+    });
     connect(m_simulatorKey, &QPushButton::clicked, this, [this] { m_simulatorKey->setChecked(m_virtual); });
     connect(m_generatorButton, &QPushButton::clicked, this, [this] {
         requestMeterMode(m_meterMode == QLatin1String("GEN")
