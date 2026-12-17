@@ -1542,6 +1542,9 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
                     return label + "  " + QString::number(value, 'g', 6) + " " + unit;
                 return {};
             };
+            m_database->preview = [this] {
+                return m_logicAnalyzer ? m_logicAnalyzer->preview() : logic::Capture{};
+            };
             m_database->digital = [this] {
                 return m_logicAnalyzer ? m_logicAnalyzer->capture() : logic::Capture{};
             };

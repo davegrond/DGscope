@@ -222,9 +222,13 @@ Select **Database** below **Toolset**. Search 4,145 part numbers offline by name
 ![IC database with a 74HC00 and probe measurements](docs/beta/ic-database.png)
 
 - **Measure** shows the selected scope channel or the current multimeter reading. Move the probe yourself.
-- **Logic** compares stable samples from a Ulegqin capture with the truth table of supported 74-series gates. Choose the gate and wire the indicated inputs and output to distinct channels. Missing combinations remain untested.
+- **Internal circuit** draws the gates inside the package for 24 variants of the 7400, 7402, 7404, 7408, 7414, 7432 and 7486. Click a gate or signal pin to highlight its connections. Yellow and blue mark inputs A and B. Green marks the expected output Y. Switch between gate shapes and rectangular IEC symbols. Pin 7 is marked GND (0 V) and pin 14 shows the recommended supply range for the corresponding Texas Instruments commercial family. These are reference values, not voltage measurements. Verify the exact manufacturer's data before powering a part. The diagram shows logical connections, not the physical die layout.
+- **Live test** compares the latest rolling Ulegqin buffer with the selected truth table. Connect A, B (where present) and Y to distinct digital channels, then start **Continuous USB** in Ulegqin. The output stays grey until stable samples arrive. Red indicates a mismatch in the displayed buffer. Check wiring, input thresholds and settling time before suspecting a faulty chip. A dash means the combination has not been observed. A mixed result shows both levels.
+- **Check last capture** uses the last completed recording. The lookup and comparison assume that you connected the selected pins to the assigned channels.
 - **R / L / C** estimates an isolated component from the AC voltage ratio across a series reference resistor and the component. Use a single sine wave and a common ground. The estimate assumes an ideal component.
 - **Datasheet** opens the linked reference when available. **Mouser** searches by part number. External references may change. The embedded [KiCad and ChipDB data](data/ic/README.md) have [separate license terms](data/ic/LICENSE.txt).
+
+![74HC00 internal circuit with the first NAND gate selected](docs/beta/ic-gates.png)
 
 ## Toolset
 

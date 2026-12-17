@@ -1,4 +1,11 @@
 {
+  "Poortvormen": "Gate shapes",
+  "Aanbevolen voedingsbereik (TI)": "Recommended supply range (TI)",
+  "Gemeten": "Measured",
+  "Verwacht": "Expected",
+  "Intern schema": "Internal circuit",
+  "Live test": "Live test",
+  "Start Continu via USB in Ulegqin.": "Start Continuous USB in Ulegqin.",
   "Kies verschillende digitale ingangen.": "Select distinct digital inputs.",
   "BOVENAANZICHT": "TOP VIEW",
   "DGscope · IC-database en componenttester": "DGscope · IC database and component tester",

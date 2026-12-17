@@ -265,7 +265,7 @@ class Session final : public QObject {
     QCheckBox *continuous;
     QSpinBox *history, *pattern, *width;
     QString cancelled;
-    logic::Capture &capture;
+    logic::Capture &capture, &liveBlock;
     TimingView *view;
     PcDecoderPanel *decoder;
     QComboBox *rate, *depth, *channel, *edge;
@@ -283,7 +283,7 @@ class Session final : public QObject {
         controls->setEnabled(!running);
         extra->setEnabled(!running);
         decoder->setEnabled(!running || !streaming);
-        if (!running) preview.stop();
+        if (!running) { preview.stop(); liveBlock = {}; }
         stop->setEnabled(running);
         save->setEnabled(!running && capture.valid());
         if (!running)
@@ -447,7 +447,8 @@ class Session final : public QObject {
         });
     }
 public:
-    Session(QDialog *dialog, QVBoxLayout *root, QHBoxLayout *title, logic::Capture &held) : QObject(dialog), capture(held)
+    Session(QDialog *dialog, QVBoxLayout *root, QHBoxLayout *title, logic::Capture &held, logic::Capture &live)
+        : QObject(dialog), capture(held), liveBlock(live)
     {
         auto *bar = new QHBoxLayout;
         root->addLayout(bar);
@@ -553,8 +554,10 @@ public:
         connect(continuous, &QCheckBox::toggled, this, updateTrigger);
         updateTrigger();
         connect(&preview, &QTimer::timeout, this, [this] {
-            if (stream.count && !stream.done)
-                view->setCapture({stream.snapshot(), rate->currentData().toInt(), -1, "LIVE"});
+            if (stream.count && !stream.done) {
+                liveBlock = {stream.snapshot(), rate->currentData().toInt(), -1, "LIVE"};
+                view->setCapture(liveBlock);
+            }
         });
         connect(&process, &QProcess::readyReadStandardOutput, this, [this] {
             if (streaming) consume();
@@ -667,7 +670,7 @@ LogicAnalyzer::LogicAnalyzer(QWidget *parent)
         isMaximized() ? showNormal() : showMaximized();
     });
     connect(closeKey, &QPushButton::clicked, this, &QWidget::close);
-    new Session(this, root, title, m_capture);
+    new Session(this, root, title, m_capture, m_preview);
     const auto *display = parent ? parent->screen() : screen();
     resize(QSize(1190, 825).boundedTo(display->availableGeometry().size()));
 }

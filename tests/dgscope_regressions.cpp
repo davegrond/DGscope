@@ -1,3 +1,5 @@
+#include "ui/icbrowser.h"
+#include <QTabBar>
 #include "core/autobaud.h"
 #include "core/componentcheck.h"
 #include "core/logicstream.h"
@@ -3801,6 +3803,35 @@ void checkLogicAnalyzer()
     const auto obs = component::check({QByteArray::fromHex("0404050506060303"),1000,-1,"test"},
                                       component::Gate::Nand,0,1,2,1);
     for (int i=0;i<4;i++) require(obs.good[i]==1 && !obs.bad[i], "NAND stable rows");
+    QFile chips(":/displays/chips.json");
+    require(chips.open(QIODevice::ReadOnly), "embedded gate profiles");
+    int supported=0;
+    for (const auto &entry : QJsonDocument::fromJson(chips.readAll()).array()) {
+        const auto part=entry.toArray();
+        const auto name=part.at(0).toString();
+        QStringList pins;
+        for (auto v : part.at(4).toArray()) pins<<v.toString();
+        const auto c=component::circuit(name,pins);
+        if (component::gate(name)==component::Gate::None) {
+            require(c.gates.isEmpty(), "no invented gate layout");
+            continue;
+        }
+        ++supported;
+        const QString range=name.startsWith("74HCT") ? "4.5–5.5 V" :
+                            name.startsWith("74HC") ? "2–6 V" : "4.75–5.25 V";
+        require(c.supply==range, "logic supply by family");
+        const bool inv=c.type==component::Gate::Invert;
+        require(c.gates.size()==(inv?6:4) && c.schmitt==name.endsWith("14"), "complete package");
+        for (int n=1;n<=14;++n)
+            require((c.indexForPin(n)<0)==(n==7 || n==14), "all signal pins and no supply pins");
+        const auto first=c.gates.first();
+        const bool nor=c.type==component::Gate::Nor;
+        require(first.a==(nor?2:1) && first.b==(inv?0:nor?3:2) && first.y==(inv?2:nor?1:3),
+                "physical pin roles match DIP orientation");
+        pins[0]="NC";
+        require(component::circuit(name,pins).gates.isEmpty(), "reject missing gate pins");
+    }
+    require(supported==24, "verified gate catalogue");
     auto *db = window.findChild<QPushButton *>("databaseButton");
     require(db, "database key");
     db->click();
@@ -3810,7 +3841,33 @@ void checkLogicAnalyzer()
     require(search && list && pin && list->count()>=500, "embedded IC library");
     search->setText("SN74HC00");
     require(pin->count()==14 && pin->itemText(13).contains("VCC"), "NAND pinout");
+    auto *view=window.findChild<QTabBar *>("icView");
+    auto *group=window.findChild<QComboBox *>("icGate");
+    auto *truth=window.findChild<QTableWidget *>("icTruth");
+    auto *browser=static_cast<IcBrowser *>(window.findChild<QDialog *>("icBrowser"));
+    require(view && group && truth && browser && view->isTabEnabled(1), "gate controls");
+    view->setCurrentIndex(1);
+    auto *symbols=window.findChild<QComboBox *>("icSymbols");
+    auto *package=window.findChild<QWidget *>("icPackage");
+    require(symbols && symbols->isVisible() && symbols->currentIndex()==0 && package, "default gate shapes");
+    symbols->setCurrentIndex(1);
+    require(!package->grab().isNull(), "IEC render");
+    symbols->setCurrentIndex(0);
+    group->setCurrentIndex(3);
+    require(pin->currentIndex()==10 && truth->item(3,2)->text()=="0", "gate four drives pin 11");
+    const auto savedPreview=browser->preview;
+    browser->preview=[] { return logic::Capture{QByteArray::fromHex("040404030307"),1000,-1,"LIVE"}; };
+    view->setCurrentIndex(2);
+    require(waitUntil([&] { return truth->item(3,3)->text()=="1"; }), "live NAND mismatch");
+    require(truth->item(0,3)->text()=="1" && truth->item(1,3)->text()=="—", "valid and unseen rows");
+    browser->preview=savedPreview;
+    require(waitUntil([&] { return truth->item(3,3)->text()=="—"; }), "clear stopped stream");
+    search->setText("74HC14");
+    require(group->count()==6 && truth->isColumnHidden(1) && truth->isRowHidden(2), "Schmitt single input");
+    search->setText("74HC02");
+    require(group->count()==4 && truth->item(1,2)->text()=="0", "NOR truth table");
     search->setText("no_such_device");
+    require(view->currentIndex()==0 && !view->isTabEnabled(2), "missing diagram fallback");
     require(!pin->count(), "empty search clears pinout");
     search->setText("NE555");
     require(pin->count()==8 && pin->itemText(0).contains("GND"), "timer pinout");
