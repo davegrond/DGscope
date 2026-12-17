@@ -1,5 +1,13 @@
 # Changelog
 
+## DGscope 2.31 – 2026-12-17
+
+DGscope keeps the existing front panel and separates the DIGITAL and ripple overlays from the main window. Regression tests now cover clearing stale labels when samples disappear and restoring ripple markers after toggling the display.
+
+- Port discovery, reconnection timers and connection diagnostics are grouped together.
+- CSV, PDF, screenshot and clipboard actions now share a dedicated source file.
+- The Dutch and English DIGITAL and ripple screenshots match the previous layout.
+
 ## DGscope 2.30 – 2026-12-17
 
 DGscope now scans serial ports in the background during startup and automatic reconnection. An explicit port choice takes priority, followed by a port with the meter's USB vendor and product IDs.
