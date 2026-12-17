@@ -1,7 +1,6 @@
 #include "language.h"
 #include "mainwindow.h"
-#include "backgroundtask.h"
-#include "settle.h"
+#include "measurementoverlays.h"
 #include "theme.h"
 #include "startupsplash.h"
 #include "videopanel.h"
@@ -10,11 +9,9 @@
 #include "paneldetail.h"
 
 #include "core/framepump.h"
-#include "core/scopecsv.h"
 #include "core/diagnosticreport.h"
 #include "core/mcpserver.h"
 #include "core/remoteapi.h"
-#include "core/benchreport.h"
 #include "core/livemark.h"
 #include "core/remotehub.h"
 #include "core/remoteserver.h"
@@ -52,7 +49,6 @@
 #include <QAbstractItemView>
 #include <QCheckBox>
 #include <QDoubleSpinBox>
-#include <QClipboard>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDateTime>
@@ -64,10 +60,7 @@
 #include <QWindow>
 #include <QSizeGrip>
 #include <QGridLayout>
-#include <QDir>
 #include <QDockWidget>
-#include <QMessageBox>
-#include <QFileDialog>
 #include <QFontMetrics>
 #include <QButtonGroup>
 #include <QStackedWidget>
@@ -91,13 +84,11 @@
 #include <QScreen>
 #include <QSettings>
 #include <QSysInfo>
-#include <QGuiApplication>
 #include <QImage>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QShortcut>
 #include <QSlider>
-#include <QStandardPaths>
 #include <QFont>
 #include <QHBoxLayout>
 #include <QColorDialog>
@@ -107,7 +98,6 @@
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
-#include <QSerialPortInfo>
 #include <QStatusBar>
 #include <QStyle>
 #include <QStyleOptionButton>
@@ -748,38 +738,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_connectionButton->setToolTip(tr("Verbinding") + QLatin1Char('\n')
                                    + tr("Apparaatinfo, verbinding controleren, auto verbinden en SCPI-verkeer."));
 
-    m_reTimer = new QTimer(this);
-    m_reTimer->setInterval(1500);
-    connect(m_reTimer, &QTimer::timeout, this, [this] {
-        if (!m_modeWant.isEmpty() && m_modeWantClock.elapsed() >= 10000) {
-            m_modeWant.clear();
-            m_scopeNotice->hide();
-            showInstrumentPanel();
-            updateLowerPanels();
-        }
-        if (!shouldRetry()) {
-            m_reTimer->stop();
-            return;
-        }
-        scanPorts(false);
-    });
-
-    // A port that stays silent is not the meter. The link would otherwise sit on
-    // it for minutes (kSilentMs), so the first contact tries the next port.
-    m_probeTimer = new QTimer(this);
-    m_probeTimer->setSingleShot(true);
-    connect(m_autoReAct, &QAction::toggled, this, [this](bool on) {
-        if (on && !m_goodPort.isEmpty() && shouldRetry())
-            m_reTimer->start();
-    });
-    connect(m_probeTimer, &QTimer::timeout, this, [this] {
-        if (!m_online || m_linkAnswered || m_port.isEmpty() || m_connectionSession
-            || m_firmwareDialog->restarting() || m_firmwareDialog->waitingForFirmwareVersion())
-            return;
-        m_deadPorts.insert(m_port);
-        m_openPort.clear();
-        emit wantClose();
-    });
+    setupConnectionTimers();
 
     m_link = new QLabel(topbar);
     m_link->setObjectName(QStringLiteral("linkChip"));
@@ -966,6 +925,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     header->addWidget(m_screenRun);
     scopeLayout->addWidget(screenHeader);
     m_view = new WaveView(scopeScreen);
+    m_overlays = std::make_unique<MeasurementOverlays>(*m_view);
     scopeLayout->addWidget(m_view, 1);
     auto *overview = new OverviewStrip(m_view, scopeScreen);
     scopeLayout->addWidget(overview);
@@ -1015,11 +975,10 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         + tr("Zoek een periodieke rimpel en toon de boven- en onderkant met de Vpp. ? bij ruis, clipping of te weinig resolutie."));
     connect(m_ripple, &QPushButton::toggled, this, [this](bool on) {
         QSettings().setValue(QStringLiteral("analysis/ripple"), on);
-        m_rippleClock.invalidate();
         if (!on)
-            clearRipple();
+            m_overlays->clearRipple();
         else if (m_view && m_view->hasFrame())
-            updateRipple(m_view->frame());
+            m_overlays->updateRipple(m_view->frame(), true);
     });
     m_decoderButton = new QPushButton(tr("DECODER"), bottom);
     m_decoderButton->setObjectName(QStringLiteral("decoderButton"));
@@ -1046,9 +1005,9 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(m_logicLevels, &QPushButton::toggled, this, [this](bool on) {
         QSettings().setValue(QStringLiteral("analysis/logicLevels"), on);
         if (!on)
-            clearLogicLevels();
+            m_overlays->clearLogicLevels();
         else if (m_view && m_view->hasFrame())
-            updateLogicLevels(m_view->frame());
+            m_overlays->updateLogicLevels(m_view->frame());
     });
     m_xyButton = new QPushButton(tr("X-Y"), bottom);
     m_xyButton->setObjectName(QStringLiteral("xyButton"));
@@ -2425,9 +2384,9 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
             if (frame.running)
                 m_pcDecoder->setRecord(frame);
             if (m_logicLevels->isChecked())
-                updateLogicLevels(frame);
+                m_overlays->updateLogicLevels(frame);
             if (m_ripple->isChecked())
-                updateRipple(frame);
+                m_overlays->updateRipple(frame);
             if (m_xy && m_xy->isVisible())
                 m_xy->setFrame(frame);
         }
@@ -2720,24 +2679,6 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(m_modeTimer, &QTimer::timeout, this, [this] {
         if (m_online && m_meterMode.isEmpty())
             setMeterMode(QStringLiteral("SCOP"));
-    });
-    m_connectionFrameTimer = new QTimer(this);
-    m_connectionFrameTimer->setSingleShot(true);
-    m_connectionFrameTimer->setInterval(5000);
-    connect(m_connectionFrameTimer, &QTimer::timeout, this, [this] {
-        if (m_connectionSession && m_connectionSession->waitingForFrames()) {
-            m_connectionSession->onFrameTimeout();
-            updateConnectionCheck();
-        }
-    });
-    m_connectionQueryTimer = new QTimer(this);
-    m_connectionQueryTimer->setSingleShot(true);
-    m_connectionQueryTimer->setInterval(10000);
-    connect(m_connectionQueryTimer, &QTimer::timeout, this, [this] {
-        if (m_connectionSession && !m_connectionSession->done()) {
-            m_connectionSession->onLinkLost(tr("Geen antwoord op de diagnosevragen."));
-            updateConnectionCheck();
-        }
     });
     auto *cleanKey = new QShortcut(QKeySequence(Qt::Key_F11), this);
     connect(cleanKey, &QShortcut::activated, this, cleanToggle);
@@ -3535,79 +3476,6 @@ void MainWindow::showVirtualDialog()
     m_virtualDialog->activateWindow();
 }
 
-bool MainWindow::shouldRetry() const
-{
-    return !m_online && !m_virtualPending && !m_userClose && !m_quitting
-        && (!m_modeWant.isEmpty() || m_autoReAct->isChecked() || m_firmwareDialog->restarting()
-            || m_firmwareDialog->waitingForFirmwareVersion());
-}
-
-void MainWindow::scanPorts(bool startup, const QString &requested)
-{
-    if (m_portScan || m_connectionOpening || !m_openPort.isEmpty())
-        return;
-    m_portScan = runBackgroundTask<scopeports::List>(this, [](QPromise<scopeports::List> &) {
-        return scopeports::enumerate();
-    }, [this, startup, requested](QFutureWatcher<scopeports::List> *scan) {
-        if (scan != m_portScan)
-            return; // the picker was opened manually
-        m_portScan = nullptr;
-        if (m_online || m_userClose || m_quitting || m_virtualPending || m_connectionOpening || !m_openPort.isEmpty())
-            return;
-        if (!startup && (!m_reTimer->isActive() || !shouldRetry()))
-            return;
-        applyPorts(scan->result());
-        if (startup) {
-            if (requested.isEmpty() && !m_ports->count()) {
-                startVirtualMeter();
-                return;
-            }
-            const int index = m_ports->findData(m_portList.startup(requested));
-            if (index < 0) {
-                m_lastPort = requested;
-                m_goodPort = requested;
-                if (m_autoReAct->isChecked())
-                    m_reTimer->start();
-                return;
-            }
-            m_ports->setCurrentIndex(index);
-            toggleConnect();
-            return;
-        }
-        const QString port = m_portList.retry(m_goodPort, m_goodSerial, m_deadPorts);
-        if (!port.isEmpty()) {
-            m_openPort = port;
-            emit wantOpen(port);
-        }
-    });
-}
-
-void MainWindow::refreshPorts()
-{
-    // An explicit choice takes precedence over a delayed automatic scan.
-    if (m_portScan) {
-        m_portScan->cancel();
-        m_portScan = nullptr;
-    }
-    applyPorts(scopeports::enumerate());
-}
-
-void MainWindow::applyPorts(const scopeports::List &ports)
-{
-    ports.updateFailures(m_portList, m_deadPorts);
-    const bool changed = ports.names != m_portList.names;
-    m_portList = ports;
-    if (!changed)
-        return;
-    const QString selected = m_ports->currentData().toString();
-    m_ports->clear();
-    for (const QString &name : ports.names)
-        m_ports->addItem(name, name);
-    const int index = selected.isEmpty() ? -1 : m_ports->findData(selected);
-    if (index >= 0)
-        m_ports->setCurrentIndex(index);
-}
-
 void MainWindow::toggleConnect()
 {
     if (m_online) {
@@ -3718,176 +3586,6 @@ void MainWindow::onOpened(const QString &port)
         m_virtualDialog->setLinkState(virtualLink, m_online && !virtualLink);
 }
 
-void MainWindow::updateLogicLevels(const WaveFrame &frame)
-{
-    WaveView::LogicBadges badges;
-    badges.active = true;
-    for (int c = 0; c < 2; ++c) {
-        const ChannelFrame &ch = frame.ch[c];
-        if (!ch.valid || ch.v.size() < 32 || !(ch.xinc > 0.0)) {
-            m_logicShown[c] = logiclevel::State::Unknown;
-            m_logicCandidate[c] = logiclevel::State::Unknown;
-            m_logicFrames[c] = 0;
-            continue;
-        }
-
-        const logiclevel::Result r = logiclevel::classify(ch.v, ch.xinc);
-        m_logicShown[c] = settle(m_logicShown[c], r.state, m_logicCandidate[c],
-                                 m_logicFrames[c], logiclevel::State::Unknown);
-
-        // While a new verdict settles, do not label plateaus this frame does
-        // not have: the old 1/0 would sit on an analog or floating trace.
-        if (r.state != m_logicShown[c])
-            continue;
-
-        using Place = WaveView::LogicMark::Place;
-        const double centre = ch.xorig + 0.5 * (ch.v.size() - 1) * ch.xinc;
-        const auto add = [&](double t, double volts, const QString &text, Place place,
-                             bool plateau = false) {
-            WaveView::LogicMark mark;
-            mark.t = t;
-            mark.volts = volts;
-            mark.channel = c;
-            mark.text = text;
-            mark.place = place;
-            mark.plateau = plateau;
-            badges.marks.append(mark);
-        };
-
-        // A square line gets one label per plateau: 1 at the top of every
-        // high pulse and 0 at the bottom of every low one. A non-TTL square
-        // keeps the same positions but marks both levels with ?.
-        if ((m_logicShown[c] == logiclevel::State::Square
-             || m_logicShown[c] == logiclevel::State::NotTtl)
-            && !r.runs.isEmpty()) {
-            for (const logiclevel::Run &run : r.runs) {
-                add(ch.xorig + run.mid, run.volts,
-                    logiclevel::runBadge(m_logicShown[c], run.high),
-                    run.high ? Place::Above : Place::Below, true);
-            }
-            continue;
-        }
-
-        switch (m_logicShown[c]) {
-        case logiclevel::State::Square:
-            add(centre, r.high, QStringLiteral("1"), Place::Above);
-            add(centre, r.low, QStringLiteral("0"), Place::Below);
-            break;
-        case logiclevel::State::High:
-            add(centre, r.high, QStringLiteral("1"), Place::Above);
-            break;
-        case logiclevel::State::Low:
-            add(centre, r.low, QStringLiteral("0"), Place::Below);
-            break;
-        case logiclevel::State::NotTtl:
-        case logiclevel::State::Floating:
-            // A floating line gets its ? at the height it actually sits at,
-            // not pinned to the top of the plot.
-            add(centre, r.mean, QStringLiteral("?"), Place::At);
-            break;
-        case logiclevel::State::Unknown:
-            break;
-        }
-    }
-
-    if (!badges.marks.isEmpty())
-        m_view->setLogicBadges(badges);
-    else
-        m_view->clearLogicBadges();
-}
-
-void MainWindow::clearLogicLevels()
-{
-    for (int c = 0; c < 2; ++c) {
-        m_logicShown[c] = logiclevel::State::Unknown;
-        m_logicCandidate[c] = logiclevel::State::Unknown;
-        m_logicFrames[c] = 0;
-    }
-    if (m_view)
-        m_view->clearLogicBadges();
-}
-
-void MainWindow::updateRipple(const WaveFrame &frame)
-{
-    if (m_rippleClock.isValid() && m_rippleClock.elapsed() < 180)
-        return;
-    m_rippleClock.restart();
-
-    WaveView::RippleOverlay overlay;
-    overlay.active = true;
-    bool any = false;
-    for (int c = 0; c < 2; ++c) {
-        const ChannelFrame &ch = frame.ch[c];
-        ripple::Result result;
-        if (!ch.valid || ch.v.size() < 32 || !(ch.xinc > 0.0)) {
-            result.status = ripple::Status::Unknown;
-        } else {
-            ripple::Limits limits;
-            limits.known = ch.vdiv > 0.0;
-            limits.minVolts = -4.0 * ch.vdiv - ch.offs;
-            limits.maxVolts = 4.0 * ch.vdiv - ch.offs;
-            limits.lsb = ch.yinc;
-            result = ripple::analyze(ch.v, ch.vHi, ch.xinc, limits);
-        }
-
-        // The first verdict is immediate; a later status needs two matching
-        // frames so a noisy edge cannot flicker the overlay.
-        const ripple::Status status = settle(m_rippleShown[c].status, result.status,
-                                             m_rippleCandidate[c], m_rippleFrames[c],
-                                             ripple::Status::Unknown);
-        if (status == result.status)
-            m_rippleShown[c] = result; // the markers stay current while it holds
-
-        const ripple::Result &shown = m_rippleShown[c];
-        overlay.ch[c].shown = shown.status != ripple::Status::Unknown;
-        overlay.ch[c].valid = shown.valid();
-        overlay.ch[c].top = shown.top;
-        overlay.ch[c].bottom = shown.bottom;
-        any = any || overlay.ch[c].shown;
-    }
-
-    const bool two = overlay.ch[0].shown && overlay.ch[1].shown;
-    const auto hertzText = [](double hz) {
-        if (!(hz > 0.0) || !std::isfinite(hz))
-            return QStringLiteral("--");
-        if (hz >= 1.0e6)
-            return QStringLiteral("%1 MHz").arg(hz / 1.0e6, 0, 'f', hz >= 1.0e7 ? 0 : 1);
-        if (hz >= 1.0e3)
-            return QStringLiteral("%1 kHz").arg(hz / 1.0e3, 0, 'f', hz >= 1.0e4 ? 0 : 1);
-        return QStringLiteral("%1 Hz").arg(hz, 0, 'f', hz >= 100.0 ? 0 : 1);
-    };
-    for (int c = 0; c < 2; ++c) {
-        if (!overlay.ch[c].shown)
-            continue;
-        const QString prefix = two ? (c == 0 ? QStringLiteral("CH1 ") : QStringLiteral("CH2 "))
-                                   : QString();
-        if (overlay.ch[c].valid) {
-            overlay.ch[c].text = prefix + tr("Rimpel %1 · %2")
-                .arg(fmt::volts(m_rippleShown[c].vpp) + QStringLiteral("pp"),
-                     hertzText(m_rippleShown[c].frequency));
-        } else {
-            overlay.ch[c].text = prefix + QStringLiteral("?");
-        }
-    }
-
-    if (any)
-        m_view->setRippleOverlay(overlay);
-    else
-        m_view->clearRippleOverlay();
-}
-
-void MainWindow::clearRipple()
-{
-    for (int c = 0; c < 2; ++c) {
-        m_rippleShown[c] = ripple::Result{};
-        m_rippleCandidate[c] = ripple::Status::Unknown;
-        m_rippleFrames[c] = 0;
-    }
-    m_rippleClock.invalidate();
-    if (m_view)
-        m_view->clearRippleOverlay();
-}
-
 void MainWindow::onClosed()
 {
     const QString closedPort = m_port; // m_port is cleared below
@@ -3908,8 +3606,8 @@ void MainWindow::onClosed()
     m_video->held({});
     m_virtual = false;
     m_virtualPending = false;
-    clearLogicLevels();
-    clearRipple();
+    m_overlays->clearLogicLevels();
+    m_overlays->clearRipple();
     m_view->resetCapture();
     m_view->setSimulated(false);
     if (m_virtualLed)
@@ -4080,8 +3778,8 @@ void MainWindow::onFailed(const QString &what)
         updateConnectionCheck();
     }
     m_connectionOpening = false;
-    clearLogicLevels();
-    clearRipple();
+    m_overlays->clearLogicLevels();
+    m_overlays->clearRipple();
     setChipState(QStringLiteral("wait"), tr("FOUT"));
     setLinkChip(QStringLiteral("#f87171"), tr("verbindingsfout"));
     const QString w = what.toLower();
@@ -4319,89 +4017,6 @@ void MainWindow::setMeterMode(const QString &mode, bool refresh)
     }
 }
 
-void MainWindow::copyWaveform()
-{
-    if (!m_view || !m_copyWaveAct->isEnabled() || !m_view->hasFrame())
-        return;
-    const QPixmap shot = m_view->grab();
-    if (shot.isNull())
-        return;
-    QGuiApplication::clipboard()->setImage(shot.toImage());
-    statusBar()->showMessage(tr("Golfvorm naar het klembord gekopieerd (PNG)"), 5000);
-}
-
-void MainWindow::saveBenchReport()
-{
-    if (!m_view || !m_reportAct->isEnabled() || !m_view->hasFrame())
-        return;
-    // Capture data and provenance together before the modal file dialog.
-    BenchReport report;
-    report.plot = m_view->grab().toImage();
-    report.model = (m_view->simulated() ? tr("SIMULATIE") + " " : QString()) + m_firmwareModel;
-    report.firmware = m_firmwareVersion;
-    report.appVersion = QLatin1String(DGSCOPE_VERSION);
-    report.mode = m_meterMode;
-    report.port = m_port;
-    report.madeAt = QLocale().toString(QDateTime::currentDateTime(), QLocale::ShortFormat);
-    report.settings = m_view->reportSettings();
-    report.measurements = m_view->reportMeasurements();
-
-    const QString folder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-    const QString name = QStringLiteral("dgscope-%1.pdf")
-                             .arg(QDateTime::currentDateTime().toString(
-                                 QStringLiteral("yyyyMMdd-HHmm")));
-    const QString path = QFileDialog::getSaveFileName(
-        this, tr("Rapport opslaan"), QDir(folder).filePath(name), tr("PDF (*.pdf)"));
-    if (path.isEmpty())
-        return;
-
-    QString error;
-    if (!writeBenchReport(path, report, &error)) {
-        QMessageBox::warning(this, tr("Rapport opslaan"),
-                             tr("Het rapport kon niet worden geschreven: %1").arg(error));
-        return;
-    }
-    statusBar()->showMessage(tr("Rapport opgeslagen: %1").arg(path), 8000);
-}
-
-void MainWindow::saveCsv(bool whole)
-{
-    if (whole ? !m_view->canExportRecord() : !m_view->hasFrame()) {
-        statusBar()->showMessage(whole ? tr("De volledige opnamebuffer is nog niet opgehaald") : tr("Nog geen opname"),
-                                 6000);
-        return;
-    }
-    const WaveFrame f = whole ? m_view->record() : m_view->frame(); // copy: frames keep coming
-    const bool simulated = m_view->simulated();
-    const QDateTime savedAt = QDateTime::currentDateTime();
-    if (whole && !m_view->recordMatchesFrame()) {
-        const QString question = tr("De buffer (opname %1) wijkt af van het getoonde beeld (opname %2). "
-                                    "Deze buffer toch opslaan?").arg(f.seq).arg(m_view->frame().seq);
-        if (QMessageBox::question(this, tr("Opnamebuffer"), question,
-                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
-            return;
-    }
-    if (!scopeCsvRows(f)) {
-        statusBar()->showMessage(tr("De opname bevat geen kanaalgegevens"), 6000);
-        return;
-    }
-    const QString dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-    const QString def = QDir(dir).filePath(
-        QStringLiteral("zoyi_%1_%2.csv")
-            .arg(whole ? QStringLiteral("record") : QStringLiteral("frame"),
-                 QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"))));
-    const QString path = QFileDialog::getSaveFileName(
-        this, whole ? tr("Volledige opnamebuffer opslaan") : tr("Getoonde opname opslaan"), def, tr("CSV (*.csv)"));
-    if (path.isEmpty())
-        return;
-    const int rows = writeScopeCsv(path, f, simulated, whole, savedAt);
-    if (!rows) {
-        statusBar()->showMessage(tr("Kan %1 niet schrijven").arg(path), 8000);
-        return;
-    }
-    statusBar()->showMessage(tr("%1 rijen opgeslagen in %2").arg(rows).arg(path), 8000);
-}
-
 void MainWindow::showPopover(InstrumentDialog *popover, QWidget *anchor)
 {
     if (!popover)
@@ -4481,162 +4096,6 @@ void MainWindow::showFeedback()
     const bool english = language::savedEnglish();
     FeedbackDialog dialog(diagnosticReport(input, english), this);
     dialog.exec();
-}
-
-void MainWindow::showConnectionCheck()
-{
-    if (m_connectionDialog) {
-        m_connectionDialog->raise();
-        m_connectionDialog->activateWindow();
-        return;
-    }
-    m_connectionDialog = new ConnectionCheckDialog(this);
-    m_connectionDialog->setAttribute(Qt::WA_DeleteOnClose);
-    m_connectionDialog->setWindowModality(Qt::WindowModal);
-    connect(m_connectionDialog, &QDialog::finished, this, &MainWindow::stopConnectionCheck);
-    connect(m_connectionDialog->retryButton(), &QPushButton::clicked,
-            this, &MainWindow::startConnectionCheck);
-    m_connectionDialog->show();
-    startConnectionCheck();
-}
-
-void MainWindow::startConnectionCheck()
-{
-    if (!m_connectionDialog)
-        return;
-    if (m_connectionFrameTimer)
-        m_connectionFrameTimer->stop();
-    if (m_connectionQueryTimer)
-        m_connectionQueryTimer->stop();
-    m_connectionOpening = false;
-    m_connectionSession.reset();
-
-    QString port;
-    bool portPresent = false;
-    if (m_online && !m_port.isEmpty()) {
-        port = m_port;
-        portPresent = true;
-    } else if (m_ports) {
-        port = m_ports->currentData().toString();
-        for (const QSerialPortInfo &info : QSerialPortInfo::availablePorts()) {
-            if (info.portName().compare(port, Qt::CaseInsensitive) == 0) {
-                portPresent = true;
-                break;
-            }
-        }
-    }
-
-    m_connectionSession = std::make_unique<linkdiagnostics::Session>(port, true);
-    const linkdiagnostics::Session::Start step =
-        m_connectionSession->start(portPresent, m_online);
-    m_connectionDialog->setPort(port, m_online);
-    m_connectionDialog->setBusy(true);
-    if (step == linkdiagnostics::Session::Start::Done) {
-        updateConnectionCheck();
-        return;
-    }
-    if (step == linkdiagnostics::Session::Start::Open) {
-        m_connectionOpening = true;
-        m_connectionDialog->setSummary(tr("Poort openen…"));
-        emit wantOpen(port);
-    } else {
-        sendConnectionQueries();
-    }
-    updateConnectionCheck();
-}
-
-void MainWindow::sendConnectionQueries()
-{
-    if (!m_connectionSession)
-        return;
-    if (m_connectionQueryTimer)
-        m_connectionQueryTimer->start();
-    while (std::optional<linkdiagnostics::Session::Query> query = m_connectionSession->nextQuery())
-        emit wantQuery(query->command, query->cookie);
-    updateConnectionCheck();
-}
-
-void MainWindow::updateConnectionCheck()
-{
-    if (!m_connectionDialog || !m_connectionSession)
-        return;
-
-    const QVector<linkdiagnostics::Result> results =
-        m_connectionSession->results(language::savedEnglish());
-    m_connectionDialog->setResults(results);
-
-    if (m_connectionSession->waitingForFrames()) {
-        if (m_connectionQueryTimer)
-            m_connectionQueryTimer->stop();
-        m_connectionDialog->setBusy(true);
-        m_connectionDialog->setSummary(tr("Wachten op frames…"));
-        if (m_connectionFrameTimer && !m_connectionFrameTimer->isActive())
-            m_connectionFrameTimer->start();
-        return;
-    }
-    if (m_connectionFrameTimer)
-        m_connectionFrameTimer->stop();
-    if (!m_connectionSession->done()) {
-        m_connectionDialog->setBusy(true);
-        m_connectionDialog->setSummary(m_connectionOpening ? tr("Poort openen…")
-                                                           : tr("Bezig met controleren…"));
-        return;
-    }
-
-    if (m_connectionQueryTimer)
-        m_connectionQueryTimer->stop();
-    m_connectionDialog->setBusy(false);
-    int failures = 0;
-    int warnings = 0;
-    for (const linkdiagnostics::Result &result : results) {
-        failures += result.status == linkdiagnostics::Status::Fail;
-        warnings += result.status == linkdiagnostics::Status::Warn;
-    }
-    if (failures > 0) {
-        m_connectionDialog->setSummary(failures == 1
-                                           ? tr("1 fout gevonden.")
-                                           : tr("%1 fouten gevonden.").arg(failures));
-    } else if (warnings > 0) {
-        m_connectionDialog->setSummary(warnings == 1
-                                           ? tr("1 aandachtspunt.")
-                                           : tr("%1 aandachtspunten.").arg(warnings));
-    } else {
-        m_connectionDialog->setSummary(tr("Alle controles zijn geslaagd."));
-    }
-}
-
-void MainWindow::stopConnectionCheck()
-{
-    if (m_connectionFrameTimer)
-        m_connectionFrameTimer->stop();
-    if (m_connectionQueryTimer)
-        m_connectionQueryTimer->stop();
-    m_connectionOpening = false;
-    m_connectionSession.reset();
-}
-
-void MainWindow::saveScreenshot(const QByteArray &bmp)
-{
-    QImage img = QImage::fromData(bmp, "BMP");
-    if (img.isNull()) {
-        statusBar()->showMessage(tr("Schermopname mislukt: de meter stuurde geen beeld"), 8000);
-        return;
-    }
-    QGuiApplication::clipboard()->setImage(img);
-    const QString dir = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
-    const QString def = QDir(dir).filePath(
-        QStringLiteral("zoyi_%1.png")
-            .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"))));
-    const QString path = QFileDialog::getSaveFileName(this, tr("Schermopname van de meter opslaan"), def,
-                                                      tr("PNG-afbeelding (*.png)"));
-    if (path.isEmpty()) {
-        statusBar()->showMessage(tr("Schermopname naar het klembord gekopieerd"), 5000);
-        return;
-    }
-    if (img.save(path, "PNG"))
-        statusBar()->showMessage(tr("Schermopname opgeslagen als %1 en naar het klembord gekopieerd").arg(path), 8000);
-    else
-        statusBar()->showMessage(tr("Kan %1 niet opslaan").arg(path), 8000);
 }
 
 void MainWindow::onTraffic(const QString &line)

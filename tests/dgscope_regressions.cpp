@@ -61,6 +61,7 @@
 #include "ui/overview.h"
 #include "ui/serverdialog.h"
 #include "ui/settle.h"
+#include "ui/measurementoverlays.h"
 #include "ui/theme.h"
 #include "ui/toolschematics.h"
 #include "ui/virtualdialog.h"
@@ -1143,6 +1144,15 @@ void checkLogicLevels()
     require(floatingAccent > 5, "the floating ? sits at the measured voltage");
     scope.clearLogicBadges();
 
+    MeasurementOverlays overlays(scope);
+    overlays.updateLogicLevels(frame);
+    require(scope.grab().toImage() != plain, "a low signal gets a live logic badge");
+    overlays.updateLogicLevels(WaveFrame{});
+    require(scope.grab().toImage() == plain, "missing samples clear the previous logic verdict");
+    overlays.updateLogicLevels(frame);
+    overlays.clearLogicLevels();
+    require(scope.grab().toImage() == plain, "disabling DIGITAL removes the overlay");
+
     const auto key = QStringLiteral("analysis/logicLevels");
     QSettings().remove(key);
     {
@@ -1274,6 +1284,15 @@ void checkRipple()
     require(scope.grab().toImage() != plain, "the ? badge paints when the ripple is unreliable");
     scope.clearRippleOverlay();
     require(scope.grab().toImage() == plain, "clearing the ripple overlay restores the plot");
+
+    MeasurementOverlays overlays(scope);
+    overlays.updateRipple(scope.record());
+    const QImage live = scope.grab().toImage();
+    require(live != plain, "ripple analysis reaches the waveform");
+    overlays.clearRipple();
+    require(scope.grab().toImage() == plain, "disabling ripple clears markers and text");
+    overlays.updateRipple(scope.record());
+    require(scope.grab().toImage() == live, "re-enabling ripple draws immediately after reset");
 
     const auto key = QStringLiteral("analysis/ripple");
     QSettings().remove(key);

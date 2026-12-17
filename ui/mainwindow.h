@@ -13,8 +13,6 @@ class QTabWidget;
 
 #include "core/audiotracer.h"
 #include "core/devicestate.h"
-#include "core/logiclevel.h"
-#include "core/ripple.h"
 #include "core/scopeports.h"
 #include "core/screenshotcache.h"
 #include "core/virtualmeter.h"
@@ -36,6 +34,7 @@ class ScopePanelSplitter;
 class ScpiClient;
 class FramePump;
 class WaveView;
+class MeasurementOverlays;
 class ControlDock;
 class HorizBar;
 struct DeviceCaps;
@@ -197,6 +196,7 @@ private:
     QFutureWatcherBase *m_portScan = nullptr;
     void scanPorts(bool startup, const QString &requested = {});
     void applyPorts(const scopeports::List &ports);
+    void setupConnectionTimers();
     bool shouldRetry() const;
     void saveScreenshot(const QByteArray &bmp);
     // CSV save of the shown frame (whole = false) or the whole record.
@@ -297,23 +297,13 @@ private:
     QLineEdit *m_input = nullptr;
     WaveView *m_view = nullptr;
     QPushButton *m_logicLevels = nullptr;
-    logiclevel::State m_logicShown[2] = {logiclevel::State::Unknown, logiclevel::State::Unknown};
-    logiclevel::State m_logicCandidate[2] = {logiclevel::State::Unknown, logiclevel::State::Unknown};
-    int m_logicFrames[2] = {0, 0};
-    void updateLogicLevels(const WaveFrame &frame);
-    void clearLogicLevels();
+    std::unique_ptr<MeasurementOverlays> m_overlays;
     QPushButton *m_ripple = nullptr;
     QPushButton *m_decoderButton = nullptr;
     QPushButton *m_xyButton = nullptr;
     QPushButton *m_eyeButton = nullptr;
     QPushButton *m_bodeButton = nullptr;
     class XyDialog *m_xy = nullptr;
-    ripple::Result m_rippleShown[2];
-    ripple::Status m_rippleCandidate[2] = {ripple::Status::Unknown, ripple::Status::Unknown};
-    int m_rippleFrames[2] = {0, 0};
-    QElapsedTimer m_rippleClock;
-    void updateRipple(const WaveFrame &frame);
-    void clearRipple();
     QLabel *m_screenSource = nullptr;
     QLabel *m_screenRun = nullptr;
     ControlDock *m_controls = nullptr;
