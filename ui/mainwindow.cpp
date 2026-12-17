@@ -1,5 +1,6 @@
 #include "language.h"
 #include "mainwindow.h"
+#include "backgroundtask.h"
 #include "settle.h"
 #include "theme.h"
 #include "startupsplash.h"
@@ -233,8 +234,6 @@ QIcon audioIcon(bool on)
     return on ? playing : muted;
 }
 
-const qint16 kZoyiVid = 0x0483; // STMicro CDC
-const qint16 kZoyiPid = 0x572A;
 constexpr int kLinkChipMaxWidth = 300;
 constexpr int kFrontPanelHeight = 1050;
 constexpr QMargins kWindowCaseMargins(7, 8, 7, 7);
@@ -758,25 +757,21 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
             showInstrumentPanel();
             updateLowerPanels();
         }
-        if (m_online || m_userClose || (m_modeWant.isEmpty() && !m_autoReAct->isChecked() && !m_firmwareDialog->restarting() && !m_firmwareDialog->waitingForFirmwareVersion())) {
+        if (!shouldRetry()) {
             m_reTimer->stop();
             return;
         }
-        // Keep the picker current while offline: a meter that is plugged in shows
-        // up and is tried. Then try the port that answered first, else the others.
-        refreshPorts();
-        const QString port = nextRetryPort();
-        if (!port.isEmpty()) {
-            m_openPort = port;
-            emit wantOpen(port);
-        }
+        scanPorts(false);
     });
 
     // A port that stays silent is not the meter. The link would otherwise sit on
     // it for minutes (kSilentMs), so the first contact tries the next port.
     m_probeTimer = new QTimer(this);
     m_probeTimer->setSingleShot(true);
-    m_probeTimer->setInterval(4000);
+    connect(m_autoReAct, &QAction::toggled, this, [this](bool on) {
+        if (on && !m_goodPort.isEmpty() && shouldRetry())
+            m_reTimer->start();
+    });
     connect(m_probeTimer, &QTimer::timeout, this, [this] {
         if (!m_online || m_linkAnswered || m_port.isEmpty() || m_connectionSession
             || m_firmwareDialog->restarting() || m_firmwareDialog->waitingForFirmwareVersion())
@@ -1244,6 +1239,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         m_userClose = false;
         if (!port.isEmpty()) {
             m_lastPort = port;
+            m_openPort = port;
             emit wantOpen(port);
         } else if (!m_lastPort.isEmpty()) {
             m_reTimer->start();
@@ -2930,34 +2926,14 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         m_autoReAct->setChecked(s.value(QStringLiteral("link/reconnect"), true).toBool());
         m_parAct->setChecked(s.value(QStringLiteral("link/parallel"), false).toBool());
     }
-    refreshPorts();
-    // Always start with the last port in the list: the meter gets the newest
-    // number. The scan moves on when that port does not answer.
-    if (m_ports->count() > 0)
-        m_ports->setCurrentIndex(m_ports->count() - 1);
-    if (!connectOnStartup)
-        return;
-    if (!autoPort.isEmpty()) {
-        const int idx = m_ports->findData(autoPort);
-        if (idx < 0) {
-            m_lastPort = autoPort;
-            if (m_autoReAct->isChecked())
-                m_reTimer->start();
-            return;
-        }
-        m_ports->setCurrentIndex(idx);
-    }
-    if (m_ports->count() > 0 && !m_ports->currentData().toString().isEmpty()) {
-        QTimer::singleShot(250, this, [this] {
-            if (!m_online && !m_userClose)
-                toggleConnect();
-        });
-    } else if (m_ports->count() == 0) {
-        // No hardware at all: the internal meter keeps the scope alive.
-        QTimer::singleShot(250, this, [this] {
-            if (!m_online && !m_userClose)
-                startVirtualMeter();
-        });
+    // USB enumeration can take seconds on systems with Bluetooth drivers.
+    // Let the first paint and splash handover proceed independently.
+    if (connectOnStartup)
+        scanPorts(true, autoPort);
+    else {
+        refreshPorts();
+        if (!m_portList.names.isEmpty())
+            m_ports->setCurrentIndex(m_ports->findData(m_portList.startup({})));
     }
 }
 
@@ -3559,52 +3535,73 @@ void MainWindow::showVirtualDialog()
     m_virtualDialog->activateWindow();
 }
 
-QString MainWindow::nextRetryPort() const
+bool MainWindow::shouldRetry() const
 {
-    // The retry timer refreshes the picker first, so its list is current.
-    if (!m_goodPort.isEmpty()) {
-        if (m_ports->findData(m_goodPort) < 0)
-            return QString(); // the port that worked is unplugged: keep waiting
-        return m_goodPort;
-    }
-    // The picker's order, but a Bluetooth link last: that is never the meter.
-    QString last;
-    for (int i = 0; i < m_ports->count(); ++i) {
-        const QString port = m_ports->itemData(i).toString();
-        if (m_deadPorts.contains(port))
-            continue;
-        if (!m_wirelessPorts.contains(port))
-            return port;
-        if (last.isEmpty())
-            last = port;
-    }
-    return last;
+    return !m_online && !m_virtualPending && !m_userClose && !m_quitting
+        && (!m_modeWant.isEmpty() || m_autoReAct->isChecked() || m_firmwareDialog->restarting()
+            || m_firmwareDialog->waitingForFirmwareVersion());
+}
+
+void MainWindow::scanPorts(bool startup, const QString &requested)
+{
+    if (m_portScan || m_connectionOpening || !m_openPort.isEmpty())
+        return;
+    m_portScan = runBackgroundTask<scopeports::List>(this, [](QPromise<scopeports::List> &) {
+        return scopeports::enumerate();
+    }, [this, startup, requested](QFutureWatcher<scopeports::List> *scan) {
+        if (scan != m_portScan)
+            return; // the picker was opened manually
+        m_portScan = nullptr;
+        if (m_online || m_userClose || m_quitting || m_virtualPending || m_connectionOpening || !m_openPort.isEmpty())
+            return;
+        if (!startup && (!m_reTimer->isActive() || !shouldRetry()))
+            return;
+        applyPorts(scan->result());
+        if (startup) {
+            if (requested.isEmpty() && !m_ports->count()) {
+                startVirtualMeter();
+                return;
+            }
+            const int index = m_ports->findData(m_portList.startup(requested));
+            if (index < 0) {
+                m_lastPort = requested;
+                m_goodPort = requested;
+                if (m_autoReAct->isChecked())
+                    m_reTimer->start();
+                return;
+            }
+            m_ports->setCurrentIndex(index);
+            toggleConnect();
+            return;
+        }
+        const QString port = m_portList.retry(m_goodPort, m_goodSerial, m_deadPorts);
+        if (!port.isEmpty()) {
+            m_openPort = port;
+            emit wantOpen(port);
+        }
+    });
 }
 
 void MainWindow::refreshPorts()
 {
-    // ZOYI CDC ports first, everything else after, in system order. Bluetooth
-    // links are marked: they are never the meter.
-    const auto ports = QSerialPortInfo::availablePorts();
-    QStringList names;
-    QSet<QString> wireless;
-    for (const auto &p : ports)
-        if (p.vendorIdentifier() == kZoyiVid && p.productIdentifier() == kZoyiPid)
-            names << p.portName();
-    for (const auto &p : ports) {
-        if (p.vendorIdentifier() == kZoyiVid && p.productIdentifier() == kZoyiPid)
-            continue;
-        names << p.portName();
-        if (p.description().contains(QLatin1String("Bluetooth"), Qt::CaseInsensitive))
-            wireless.insert(p.portName());
+    // An explicit choice takes precedence over a delayed automatic scan.
+    if (m_portScan) {
+        m_portScan->cancel();
+        m_portScan = nullptr;
     }
-    if (names == m_portNames && wireless == m_wirelessPorts)
-        return; // the same list: leave the picker (and an open popup) alone
+    applyPorts(scopeports::enumerate());
+}
+
+void MainWindow::applyPorts(const scopeports::List &ports)
+{
+    ports.updateFailures(m_portList, m_deadPorts);
+    const bool changed = ports.names != m_portList.names;
+    m_portList = ports;
+    if (!changed)
+        return;
     const QString selected = m_ports->currentData().toString();
-    m_portNames = names;
-    m_wirelessPorts = wireless;
     m_ports->clear();
-    for (const QString &name : names)
+    for (const QString &name : ports.names)
         m_ports->addItem(name, name);
     const int index = selected.isEmpty() ? -1 : m_ports->findData(selected);
     if (index >= 0)
@@ -3662,9 +3659,10 @@ void MainWindow::onOpened(const QString &port)
     m_connect->setIcon(connectionIcon(true));
     m_connect->setToolTip(tr("Verbreken") + QLatin1Char('\n') + tr("Verbreek de verbinding met de meter"));
     m_openPort.clear();
-    if (!virtualLink && port != m_goodPort)
-        m_probeTimer->start(); // no answer soon: not the meter, try the next port
     if (!virtualLink) {
+        // After re-enumeration a stale handle may open but never answer IDN.
+        // Allow a known meter extra boot time without waiting for a full record timeout.
+        m_probeTimer->start(port == m_goodPort ? 10000 : 4000);
         if (m_ports->findData(port) < 0)
             refreshPorts(); // the port came in after the last list
         const int index = m_ports->findData(port);
@@ -3976,7 +3974,7 @@ void MainWindow::onClosed()
     m_openPort.clear();
     if (!closedPort.isEmpty() && !m_linkAnswered)
         m_deadPorts.insert(closedPort); // opened, but no meter answered on it
-    if (!m_userClose && (m_autoReAct->isChecked() || !m_modeWant.isEmpty() || m_firmwareDialog->restarting() || m_firmwareDialog->waitingForFirmwareVersion()))
+    if (shouldRetry())
         m_reTimer->start();
     if (!m_portWant.isEmpty()) { // another port was picked while connected
         const QString next = m_portWant;
@@ -4094,7 +4092,7 @@ void MainWindow::onFailed(const QString &what)
         m_deadPorts.insert(m_openPort); // the port could not be opened at all
         m_openPort.clear();
     }
-    if (!m_userClose && (m_autoReAct->isChecked() || m_firmwareDialog->restarting() || m_firmwareDialog->waitingForFirmwareVersion()))
+    if (shouldRetry())
         m_reTimer->start();
 }
 
@@ -4665,6 +4663,7 @@ void MainWindow::onResponse(qint64 cookie, const QString &cmd, const QString &an
         m_linkAnswered = true; // the meter answers here: this is the port to keep
         m_probeTimer->stop();
         m_goodPort = m_port;
+        m_goodSerial = m_portList.serials.value(m_port);
         m_deadPorts.clear();
     }
     if (linkdiagnostics::ownsCookie(cookie)) {

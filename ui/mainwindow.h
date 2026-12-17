@@ -15,9 +15,11 @@ class QTabWidget;
 #include "core/devicestate.h"
 #include "core/logiclevel.h"
 #include "core/ripple.h"
+#include "core/scopeports.h"
 #include "core/screenshotcache.h"
 #include "core/virtualmeter.h"
 
+class QFutureWatcherBase;
 class VideoPanel;
 class QComboBox;
 class QNetworkAccessManager;
@@ -186,13 +188,16 @@ private:
     bool m_userClose = false;  // Disconnect pressed: no auto reconnect
     QString m_lastPort;        // port of the last good link
     QString m_portWant;        // port picked while online: opened after the old link closes
-    QString m_goodPort;        // last port the meter answered on (saved, retried first)
+    QString m_goodPort;        // requested startup port or last port that answered
     QSet<QString> m_deadPorts; // opened, but the meter never answered on them
     bool m_linkAnswered = false; // the meter answered a query on this link
     QString m_openPort;          // port handed to the client for opening
-    QStringList m_portNames;     // ports shown in the picker
-    QSet<QString> m_wirelessPorts; // Bluetooth links: never the meter
-    QString nextRetryPort() const;
+    scopeports::List m_portList;
+    QString m_goodSerial;
+    QFutureWatcherBase *m_portScan = nullptr;
+    void scanPorts(bool startup, const QString &requested = {});
+    void applyPorts(const scopeports::List &ports);
+    bool shouldRetry() const;
     void saveScreenshot(const QByteArray &bmp);
     // CSV save of the shown frame (whole = false) or the whole record.
     void saveCsv(bool whole);

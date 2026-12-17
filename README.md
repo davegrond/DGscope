@@ -312,6 +312,10 @@ The app is written in C++17 and uses Qt Widgets, Serial Port, Network and zlib. 
 - **macOS:** Install Qt with Homebrew and run `make -f Makefile.mac zip`.
 - **Linux:** Install `qt6-base-dev`, `libqt6serialport6-dev` and `zlib1g-dev`, then run `make -f Makefile.linux`.
 
+### Simulator endurance test on Windows
+
+Run `make soak` from UCRT64 to exercise the virtual meter without opening a physical port. The test reconnects 100 times, runs 100 STOP/RUN cycles, checks 1,000 timebase changes and renders every theme. It then checks for fresh frames for 30 minutes and reports the process's private memory usage every minute. Use `make soak SOAK_SECONDS=180` for a three-minute monitoring phase with the same initial checks.
+
 ## Releasing
 
 Ordinary pushes and pull requests select builds by changed files. Documentation updates run link checks, desktop and Android changes build their respective platforms, and shared version or palette changes build both. Manual runs include the additional platforms.

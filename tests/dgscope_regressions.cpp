@@ -1,6 +1,11 @@
 #include "ui/pcdecoderpanel.h"
 #include "core/logiccsv.h"
+#include "core/scopeports.h"
 #include <QThreadPool>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#include <psapi.h>
+#endif
 #include "ui/toolset.h"
 #include "ui/dmmpanel.h"
 #include "core/thresholdcheck.h"
@@ -2685,6 +2690,133 @@ void checkVirtualMeterModes()
     std::puts("PASS: virtual meter serves DMM and GEN without hardware");
 }
 
+void checkPortRecovery()
+{
+    scopeports::List list;
+    list.names = {"COM9", "COM5", "COM7"};
+    list.wireless.insert("COM9");
+    list.serials.insert("COM7", "meter");
+    list.preferred = "COM5";
+    require(list.startup({}) == "COM5" && list.startup("COM7") == "COM7",
+            "prefer meter USB ID unless an explicit port was requested");
+    require(list.startup("COM3").isEmpty(), "wait for missing explicit startup port");
+    require(list.retry("COM3", "meter", {}) == "COM7", "follow a renumbered meter");
+    require(list.retry("COM5", "meter", {}) == "COM7", "avoid a reassigned port");
+    require(list.retry("COM3", {}, {}).isEmpty(), "never guess a replacement without a serial");
+    require(list.retry("COM5", {}, {}) == "COM5", "retain a known serial-less port");
+    require(list.retry({}, {}, {"COM5"}) == "COM7", "skip failed probes and defer Bluetooth");
+    list.serials.insert("COM5", "meter");
+    require(list.retry("COM3", "meter", {}).isEmpty(), "never guess between matching devices");
+    QSet<QString> failed{"COM7", "COM5", "COM3"};
+    auto next = list;
+    next.serials.insert("COM5", "different");
+    next.updateFailures(list, failed);
+    require(failed == QSet<QString>{"COM7"}, "retry only removed or replaced ports");
+    // Give the user a chance to select simulation before startup discovery returns.
+    MainWindow window(QStringLiteral("DGscope-absent-test-port"), false, nullptr, true);
+    auto *view = window.findChild<WaveView *>();
+    QObject::connect(&window, &MainWindow::wantOpen, &window, [](const QString &) {
+        require(false, "startup discovery cannot replace an explicit simulator session");
+    });
+    window.startVirtualMeter();
+    require(waitUntil([&] { return view && view->simulated() && view->hasFrame(); }),
+            "manual simulator selection wins during startup");
+    require(QThreadPool::globalInstance()->waitForDone(5000), "startup discovery completed");
+    QApplication::processEvents();
+    require(view->simulated() && view->hasFrame(), "late scan leaves simulator active");
+    std::puts("PASS: USB recovery after disconnect, reassignment and ambiguous identity");
+}
+
+void soakSimulator(int seconds)
+{
+    QElapsedTimer clock;
+    clock.start();
+    MainWindow window(QString(), false, nullptr, false);
+    auto *view = window.findChild<WaveView *>();
+    require(view, "simulator soak has a scope");
+    window.setAttribute(Qt::WA_DontShowOnScreen);
+    window.show();
+    QApplication::processEvents();
+    std::printf("SOAK: window ready in %lld ms\n", static_cast<long long>(clock.elapsed()));
+    auto running = [&] {
+        const auto &f = view->frame();
+        return view->hasFrame() && view->simulated() && f.running && f.settled
+            && f.ch[0].valid && !f.ch[0].v.isEmpty() && f.ch[1].valid && !f.ch[1].v.isEmpty();
+    };
+    auto disconnect = [&] {
+        require(QMetaObject::invokeMethod(&window, "toggleConnect"), "disconnect simulator");
+        require(waitUntil([&] { return !view->simulated(); }), "disconnect completed");
+        require(!view->hasFrame() && !view->hasRecord() && view->frame().ch[0].v.isEmpty(),
+                "no stale samples after disconnect");
+    };
+    for (int i = 0; i < 100; ++i) {
+        window.startVirtualMeter();
+        require(waitUntil(running), "both channels after simulator reconnect");
+        disconnect();
+    }
+    std::puts("SOAK: 100 connect/disconnect cycles passed");
+    std::fflush(stdout);
+    window.startVirtualMeter();
+    require(waitUntil(running), "simulator ready");
+    for (int i = 0; i < 100; ++i) {
+        window.wantRunStop(false);
+        require(waitUntil([&] { return view->hasRecord() && !view->frame().running
+            && view->record().full && !view->record().running; }), "STOP holds the full record");
+        window.wantRunStop(true);
+        require(waitUntil(running), "RUN restores live samples");
+    }
+    std::puts("SOAK: 100 STOP/RUN cycles passed");
+    std::fflush(stdout);
+    for (int i = 0; i < 1000; ++i) {
+        const double target = view->frame().scal > 0.00015 ? 0.0001 : 0.0002;
+        view->scaleChangeRequested(target);
+        require(waitUntil([&] { return running() && qAbs(view->frame().scal - target) < 1e-10; }),
+                "timebase settles at the requested scale");
+    }
+    std::puts("SOAK: 1000 timebase changes passed");
+    std::fflush(stdout);
+    const auto previous = theme::selected();
+    for (int i = 0; i < int(theme::Mode::Count); ++i) {
+        theme::apply(theme::Mode(i));
+        QApplication::processEvents();
+        require(!view->grab().isNull(), "scope renders after theme switch");
+    }
+    theme::apply(previous);
+    std::puts("SOAK: all themes rendered");
+    std::fflush(stdout);
+    clock.restart();
+    int updates = 0;
+#ifdef Q_OS_WIN
+    auto privateMiB = [] {
+        PROCESS_MEMORY_COUNTERS_EX usage{};
+        require(GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&usage),
+                                     sizeof(usage)), "read private memory");
+        return double(usage.PrivateUsage) / (1024 * 1024);
+    };
+    const double baseline = privateMiB();
+    qint64 nextReport = 60000;
+#endif
+    while (clock.elapsed() < qint64(seconds) * 1000) {
+        const auto stamp = view->frame().stampMs;
+        require(waitUntil([&] { return running() && view->frame().stampMs != stamp; }),
+                "simulator keeps producing fresh frames");
+        ++updates;
+#ifdef Q_OS_WIN
+        if (clock.elapsed() >= nextReport) {
+            std::printf("SOAK: %lld s, %d updates, %.1f MiB private\n",
+                        static_cast<long long>(clock.elapsed() / 1000), updates, privateMiB());
+            std::fflush(stdout);
+            nextReport += 60000;
+        }
+#endif
+    }
+#ifdef Q_OS_WIN
+    std::printf("SOAK: private memory %.1f -> %.1f MiB\n", baseline, privateMiB());
+#endif
+    disconnect();
+    std::printf("PASS: simulator soak (%d s, %d fresh updates)\n", seconds, updates);
+}
+
 void checkVirtualMeterLink()
 {
     MainWindow window(QString(), false, nullptr, false);
@@ -4662,10 +4794,18 @@ int main(int argc, char **argv)
     app.setFont(theme::sansFont());
     app.setStyleSheet(theme::stylesheet());
 
+    if (app.arguments().contains(QStringLiteral("--soak"))) {
+        bool ok = false;
+        int seconds = app.arguments().value(app.arguments().indexOf("--soak") + 1, "1800").toInt(&ok);
+        require(ok && seconds >= 0, "nonnegative soak duration in seconds");
+        soakSimulator(seconds);
+        return 0;
+    }
     if (app.arguments().contains(QStringLiteral("--benchmark"))) {
         benchmarkScopeRendering(100);
         return 0;
     }
+    checkPortRecovery();
     benchmarkScopeRendering(5);
     checkPanelDetails();
     checkStartupSplash();

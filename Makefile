@@ -92,6 +92,11 @@ DECODER_CASES := $(filter-out $(TEST_OBJ),$(patsubst %.cpp,$(BUILD)/%.o,$(wildca
 $(DECODER_TEST): $(DECODER_CASES) $(filter $(BUILD)/core/decode%.o,$(OBJS))
 	$(CXX) -static -mconsole -o $@ $^
 
+.PHONY: soak
+SOAK_SECONDS ?= 1800
+soak: $(TEST_TARGET)
+	QT_ENABLE_HIGHDPI_SCALING=0 QT_SCALE_FACTOR=1 ./$(TEST_TARGET) --soak $(SOAK_SECONDS)
+
 .PHONY: benchmark
 benchmark: $(TEST_TARGET)
 	QT_ENABLE_HIGHDPI_SCALING=0 QT_SCALE_FACTOR=1 ./$(TEST_TARGET) --benchmark
