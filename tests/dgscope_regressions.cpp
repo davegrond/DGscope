@@ -1,4 +1,6 @@
 #include "ui/pcdecoderpanel.h"
+#include "core/logiccsv.h"
+#include <QThreadPool>
 #include "ui/toolset.h"
 #include "ui/dmmpanel.h"
 #include "core/thresholdcheck.h"
@@ -109,6 +111,18 @@
 Q_IMPORT_PLUGIN(QWindowsIntegrationPlugin)
 
 namespace {
+
+template<class Predicate>
+bool waitUntil(Predicate ready)
+{
+    QElapsedTimer timer;
+    timer.start();
+    while (!ready() && timer.elapsed() < 5000) {
+        QApplication::processEvents();
+        QThread::msleep(1);
+    }
+    return ready();
+}
 
 void require(bool condition, const char *description)
 {
@@ -2145,19 +2159,19 @@ void checkPcDecoder()
     rx->window()->close();
     tabs->setCurrentWidget(pc);
     QApplication::processEvents();
-    require(table->model()->rowCount() == 600, "full UART capture exceeds the meter event limit");
+    require(waitUntil([&] { return table->model()->rowCount() == 600; }), "full UART capture exceeds the meter event limit");
     auto *scan = pc->findChild<QPushButton *>("pcThresholdCheck");
     require(scan, "threshold scan available");
-    bool checked = false;
-    QTimer::singleShot(0, pc, [&] {
-        auto *grid = pc->findChild<QTableWidget *>("pcThresholdTable");
-        require(grid && grid->rowCount() == 5 && grid->item(2, 2)->text() == "600",
-                "UART threshold scan compares five settings to the selected record");
-        checked = true;
-        grid->window()->close();
-    });
     scan->click();
-    require(checked && table->model()->rowCount() == 600, "threshold scan preserves decoding");
+    QTableWidget *grid = nullptr;
+    require(waitUntil([&] {
+        grid = pc->findChild<QTableWidget *>("pcThresholdTable");
+        return grid != nullptr;
+    }), "threshold scan completed");
+    require(grid->rowCount() == 5 && grid->item(2, 2)->text() == "600",
+            "UART threshold scan compares five settings to the selected record");
+    grid->window()->close();
+    require(table->model()->rowCount() == 600, "threshold scan preserves decoding");
     dec::Result baseEvents, otherEvents;
     baseEvents.events = {{0, 10}, {10, 20}, {20, 30}};
     otherEvents.events = {{0, 10}, {21, 31}, {40, 50}};
@@ -2187,10 +2201,17 @@ void checkPcDecoder()
     require(!table->model()->rowCount(), "decimated data clears the result");
     rec.ch[0].stride = 1;
     pc->setRecord(rec);
-    require(table->model()->rowCount() == 600, "raw capture restores the table");
+    require(waitUntil([&] { return table->model()->rowCount() == 600; }), "raw capture restores the table");
+    auto *start = pc->findChild<QPushButton *>("pcDecode");
+    require(start, "decode button available");
+    start->click();
+    start->click(); // stop before completion can reach the GUI
+    start->click();
     rec.running = true;
     pc->setRecord(rec);
-    require(!table->model()->rowCount(), "running clears held events");
+    require(QThreadPool::globalInstance()->waitForDone(5000), "obsolete decodes finish");
+    QApplication::processEvents();
+    require(!table->model()->rowCount(), "running discards late results");
     std::puts("PASS: PC decoder and SCPI queries with arguments");
 }
 
@@ -3504,6 +3525,23 @@ void checkPhoneApi()
 void checkLogicAnalyzer()
 {
     logic::Capture record{QByteArray::fromHex("000180ff00"), 1000000, 2, "TEST"};
+    QTemporaryDir csvDir;
+    require(csvDir.isValid(), "CSV temporary directory");
+    QFile csv(csvDir.filePath("digital.csv"));
+    require(logic::writeCsv(csv.fileName(), record, [](int) { return true; }), "digital export");
+    require(csv.open(QIODevice::ReadOnly), "read digital CSV");
+    const auto saved = csv.readAll();
+    csv.close();
+    require(saved.count('\n') == 6 && saved.contains("TEST,1000000,1,-1e-06,1,0,0,0,0,0,0,0\n")
+            && saved.contains("TEST,1000000,2,0,0,0,0,0,0,0,0,1\n"), "trigger time and D0 to D7 order");
+    auto large = record;
+    large.data.resize(logic::maxSamples);
+    require(!logic::writeCsv(csv.fileName(), large, [](int percent) { return percent < 1; }),
+            "cancel multi-block CSV");
+    require(!logic::writeCsv(csv.fileName(), record, [](int percent) { return percent < 100; }),
+            "cancel immediately before committing CSV");
+    require(csv.open(QIODevice::ReadOnly) && csv.readAll() == saved, "cancel preserves previous file");
+    csv.close();
     require(record.valid() && record.firstEdge(7, true) == 2 && record.firstEdge(7, false) == 4,
             "D7 rising and falling software triggers");
     require(record.firstEdge(3, true) == 3 && record.time(2) == 0 && record.time(1) < 0,
@@ -3527,7 +3565,7 @@ void checkLogicAnalyzer()
     trigger->setCurrentIndex(2);
     demo->click();
     QApplication::processEvents();
-    require(save->isEnabled() && events->model()->rowCount() > 10, "UART demo reaches decoder");
+    require(waitUntil([&] { return save->isEnabled() && events->model()->rowCount() > 10; }), "UART demo reaches decoder");
     require(!dialog->findChild<QPushButton *>("pcThresholdCheck")->isVisible(),
             "logic samples have no adjustable voltage threshold");
     auto *protocol = dialog->findChild<QComboBox *>("pcProtocol");
@@ -3539,7 +3577,7 @@ void checkLogicAnalyzer()
     clock->setCurrentIndex(1);
     data->setCurrentIndex(2);
     decode->click();
-    require(events->model()->rowCount() > 10, "SPI demo uses D1 and D2");
+    require(waitUntil([&] { return events->model()->rowCount() > 10; }), "SPI demo uses D1 and D2");
     data->setCurrentIndex(1);
     decode->click();
     require(!events->model()->rowCount(), "duplicate SPI inputs rejected");

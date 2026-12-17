@@ -7,6 +7,7 @@
 #include "core/framepump.h"
 #include "core/logiccapture.h"
 
+class QFutureWatcherBase;
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
@@ -92,7 +93,11 @@ private:
     // A rate box's number; false (with *why) when it is not a number above 0.
     bool rateOf(const QComboBox *box, const QString &what, double &out, QString *why) const;
     // Volts of one source in the held record; false (with *why) when missing.
-    bool sourceVolts(int source, std::vector<float> &out, QString *why) const;
+    struct DecodeJob;
+    QFutureWatcherBase *m_job = nullptr;
+    void cancelDecode();
+    void present(const DecodeJob &job);
+    static bool sourceVolts(const WaveFrame &record, int source, std::vector<float> &out, QString *why);
     void exportCsv(bool visible);
     void updateDepth();
     void updateStatus(const QString &text);

@@ -1,4 +1,6 @@
 #include "pcdecoderpanel.h"
+#include "backgroundtask.h"
+#include <functional>
 
 #include <QAbstractTableModel>
 #include <QCheckBox>
@@ -429,7 +431,14 @@ PcDecoderPanel::PcDecoderPanel(QWidget *parent, bool digital) : QWidget(parent),
     outer->addLayout(right, 1);
 
     connect(m_proto, qOverload<int>(&QComboBox::currentIndexChanged), this, &PcDecoderPanel::protocolChanged);
-    connect(m_decode, &QPushButton::clicked, this, [this] { decodeNow(); });
+    connect(m_decode, &QPushButton::clicked, this, [this] {
+        if (m_job) {
+            cancelDecode();
+            updateStatus(tr("Decoderen afgebroken."));
+        } else {
+            decodeNow();
+        }
+    });
     connect(m_model, &QAbstractItemModel::modelReset, this, [this, counter] {
         counter->setText(m_result ? QStringLiteral("%1/%2").arg(m_model->rowCount()).arg(m_result->events.size()) : QString());
     });
@@ -494,7 +503,10 @@ PcDecoderPanel::~PcDecoderPanel() = default;
 
 template <class W> void PcDecoderPanel::watch(W *w)
 {
-    auto edited = [this] { m_optionTimer->start(); };
+    auto edited = [this] {
+        cancelDecode();
+        m_optionTimer->start();
+    };
     if constexpr (std::is_same_v<W, QComboBox>)
         connect(w, &QComboBox::currentTextChanged, this, edited); // an editable box's typed text too
     else if constexpr (std::is_same_v<W, QCheckBox>)
@@ -517,8 +529,13 @@ void PcDecoderPanel::showEvent(QShowEvent *event)
 void PcDecoderPanel::hideEvent(QHideEvent *event)
 {
     QWidget::hideEvent(event);
-    if (!event->spontaneous())
+    if (!event->spontaneous()) {
+        if (m_job) {
+            cancelDecode();
+            updateStatus(tr("Decoderen afgebroken."));
+        }
         emit decoded(nullptr, 0); // off the waveform; the table keeps its result
+    }
 }
 
 void PcDecoderPanel::buildPages()
@@ -764,15 +781,25 @@ void PcDecoderPanel::optionsChanged()
     }
     if (m_auto->isChecked()) {
         decodeNow();
-    } else if (m_result) {
+    } else {
         // Not this record decoded with these options any more.
         clearResult();
         updateStatus(tr("Instellingen gewijzigd. Druk op Decoderen."));
     }
 }
 
+void PcDecoderPanel::cancelDecode()
+{
+    if (!m_job)
+        return;
+    m_job->cancel();
+    m_job = nullptr;
+    m_decode->setText(tr("Decoderen"));
+}
+
 void PcDecoderPanel::clearResult()
 {
+    cancelDecode();
     const bool had = bool(m_result);
     m_result.reset();
     m_resultCh = 0;
@@ -942,9 +969,9 @@ bool PcDecoderPanel::usableRecord(QString *why) const
     return true;
 }
 
-bool PcDecoderPanel::sourceVolts(int source, std::vector<float> &out, QString *why) const
+bool PcDecoderPanel::sourceVolts(const WaveFrame &record, int source, std::vector<float> &out, QString *why)
 {
-    auto has = [&](int c) { return m_rec.ch[c].valid && !m_rec.ch[c].v.isEmpty(); };
+    auto has = [&](int c) { return record.ch[c].valid && !record.ch[c].v.isEmpty(); };
     const int c1 = 0, c2 = 1;
     if (source == SCh1 || source == SCh2) {
         const int c = source == SCh1 ? c1 : c2;
@@ -952,7 +979,7 @@ bool PcDecoderPanel::sourceVolts(int source, std::vector<float> &out, QString *w
             *why = tr("%1 ontbreekt in de opname. Schakel dit kanaal in en maak een nieuwe opname.").arg(QStringLiteral("CH%1").arg(c + 1));
             return false;
         }
-        out.assign(m_rec.ch[c].v.cbegin(), m_rec.ch[c].v.cend());
+        out.assign(record.ch[c].v.cbegin(), record.ch[c].v.cend());
         return true;
     }
     if (!has(0) || !has(1)) {
@@ -960,7 +987,7 @@ bool PcDecoderPanel::sourceVolts(int source, std::vector<float> &out, QString *w
                    .arg(QStringLiteral("CH%1").arg(c1 + 1), QStringLiteral("CH%1").arg(c2 + 1));
         return false;
     }
-    const auto &a = m_rec.ch[c1].v, &b = m_rec.ch[c2].v;
+    const auto &a = record.ch[c1].v, &b = record.ch[c2].v;
     const size_t n = size_t(std::min(a.size(), b.size()));
     out = dec::difference(a.constData(), b.constData(), n);
     return true;
@@ -976,10 +1003,90 @@ bool PcDecoderPanel::rateOf(const QComboBox *box, const QString &what, double &o
     return false;
 }
 
+// Everything the worker reads is captured on the GUI thread. Qt containers
+// share the record until either side changes it.
+struct PcDecoderPanel::DecodeJob {
+    struct Input {
+        int source;
+        bool invert, automatic;
+        float threshold, swing = 0, step = 0;
+        dec::ThresholdDiff diff[5]{};
+    };
+    Input input[kMaxLines]{};
+    int count = 0;
+    bool digital = false, sensitivity = false;
+    WaveFrame record;
+    logic::Capture capture;
+    double dt = 0, t0 = 0;
+    std::function<void(const dec::Line *, dec::Result &)> decode;
+    std::shared_ptr<dec::Result> result;
+    QString why;
+    int64_t samples = 0;
+    int errors = 0;
+
+    void run(QPromise<DecodeJob> &task)
+    {
+        dec::Line lines[kMaxLines];
+        std::vector<float> volts[kMaxLines];
+        auto digitize = [&](int i, float threshold) {
+            const auto &v = volts[i];
+            const float hyst = std::max(0.02f, 0.1f * std::fabs(input[i].swing));
+            return dec::digitize(v.data(), v.size(), threshold, hyst, input[i].invert);
+        };
+        for (int i = 0; i < count; ++i) {
+            if (task.isCanceled())
+                return;
+            auto &in = input[i];
+            if (digital) {
+                lines[i] = capture.line(in.source, in.invert);
+            } else {
+                auto &v = volts[i];
+                if (!sourceVolts(record, in.source, v, &why))
+                    return;
+                float lo = 0, hi = 0;
+                dec::levels(v.data(), v.size(), lo, hi);
+                in.swing = hi - lo;
+                if (in.automatic)
+                    in.threshold = (lo + hi) / 2.0f;
+                in.step = std::max(0.01f, std::fabs(in.swing) * 0.1f);
+                lines[i] = digitize(i, in.threshold);
+            }
+            samples = i == 0 ? lines[i].samples : std::min(samples, lines[i].samples);
+        }
+        if (task.isCanceled())
+            return;
+        result = std::make_shared<dec::Result>();
+        decode(lines, *result);
+        result->t0 = t0;
+        for (const auto &event : result->events)
+            errors += (event.flags & dec::ErrorFlags) != 0;
+        if (!sensitivity)
+            return;
+        for (int i = 0; i < count; ++i) {
+            auto &in = input[i];
+            auto original = std::move(lines[i]);
+            for (int j = -2; j <= 2; ++j) {
+                if (task.isCanceled())
+                    return;
+                dec::Result trial;
+                if (j) {
+                    lines[i] = digitize(i, in.threshold + j * in.step);
+                    decode(lines, trial);
+                    trial.t0 = t0;
+                }
+                in.diff[j + 2] = dec::compareThreshold(*result, j ? trial : *result);
+            }
+            lines[i] = std::move(original);
+        }
+    }
+};
+
 void PcDecoderPanel::decodeNow(bool sensitivity)
 {
-    if (!sensitivity)
-        m_optionTimer->stop(); // a scan must not cancel pending edits to the main result
+    cancelDecode();
+    if (!sensitivity || m_optionTimer->isActive())
+        clearResult();
+    m_optionTimer->stop();
     // Any way out without a result leaves none: the last one is of another
     // record, protocol or set of options.
     QString why;
@@ -997,160 +1104,194 @@ void PcDecoderPanel::decodeNow(bool sensitivity)
         return;
     }
     const ProtoDefault &d = kDefaults[p];
-    dec::Line lines[kMaxLines];
-    std::vector<float> volts[kMaxLines];
-    float centre[kMaxLines]{}, step[kMaxLines]{}, hysteresis[kMaxLines]{};
-    QStringList thrText;
-    int64_t samples = 0;
-    for (int i = 0; i < d.lines; ++i) {
+    DecodeJob job;
+    job.digital = m_digital;
+    job.sensitivity = sensitivity && !m_digital;
+    job.record = m_rec;
+    job.capture = m_logic;
+    job.count = d.lines;
+    for (int i = 0; i < job.count; ++i) {
         const LineRow &row = m_lines[i];
-        if (m_digital) {
-            const int channel = row.source->currentIndex();
-            if (i && channel == m_lines[0].source->currentIndex()) {
-                why = tr("Kies twee verschillende digitale ingangen.");
-                fail();
-                return;
-            }
-            lines[i] = m_logic.line(channel, row.invert->isChecked());
-            samples = lines[i].samples;
-            thrText << row.name->text() + " " + row.source->currentText();
-            continue;
-        }
-        auto &v = volts[i];
-        if (!sourceVolts(row.source->currentIndex(), v, &why)) {
+        auto &in = job.input[i];
+        in.source = row.source->currentIndex();
+        in.invert = row.invert->isChecked();
+        in.automatic = row.autoThr->isChecked();
+        in.threshold = float(row.thr->value());
+        if (m_digital && i && in.source == job.input[0].source) {
+            why = tr("Kies twee verschillende digitale ingangen.");
             fail();
             return;
         }
-        float lo = 0.0f, hi = 0.0f;
-        dec::levels(v.data(), v.size(), lo, hi);
-        const float swing = hi - lo;
-        float thr = float(row.thr->value());
-        if (row.autoThr->isChecked()) {
-            thr = (lo + hi) / 2.0f;
-            const QSignalBlocker quiet(row.thr); // shown, not an edit
-            row.thr->setValue(thr);
-        }
-        // Hysteresis: a tenth of the swing, at least 20 mV.
-        const float hyst = std::max(0.02f, 0.1f * std::fabs(swing));
-        centre[i] = thr;
-        step[i] = std::max(0.01f, std::fabs(swing) * 0.1f);
-        hysteresis[i] = hyst;
-        lines[i] = dec::digitize(v.data(), v.size(), thr, hyst, row.invert->isChecked());
-        samples = i == 0 ? lines[i].samples : std::min(samples, lines[i].samples);
-        thrText << QStringLiteral("%1 %2 V").arg(row.name->text()).arg(double(thr), 0, 'f', 3);
-        if (std::fabs(swing) < 0.1f)
-            thrText << tr("(%1 heeft minder dan 0,1 V signaalzwaai)").arg(row.name->text());
     }
-    const int ch0 = m_lines[0].source->currentIndex() == SCh2 ? 1 : 0;
+    const int ch0 = job.input[0].source == SCh2 ? 1 : 0;
     const double dt = m_digital ? 1.0 / m_logic.rate : m_rec.ch[ch0].xinc;
-    auto decode = [&]() -> std::shared_ptr<dec::Result> {
-        auto r = std::make_shared<dec::Result>();
-        switch (p) {
-        case PUart:
-        case PRs232:
-        case PRs485: {
-            dec::UartOptions o;
-            if (!rateOf(m_baud, tr("Baud"), o.baud, &why)) {
-                return {};
-            }
-            o.dataBits = m_dataBits->value();
-            o.parity = dec::Parity(m_parity->currentIndex());
-            o.stopBits = m_stop->currentIndex() == 0 ? 1.0 : m_stop->currentIndex() == 1 ? 1.5 : 2.0;
-            o.msbFirst = m_order->currentIndex() == 1;
-            dec::decodeUart(lines[0], dt, o, *r);
-            r->protocol = kProtoNames[p];
-            break;
+    job.dt = dt;
+    job.t0 = m_digital ? m_logic.time(0) : m_rec.ch[ch0].xorig;
+    switch (p) {
+    case PUart:
+    case PRs232:
+    case PRs485: {
+        dec::UartOptions o;
+        if (!rateOf(m_baud, tr("Baud"), o.baud, &why)) {
+            fail();
+            return;
         }
-        case PI2c:
-            dec::decodeI2c(lines[0], lines[1], dt, *r);
-            break;
-        case PSpi: {
-            dec::SpiOptions o;
-            o.mode = m_spiMode->currentIndex();
-            o.bits = m_spiBits->value();
-            o.msbFirst = m_spiOrder->currentIndex() == 0;
-            o.gap = m_spiGap->value() * 1e-6;
-            dec::decodeSpi(lines[0], lines[1], dt, o, *r);
-            break;
+        o.dataBits = m_dataBits->value();
+        o.parity = dec::Parity(m_parity->currentIndex());
+        o.stopBits = m_stop->currentIndex() == 0 ? 1.0 : m_stop->currentIndex() == 1 ? 1.5 : 2.0;
+        o.msbFirst = m_order->currentIndex() == 1;
+        job.decode = [=](const dec::Line *lines, dec::Result &r) {
+            dec::decodeUart(lines[0], dt, o, r);
+            r.protocol = kProtoNames[p];
+        };
+        break;
+    }
+    case PI2c:
+        job.decode = [=](const dec::Line *lines, dec::Result &r) {
+            dec::decodeI2c(lines[0], lines[1], dt, r);
+        };
+        break;
+    case PSpi: {
+        dec::SpiOptions o;
+        o.mode = m_spiMode->currentIndex();
+        o.bits = m_spiBits->value();
+        o.msbFirst = m_spiOrder->currentIndex() == 0;
+        o.gap = m_spiGap->value() * 1e-6;
+        job.decode = [=](const dec::Line *lines, dec::Result &r) {
+            dec::decodeSpi(lines[0], lines[1], dt, o, r);
+        };
+        break;
+    }
+    case PCan: {
+        dec::CanOptions o;
+        if (!rateOf(m_canRate, tr("Bitsnelheid"), o.bitrate, &why) ||
+            !rateOf(m_canDataRate, tr("FD-bitsnelheid"), o.dataBitrate, &why)) {
+            fail();
+            return;
         }
-        case PCan: {
-            dec::CanOptions o;
-            if (!rateOf(m_canRate, tr("Bitsnelheid"), o.bitrate, &why) ||
-                !rateOf(m_canDataRate, tr("FD-bitsnelheid"), o.dataBitrate, &why)) {
-                return {};
-            }
-            o.samplePoint = int(std::lround(m_canSp->value() * 10.0));
-            o.dataSamplePoint = int(std::lround(m_canDataSp->value() * 10.0));
-            dec::decodeCan(lines[0], dt, o, *r);
-            break;
+        o.samplePoint = int(std::lround(m_canSp->value() * 10.0));
+        o.dataSamplePoint = int(std::lround(m_canDataSp->value() * 10.0));
+        job.decode = [=](const dec::Line *lines, dec::Result &r) {
+            dec::decodeCan(lines[0], dt, o, r);
+        };
+        break;
+    }
+    case PLin: {
+        dec::LinOptions o;
+        if (!rateOf(m_linBaud, tr("Baud"), o.baud, &why)) {
+            fail();
+            return;
         }
-        case PLin: {
-            dec::LinOptions o;
-            if (!rateOf(m_linBaud, tr("Baud"), o.baud, &why)) {
-                return {};
-            }
-            o.checksum = m_linChecksum->currentIndex() == 1   ? dec::LinChecksum::Classic
-                         : m_linChecksum->currentIndex() == 2 ? dec::LinChecksum::Enhanced
-                                                              : dec::LinChecksum::Auto;
-            dec::decodeLin(lines[0], dt, o, *r);
-            break;
+        o.checksum = m_linChecksum->currentIndex() == 1   ? dec::LinChecksum::Classic
+                     : m_linChecksum->currentIndex() == 2 ? dec::LinChecksum::Enhanced
+                                                          : dec::LinChecksum::Auto;
+        job.decode = [=](const dec::Line *lines, dec::Result &r) {
+            dec::decodeLin(lines[0], dt, o, r);
+        };
+        break;
+    }
+    case PDmx: {
+        dec::DmxOptions o;
+        o.checkTiming = m_dmxTiming->isChecked();
+        job.decode = [=](const dec::Line *lines, dec::Result &r) {
+            dec::decodeDmx(lines[0], dt, o, r);
+        };
+        break;
+    }
+    case PModbus: {
+        dec::ModbusOptions o;
+        if (!rateOf(m_mbBaud, tr("Baud"), o.baud, &why)) {
+            fail();
+            return;
         }
-        case PDmx: {
-            dec::DmxOptions o;
-            o.checkTiming = m_dmxTiming->isChecked();
-            dec::decodeDmx(lines[0], dt, o, *r);
-            break;
-        }
-        case PModbus: {
-            dec::ModbusOptions o;
-            if (!rateOf(m_mbBaud, tr("Baud"), o.baud, &why)) {
-                return {};
-            }
-            o.parity = dec::Parity(m_mbParity->currentIndex());
-            o.stopBits = m_mbStop->currentIndex() == 0 ? 1.0 : m_mbStop->currentIndex() == 1 ? 1.5 : 2.0;
-            o.clockTolerance = m_mbTol->value() / 100.0;
-            dec::decodeModbus(lines[0], dt, o, *r);
-            break;
-        }
-        case POneWire:
-            dec::decodeOneWire(lines[0], dt, *r);
-            break;
-        case PMdio: {
-            dec::MdioOptions o;
-            o.window = m_mdioWindow->value();
-            dec::decodeMdio(lines[0], lines[1], dt, o, *r);
-            break;
-        }
-        case PWs2812: {
-            dec::Ws2812Options w;
-            w.timing = m_wsTiming->currentIndex() == 1 ? dec::ws2812::Timing::Ws2812bV5 : dec::ws2812::Timing::Ws2812b;
-            dec::decodeWs2812(lines[0], dt, w, *r);
-            break;
-        }
-        case PIr:
-            dec::decodeIr(lines[0], dt, *r);
-            break;
-        default:
-            return {};
-        }
-        r->t0 = m_digital ? m_logic.time(0) : m_rec.ch[ch0].xorig;
-        return r;
-    };
-    const auto r = decode();
-    if (!r) {
+        o.parity = dec::Parity(m_mbParity->currentIndex());
+        o.stopBits = m_mbStop->currentIndex() == 0 ? 1.0 : m_mbStop->currentIndex() == 1 ? 1.5 : 2.0;
+        o.clockTolerance = m_mbTol->value() / 100.0;
+        job.decode = [=](const dec::Line *lines, dec::Result &r) {
+            dec::decodeModbus(lines[0], dt, o, r);
+        };
+        break;
+    }
+    case POneWire:
+        job.decode = [=](const dec::Line *lines, dec::Result &r) {
+            dec::decodeOneWire(lines[0], dt, r);
+        };
+        break;
+    case PMdio: {
+        dec::MdioOptions o;
+        o.window = m_mdioWindow->value();
+        job.decode = [=](const dec::Line *lines, dec::Result &r) {
+            dec::decodeMdio(lines[0], lines[1], dt, o, r);
+        };
+        break;
+    }
+    case PWs2812: {
+        dec::Ws2812Options w;
+        w.timing = m_wsTiming->currentIndex() == 1 ? dec::ws2812::Timing::Ws2812bV5 : dec::ws2812::Timing::Ws2812b;
+        job.decode = [=](const dec::Line *lines, dec::Result &r) {
+            dec::decodeWs2812(lines[0], dt, w, r);
+        };
+        break;
+    }
+    case PIr:
+        job.decode = [=](const dec::Line *lines, dec::Result &r) {
+            dec::decodeIr(lines[0], dt, r);
+        };
+        break;
+    default:
         fail();
         return;
     }
-    if (sensitivity && !m_digital) {
-        QDialog dialog(this);
-        dialog.setWindowTitle(tr("Drempelgevoeligheid · %1").arg(m_proto->currentText()));
-        auto *layout = new QVBoxLayout(&dialog);
+    m_decode->setText(tr("Stop"));
+    updateStatus(tr("Bezig met decoderen…"));
+    m_job = runBackgroundTask<DecodeJob>(this, [job = std::move(job)](QPromise<DecodeJob> &task) mutable {
+        job.run(task);
+        return std::move(job);
+    }, [this](QFutureWatcher<DecodeJob> *finished) {
+        if (finished != m_job)
+            return; // replaced by a newer request or invalidated by RUN
+        m_job = nullptr;
+        m_decode->setText(tr("Decoderen"));
+        present(finished->result());
+    });
+}
+
+void PcDecoderPanel::present(const DecodeJob &job)
+{
+    const auto &r = job.result;
+    if (!r) {
+        clearResult();
+        updateStatus(job.why);
+        return;
+    }
+    const double dt = job.dt;
+    QStringList thrText;
+    for (int i = 0; i < job.count; ++i) {
+        const auto &row = m_lines[i];
+        const auto &in = job.input[i];
+        if (m_digital) {
+            thrText << row.name->text() + " " + row.source->currentText();
+            continue;
+        }
+        if (in.automatic) {
+            const QSignalBlocker quiet(row.thr);
+            row.thr->setValue(in.threshold);
+        }
+        thrText << QStringLiteral("%1 %2 V").arg(row.name->text()).arg(double(in.threshold), 0, 'f', 3);
+        if (std::fabs(in.swing) < 0.1f)
+            thrText << tr("(%1 heeft minder dan 0,1 V signaalzwaai)").arg(row.name->text());
+    }
+    if (job.sensitivity) {
+        auto *dialog = new QDialog(this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->setWindowTitle(tr("Drempelgevoeligheid · %1").arg(m_proto->currentText()));
+        auto *layout = new QVBoxLayout(dialog);
         auto *help = new QLabel(tr("Per lijn varieert alleen de drempel met ±10% en ±20% van de "
                                    "signaalzwaai (minimaal 10 mV per stap). De vetgedrukte rij is de "
                                    "huidige instelling. Gelijke gegevens bewijzen geen foutloze ontvangst."));
         help->setWordWrap(true);
         layout->addWidget(help);
-        auto *table = new QTableWidget(d.lines * 5, 8);
+        auto *table = new QTableWidget(job.count * 5, 8);
         table->setObjectName("pcThresholdTable");
         table->setHorizontalHeaderLabels({tr("Lijn"), tr("Drempel"), tr("Gelijk"), tr("Gewijzigd"),
                                           tr("Weg"), tr("Extra"), tr("Fouten"), tr("Eerste verschil")});
@@ -1158,18 +1299,10 @@ void PcDecoderPanel::decodeNow(bool sensitivity)
         table->setEditTriggers(QAbstractItemView::NoEditTriggers);
         table->setSelectionBehavior(QAbstractItemView::SelectRows);
         layout->addWidget(table);
-        for (int i = 0; i < d.lines; ++i) {
-            const auto &v = volts[i];
-            auto original = std::move(lines[i]);
+        for (int i = 0; i < job.count; ++i) {
             for (int j = -2; j <= 2; ++j) {
-                const float level = centre[i] + j * step[i];
-                auto trial = r;
-                if (j != 0) {
-                    lines[i] = dec::digitize(v.data(), v.size(), level, hysteresis[i],
-                                             m_lines[i].invert->isChecked());
-                    trial = decode();
-                }
-                const auto diff = dec::compareThreshold(*r, *trial);
+                const float level = job.input[i].threshold + j * job.input[i].step;
+                const auto &diff = job.input[i].diff[j + 2];
                 const QStringList cells = {m_lines[i].name->text(), QString::number(level, 'f', 3) + " V",
                     QString::number(diff.same), QString::number(diff.changed), QString::number(diff.lost),
                     QString::number(diff.extra), QString::number(diff.errors),
@@ -1186,30 +1319,27 @@ void PcDecoderPanel::decodeNow(bool sensitivity)
                     table->setItem(i * 5 + j + 2, k, item);
                 }
             }
-            lines[i] = std::move(original);
         }
         table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
         auto *close = new QDialogButtonBox(QDialogButtonBox::Close);
-        connect(close, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        connect(close, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
         layout->addWidget(close);
-        dialog.resize(870, d.lines * 170 + 160);
-        dialog.exec();
-        return;
+        dialog->resize(870, job.count * 170 + 160);
+        dialog->open();
     }
-    m_result = r;
-    // The strip takes the colour of the first line's input (CH1 for CH1 - CH2).
-    m_resultCh = m_digital ? m_lines[0].source->currentIndex() : ch0;
-    m_model->setResult(r);
-    m_export->setEnabled(!r->events.empty());
-    int errors = 0;
-    for (const auto &e : r->events)
-        errors += (e.flags & dec::ErrorFlags) != 0;
+    const int ch0 = job.input[0].source == SCh2 ? 1 : 0;
+    if (!job.sensitivity || !m_result) {
+        m_result = r;
+        m_resultCh = m_digital ? job.input[0].source : ch0;
+        m_model->setResult(r);
+        m_export->setEnabled(!r->events.empty());
+    }
     const double rate = dt > 0.0 ? 1.0 / dt : 0.0;
     updateStatus(tr("%1 · %2 gebeurtenissen · %3 met fouten · %4 punten op %5 · %6")
                      .arg(QString::fromStdString(r->protocol))
                      .arg(r->events.size())
-                     .arg(errors)
-                     .arg(pointsText(int(samples)))
+                     .arg(job.errors)
+                     .arg(pointsText(int(job.samples)))
                      .arg(rate >= 1e6 ? QStringLiteral("%1 MS/s").arg(rate / 1e6, 0, 'g', 4)
                                       : QStringLiteral("%1 kS/s").arg(rate / 1e3, 0, 'g', 4))
                      .arg(thrText.join(QStringLiteral(", "))));
@@ -1223,7 +1353,7 @@ void PcDecoderPanel::decodeNow(bool sensitivity)
     m_notes->setText(notes.join(QStringLiteral("\n")));
     m_notes->setVisible(!notes.isEmpty());
     if (isVisible())
-        emit decoded(r, m_resultCh);
+        emit decoded(m_result, m_resultCh);
 }
 
 void PcDecoderPanel::updateStatus(const QString &text) { m_status->setText(text); }

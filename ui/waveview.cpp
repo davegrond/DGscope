@@ -379,8 +379,7 @@ void WaveView::setAfterglow(int strength)
         m_afterglow = strength;
     } else {
         m_infinite = false;
-        if (!m_phosphor.isNull())
-            m_phosphor.fill(Qt::transparent);
+        m_phosphor = {};
     }
     QSettings settings;
     settings.setValue(QStringLiteral("trace/persist"), m_persist);
@@ -964,15 +963,18 @@ bool WaveView::ensurePhosphor()
     if (width() <= 0 || height() <= 0)
         return false;
     const QSize phys(qRound(width() * dpr), qRound(height() * dpr));
-    if (m_phosphor.isNull() || !qFuzzyCompare(double(m_phosDpr), double(dpr))
-        || m_phosphor.size() != phys) {
-        m_phosphor = QPixmap(phys);
-        m_phosphor.setDevicePixelRatio(dpr);
-        m_phosphor.fill(Qt::transparent);
+    if (m_live.size() != phys || !qFuzzyCompare(double(m_phosDpr), double(dpr))) {
+        m_phosphor = {};
         m_live = QPixmap(phys);
         m_live.setDevicePixelRatio(dpr);
         m_live.fill(Qt::transparent);
         m_phosDpr = dpr;
+    }
+    // A second full-resolution surface is only needed for persistence.
+    if (m_persist && m_phosphor.isNull()) {
+        m_phosphor = QPixmap(phys);
+        m_phosphor.setDevicePixelRatio(dpr);
+        m_phosphor.fill(Qt::transparent);
     }
     return true;
 }
@@ -1192,10 +1194,10 @@ void WaveView::renderLive(bool fresh)
     // The live layer still shows the previous frame drawn with the saved
     // mapping. On a fresh frame with the same mapping it becomes a ghost.
     const bool same = phosKeyMatches();
-    if (!m_persist || !same || rollActive()) {
+    if (m_persist && (!same || rollActive())) {
         // Mapping changes invalidate the ghosts. In roll they would lag behind the trace.
         m_phosphor.fill(Qt::transparent);
-    } else if (fresh) {
+    } else if (m_persist && fresh) {
         QPainter pp(&m_phosphor);
         pp.drawPixmap(0, 0, m_live);
     }

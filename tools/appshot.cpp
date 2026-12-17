@@ -442,6 +442,8 @@ int main(int argc, char **argv)
         dock->setState(state);
         pc->setState(state);
         pc->setRecord(uart);
+        for (int i = 0; i < 500 && table->model()->rowCount() != 600; ++i)
+            waitMs(10);
         if (table->model()->rowCount() != 600)
             return 2;
         QApplication::processEvents();
@@ -523,6 +525,8 @@ int main(int argc, char **argv)
             return 4;
         demo->click();
         QApplication::processEvents();
+        for (int i = 0; i < 500 && table->model()->rowCount() < 3; ++i)
+            waitMs(10);
         if (table->model()->rowCount() < 3)
             return 4;
         table->selectRow(2);

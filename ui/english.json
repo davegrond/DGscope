@@ -1,4 +1,8 @@
 {
+  "Decoderen afgebroken.": "Decoding cancelled.",
+  "Bezig met decoderen…": "Decoding…",
+  "Digitale samples opslaan… %1%": "Saving digital samples… %1%",
+  "Export afgebroken.": "Export cancelled.",
   "Logic Analyzer · 8 digitale USB-ingangen via sigrok": "Logic Analyzer · 8 digital USB inputs via sigrok",
   "Kies voor de 115200-baud demo minimaal 1 MS/s.": "Choose at least 1 MS/s for the 115200 baud demo.",
   "USB-overloop. Verlaag de samplefrequentie. ": "USB overflow. Lower the sample rate. ",

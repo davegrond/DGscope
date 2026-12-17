@@ -20,12 +20,13 @@
 #include <QPainter>
 #include <QProcess>
 #include <QPushButton>
-#include <QSaveFile>
+#include "backgroundtask.h"
+#include <atomic>
+#include "core/logiccsv.h"
 #include <QSettings>
 #include <QSplitter>
 #include <QStandardPaths>
 #include <QTemporaryDir>
-#include <QTextStream>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QWheelEvent>
@@ -253,6 +254,7 @@ class Session final : public QObject {
     QTemporaryDir directory;
     QProcess process;
     QTimer timeout;
+    std::shared_ptr<std::atomic_bool> stopExport;
     bool scanning = false;
     QString cancelled;
     logic::Capture capture;
@@ -300,6 +302,11 @@ class Session final : public QObject {
     }
     void cancel(const QString &reason)
     {
+        if (stopExport) {
+            // Keep the worker's result if the atomic file commit has already started.
+            stopExport->store(true);
+            return;
+        }
         if (process.state() == QProcess::NotRunning)
             return;
         cancelled = reason;
@@ -369,23 +376,25 @@ class Session final : public QObject {
                                                   .arg(held.rate), "CSV (*.csv)");
         if (path.isEmpty())
             return;
-        QSaveFile out(path);
-        if (!out.open(QIODevice::WriteOnly)) {
-            message(out.errorString());
-            return;
-        }
-        QTextStream csv(&out);
-        csv << "source,samplerate_hz,sample,time_s,D0,D1,D2,D3,D4,D5,D6,D7\n";
-        const QString source = held.source + ',' + QString::number(held.rate) + ',';
-        for (int i = 0; i < held.data.size(); ++i) {
-            csv << source << i << ',' << QString::number(held.time(i), 'g', 14);
-            for (int c = 0; c < 8; ++c)
-                csv << ',' << ((quint8(held.data[i]) >> c) & 1);
-            csv << '\n';
-        }
-        csv.flush();
-        message(csv.status() == QTextStream::Ok && out.commit() ? tr("Digitale samples opgeslagen.")
-                                                               : tr("Opslaan mislukt."));
+        busy(true);
+        message(tr("Digitale samples opslaan… %1%").arg(0));
+        stopExport = std::make_shared<std::atomic_bool>(false);
+        auto *exportJob = runBackgroundTask<bool>(this, [path, held, stop = stopExport](QPromise<bool> &task) {
+            task.setProgressRange(0, 100);
+            return logic::writeCsv(path, held, [&](int percent) {
+                task.setProgressValue(percent);
+                return !stop->load() && !task.isCanceled();
+            });
+        }, [this](QFutureWatcher<bool> *job) {
+            const bool stopped = stopExport->load();
+            stopExport.reset();
+            busy(false);
+            message(job->result() ? tr("Digitale samples opgeslagen.")
+                    : stopped ? tr("Export afgebroken.") : tr("Opslaan mislukt."));
+        });
+        connect(exportJob, &QFutureWatcher<bool>::progressValueChanged, this, [this](int percent) {
+            message(tr("Digitale samples opslaan… %1%").arg(percent));
+        });
     }
 public:
     Session(QDialog *dialog, QVBoxLayout *root, QHBoxLayout *title) : QObject(dialog)

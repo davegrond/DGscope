@@ -2420,25 +2420,31 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         });
     }
 
-    // Frames and console notes cross back to the UI thread (queued).
-    connect(m_pump, &FramePump::frame, m_view, [this](const WaveFrame &frame) {
+    // Cross the worker/UI boundary once per capture. WaveView coalesces
+    // drawing on its render tick, but averaging, audio and logging need every frame.
+    connect(m_pump, &FramePump::frame, this, [this](const WaveFrame &frame) {
         m_frameClock.start();
         if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty()) {
             m_view->setFrame(frame);
             if (frame.running)
                 m_pcDecoder->setRecord(frame);
+            if (m_logicLevels->isChecked())
+                updateLogicLevels(frame);
+            if (m_ripple->isChecked())
+                updateRipple(frame);
+            if (m_xy && m_xy->isVisible())
+                m_xy->setFrame(frame);
         }
-    });
-    connect(m_pump, &FramePump::frame, this, [this](const WaveFrame &frame) {
-        if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty()
-            && m_logicLevels && m_logicLevels->isChecked())
-            updateLogicLevels(frame);
-        if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty()
-            && m_ripple && m_ripple->isChecked())
-            updateRipple(frame);
-        if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty()
-            && m_xy && m_xy->isVisible())
-            m_xy->setFrame(frame);
+        if (frame.running)
+            m_video->held({});
+        if (m_connectionSession && m_connectionSession->waitingForFrames()) {
+            m_connectionSession->onFrameSeen();
+            updateConnectionCheck();
+        }
+        m_analysis->setFrame(frame);
+        m_audio.push(frame);
+        m_meas->setFrame(frame);
+        m_horiz->setHoriz(frame.scal, frame.pos);
     });
     m_video->live = [this] {
         return m_online && m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty();
@@ -2447,26 +2453,12 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(this, &MainWindow::wantVideoRecord, m_pump, &FramePump::requestVideoRecord);
     connect(m_pump, &FramePump::videoRecord, m_video, &VideoPanel::receive);
     connect(m_pump, &FramePump::record, m_video, &VideoPanel::held);
-    connect(m_pump, &FramePump::frame, m_video, [this](const WaveFrame &frame) {
-        if (frame.running)
-            m_video->held({});
-    });
     connect(m_pump, &FramePump::record, m_view, [this](const WaveFrame &record) {
         if (m_meterMode == QLatin1String("SCOP") && m_modeWant.isEmpty()) {
             m_view->setRecord(record);
             m_pcDecoder->simulated = m_virtual;
             m_pcDecoder->setRecord(record);
         }
-    });
-    connect(m_pump, &FramePump::frame, this, [this](const WaveFrame &) {
-        if (m_connectionSession && m_connectionSession->waitingForFrames()) {
-            m_connectionSession->onFrameSeen();
-            updateConnectionCheck();
-        }
-    });
-    connect(m_pump, &FramePump::frame, m_analysis, &AnalysisPanel::setFrame);
-    connect(m_pump, &FramePump::frame, this, [this](const WaveFrame &frame) {
-        m_audio.push(frame);
     });
     connect(m_pump, &FramePump::record, m_analysis, [this](const WaveFrame &frame) {
         if (!frame.running)
@@ -2504,7 +2496,6 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
                 QTimer::singleShot(0, this, &MainWindow::toggleConnect);
         }
     });
-    connect(m_pump, &FramePump::frame, m_meas, &MeasBar::setFrame);
     connect(m_pump, &FramePump::measReady, m_meas, &MeasBar::setFirmwareMeas);
     connect(m_pump, &FramePump::status, this, &MainWindow::onAcqStatus);
     connect(this, &MainWindow::wantRunStop, m_pump, &FramePump::runStop);
@@ -2904,10 +2895,6 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
             [this](int ch, double v) {
                 m_pump->setChannelValue(ch, DeviceState::Offs, v);
             });
-    connect(m_pump, &FramePump::frame, m_horiz, [this](const WaveFrame &f) {
-        m_horiz->setHoriz(f.scal, f.pos);
-    });
-
     // View-is-the-device: the wheel becomes TIM:SCAL, a drag a pan in
     // the record (running), or STAR/STOP re-fetches (stopped); coalesced
     // UI-lane groups in the pump. Render stats go to the console (debug
