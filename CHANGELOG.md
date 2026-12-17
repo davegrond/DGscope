@@ -1,5 +1,13 @@
 # Changelog
 
+## DGscope 2.30 – 2026-12-17
+
+DGscope now scans serial ports in the background during startup and automatic reconnection. An explicit port choice takes priority, followed by a port with the meter's USB vendor and product IDs.
+
+- After a disconnect, DGscope can follow a changed COM number when exactly one matching meter reports the previously observed USB serial number. Without a serial number it waits for the original port.
+- A port that disappears and returns gets another chance after a failed probe. A late scan cannot take over a manually started simulator session.
+- Windows developers can run `make soak` to exercise reconnects, STOP/RUN cycles, timebase changes and all themes, then monitor fresh simulator frames and private memory usage.
+
 ## DGscope 2.29 – 2026-12-17
 
 PC protocol decoding and threshold scans now run in the background. Stop a decode at any time. Changing the capture or settings discards outdated results.
