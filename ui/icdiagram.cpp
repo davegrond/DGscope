@@ -13,6 +13,13 @@ public:
     const component::Profile &info;
     const QStringList &pins;
     int pitch, selected;
+    Hits &hits;
+    void target(int pin, QRectF rect)
+    {
+        QPainterPath path;
+        path.addRect(rect);
+        hits.append({path,pin});
+    }
     int half() const { return pins.size()/2; }
     int side(int pin) const { return pin<=half() ? -1 : 1; }
     int y(int pin) const { return pitch*(pin<=half() ? pin-1 : pins.size()-pin)+pitch/2; }
@@ -32,8 +39,14 @@ public:
     {
         p.setPen(QPen(pin==selected && info.amplifiers.isEmpty() ? yellow : color,pin==selected ? 2.7 : 1.7,
                       Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
-        p.drawPolyline(QPolygonF{QPointF(96*side(pin),y(pin)),QPointF(bend,y(pin)),
-                                QPointF(bend,endY),QPointF(x,endY)});
+        const QPolygonF line{QPointF(96*side(pin),y(pin)),QPointF(bend,y(pin)),
+                                QPointF(bend,endY),QPointF(x,endY)};
+        p.drawPolyline(line);
+        QPainterPath path;
+        path.addPolygon(line);
+        QPainterPathStroker stroke;
+        stroke.setWidth(9);
+        hits.append({stroke.createStroke(path),pin});
     }
     void box(int x,int y,int w,int h,QString name,QColor color=signal)
     {
@@ -58,6 +71,11 @@ public:
         p.setPen(QPen(active ? cyan : signal,1.6));
         p.setBrush(QColor(active ? "#19495e" : "#1d2b35"));
         p.drawPolygon(QPolygonF{{-23,-27},{25,0},{-23,27}});
+        QPainterPath body;
+        body.addPolygon(QPolygonF{{x-23.*d,center-27.},{x+25.*d,double(center)},{x-23.*d,center+27.}});
+        hits.append({body,unit.y});
+        target(unit.a,QRectF(x-15*d-10,center+dy-10,20,20));
+        target(unit.b,QRectF(x-15*d-10,center-dy-10,20,20));
         p.restore();
         text(x-15*d,center+dy,"+",Qt::white,15);
         text(x-15*d,center-dy,"−",Qt::white,15);
@@ -318,6 +336,7 @@ public:
             const auto ink=focus ? yellow : signal;
             const int cy=span*i+span/2;
             if (info.drawing==Drawing::Routing) {
+                target(unit.first(),QRectF(-67,cy-span/2+8,134,span-16));
                 box(0,cy,134,span-16,"",ink);
                 text(0,cy-16,info.stages[i],focus ? yellow : cyan,13,122);
                 QStringList numbers;
@@ -330,6 +349,8 @@ public:
             const int inputs=unit.size()-1;
             const int step=inputs>4 ? 25 : 28;
             const bool negative=info.function.startsWith("N");
+            target(unit.last(),QRectF(-31,cy-step*inputs/2-2,62,step*inputs+4));
+            target(unit.last(),QRectF(31,cy-11,49,22));
             box(0,cy,62,step*inputs+4,"",ink);
             text(0,cy-10,info.function.contains("AND") ? "&" : "≥1",ink,18);
             text(0,cy+12,info.function,ink,12);
@@ -337,6 +358,7 @@ public:
                 const int pos=cy+(2*a-inputs+1)*step/2;
                 p.setPen(QPen(ink,1.6));
                 p.drawLine(-55,pos,-31,pos);
+                target(unit[a],QRectF(-80,pos-11,49,22));
                 text(-68,pos,QString::number(unit[a]),unit[a]==selected ? yellow : cyan,13,24);
             }
             p.setPen(QPen(green,1.8));
@@ -375,11 +397,12 @@ public:
 }
 
 void draw(QPainter &p,const component::Profile &profile,const QStringList &pins,
-          const QRectF &body,int top,int pitch,int selected)
+          const QRectF &body,int top,int pitch,int selected,Hits &hits)
 {
     p.save();
     p.translate(body.center().x(),top);
-    Diagram{p,profile,pins,pitch,selected}.render();
+    hits.clear();
+    Diagram{p,profile,pins,pitch,selected,hits}.render();
     p.restore();
 }
 } // namespace icdiagram

@@ -77,7 +77,7 @@ inline Circuit circuit(const QString &name, const QStringList &pins)
     const int ground = converter ? 8 : small ? 4 : 7;
     const int power = converter ? 1 : ground*2;
     if (type==Gate::None || pins.size()!=ground*2 || pins[ground-1]!="GND"
-        || (pins[power-1].toUpper()!="VCC" && !(name=="74LV14" && pins.last()=="3.3V"))) return {};
+        || pins[power-1].toUpper()!="VCC") return {};
     Circuit result;
     result.type=type;
     result.ground=ground;
@@ -87,6 +87,7 @@ inline Circuit circuit(const QString &name, const QStringList &pins)
     // Only give a numerical reference for an identified supply family.
     if (name.startsWith("74HCT") || name.startsWith("74AHCT")) result.supply="4.5–5.5 V";
     else if (name.startsWith("74AHC")) result.supply="2–5.5 V";
+    else if (name=="74LV14") result.supply="1–5.5 V"; // Nexperia 74LV14
     else if (name=="HEF4093B") result.supply="3–15 V";
     else if (name.startsWith("74HC")) result.supply="2–6 V";
     else if (name.startsWith("74LVC")) result.supply="1.65–5.5 V";
@@ -117,26 +118,42 @@ inline Circuit circuit(const QString &name, const QStringList &pins)
     }
     return result;
 }
+inline bool expectedRow(Gate g, int row, int inputs)
+{
+    if (inputs<=2) return expected(g,row&1,row&2);
+    const bool all=row==(1<<inputs)-1;
+    return g==Gate::And ? all : g==Gate::Nand ? !all : g==Gate::Or ? row!=0 : row==0;
+}
 struct Observations {
-    int good[4]{}, bad[4]{};
+    int good[16]{}, bad[16]{};
 };
 // Skip the settling interval after each input change. Counts are stable
 // sample observations, not a certification of timing or of the whole IC.
-inline Observations check(const logic::Capture &block, Gate g, int a, int b, int y, int settle)
+inline Observations check(const logic::Capture &block, Gate g, const QVector<int> &inputs, int y, int settle)
 {
     Observations o;
-    if (!block.valid() || g == Gate::None || a<0 || a>7 || b<0 || b>7 || y<0 || y>7
-        || a==y || (!unary(g) && (a==b || b==y))) return o;
+    if (!block.valid() || g==Gate::None || inputs.isEmpty() || inputs.size()>4 ||
+        unary(g)!=(inputs.size()==1) || y<0 || y>7 ||
+        (inputs.size()>2 && (g==Gate::Xor || g==Gate::Xnor))) return o;
+    int used=1<<y;
+    for (int channel:inputs) {
+        if (channel<0 || channel>7 || (used & (1<<channel))) return o;
+        used |= 1<<channel;
+    }
     int previous=-1, age=0;
     for (unsigned char byte : block.data) {
-        const bool av = byte & (1<<a), bv = !unary(g) && (byte & (1<<b));
-        const int row = av + 2*bv;
+        int row=0;
+        for (int i=0;i<inputs.size();++i) row |= ((byte>>inputs[i])&1)<<i;
         if (previous!=row) { previous=row; age=0; }
         if (age++ < settle) continue;
-        if (bool(byte & (1<<y)) == expected(g,av,bv)) ++o.good[row];
+        if (bool(byte & (1<<y)) == expectedRow(g,row,inputs.size())) ++o.good[row];
         else ++o.bad[row];
     }
     return o;
+}
+inline Observations check(const logic::Capture &block, Gate g, int a, int b, int y, int settle)
+{
+    return check(block,g,unary(g) ? QVector<int>{a} : QVector<int>{a,b},y,settle);
 }
 // Series reference R, DUT to ground. CH1 across both, CH2 across DUT.
 // Ideal single-frequency divider with negligible load and source impedance.

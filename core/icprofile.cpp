@@ -81,7 +81,19 @@ Profile profile(const QJsonArray &row)
     // both sides of the package do not require crossing long wires.
     static const QRegularExpression multi("^(?:40(?:02|23|25|68|72|73|75|82)|74(?:LS)?(?:10|11|20|21|27|30|133))$");
     static const QRegularExpression decoder("^(?:74(?:LS|HC|HCT)?(?:138|151|157|238|164|165)|4051|74HC4051|4017)$");
-    if (name=="LM339" || name=="LM319") {
+    static const QRegularExpression octal("^74(?:LS|HC|HCT)?(?:245|541|373|374|573|574)$");
+    if (octal.match(name).hasMatch() && pins.size()==20 && pins[9]=="GND" && pins[19]=="VCC") {
+        p.drawing=Drawing::Routing;
+        const bool bus=name.endsWith("245"), buffer=name.endsWith("541");
+        const bool interleaved=name.endsWith("373") || name.endsWith("374");
+        p.function=bus ? "8 × A ↔ B" : buffer ? "8 × A → Y" : name.endsWith("3") ? "8 × LATCH" : "8 × D-FF";
+        if (interleaved) p.units={{3,4,7,8,13,14,17,18},{1,11},{2,5,6,9,12,15,16,19}};
+        else p.units={{2,3,4,5,6,7,8,9},{1,bus || buffer ? 19 : 11},{18,17,16,15,14,13,12,11}};
+        if (!interleaved && !bus && !buffer) p.units.last()={19,18,17,16,15,14,13,12};
+        p.stages={bus || buffer ? "A0 … A7" : "D0 … D7",
+                  bus ? "DIR · /OE" : buffer ? "/OE1 · /OE2" : name.endsWith("3") ? "/OE · LE" : "/OE · CLK",
+                  bus ? "B0 … B7" : buffer ? "Y0 … Y7" : "Q0 … Q7"};
+    } else if (name=="LM339" || name=="LM319") {
         p.drawing=Drawing::Routing;
         p.function="CMP";
         if (name=="LM339") p.units={{5,4,2},{7,6,1},{9,8,14},{11,10,13}};

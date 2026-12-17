@@ -6,6 +6,8 @@ namespace component {
 enum class Drawing { Ports, Gates, Amplifiers, Timer, Register, Optical, FlipFlop, Isolation, Current, SerialMemory, Linear, MultiGate, Routing };
 
 struct Profile {
+    bool multi() const { return drawing==Drawing::MultiGate; }
+    bool live() const { return drawing==Drawing::Gates || (multi() && units.first().size()<=5); }
     QString family;
     QString function;
     Drawing drawing = Drawing::Ports;

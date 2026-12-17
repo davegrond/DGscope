@@ -1,4 +1,5 @@
 {
+  "NAND met %1 ingangen. Alle ingangen 1 → 0. Anders → 1. Voor live meten zijn %2 kanalen nodig.": "%1-input NAND. All inputs 1 → 0. Otherwise → 1. Live testing requires %2 channels.",
   "De nummers in het schema zijn pinnummers.": "Numbers in the diagram refer to the physical pins.",
   "Referentiebereik voeding": "Reference supply range",
   "Functieblok": "Function block",

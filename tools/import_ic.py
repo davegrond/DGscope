@@ -122,6 +122,7 @@ for code, gate in (("08","AND"),("32","OR")):
     save("74HC"+code, "DIP", "Quad 2-input "+gate+" gate",
          "https://www.ti.com/lit/ds/symlink/sn74hc"+code+".pdf", legacy["74"+code], "74xx", "C")
 parts.pop(("Z80","DIP-40"), None)  # ChipDB interchanges data bits 3 and 5.
+overrides = json.loads((out/"links.json").read_text(encoding="utf-8"))
 for row in parts.values():
     name, pkg, _, url, labels, group, source = row
     if name == "Z80CPU":
@@ -149,6 +150,14 @@ for row in parts.values():
         row[3] = "https://www.ti.com/lit/ds/symlink/sn74ls86a.pdf"
     if name in ("4017","4066"):
         row[3] = "https://www.ti.com/lit/ds/symlink/cd"+name+"b.pdf"
+
+    if name == "4068":
+        row[2] = "HEF4068B 8-input NAND gate (pin 1 NC)"
+    if name == "74LV14":
+        row[4][-1] = "VCC"
+    if name in overrides:
+        assert link(overrides[name]) == overrides[name]
+        row[3] = overrides[name]
 
 assert all(len(p[4]) == int(p[1].split("-")[-1]) and all(p[4]) for p in parts.values())
 rows=sorted(parts.values(),key=lambda p:(p[0].upper(),p[1]))

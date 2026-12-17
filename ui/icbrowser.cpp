@@ -8,6 +8,7 @@
 #include <QDoubleSpinBox>
 #include <QFile>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QHeaderView>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -156,6 +157,13 @@ class Package final : public QWidget {
 public:
     component::Circuit circuit;
     component::Profile profile;
+    icdiagram::Hits hits;
+    int inputCount() const
+    {
+        if (profile.multi()) return profile.units.first().size()-1;
+        return circuit.gates.isEmpty() ? 0 : component::unary(circuit.type) ? 1 : 2;
+    }
+    int gateIndex(int n) const { return profile.multi() ? numberedUnit(n) : circuit.indexForPin(n); }
     bool diagram() const { return mode && circuit.gates.isEmpty(); }
     int numberedUnit(int n) const
     {
@@ -253,12 +261,39 @@ public:
         pins.clear();
         for (auto v:row.at(4).toArray()) pins<<v.toString();
         circuit=component::circuit(id,pins);
+        if (profile.multi()) {
+            using component::Gate;
+            circuit.type=profile.function=="NAND" ? Gate::Nand : profile.function=="NOR" ? Gate::Nor :
+                         profile.function=="AND" ? Gate::And : Gate::Or;
+        }
+        // TI original parts. The voltage is across the rails, including split supplies.
+        const bool opamp=id=="LM358" || id=="LM324";
+        if (opamp || id=="LM393" || id=="LM339") {
+            const int positive=id=="LM324" ? 4 : id=="LM339" ? 3 : 8;
+            const int negative=id=="LM324" ? 11 : id=="LM339" ? 12 : 4;
+            if (pins.value(positive-1).toUpper()==(id=="LM393" ? "VCC" : "V+") &&
+                pins.value(negative-1)==(opamp ? "V-" : "GND")) {
+                circuit.power=positive;
+                circuit.ground=negative;
+                circuit.supply=opamp ? "3–30 V" : "2–30 V";
+            }
+        }
+        const bool timer=id=="NE555P" || id=="NE555D" || id=="NE556";
+        if ((profile.multi() || timer) && pins.last().toUpper()=="VCC") {
+            const int ground=pins.indexOf("GND")+1;
+            if (ground && ground==(pins.size()==8 ? 1 : pins.size()/2)) {
+                circuit.ground=ground;
+                circuit.power=pins.size();
+                circuit.supply=timer ? "4.5–16 V" : id=="4068" ? QString() : id.startsWith("4") ? "3–18 V" : "4.75–5.25 V";
+            }
+        }
         active=0;
         selected=1;
         adjustDrawing();
     }
     void adjustDrawing()
     {
+        hits.clear();
         pitch=(!mode && circuit.gates.isEmpty()) ? qBound(30,770/qMax(1,int(pins.size())),54)
             : pins.size()<=8 ? 78 : pins.size()<=16 ? 70 : qBound(30,1100/qMax(1,int(pins.size())),54);
         setMinimumSize(!mode && circuit.gates.isEmpty() ? 362 : 414, qCeil((pitch*pins.size()/2+(circuit.gates.isEmpty() ? 112 : 48))*0.86));
@@ -267,6 +302,12 @@ public:
     int top() const { return (drawingHeight()-pitch*pins.size()/2)/2; }
     int pin(QPoint pos) const
     {
+        if (diagram() && qAbs(pos.x()-drawingWidth()/2)<halfWidth()) {
+            const QPoint local=pos-QPoint(drawingWidth()/2,top());
+            for (auto it=hits.crbegin();it!=hits.crend();++it)
+                if (it->area.contains(local)) return it->pin;
+            return 0;
+        }
         if (pos.y()<top() || pos.y()>=drawingHeight()-top() || qAbs(pos.x()-drawingWidth()/2)<halfWidth()) return 0;
         int n=(pos.y()-top())/pitch;
         if (n>=pins.size()/2) return 0;
@@ -279,19 +320,6 @@ public:
     }
     void mousePressEvent(QMouseEvent *e) override
     {
-        if (diagram() && choose) {
-            const auto pos=logical(e->pos());
-            if (qAbs(pos.x()-drawingWidth()/2)<halfWidth() && pos.y()>=top() && pos.y()<top()+pitch*pins.size()/2) {
-                if (!profile.units.isEmpty()) {
-                    int i=qMin(int(profile.units.size())-1,(pos.y()-top())/int(pitch*pins.size()/2/profile.units.size()));
-                    choose(profile.units[i].first());
-                    return;
-                }
-                const int row=(pos.y()-top())/pitch;
-                choose(pos.x()<drawingWidth()/2 ? row+1 : pins.size()-row);
-                return;
-            }
-        }
         if (mode && selectGate) {
             for (int i=0; i<circuit.gates.size(); ++i)
                 if (gateBox(circuit.gates[i]).adjusted(-8,-5,8,5).contains(logical(e->pos()))) {
@@ -335,10 +363,9 @@ public:
             const int y=top()+pitch*(left?n-1:pins.size()-n)+pitch/2;
             const auto &s=pins[n-1];
             QString caption=s;
-            if (!circuit.gates.isEmpty()) {
-                if (n==circuit.ground) caption="GND  ·  0 V";
-                if (n==circuit.power && pins.last()=="3.3V") caption="VCC";
-                if (n==circuit.power && !circuit.supply.isEmpty()) caption="VCC  ·  "+circuit.supply;
+            if (circuit.power) {
+                if (n==circuit.ground && s=="GND") caption="GND  ·  0 V";
+                if (n==circuit.power && !circuit.supply.isEmpty()) caption=s.toUpper()+"  ·  "+circuit.supply;
             }
             const bool selectedPin=diagram() ? selected==n || (numberedUnit(n)>=0 && numberedUnit(n)==numberedUnit(selected)) || (unitForPin(n)>=0 && unitForPin(n)==unitForPin(selected))
                                    : mode ? circuit.indexForPin(n)==active : selected==n;
@@ -349,7 +376,8 @@ public:
             if (selectedPin) {
                 c=mode && !diagram() ? wire(n) : QColor("#ffd35c");
                 if (profile.drawing==component::Drawing::MultiGate && numberedUnit(n)>=0)
-                    c=profile.units[numberedUnit(n)].last()==n ? QColor("#64e8aa") : QColor("#52cfff");
+                    c=profile.units[numberedUnit(n)].last()==n ?
+                        (evaluated && mismatch ? QColor("#ff6868") : QColor("#64e8aa")) : QColor("#52cfff");
                 if (diagram() && unitForPin(n)>=0) {
                     const auto amp=profile.amplifiers.at(unitForPin(n));
                     if (amp.b==n) c=QColor("#52cfff");
@@ -375,13 +403,13 @@ public:
             const int span=mid-lead-50;
             const QRect label(left?8:x+22,y-pitch/2,span,pitch);
             font.setPixelSize(14);
-            if (!circuit.gates.isEmpty() && n==circuit.power && !circuit.supply.isEmpty() && span<140) {
+            if (n==circuit.power && !circuit.supply.isEmpty() && span<140) {
                 font.setPixelSize(11);
                 while (font.pixelSize()>9 && QFontMetrics(font).horizontalAdvance(circuit.supply)>span)
                     font.setPixelSize(font.pixelSize()-1);
                 p.setFont(font);
                 p.setPen(c);
-                p.drawText(label,Qt::AlignVCenter|(left ? Qt::AlignRight : Qt::AlignLeft),"VCC\n"+circuit.supply);
+                p.drawText(label,Qt::AlignVCenter|(left ? Qt::AlignRight : Qt::AlignLeft),s.toUpper()+"\n"+circuit.supply);
                 continue;
             }
             while (font.pixelSize()>10 && QFontMetrics(font).horizontalAdvance(caption)>span) font.setPixelSize(font.pixelSize()-1);
@@ -401,7 +429,7 @@ public:
         p.drawChord(QRectF(mid-17,die.top()-16,34,32),180*16,180*16);
         p.drawEllipse(QPointF(die.left()+21,mode ? top()+3 : top()+pitch/2),6,6);
         if (diagram()) {
-            icdiagram::draw(p,profile,pins,die,top(),pitch,selected);
+            icdiagram::draw(p,profile,pins,die,top(),pitch,selected,hits);
             if (top()>=54) {
                 p.setPen(QColor("#dbeaf2"));
                 font.setPixelSize(14);
@@ -552,29 +580,32 @@ IcBrowser::IcBrowser(QWidget *parent)
     auto *group=new QComboBox;
     group->setObjectName("icGate");
     gatePage->addWidget(group);
-    auto *inputs=new QHBoxLayout;
+    auto *inputs=new QGridLayout;
     gatePage->addLayout(inputs);
-    auto channelBox=[inputs](int index) {
+    auto channelBox=[inputs](QString name,int index) {
         auto *box=new QComboBox;
-        for(int i=0;i<8;i++)box->addItem(QStringList{"A","B","Y"}.at(index)+" · D"+QString::number(i));
+        for(int i=0;i<8;i++)box->addItem(name+" · D"+QString::number(i));
         box->setCurrentIndex(index);
-        inputs->addWidget(box);
+        inputs->addWidget(box,name=="Y" ? 0 : index/2,name=="Y" ? 2 : index%2);
         return box;
     };
-    auto *a=channelBox(0), *b=channelBox(1), *y=channelBox(2);
+    const QList<QComboBox*> channels{channelBox("A",0),channelBox("B",1),channelBox("C",2),channelBox("D",3)};
+    auto *y=channelBox("Y",2);
     auto *delay=new QSpinBox;
     delay->setRange(1,10000);
     delay->setValue(2);
     delay->setPrefix(tr("Wachttijd in samples  "));
     gatePage->addWidget(delay);
-    auto *truth=new QTableWidget(4,4);
+    auto *truth=new QTableWidget(16,6);
     truth->setObjectName("icTruth");
-    truth->setHorizontalHeaderLabels({"A","B",tr("Verwacht"),tr("Gemeten")});
+    truth->setHorizontalHeaderLabels({"A","B",tr("Verwacht"),tr("Gemeten"),"C","D"});
     truth->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     truth->horizontalHeader()->setMinimumSectionSize(24);
-    for (int col : {0,1}) {
+    truth->horizontalHeader()->moveSection(4,2);
+    truth->horizontalHeader()->moveSection(5,3);
+    for (int col : {0,1,4,5}) {
         truth->horizontalHeader()->setSectionResizeMode(col,QHeaderView::Fixed);
-        truth->setColumnWidth(col,36);
+        truth->setColumnWidth(col,26);
     }
     truth->verticalHeader()->hide();
     truth->verticalHeader()->setDefaultSectionSize(28);
@@ -582,8 +613,8 @@ IcBrowser::IcBrowser(QWidget *parent)
     truth->setSelectionMode(QAbstractItemView::NoSelection);
     truth->setFocusPolicy(Qt::NoFocus);
     truth->setFixedHeight(154);
-    for (int row=0; row<4; ++row)
-        for (int col=0; col<4; ++col) {
+    for (int row=0; row<16; ++row)
+        for (int col=0; col<6; ++col) {
             auto *cell=new QTableWidgetItem;
             cell->setTextAlignment(Qt::AlignCenter);
             truth->setItem(row,col,cell);
@@ -605,50 +636,66 @@ IcBrowser::IcBrowser(QWidget *parent)
         canvas->mismatch=canvas->observed=canvas->evaluated=false;
         canvas->update();
         const auto g=canvas->circuit.type;
-        const bool inv=component::unary(g);
-        const bool supported=g!=component::Gate::None;
-        b->setVisible(!inv && supported);
-        for (QWidget *w : QList<QWidget*>{a,y,truth,delay,check,logicOpen})
+        const int count=canvas->inputCount();
+        const bool supported=canvas->profile.live();
+        for (int i=0;i<4;++i) {
+            channels[i]->setVisible(supported && i<count);
+            truth->setColumnHidden(i<2 ? i : i+2,i>=count);
+        }
+        for (QWidget *w : QList<QWidget*>{y,truth,delay,check,logicOpen})
             w->setVisible(supported);
         if (!supported) {
-            mapping->setText(tr("Geen testprofiel voor dit IC. Gebruik de pinout en de datasheet."));
+            mapping->setText(count>4 ? tr("NAND met %1 ingangen. Alle ingangen 1 → 0. Anders → 1. Voor live meten zijn %2 kanalen nodig.").arg(count).arg(count+1)
+                                     : tr("Geen testprofiel voor dit IC. Gebruik de pinout en de datasheet."));
             return;
         }
         canvas->active=qMax(0,group->currentIndex());
-        const auto pins=canvas->circuit.gates[canvas->active];
-        mapping->setText(symbol(canvas->circuit).name+"    ·    A → "+QString::number(pins.a)
-            +(inv ? QString() : "    B → "+QString::number(pins.b))+"    Y → "+QString::number(pins.y));
-        truth->setColumnHidden(1,inv);
-        truth->setFixedHeight(inv ? 96 : 154);
-        for (int i=0;i<4;++i) {
-            truth->setRowHidden(i,inv && i>=2);
-            truth->item(i,0)->setText(QString::number(i&1));
-            truth->item(i,1)->setText(QString::number(i>>1));
-            truth->item(i,2)->setText(QString::number(component::expected(g,i&1,i&2)));
+        QVector<int> numbers;
+        if (canvas->profile.multi()) numbers=canvas->profile.units[canvas->active];
+        else {
+            const auto pins=canvas->circuit.gates[canvas->active];
+            numbers.append(pins.a);
+            if (pins.b) numbers.append(pins.b);
+            numbers.append(pins.y);
+        }
+        QStringList labels;
+        for (int i=0;i<count;++i) labels<<QString("ABCD").mid(i,1)+" → "+QString::number(numbers[i]);
+        labels<<"Y → "+QString::number(numbers.last());
+        mapping->setText(symbol(canvas->circuit).name+(count>2 ? "\n" : "    ·    ")+labels.join(count>2 ? "  " : "    "));
+        truth->setFixedHeight(count==1 ? 96 : 154);
+        for (int i=0;i<16;++i) {
+            truth->setRowHidden(i,i>=(1<<count));
+            for (int j=0;j<count;++j) truth->item(i,j<2 ? j : j+2)->setText(QString::number((i>>j)&1));
+            truth->item(i,2)->setText(QString::number(component::expectedRow(g,i,count)));
             truth->item(i,3)->setText("—");
             truth->item(i,3)->setBackground(QBrush());
         }
         if (canvas->mode==2) verdict->setText(tr("Start Continu via USB in Ulegqin."));
     };
-    for(auto *box:{group,a,b,y}) connect(box,&QComboBox::currentIndexChanged,this,refreshGate);
+    for(auto *box:channels+QList<QComboBox*>{group,y}) connect(box,&QComboBox::currentIndexChanged,this,refreshGate);
     connect(delay,&QSpinBox::valueChanged,this,refreshGate);
     auto evaluate=[=](const logic::Capture &data) {
         const auto g=canvas->circuit.type;
-        if (g==component::Gate::None) return;
+        if (!canvas->profile.live()) return;
         if (!data.valid()) { verdict->setText(tr("Maak eerst een Ulegqin-opname.")); return; }
-        if (a->currentIndex()==y->currentIndex() || (!component::unary(g) &&
-            (a->currentIndex()==b->currentIndex() || b->currentIndex()==y->currentIndex()))) {
-            verdict->setText(tr("Kies verschillende digitale ingangen."));
-            return;
+        QVector<int> selected;
+        const int count=canvas->inputCount();
+        for (int i=0;i<count;++i) {
+            int channel=channels[i]->currentIndex();
+            if (selected.contains(channel) || channel==y->currentIndex()) {
+                verdict->setText(tr("Kies verschillende digitale ingangen."));
+                return;
+            }
+            selected.append(channel);
         }
-        const auto o=component::check(data,g,a->currentIndex(),b->currentIndex(),y->currentIndex(),delay->value());
-        int covered=0, errors=0, total=component::unary(g)?2:4;
+        const auto o=component::check(data,g,selected,y->currentIndex(),delay->value());
+        int covered=0, errors=0, total=1<<count;
         for(int i=0;i<total;i++) {
             const bool seen=o.good[i]+o.bad[i]>0;
             if (seen) ++covered;
             errors+=o.bad[i];
             auto *cell=truth->item(i,3);
-            const bool expected=component::expected(g,i&1,i&2);
+            const bool expected=component::expectedRow(g,i,count);
             cell->setText(!seen ? QStringLiteral("—") : o.bad[i] && o.good[i] ? QStringLiteral("0 / 1")
                                : QString::number(expected != bool(o.bad[i])));
             cell->setBackground(!seen ? QBrush() : QBrush(o.bad[i] ? QColor(240,62,70,100) : QColor(41,193,128,85)));
@@ -669,12 +716,12 @@ IcBrowser::IcBrowser(QWidget *parent)
         canvas->mode=index;
         canvas->adjustDrawing();
         style->setVisible(index!=0 && !canvas->diagram());
-        tabs->setCurrentIndex(index && !canvas->diagram() ? 1 : 0);
+        tabs->setCurrentIndex(index && canvas->inputCount() ? 1 : 0);
         refreshGate();
     });
     connect(tabs,&QTabWidget::currentChanged,this,[=](int index) {
-        if (index==1 && !canvas->mode && !canvas->circuit.gates.isEmpty()) mode->setCurrentIndex(1);
-        if (index!=1 && canvas->mode && !canvas->diagram()) {
+        if (index==1 && !canvas->mode && canvas->inputCount()) mode->setCurrentIndex(1);
+        if (index!=1 && canvas->mode && canvas->inputCount()) {
             const QSignalBlocker block(mode);
             mode->setCurrentIndex(0);
             canvas->mode=0;
@@ -684,7 +731,9 @@ IcBrowser::IcBrowser(QWidget *parent)
         }
     });
     connect(group,&QComboBox::currentIndexChanged,this,[=](int index) {
-        if (index>=0 && index<canvas->circuit.gates.size())
+        if (index>=0 && canvas->profile.multi() && index<canvas->profile.units.size())
+            selector->setCurrentIndex(canvas->profile.units[index].last()-1);
+        else if (index>=0 && index<canvas->circuit.gates.size())
             selector->setCurrentIndex(canvas->circuit.gates[index].y-1);
     });
     canvas->selectGate=[group](int index) { group->setCurrentIndex(index); };
@@ -742,7 +791,7 @@ IcBrowser::IcBrowser(QWidget *parent)
     connect(selector,&QComboBox::currentIndexChanged,this,[=](int index){
         if(index<0){pinInfo->clear();return;}
         canvas->selected=index+1;
-        const int gate=canvas->circuit.indexForPin(index+1);
+        const int gate=canvas->gateIndex(index+1);
         if (gate>=0 && gate!=group->currentIndex() && gate<group->count()) {
             const QSignalBlocker block(group);
             group->setCurrentIndex(gate);
@@ -761,7 +810,7 @@ IcBrowser::IcBrowser(QWidget *parent)
         else if(s.contains("CLK") || s=="TRIG") text=tr("Controleer flanken, frequentie en dutycycle.");
         else if(s.startsWith("/")) text=tr("Actief laag. Controleer het lage niveau en de pulsduur.");
         if (!canvas->circuit.supply.isEmpty() && index==canvas->circuit.power-1)
-            text=tr("Referentiebereik voeding")+"  "+canvas->circuit.supply+"  ·  GND "+QString::number(canvas->circuit.ground);
+            text=tr("Referentiebereik voeding")+"  "+canvas->circuit.supply+"  ·  "+canvas->pins[canvas->circuit.ground-1]+" "+QString::number(canvas->circuit.ground);
         const int amp=canvas->unitForPin(index+1);
         if (amp>=0) {
             const auto pins=canvas->profile.amplifiers.at(amp);
@@ -781,7 +830,7 @@ IcBrowser::IcBrowser(QWidget *parent)
         pinInfo->setText(text);
     });
     canvas->choose=[=](int n) {
-        const int gate=canvas->circuit.indexForPin(n);
+        const int gate=canvas->gateIndex(n);
         if (canvas->mode && !canvas->diagram() && gate<0) mode->setCurrentIndex(0);
         if (gate>=0 && canvas->mode) group->setCurrentIndex(gate);
         selector->setCurrentIndex(n-1);
@@ -792,7 +841,12 @@ IcBrowser::IcBrowser(QWidget *parent)
     auto updatePart=[=] {
         const auto row=current();
         const int rowIndex=list->currentItem() ? list->currentItem()->data(Qt::UserRole).toInt() : -1;
+        const int previousCount=canvas->inputCount();
         canvas->load(row, profiles().value(rowIndex));
+        if (previousCount!=canvas->inputCount() && canvas->profile.live()) {
+            const QSignalBlocker block(y);
+            y->setCurrentIndex(qMax(2,canvas->inputCount()));
+        }
         reading->clear();
         side->setEnabled(!row.isEmpty());
         title->setText(canvas->id+"   "+canvas->package);
@@ -807,16 +861,17 @@ IcBrowser::IcBrowser(QWidget *parent)
         sheet->setEnabled(url.isValid() && url.scheme()=="https" && !url.host().isEmpty());
         sheet->setToolTip(url.toString());
         shop->setEnabled(!row.isEmpty());
-        const int gates=canvas->circuit.gates.size();
-        if (row.isEmpty() || (!gates && mode->currentIndex()==2)) mode->setCurrentIndex(0);
+        const int gates=canvas->profile.multi() ? canvas->profile.units.size() : canvas->circuit.gates.size();
+        if (row.isEmpty() || (!canvas->profile.live() && mode->currentIndex()==2)) mode->setCurrentIndex(0);
         mode->setTabText(1,canvas->profile.drawing==component::Drawing::Ports ? tr("Functieblok") : tr("Intern schema"));
         mode->setTabEnabled(1,!row.isEmpty());
         tabs->setTabEnabled(1,gates>0);
         if (canvas->mode==1) tabs->setCurrentIndex(gates ? 1 : 0);
-        style->setVisible(canvas->mode && gates);
-        mode->setTabEnabled(2,gates>0);
+        style->setVisible(canvas->mode && gates && !canvas->profile.multi());
+        mode->setTabEnabled(2,canvas->profile.live());
         group->setVisible(gates>0);
         for (int i=1;i<=gates;++i) group->addItem(tr("Poort %1").arg(i));
+        if (canvas->profile.multi()) selector->setCurrentIndex(canvas->profile.units.first().first()-1);
         refreshGate();
     };
     connect(list,&QListWidget::currentRowChanged,this,updatePart);
@@ -857,7 +912,7 @@ IcBrowser::IcBrowser(QWidget *parent)
             if (filter->currentIndex() && part.family!=filter->currentText()) continue;
             const int show=coverage->currentIndex();
             const bool ports=part.drawing==component::Drawing::Ports;
-            if ((show==1 && ports) || (show==2 && part.drawing!=component::Drawing::Gates) ||
+            if ((show==1 && ports) || (show==2 && !part.live()) ||
                 (show==3 && !ports)) continue;
             int rank=id.compare(query,Qt::CaseInsensitive)==0?4:id.compare(key,Qt::CaseInsensitive)==0?3:
                 id.startsWith(key,Qt::CaseInsensitive)?2:id.contains(key,Qt::CaseInsensitive)?1:0;

@@ -3804,6 +3804,22 @@ void checkLogicAnalyzer()
     const auto obs = component::check({QByteArray::fromHex("0404050506060303"),1000,-1,"test"},
                                       component::Gate::Nand,0,1,2,1);
     for (int i=0;i<4;i++) require(obs.good[i]==1 && !obs.bad[i], "NAND stable rows");
+    for (int count : {3,4}) {
+        QVector<int> channels{5,0,3};
+        if (count==4) channels.append(1);
+        QByteArray samples;
+        for (int row=0; row<(1<<count); ++row) {
+            int value=row==(1<<count)-1 ? 0 : 128;
+            for (int i=0;i<count;++i) value|=((row>>i)&1)<<channels[i];
+            samples.append(char(value^128)).append(char(value));
+        }
+        const logic::Capture capture{samples,1000,-1,"test"};
+        const auto result=component::check(capture,component::Gate::Nand,channels,7,1);
+        for (int row=0;row<(1<<count);++row)
+            require(result.good[row]==1 && result.bad[row]==0,"multi-input NAND stable combinations");
+        const auto invalid=component::check(capture,component::Gate::Nand,channels,5,0);
+        require(!invalid.good[0] && !invalid.bad[0],"reject duplicate channels");
+    }
     QFile chips(":/displays/chips.json");
     require(chips.open(QIODevice::ReadOnly), "embedded gate profiles");
     int supported=0;
@@ -3850,7 +3866,7 @@ void checkLogicAnalyzer()
         pins[0]="NC";
         require(component::circuit(name,pins).gates.isEmpty(), "reject missing gate pins");
     }
-    require(supported==63 && kinds[int(component::Drawing::Ports)]==3272, "published diagram coverage");
+    require(supported==63 && kinds[int(component::Drawing::Ports)]==3253, "published diagram coverage");
     require(component::expected(component::Gate::Xnor,1,1) && !component::expected(component::Gate::Xnor,1,0)
         && component::expected(component::Gate::Buffer,1,0),"XNOR and buffer truth tables");
     auto *db = window.findChild<QPushButton *>("databaseButton");
@@ -3919,6 +3935,29 @@ void checkLogicAnalyzer()
     require(group->count()==6 && truth->isColumnHidden(1) && truth->isRowHidden(2), "Schmitt single input");
     search->setText("74HC02");
     require(group->count()==4 && truth->item(1,2)->text()=="0", "NOR truth table");
+    search->setText("LM358");
+    view->setCurrentIndex(1);
+    QApplication::processEvents();
+    package->grab();
+    const qreal factor=qBound(0.86,qMin(package->width()/480.,package->height()/424.),2.5);
+    auto clickAmp=[&](int x,int y,int expected) {
+        const QPoint pos(package->width()/2+qRound(x*factor),package->height()/2+qRound(y*factor));
+        sendMouse(*package,QEvent::MouseButtonPress,pos,Qt::LeftButton,Qt::LeftButton);
+        sendMouse(*package,QEvent::MouseButtonRelease,pos,Qt::LeftButton,Qt::NoButton);
+        require(pin->currentIndex()==expected-1,"op amp terminal click");
+    };
+    clickAmp(-66,12,3);
+    clickAmp(-66,-12,2);
+    clickAmp(0,-100,2);
+    clickAmp(-51,0,1);
+    search->setText("74LS10");
+    require(group->count()==3 && view->isTabEnabled(2) && truth->item(7,2)->text()=="0","triple NAND");
+    group->setCurrentIndex(1);
+    require(pin->currentIndex()==5,"second NAND output pin");
+    search->setText("7421");
+    require(truth->item(15,2)->text()=="1" && truth->item(14,2)->text()=="0","four-input AND");
+    search->setText("74LS133");
+    require(!view->isTabEnabled(2),"13 inputs exceed live capture");
     search->setText("no_such_device");
     require(view->currentIndex()==0 && !view->isTabEnabled(2), "missing diagram fallback");
     require(!pin->count(), "empty search clears pinout");
@@ -3934,7 +3973,7 @@ void checkLogicAnalyzer()
     }
     search->clear();
     filter->setCurrentIndex(2);
-    require(list->count()==supported,"live test catalogue filter");
+    require(list->count()==supported+15,"live test catalogue filter");
     filter->setCurrentIndex(3);
     require(list->count()==kinds[int(component::Drawing::Ports)],"functional block filter");
     icClose->click();
