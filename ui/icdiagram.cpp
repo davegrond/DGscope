@@ -1,0 +1,385 @@
+#include "icdiagram.h"
+#include "theme.h"
+#include <QPainter>
+
+namespace icdiagram {
+using component::Drawing;
+namespace {
+const QColor signal("#87adbf"), yellow("#ffd35c"), cyan("#58d5ff"), green("#69e4ad"), orange("#ff9c73");
+
+class Diagram {
+public:
+    QPainter &p;
+    const component::Profile &info;
+    const QStringList &pins;
+    int pitch, selected;
+    int half() const { return pins.size()/2; }
+    int side(int pin) const { return pin<=half() ? -1 : 1; }
+    int y(int pin) const { return pitch*(pin<=half() ? pin-1 : pins.size()-pin)+pitch/2; }
+    void text(int x,int y,const QString &label,QColor ink=signal,int size=11,int width=60)
+    {
+        auto font=theme::sansFont();
+        font.setBold(true);
+        font.setPixelSize(size);
+        while (font.pixelSize()>8 && QFontMetricsF(font).horizontalAdvance(label)>width)
+            font.setPixelSize(font.pixelSize()-1);
+        p.setFont(font);
+        p.setPen(ink);
+        p.drawText(QRectF(x-width/2.,y-10,width,20),Qt::AlignCenter,
+                   p.fontMetrics().elidedText(label,Qt::ElideRight,width));
+    }
+    void trace(int pin,int x,int endY,int bend,QColor color)
+    {
+        p.setPen(QPen(pin==selected && info.amplifiers.isEmpty() ? yellow : color,pin==selected ? 2.7 : 1.7,
+                      Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+        p.drawPolyline(QPolygonF{QPointF(96*side(pin),y(pin)),QPointF(bend,y(pin)),
+                                QPointF(bend,endY),QPointF(x,endY)});
+    }
+    void box(int x,int y,int w,int h,QString name,QColor color=signal)
+    {
+        p.setPen(QPen(color,1.3));
+        p.setBrush(QColor("#142d3b"));
+        p.drawRoundedRect(QRectF(x-w/2.,y-h/2.,w,h),4,4);
+        text(x,y,name,color,12,w-5);
+    }
+    void amplifier(component::GatePins unit,int index)
+    {
+        const int d=-side(unit.a);
+        const int center=(y(unit.a)+y(unit.b))/2;
+        const int x=side(unit.y)==d ? 0 : -51*d;
+        const int dy=y(unit.a)<y(unit.b) ? -12 : 12;
+        const bool active=unit.contains(selected);
+        trace(unit.a,x-23*d,center+dy,-85*d,active ? yellow : signal);
+        trace(unit.b,x-23*d,center-dy,-85*d,active ? cyan : signal);
+        trace(unit.y,x+25*d,center,x+40*d,active ? green : signal);
+        p.save();
+        p.translate(x,center);
+        p.scale(d,1);
+        p.setPen(QPen(active ? cyan : signal,1.6));
+        p.setBrush(QColor(active ? "#19495e" : "#1d2b35"));
+        p.drawPolygon(QPolygonF{{-23,-27},{25,0},{-23,27}});
+        p.restore();
+        text(x-15*d,center+dy,"+",Qt::white,15);
+        text(x-15*d,center-dy,"−",Qt::white,15);
+        text(x,center,QString::number(index),active ? green : signal);
+    }
+    void optical(int a,int k,int collector,int emitter)
+    {
+        const int cy=(y(a)+y(k))/2;
+        const int outputY=(y(collector)+y(emitter))/2;
+        trace(a,-48,cy-12,-48,yellow);
+        trace(k,-48,cy+12,-48,cyan);
+        trace(collector,48,outputY-16,48,green);
+        trace(emitter,48,outputY+16,48,green);
+        p.save();
+        p.translate(0,cy);
+        p.setPen(QPen(cyan,2));
+        p.setBrush(QColor("#17425a"));
+        p.drawPolygon(QPolygonF{{-59,-12},{-37,-12},{-48,12}});
+        p.drawLine(-60,12,-36,12);
+        p.setPen(QPen(yellow,1.6));
+        for (int h:{-10,1}) {
+            const int end=h+7+(outputY-cy)/2;
+            p.drawLine(-28,h,10,end);
+            p.drawLine(8,end-7,10,end);
+            p.drawLine(2,end+1,10,end);
+        }
+        p.translate(0,outputY-cy);
+        p.setPen(QPen(green,2));
+        p.drawLine(27,-14,27,14);
+        p.drawLine(27,-5,48,-16);
+        p.drawLine(27,5,48,16);
+        p.drawLine(38,16,48,16);
+        p.drawLine(42,8,48,16);
+        p.restore();
+        if (pins.size()==6) trace(6,27,outputY,15,signal);
+    }
+    void timer(int d)
+    {
+        // Map each physical terminal to a functional stage. The comparators
+        // drive the latch; Q drives OUT and the discharge switch.
+        const bool dual=pins.size()==14;
+        const int cy=pitch*half()/2;
+        const int trig=dual ? (d<0 ? 6 : 8) : 2;
+        const int thr=dual ? (d<0 ? 2 : 12) : 6;
+        const int reset=dual ? (d<0 ? 4 : 10) : 4;
+        const int out=dual ? (d<0 ? 5 : 9) : 3;
+        const int dis=dual ? (d<0 ? 1 : 13) : 7;
+        const int cv=dual ? (d<0 ? 3 : 11) : 5;
+        const int center=dual ? (pitch*3+(d>0 ? pitch : 0)) : cy+pitch/2;
+        const int latch=dual ? d*15 : 0;
+        const int span=dual ? 5*pitch+32 : 2*pitch+32;
+        box(latch,center,26,span,"");
+        p.save();
+        p.translate(latch,center);
+        p.rotate(-90);
+        text(0,0,"SR",Qt::white,13);
+        p.restore();
+        auto stage=[&](int pin,QString role,QColor ink) {
+            const int dir=side(pin);
+            const int x=dir*(dual ? 60 : 54);
+            const int h=y(pin);
+            trace(pin,x,h,x,ink);
+            p.setPen(QPen(ink,1.5));
+            if (pin!=cv) p.drawLine(x,h,latch+13*dir,h);
+            box(x,h,dual ? 50 : 56,27,role,selected==pin ? yellow : ink);
+        };
+        stage(trig,"S · <",cyan);
+        stage(thr,"R · >",cyan);
+        stage(reset,"/RESET",orange);
+        stage(out,"OUT",green);
+        stage(dis,"DIS",green);
+        stage(cv,"REF",orange);
+        p.setPen(QPen(orange,1.5));
+        const int sign=y(cv)>y(thr) ? 1 : -1;
+        p.drawLine(dual ? d*60 : 54,y(thr)+sign*14,dual ? d*60 : 54,y(cv)-sign*14);
+    }
+    // Each pin terminates at the functional region it belongs to. Dashed
+    // lines denote isolation or signal transfer, never a copper connection.
+    void isolation()
+    {
+        p.setPen(QPen(QColor("#adbeda"),1.4,Qt::DashLine));
+        for (int x:{-4,4}) p.drawLine(x,11,x,pitch*half()-10);
+        if (pins.first()=="A1" && pins.value(1)=="C1") {
+            for (int channel=0;channel<2;++channel) {
+                const int a=channel ? 4 : 1, k=channel ? 3 : 2, out=7-channel;
+                const int cy=(y(a)+y(k))/2, d=channel ? -1 : 1;
+                trace(a,-50,cy-11*d,-50,yellow);
+                trace(k,-50,cy+11*d,-50,cyan);
+                p.setPen(QPen(cyan,2));
+                p.setBrush(QColor("#17425a"));
+                p.drawPolygon(QPolygonF{QPointF(-61,cy-11*d),QPointF(-39,cy-11*d),QPointF(-50,cy+11*d)});
+                p.drawLine(-62,cy+11*d,-38,cy+11*d);
+                text(-20,cy,"⇉",yellow,17);
+                trace(out,46,cy,71,green);
+                box(38,cy,50,32,"RX",green);
+            }
+            return;
+        }
+        for (int i=1;i<=half();++i) {
+            const int j=pins.size()+1-i;
+            const auto left=pins[i-1].toUpper(), right=pins[j-1].toUpper();
+            const bool paired=component::isolatedPair(left,right);
+            const int cy=y(i);
+            for (int n:{i,j}) {
+                if (pins[n-1]=="NC") continue;
+                const int d=side(n);
+                const QColor ink=(n==selected || (paired && (i==selected || j==selected))) ? yellow : signal;
+                trace(n,d*66,cy,d*75,ink);
+                box(44*d,cy,46,24,pins[n-1],ink);
+                if (paired) {
+                    p.setPen(QPen(ink,1.5,Qt::DotLine));
+                    p.drawLine(d*20,cy,d*7,cy);
+                }
+            }
+        }
+    }
+    void currentSensor()
+    {
+        const int cy=half()*pitch/2;
+        int first=0,last=0;
+        for (int n=1;n<=pins.size();++n) {
+            const auto label=pins[n-1].toUpper();
+            if (label=="IP+" || label=="IP-") {
+                if (!first) first=y(n);
+                last=y(n);
+                trace(n,-52,y(n),-52,label=="IP+" ? orange : cyan);
+            } else if (label!="NC") {
+                const bool output=label=="VIOUT" || label=="VOUT";
+                trace(n,62*side(n),y(n),76*side(n),output ? green : signal);
+                box(44*side(n),y(n),44,23,label,output ? green : signal);
+            }
+        }
+        p.setPen(QPen(orange,4));
+        p.drawLine(-52,first,-52,last);
+        p.setPen(QPen(cyan,1.5,Qt::DashLine));
+        p.drawLine(-39,cy,-21,cy);
+        p.save();
+        p.translate(0,cy);
+        p.rotate(-90);
+        box(0,0,100,34,"I → V",green);
+        p.restore();
+    }
+    void serialMemory()
+    {
+        const int cy=pitch*2;
+        box(-30,cy,64,126,info.function.section(' ',-1),cyan);
+        box(44,cy+pitch,52,124,"I²C",green);
+        p.setPen(QPen(green,1.5));
+        p.drawLine(2,cy+30,18,cy+30);
+        for (int n:{1,2,3,7,6,5}) {
+            if (pins[n-1]=="NC") continue;
+            const bool bus=n==5 || n==6;
+            trace(n,bus ? 70 : n==7 ? 2 : -62,bus ? y(n) : n==7 ? cy-40 : cy+49*(n-2),
+                  side(n)*79,bus ? green : signal);
+        }
+    }
+    void regulator()
+    {
+        const int cy=pitch*half()/2;
+        box(0,cy,132,2*cy-14,"");
+        p.save();
+        p.translate(0,cy);
+        p.rotate(-90);
+        box(0,0,100,26,"IN → REG → OUT",green);
+        p.restore();
+        for (int n=1;n<=pins.size();++n) {
+            const auto role=component::terminalRole(pins[n-1],info.family);
+            if (role=="NC") continue;
+            const int d=side(n);
+            const QColor ink=role=="OUT" ? green : role=="IN" ? orange : role=="GND" ? cyan : signal;
+            trace(n,d*66,y(n),d*75,ink);
+            text(41*d,y(n),role.isEmpty() ? pins[n-1] : role,n==selected ? yellow : ink,10,46);
+        }
+    }
+    void shiftRegister()
+    {
+        const int cy=4*pitch;
+        box(-42,cy-pitch/2,64,7*pitch-12,"",green);
+        for (int n=1;n<=7;++n) {
+            trace(n,-74,y(n),-80,green);
+            text(-54,y(n),"Q"+QString::number(n),green);
+        }
+        p.save();
+        p.translate(-25,cy-pitch/2);
+        p.rotate(-90);
+        text(0,0,"8×  LATCH    ·    3-STATE",green,12,230);
+        p.restore();
+        // Pin 15 is the first parallel output. OE and RCLK control this stage.
+        for (int n:{15,13,12}) trace(n,-10,y(n),75,n==15 ? green : signal);
+        text(33,y(15)-13,"Q0",green);
+        // The shift stage takes serial data and drives the cascade output.
+        for (int n:{14,11,10,9}) trace(n,39,y(n),76,cyan);
+        box(39,y(14),56,34,"SER",cyan);
+        box(39,y(10),56,2*pitch+42,"SHIFT",cyan);
+        p.setPen(QPen(cyan,1.5));
+        p.drawLine(11,y(10),-10,y(10));
+        text(0,y(10)-12,"8",cyan);
+        p.setPen(QPen(cyan,1.5,Qt::DashLine));
+        p.drawLine(39,y(14)+17,39,y(11)-21);
+    }
+    void ports()
+    {
+        const auto kind=info.drawing;
+        const bool iso=info.family=="Isolator";
+        const bool flip=kind==Drawing::FlipFlop;
+        const int cy=pitch*half()/2;
+        if (iso) {
+            p.setPen(QPen(QColor("#a3bbce"),1.4,Qt::DashLine));
+            for (int x:{-3,3}) p.drawLine(x,11,x,cy*2-10);
+        } else if (flip) {
+            for (int d:{-1,1}) {
+                const int center=cy+d*pitch/2;
+                box(d*40,center,62,6*pitch-12,"");
+                text(d*40,center,d<0 ? "D FF 1" : "D FF 2",green);
+            }
+        } else {
+            p.setPen(QPen(QColor("#547284"),1));
+            p.setBrush(QColor("#102432"));
+            p.drawRoundedRect(QRectF(-73,5,146,2*cy-10),6,6);
+            p.save();
+            p.translate(0,cy);
+            p.rotate(-90);
+            text(0,0,info.function,Qt::white,13,2*cy-15);
+            p.restore();
+        }
+        for (int n=1;n<=pins.size();++n) {
+            const int d=side(n);
+            QString role=component::terminalRole(pins[n-1],info.family);
+            if (role=="NC") continue;
+            const bool focus=n==selected;
+            QColor color=focus ? yellow : signal;
+            if (flip && n!=7 && n!=14) {
+                const int unit=d<0 ? 1 : 2;
+                role=pins[n-1];
+                if (role.startsWith(QString::number(unit))) role.remove(0,1);
+                if (role=="CP" || role=="C") role="▷ CLK";
+                trace(n,d*71,y(n),d*80,color);
+                text(d*40,y(n),role,color,12,56);
+                continue;
+            }
+            if (role.isEmpty()) role=pins[n-1];
+            if (!focus) {
+                if (role.contains("GND") || role.startsWith("VSS") || role=="V-") color=cyan;
+                else if (role.startsWith("VCC") || role.startsWith("VDD") || role=="V+") color=orange;
+                else if (role.startsWith("OUT") || role.startsWith("Q")) color=green;
+            }
+            trace(n,d*70,y(n),d*80,color);
+            box(d*43,y(n),54,qMin(24,pitch-5),role,color);
+        }
+    }
+    void units()
+    {
+        const int count=info.units.size();
+        const int span=half()*pitch/count;
+        for (int i=0;i<count;++i) {
+            const auto &unit=info.units[i];
+            const bool focus=unit.contains(selected);
+            const auto ink=focus ? yellow : signal;
+            const int cy=span*i+span/2;
+            if (info.drawing==Drawing::Routing) {
+                box(0,cy,134,span-16,"",ink);
+                text(0,cy-16,info.stages[i],focus ? yellow : cyan,13,122);
+                QStringList numbers;
+                for (int pin:unit) numbers<<QString::number(pin);
+                const int split=unit.size()>5 ? (unit.size()+1)/2 : unit.size();
+                text(0,cy+6,numbers.mid(0,split).join("  ·  "),ink,12,120);
+                if (split<unit.size()) text(0,cy+25,numbers.mid(split).join("  ·  "),ink,12,120);
+                continue;
+            }
+            const int inputs=unit.size()-1;
+            const int step=inputs>4 ? 25 : 28;
+            const bool negative=info.function.startsWith("N");
+            box(0,cy,62,step*inputs+4,"",ink);
+            text(0,cy-10,info.function.contains("AND") ? "&" : "≥1",ink,18);
+            text(0,cy+12,info.function,ink,12);
+            for (int a=0;a<inputs;++a) {
+                const int pos=cy+(2*a-inputs+1)*step/2;
+                p.setPen(QPen(ink,1.6));
+                p.drawLine(-55,pos,-31,pos);
+                text(-68,pos,QString::number(unit[a]),unit[a]==selected ? yellow : cyan,13,24);
+            }
+            p.setPen(QPen(green,1.8));
+            if (negative) p.drawEllipse(QPointF(35,cy),4,4);
+            p.drawLine(negative ? 39 : 31,cy,55,cy);
+            text(68,cy,QString::number(unit.last()),green,13,24);
+        }
+    }
+    void render()
+    {
+        switch (info.drawing) {
+        case Drawing::MultiGate:
+        case Drawing::Routing: units(); break;
+        case Drawing::Register: shiftRegister(); break;
+        case Drawing::Current: currentSensor(); break;
+        case Drawing::Linear: regulator(); break;
+        case Drawing::SerialMemory: serialMemory(); break;
+        case Drawing::Isolation: isolation(); break;
+        case Drawing::Amplifiers: {
+            int index=0;
+            for (auto unit:info.amplifiers) amplifier(unit,++index);
+            break;
+        }
+        case Drawing::Optical:
+            if (pins.size()==6) optical(1,2,5,4);
+            else for (int i=0;i<4;i++) optical(1+2*i,2+2*i,16-2*i,15-2*i);
+            break;
+        case Drawing::Timer:
+            timer(-1);
+            if (pins.size()==14) timer(1);
+            break;
+        default: ports(); break;
+        }
+    }
+};
+}
+
+void draw(QPainter &p,const component::Profile &profile,const QStringList &pins,
+          const QRectF &body,int top,int pitch,int selected)
+{
+    p.save();
+    p.translate(body.center().x(),top);
+    Diagram{p,profile,pins,pitch,selected}.render();
+    p.restore();
+}
+} // namespace icdiagram

@@ -16,6 +16,7 @@
 
 #include <QApplication>
 #include <QComboBox>
+#include <QLineEdit>
 #include <QDial>
 #include <QCommandLineOption>
 #include <QCommandLineParser>
@@ -195,6 +196,7 @@ int main(int argc, char **argv)
     const QCommandLineOption labOption(QStringLiteral("monitors"));
     const QCommandLineOption splashOption(QStringLiteral("splash"));
     const QCommandLineOption logoOption(QStringLiteral("splash-logo"));
+    const QCommandLineOption chipOption("chip", "Select an IC for the diagram", "part");
     const QCommandLineOption gateOption(QStringLiteral("gates"));
     const QCommandLineOption databaseOption(QStringLiteral("database"));
     const QCommandLineOption analyzerOption(QStringLiteral("logic-analyzer"));
@@ -215,7 +217,7 @@ int main(int argc, char **argv)
     const QCommandLineOption rippleOption({QStringLiteral("ripple")},
         QStringLiteral("Show the ripple overlay: a 100 mV ripple on a 5 V rail with its Vpp badge."));
     parser.addOptions({out, off, themeOption, languageOption, widthOption, heightOption, virtualOption,
-                       logicOption, rippleOption, triggerOption, cardsOption, spectrumOption, videoOption, ntscOption, labOption, lineOption, toolsetOption, decoderOption, terminalOption, gateOption, databaseOption, analyzerOption, splashOption, logoOption, tilesOption});
+                       logicOption, rippleOption, triggerOption, cardsOption, spectrumOption, videoOption, ntscOption, labOption, lineOption, toolsetOption, decoderOption, terminalOption, chipOption, gateOption, databaseOption, analyzerOption, splashOption, logoOption, tilesOption});
     parser.process(app);
 
     language::EnglishTranslator english;
@@ -524,6 +526,12 @@ int main(int argc, char **argv)
         if (parser.isSet(gateOption)) {
             auto *view = dialog->findChild<QTabBar *>("icView");
             if (!view) return 4;
+            if (parser.isSet(chipOption)) {
+                auto *search = dialog->findChild<QLineEdit *>("icSearch");
+                if (!search) return 4;
+                search->setText(parser.value(chipOption));
+            }
+            if (!view->isTabEnabled(1)) return 4;
             view->setCurrentIndex(1);
             waitMs(100);
         }

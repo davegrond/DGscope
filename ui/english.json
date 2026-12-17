@@ -1,4 +1,11 @@
 {
+  "De nummers in het schema zijn pinnummers.": "Numbers in the diagram refer to the physical pins.",
+  "Referentiebereik voeding": "Reference supply range",
+  "Functieblok": "Function block",
+  "Functieblokken": "Function blocks",
+  "Met live test": "Live test available",
+  "Met intern schema": "Internal diagrams",
+  "Alle weergaven": "All views",
   "Poortvormen": "Gate shapes",
   "Aanbevolen voedingsbereik (TI)": "Recommended supply range (TI)",
   "Gemeten": "Measured",

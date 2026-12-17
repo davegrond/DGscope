@@ -2,6 +2,7 @@
 #include <QTabBar>
 #include "core/autobaud.h"
 #include "core/componentcheck.h"
+#include "core/icprofile.h"
 #include "core/logicstream.h"
 #include <QListWidget>
 #include "ui/pcdecoderpanel.h"
@@ -3806,32 +3807,52 @@ void checkLogicAnalyzer()
     QFile chips(":/displays/chips.json");
     require(chips.open(QIODevice::ReadOnly), "embedded gate profiles");
     int supported=0;
+    QMap<int,int> kinds;
     for (const auto &entry : QJsonDocument::fromJson(chips.readAll()).array()) {
         const auto part=entry.toArray();
         const auto name=part.at(0).toString();
         QStringList pins;
         for (auto v : part.at(4).toArray()) pins<<v.toString();
         const auto c=component::circuit(name,pins);
+        const auto profile=component::profile(part);
+        ++kinds[int(profile.drawing)];
+        for (const auto &unit:profile.units)
+            for (int n:unit)
+                require(n>0 && n<=pins.size() && pins[n-1]!="NC", "numbered section pin exists");
+        require(!profile.family.isEmpty() && !profile.function.isEmpty(), "every part has a functional family");
+        require((profile.drawing==component::Drawing::Gates)==!c.gates.isEmpty(), "live filter agrees with gate wiring");
+        if (name=="LM358" || name=="LM393") {
+            require(profile.amplifiers.size()==2 && profile.amplifiers[0].a==3 &&
+                    profile.amplifiers[1].y==7, "dual analogue pin mapping");
+        }
+        if (name=="LM324") require(profile.amplifiers.size()==4 && profile.amplifiers[3].a==12,
+                                   "quad op amp polarity");
+        if (name=="NE555P" || name=="NE556") require(profile.drawing==component::Drawing::Timer,"timer profile");
         if (component::gate(name)==component::Gate::None) {
             require(c.gates.isEmpty(), "no invented gate layout");
             continue;
         }
         ++supported;
-        const QString range=name.startsWith("74HCT") ? "4.5–5.5 V" :
-                            name.startsWith("74HC") ? "2–6 V" : "4.75–5.25 V";
-        require(c.supply==range, "logic supply by family");
-        const bool inv=c.type==component::Gate::Invert;
-        require(c.gates.size()==(inv?6:4) && c.schmitt==name.endsWith("14"), "complete package");
-        for (int n=1;n<=14;++n)
-            require((c.indexForPin(n)<0)==(n==7 || n==14), "all signal pins and no supply pins");
+        const bool inv=component::unary(c.type);
+        const int half=pins.size()/2;
+        require(c.gates.size()==(half==4 ? (inv?3:2) : (inv?6:4)), "complete package");
+        for (int n=1;n<=pins.size();++n)
+            require((c.indexForPin(n)<0)==(n==c.ground || n==c.power || pins[n-1]=="NC"), "signal and supply pins");
         const auto first=c.gates.first();
-        const bool nor=c.type==component::Gate::Nor;
-        require(first.a==(nor?2:1) && first.b==(inv?0:nor?3:2) && first.y==(inv?2:nor?1:3),
-                "physical pin roles match DIP orientation");
+        const bool nor=c.type==component::Gate::Nor && name!="4001";
+        if (half==8) require(first.a==3 && first.y==2 && c.power==1 && c.ground==8, "converter power and signal pins");
+        else require(first.a==(nor && half==7 ? 2:1) && first.b==(inv?0:nor && half==7 ? 3:2) &&
+                first.y==(half==4 ? 7:inv?2:nor?1:3), "physical pin roles match package orientation");
+        if (name=="4011") require(c.gates[1].y==4 && c.gates[2].y==10, "CMOS output order");
+        if (name=="74HC00") require(c.supply=="2–6 V", "HC operating range");
+        if (name=="74HCT00") require(c.supply=="4.5–5.5 V", "HCT operating range");
+        if (name=="74LS00") require(c.supply=="4.75–5.25 V", "LS operating range");
         pins[0]="NC";
         require(component::circuit(name,pins).gates.isEmpty(), "reject missing gate pins");
     }
-    require(supported==24, "verified gate catalogue");
+    require(supported==63 && kinds[int(component::Drawing::Ports)]==3272, "published diagram coverage");
+    require(component::expected(component::Gate::Xnor,1,1) && !component::expected(component::Gate::Xnor,1,0)
+        && component::expected(component::Gate::Buffer,1,0),"XNOR and buffer truth tables");
     auto *db = window.findChild<QPushButton *>("databaseButton");
     require(db, "database key");
     db->click();
@@ -3903,6 +3924,19 @@ void checkLogicAnalyzer()
     require(!pin->count(), "empty search clears pinout");
     search->setText("NE555");
     require(pin->count()==8 && pin->itemText(0).contains("GND"), "timer pinout");
+    view->setCurrentIndex(1);
+    auto *filter=browser->findChild<QComboBox *>("icCoverage");
+    require(filter && !view->isTabEnabled(2),"no live logic on analog parts");
+    for (QString code : {"LM358","LM324","NE555P","NE556","4011","74LVC2G00","74HC595","4N35M","Z80","74HC74","74LVC3G17","4077","PS2501","24LC256","Si8660BA-AS1","ACS706xLC-05C","HCPL-0630","L78L05_SO8","74LS10","74HC138","Z80","LM339","74LS133","4050","74HC7014","4093"}) {
+        search->setText(code);
+        QApplication::processEvents();
+        require(view->currentIndex()==1 && !package->grab().isNull(), "functional diagram render");
+    }
+    search->clear();
+    filter->setCurrentIndex(2);
+    require(list->count()==supported,"live test catalogue filter");
+    filter->setCurrentIndex(3);
+    require(list->count()==kinds[int(component::Drawing::Ports)],"functional block filter");
     icClose->click();
     require(!browser->isVisible() && !db->isChecked(), "database close resets shortcut");
     auto *source = dialog->findChild<QComboBox *>("logicChannel");

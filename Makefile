@@ -198,9 +198,13 @@ app-shot: $(APPSHOT_TARGET)
 	./$(APPSHOT_TARGET) --out docs/beta/logic-analyzer.png --lang en --theme night --logic-analyzer
 	./$(APPSHOT_TARGET) --out docs/beta/ic-database.png --lang en --theme night --database
 	./$(APPSHOT_TARGET) --out docs/beta/ic-gates.png --lang en --theme night --gates
+	./$(APPSHOT_TARGET) --out docs/beta/ic-opamp.png --lang en --theme night --gates --chip LM358
+	./$(APPSHOT_TARGET) --out docs/beta/ic-timer.png --lang en --theme night --gates --chip NE555P
 	./$(APPSHOT_TARGET) --out docs/beta/nl/logic-analyzer.png --lang nl --theme night --logic-analyzer
 	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-database.png --lang nl --theme night --database
 	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-gates.png --lang nl --theme night --gates
+	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-opamp.png --lang nl --theme night --gates --chip LM358
+	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-timer.png --lang nl --theme night --gates --chip NE555P
 	./$(APPSHOT_TARGET) --out docs/beta/terminal.png --lang en --theme night --decoder --terminal
 	./$(APPSHOT_TARGET) --out docs/beta/nl/terminal.png --lang nl --theme night --decoder --terminal
 

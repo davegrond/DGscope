@@ -222,13 +222,19 @@ Select **Database** below **Toolset**. Search 4,145 part numbers offline by name
 ![IC database with a 74HC00 and probe measurements](docs/beta/ic-database.png)
 
 - **Measure** shows the selected scope channel or the current multimeter reading. Move the probe yourself.
-- **Internal circuit** draws the gates inside the package for 24 variants of the 7400, 7402, 7404, 7408, 7414, 7432 and 7486. Click a gate or signal pin to highlight its connections. Yellow and blue mark inputs A and B. Green marks the expected output Y. Gate shapes carry upright logic marks on both sides of the chip. Switch to rectangular IEC symbols from the toolbar. Drag the window edges to scale the drawing, or double-click the title bar to maximize and restore it. Pin 7 is marked GND (0 V) and pin 14 shows the recommended supply range for the corresponding Texas Instruments commercial family. These are reference values, not voltage measurements. Verify the exact manufacturer's data before powering a part. The diagram shows logical connections, not the physical die layout.
+- Filter by component family or diagram type. All 4,145 entries have a pinout. **Internal circuit** covers 873 parts with specific logic, analogue or functional diagrams. The other 3,272 have a **Function block** view that groups labelled pins by role, including address, data and GPIO. It does not infer internal wiring.
+- **Internal circuit** includes 63 parts with live logic tests, 293 amplifier and comparator layouts, 29 timer layouts and 488 other diagrams. Examples include CMOS 4000 logic, small 74-series gates, multi-input gates, flip-flops, decoders, multiplexers, shift registers, optocouplers, isolators, current sensors, serial memory and linear regulators. Numbers beside multi-input symbols refer to physical pins. Select a signal pin to see the associated stage.
+- **Live test available** filters for supported buffers, inverters and two-input gates. Click a gate or signal pin to highlight its connections. Yellow and blue mark inputs A and B. Green marks the expected output Y. Switch between gate shapes and rectangular IEC symbols. Supply ranges are family references, never measurements. Check the exact manufacturer and suffix before applying power. Drag the window edges to scale the drawing or double-click the title bar to maximize and restore it.
 - **Live test** compares the latest rolling Ulegqin buffer with the selected truth table. Connect A, B (where present) and Y to distinct digital channels, then start **Continuous USB** in Ulegqin. The output stays grey until stable samples arrive. Red indicates a mismatch in the displayed buffer. Check wiring, input thresholds and settling time before suspecting a faulty chip. A dash means the combination has not been observed. A mixed result shows both levels.
 - **Check last capture** uses the last completed recording. The lookup and comparison assume that you connected the selected pins to the assigned channels.
 - **R / L / C** estimates an isolated component from the AC voltage ratio across a series reference resistor and the component. Use a single sine wave and a common ground. The estimate assumes an ideal component.
 - **Datasheet** opens the linked reference when available. **Mouser** searches by part number. External references may change. The embedded [KiCad and ChipDB data](data/ic/README.md) have [separate license terms](data/ic/LICENSE.txt).
 
 ![74HC00 internal circuit with the first NAND gate selected](docs/beta/ic-gates.png)
+
+| LM358 dual op amp | NE555 timer |
+| --- | --- |
+| [![LM358 signal paths](docs/beta/ic-opamp.png)](docs/beta/ic-opamp.png) | [![NE555 functional stages](docs/beta/ic-timer.png)](docs/beta/ic-timer.png) |
 
 ## Toolset
 
