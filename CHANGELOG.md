@@ -1,5 +1,15 @@
 # Changelog
 
+## DGscope 2.40 – 2026-12-17
+
+The IC database now shows clearer Darlington circuits for 21 seven- and eight-channel driver parts.
+
+- Follow each angled emitter arrow through a vertical lead to the next connection. The drawing includes the base-emitter resistors and flyback diodes.
+- Trace the separate E and COM rails to their physical pins. Select a rail to identify its function.
+- See the series Zener on ULN2002 and ULN2802 variants and the direct base input on the ULN2801A.
+
+The diagrams are simplified functional schematics. Software checks cover channel pairing, input variants and rail selection. Physical hardware was unavailable.
+
 ## DGscope 2.39 – 2026-12-17
 
 DGscope now includes 4,217 IC entries and 2,116 specific circuit or functional views. The new Retro computers filter brings together processors, interface chips, video and sound chips, and memory.
