@@ -27,6 +27,7 @@
 #include <QSignalBlocker>
 #include <QTableWidget>
 #include <QTextBrowser>
+#include <QTextLayout>
 #include <QTimer>
 #include <QUrlQuery>
 #include <QVBoxLayout>
@@ -550,7 +551,7 @@ IcBrowser::IcBrowser(QWidget *parent)
     auto *title=note();
     title->setStyleSheet("font-size:20px;font-weight:bold");
     auto *desc=note();
-    desc->setMaximumHeight(74);
+    desc->setAlignment(Qt::AlignLeft | Qt::AlignTop);
     right->addWidget(title);
     right->addWidget(desc);
     auto *tabs=new QTabWidget;
@@ -805,10 +806,24 @@ IcBrowser::IcBrowser(QWidget *parent)
         QString text=tr("Controleer de functie in de datasheet.");
         if(u.contains("GND")) text=tr("Referentiepin. Controleer eerst de massaverbinding.");
         else if(u=="VCC" || u=="VDD" || u=="V+") text=tr("Meet de voedingsspanning en rimpel ten opzichte van de juiste referentie.");
-        else if(u=="NC") text=tr("Niet aansluiten.");
+        else if(u=="NC" || u=="DNC") text=tr("Niet aansluiten.");
         else if(s.endsWith("OUT") || s.endsWith("Y")) text=tr("Uitgang. Controleer amplitude, frequentie en pulsbreedte.");
         else if(s.contains("CLK") || s=="TRIG") text=tr("Controleer flanken, frequentie en dutycycle.");
         else if(s.startsWith("/")) text=tr("Actief laag. Controleer het lage niveau en de pulsduur.");
+        const auto drawing=canvas->profile.drawing;
+        if (drawing==component::Drawing::Bus485) {
+            if (index==0) text=tr("Ontvangstuitgang. Vergelijk met A en B terwijl /RE laag is.");
+            if (index==1) text=tr("Ontvanger actief bij laag niveau.");
+            if (index==2) text=tr("Zender actief bij hoog niveau.");
+            if (index==3) text=tr("Zendingang. Vergelijk met A en B terwijl DE hoog is.");
+            if (index==5 || index==6) text=tr("Differentieel paar A en B. Controleer het verschil A − B.");
+        } else if (drawing==component::Drawing::PicGpio && u.startsWith("GP")) {
+            text=index==3 ? tr("GP3 is in GPIO-modus alleen een ingang.") :
+                            tr("Controleer de ingestelde pinfunctie en de I/O-richting.");
+        } else if (drawing==component::Drawing::VoltageReference) {
+            if (index==1) text=tr("Meet de voedingsspanning ten opzichte van pin 4.");
+            if (index==5) text=tr("Meet de referentiespanning tussen pin 6 en pin 4.");
+        }
         if (!canvas->circuit.supply.isEmpty() && index==canvas->circuit.power-1)
             text=tr("Referentiebereik voeding")+"  "+canvas->circuit.supply+"  ·  "+canvas->pins[canvas->circuit.ground-1]+" "+QString::number(canvas->circuit.ground);
         const int amp=canvas->unitForPin(index+1);
@@ -850,8 +865,21 @@ IcBrowser::IcBrowser(QWidget *parent)
         reading->clear();
         side->setEnabled(!row.isEmpty());
         title->setText(canvas->id+"   "+canvas->package);
-        desc->setText(row.at(2).toString());
-        desc->setToolTip(desc->text());
+        const auto description=row.at(2).toString();
+        desc->setToolTip(description);
+        QTextLayout layout(description,desc->font());
+        layout.beginLayout();
+        QString summary=description;
+        for (int i=0;i<3;++i) {
+            auto line=layout.createLine();
+            if (!line.isValid()) break;
+            line.setLineWidth(310);
+            if (i==2 && line.textStart()+line.textLength()<description.size())
+                summary=description.left(line.textStart())+desc->fontMetrics().elidedText(
+                    description.mid(line.textStart()),Qt::ElideRight,310);
+        }
+        layout.endLayout();
+        desc->setText(summary);
         const QSignalBlocker block(group);
         group->clear();
         selector->clear();

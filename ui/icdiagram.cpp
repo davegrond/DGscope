@@ -232,6 +232,86 @@ public:
                   side(n)*79,bus ? green : signal);
         }
     }
+    void bus485()
+    {
+        const int cy=2*pitch;
+        const int rx=cy-pitch, tx=cy+pitch;
+        // The two junction dots mark the shared half-duplex bus.
+        trace(7,60,y(7),80,cyan);
+        trace(6,36,y(6),80,green);
+        for (int n : {6,7}) {
+            const int x=n==6 ? 36 : 60;
+            const int dy=n==6 ? -17 : 17;
+            const QColor ink=n==selected ? yellow : n==6 ? green : cyan;
+            p.setPen(QPen(ink,1.8));
+            const QPolygonF line{{10.,double(rx+dy)},{double(x),double(rx+dy)},
+                                     {double(x),double(tx+dy)},{-19.,double(tx+dy)}};
+            p.drawPolyline(line);
+            QPainterPath bus;
+            bus.addPolygon(line);
+            QPainterPathStroker pen;
+            pen.setWidth(9);
+            hits.append({pen.createStroke(bus),n});
+            p.setBrush(ink);
+            p.drawEllipse(QPointF(x,y(n)),3,3);
+        }
+        for (int n : {1,4}) {
+            const bool receive=n==1;
+            const int c=receive ? rx : tx;
+            const int enable=receive ? 2 : 3;
+            const QColor ink=selected==n || selected==enable ? yellow : signal;
+            trace(n,-54,c,-76,ink);
+            if (receive) trace(enable,-26,c+25,-64,ink);
+            else trace(enable,-26,c-21,-26,ink);
+            p.setPen(QPen(ink,1.8));
+            p.setBrush(QColor("#142d3b"));
+            const QPolygonF shape=receive ?
+                QPolygonF{{-54.,double(c)},{10.,c-38.},{10.,c+38.}} :
+                QPolygonF{{-54.,c-38.},{10.,double(c)},{-54.,c+38.}};
+            p.drawPolygon(shape);
+            QPainterPath body;
+            body.addPolygon(shape);
+            hits.append({body,n});
+            if (receive) p.drawEllipse(QPointF(-26,c+21),4,4);
+            target(enable,QRectF(-36,c+(receive ? 16 : -31),20,17));
+            text(receive ? -13 : -34,c,receive ? "RX" : "TX",ink,13);
+            text(21,c-29,"A",green,11);
+            text(21,c+29,"B",cyan,11);
+        }
+        text(-20,cy,"RS-485",Qt::white,13,85);
+    }
+    void picGpio()
+    {
+        box(0,2*pitch,56,3*pitch+10,"GPIO",green);
+        text(0,pitch,"PIC12",Qt::white,12);
+        for (int n=2;n<=7;++n) {
+            const int d=side(n), h=y(n);
+            const auto ink=n==selected ? yellow : n==4 ? orange : cyan;
+            trace(n,d*28,h,d*77,ink);
+            text(d*59,h-14,pins[n-1],ink,12);
+            target(n,QRectF(d*59-20,h-24,40,33));
+            p.setPen(QPen(ink,1.7));
+            for (int arm : {-5,5}) {
+                p.drawLine(37*d,h,44*d,h+arm);
+                // GP3 is input only in GPIO mode.
+                if (n!=4) p.drawLine(81*d,h,74*d,h+arm);
+            }
+        }
+    }
+    void reference()
+    {
+        box(0,2*pitch,102,2*pitch+22,"VREF",green);
+        for (int n=1;n<=8;++n) {
+            const auto label=pins[n-1].toUpper();
+            if (label=="NC" || label=="DNC" || label=="TP" || label=="IC") continue;
+            const int d=side(n);
+            const QColor ink=n==selected ? yellow : n==2 ? orange : n==6 ? green : cyan;
+            const int h=qBound(pitch,y(n),3*pitch);
+            trace(n,d*51,h,d*72,ink);
+            text(d*26,h,label,ink,11,48);
+            target(n,QRectF(d*26-23,h-10,46,20));
+        }
+    }
     void regulator()
     {
         const int cy=pitch*half()/2;
@@ -372,6 +452,9 @@ public:
         switch (info.drawing) {
         case Drawing::MultiGate:
         case Drawing::Routing: units(); break;
+        case Drawing::Bus485: bus485(); break;
+        case Drawing::PicGpio: picGpio(); break;
+        case Drawing::VoltageReference: reference(); break;
         case Drawing::Register: shiftRegister(); break;
         case Drawing::Current: currentSensor(); break;
         case Drawing::Linear: regulator(); break;

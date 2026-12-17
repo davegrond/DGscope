@@ -1,4 +1,13 @@
 {
+  "Ontvangstuitgang. Vergelijk met A en B terwijl /RE laag is.": "Receiver output. Compare with A and B while /RE is low.",
+  "Ontvanger actief bij laag niveau.": "Receiver enabled when low.",
+  "Zender actief bij hoog niveau.": "Driver enabled when high.",
+  "Zendingang. Vergelijk met A en B terwijl DE hoog is.": "Driver input. Compare with A and B while DE is high.",
+  "Differentieel paar A en B. Controleer het verschil A − B.": "Differential pair A and B. Check the difference A − B.",
+  "GP3 is in GPIO-modus alleen een ingang.": "GP3 is input-only in GPIO mode.",
+  "Controleer de ingestelde pinfunctie en de I/O-richting.": "Check the configured pin function and I/O direction.",
+  "Meet de voedingsspanning ten opzichte van pin 4.": "Measure the supply voltage relative to pin 4.",
+  "Meet de referentiespanning tussen pin 6 en pin 4.": "Measure the reference voltage between pins 6 and 4.",
   "NAND met %1 ingangen. Alle ingangen 1 → 0. Anders → 1. Voor live meten zijn %2 kanalen nodig.": "%1-input NAND. All inputs 1 → 0. Otherwise → 1. Live testing requires %2 channels.",
   "De nummers in het schema zijn pinnummers.": "Numbers in the diagram refer to the physical pins.",
   "Referentiebereik voeding": "Reference supply range",

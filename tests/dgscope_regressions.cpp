@@ -3832,6 +3832,20 @@ void checkLogicAnalyzer()
         const auto c=component::circuit(name,pins);
         const auto profile=component::profile(part);
         ++kinds[int(profile.drawing)];
+        if (name=="MAX3485" || name=="SN75176AP")
+            require(profile.drawing==component::Drawing::Bus485,"half duplex transceiver");
+        if (name=="PIC12F675-xP")
+            require(profile.drawing==component::Drawing::PicGpio,"PIC GPIO map");
+        if (name=="REF5025AD")
+            require(profile.drawing==component::Drawing::VoltageReference,"voltage reference");
+        if (name=="MAX3485") {
+            auto shuffled=part;
+            auto terminals=part.at(4).toArray();
+            terminals[5]="B";
+            terminals[6]="A";
+            shuffled[4]=terminals;
+            require(component::profile(shuffled).drawing==component::Drawing::Ports,"reject reversed bus layout");
+        }
         for (const auto &unit:profile.units)
             for (int n:unit)
                 require(n>0 && n<=pins.size() && pins[n-1]!="NC", "numbered section pin exists");
@@ -3866,7 +3880,10 @@ void checkLogicAnalyzer()
         pins[0]="NC";
         require(component::circuit(name,pins).gates.isEmpty(), "reject missing gate pins");
     }
-    require(supported==63 && kinds[int(component::Drawing::Ports)]==3253, "published diagram coverage");
+    require(kinds[int(component::Drawing::Bus485)]==47 &&
+            kinds[int(component::Drawing::PicGpio)]==68 &&
+            kinds[int(component::Drawing::VoltageReference)]==94,"eight-pin diagram coverage");
+    require(supported==63 && kinds[int(component::Drawing::Ports)]==3044, "published diagram coverage");
     require(component::expected(component::Gate::Xnor,1,1) && !component::expected(component::Gate::Xnor,1,0)
         && component::expected(component::Gate::Buffer,1,0),"XNOR and buffer truth tables");
     auto *db = window.findChild<QPushButton *>("databaseButton");
@@ -3966,7 +3983,7 @@ void checkLogicAnalyzer()
     view->setCurrentIndex(1);
     auto *filter=browser->findChild<QComboBox *>("icCoverage");
     require(filter && !view->isTabEnabled(2),"no live logic on analog parts");
-    for (QString code : {"LM358","LM324","NE555P","NE556","4011","74LVC2G00","74HC595","4N35M","Z80","74HC74","74LVC3G17","4077","PS2501","24LC256","Si8660BA-AS1","ACS706xLC-05C","HCPL-0630","L78L05_SO8","74LS10","74HC138","Z80","LM339","74LS133","4050","74HC7014","4093"}) {
+    for (QString code : {"MAX3485","PIC12F675-xP","REF5025AD","LM358","LM324","NE555P","NE556","4011","74LVC2G00","74HC595","4N35M","Z80","74HC74","74LVC3G17","4077","PS2501","24LC256","Si8660BA-AS1","ACS706xLC-05C","HCPL-0630","L78L05_SO8","74LS10","74HC138","Z80","LM339","74LS133","4050","74HC7014","4093"}) {
         search->setText(code);
         QApplication::processEvents();
         require(view->currentIndex()==1 && !package->grab().isNull(), "functional diagram render");
