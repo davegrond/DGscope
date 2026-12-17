@@ -1,5 +1,16 @@
 # Changelog
 
+## DGscope 2.38 – 2026-12-17
+
+The IC database now includes 1,101 specific diagrams across 4,145 entries.
+
+- Trace the transmit and receive paths on 47 RS-485 transceivers.
+- View GPIO directions on 68 PIC12 microcontrollers and identify measurement points on 94 voltage references.
+- Select a pin for measurement guidance. Hover over a shortened part description to read the full text.
+- Follow 24 repaired datasheet links.
+
+The new diagrams passed software regression tests. Physical measurements are pending. Check the exact part and package against the manufacturer's datasheet before connecting hardware.
+
 ## DGscope 2.37 – 2026-12-17
 
 DGscope now shows 892 specific IC diagrams and supports live Ulegqin checks for 78 parts.
