@@ -1,5 +1,13 @@
 # Changelog
 
+## DGscope 2.28 – 2026-12-17
+
+DGscope now clears the waveform and capture buffer on disconnect so simulated readings cannot appear as real measurements. Averaging starts fresh after STOP/RUN and changes to channel settings.
+
+- Full-buffer export asks for confirmation if the running overview and the displayed capture have different sequence numbers.
+- Scope CSV exports replace an existing file only after a successful write. CSV and PDF exports preserve the source of the capture selected before the save dialog opens.
+- Phosphor rendering reuses intermediate results and drawing buffers. Run `make benchmark` on Windows to compare redraw times with one or two channels and glow on or off.
+
 ## DGscope 2.27 – 2026-12-16
 
 The desktop oscilloscope now draws a fine signal core with a softer phosphor glow. The core stays bright on dark screens and darkens on light screens for contrast. The toolbar still lets you switch the glow off independently of persistence.
