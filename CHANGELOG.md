@@ -1,5 +1,13 @@
 # Changelog
 
+## DGscope 2.29 – 2026-12-17
+
+PC protocol decoding and threshold scans now run in the background. Stop a decode at any time. Changing the capture or settings discards outdated results.
+
+- Ulegqin sample CSV export shows progress and supports cancellation. An existing file is replaced only after the entire export succeeds.
+- The front panel receives each frame in one transfer while audio, measurements and analysis still receive every frame.
+- The oscilloscope allocates a separate trace history buffer only while persistence is enabled.
+
 ## DGscope 2.28 – 2026-12-17
 
 DGscope now clears the waveform and capture buffer on disconnect so simulated readings cannot appear as real measurements. Averaging starts fresh after STOP/RUN and changes to channel settings.
