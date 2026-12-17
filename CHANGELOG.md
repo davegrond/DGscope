@@ -1,5 +1,13 @@
 # Changelog
 
+## DGscope 2.32 – 2026-12-17
+
+DGscope now builds the Toolset, its 108 calculators and the instrument theme editor on demand. Opened calculators retain your inputs when you switch tools or close and reopen the menu.
+
+- Scope drawing reads shared sample buffers directly. A stationary plot no longer repaints four times a second just to keep the display current. Temporary adjustment labels still disappear automatically.
+- Connection checks ignore replies from earlier attempts and keep the original disconnect error when a timeout arrives late.
+- Calculator formulas, measurement input actions and trace drawing now live in separate source files. Run `make startup` in UCRT64 for five isolated measurements from main window construction through the first rendered image.
+
 ## DGscope 2.31 – 2026-12-17
 
 DGscope keeps the existing front panel and separates the DIGITAL and ripple overlays from the main window. Regression tests now cover clearing stale labels when samples disappear and restoring ripple markers after toggling the display.
