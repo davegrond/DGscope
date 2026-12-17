@@ -27,4 +27,5 @@ struct ToolUnit {
 
 class QWidget;
 
-QWidget *makeToolset(QWidget *parent, std::function<void()> closePage);
+QWidget *makeToolset(QWidget *parent, std::function<void()> closePage,
+                     std::function<void(QWidget *)> preparePage);

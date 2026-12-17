@@ -524,6 +524,24 @@ void checkLinkDiagnostics()
     Session reused(QStringLiteral("COM7"), true);
     require(reused.start(true, true) == Session::Start::Queries,
             "an online session reuses the link");
+    QVector<Session::Query> retry;
+    while (auto query = reused.nextQuery())
+        retry.append(*query);
+    require(retry.size() == queries.size(), "retry sends a complete query set");
+    for (const auto &old : queries)
+        reused.onResponse(old.cookie, old.command, "old");
+    require(!reused.done() && !reused.waitingForFrames(), "old replies cannot finish a retry");
+    for (const auto &current : retry)
+        reused.onResponse(current.cookie, current.command, "SCOP");
+    require(reused.waitingForFrames(), "current replies start the frame wait");
+    reused.onLinkLost("USB disconnected");
+    reused.onFrameSeen();
+    reused.onFrameTimeout();
+    reused.onLinkLost("late timeout");
+    require(reused.done() && !reused.waitingForFrames() && !reused.snapshot().frameSeen
+            && reused.snapshot().linkError == "USB disconnected" && !reused.nextQuery(),
+            "a disconnect ends diagnosis even with late frames or timeouts");
+
     Session noPort(QString(), true);
     require(noPort.start(false, false) == Session::Start::Done,
             "an empty port stops the session");
@@ -634,6 +652,11 @@ void checkConnectionCheckOnline()
 
     auto *button = window.findChild<QPushButton *>(QStringLiteral("checkConnectionButton"));
     require(button, "the system page has a check button");
+    QVector<qint64> sent;
+    QObject::connect(&window, &MainWindow::wantQuery, &window, [&](const QString &, qint64 cookie) {
+        if (linkdiagnostics::ownsCookie(cookie))
+            sent.append(cookie);
+    });
     button->click();
     QApplication::processEvents();
     auto *opened = dynamic_cast<ConnectionCheckDialog *>(
@@ -652,10 +675,11 @@ void checkConnectionCheckOnline()
         {"SYST:PERF?", "1,200000000,1,0,0,0,0"},
         {"SYST:CLOC:MODE?", "200"},
     };
+    require(sent.size() == int(std::size(answers)), "all diagnostic queries were issued");
     for (int i = 0; i < int(std::size(answers)); ++i) {
         require(QMetaObject::invokeMethod(
                     &window, "onResponse",
-                    Q_ARG(qint64, linkdiagnostics::kCookieBase + i),
+                    Q_ARG(qint64, sent.at(i)),
                     Q_ARG(QString, QString::fromLatin1(answers[i].command)),
                     Q_ARG(QString, QString::fromLatin1(answers[i].text))),
                 "answer a diagnostic query");
@@ -726,6 +750,39 @@ WaveFrame sineCapture(bool running, int sequence)
     for (int i = 0; i < channel.count; ++i)
         channel.v.append(float(0.125 * std::sin(i * 0.0314)));
     return frame;
+}
+
+void checkIdleScope()
+{
+    class CountedScope : public WaveView {
+    public:
+        int paints = 0;
+        void paintEvent(QPaintEvent *event) override
+        {
+            ++paints;
+            WaveView::paintEvent(event);
+        }
+    } scope;
+    scope.resize(800, 420);
+    scope.setAttribute(Qt::WA_DontShowOnScreen);
+    scope.setAfterglow(0);
+    scope.setRecord(sineCapture(false, 7));
+    scope.show();
+    const auto wait = [](int ms) {
+        QEventLoop loop;
+        QTimer::singleShot(ms, &loop, &QEventLoop::quit);
+        loop.exec();
+    };
+    wait(150);
+    const auto plain = scope.grab().toImage();
+    scope.paints = 0;
+    wait(650);
+    require(scope.paints <= 1, "stationary scope avoids repeated keepalive paints");
+    scope.showAdjustment("CH1 100 mV/div");
+    require(scope.grab().toImage() != plain, "temporary adjustment visible on a stopped scope");
+    wait(1700);
+    require(scope.grab().toImage() == plain, "temporary adjustment cleared without a new frame");
+    std::puts("PASS: stopped scope sleeps between overlay changes");
 }
 
 // Time the same held record on each run. Report timing rather than imposing
@@ -1670,9 +1727,12 @@ void checkToolset()
 {
     MainWindow window(QString(), false, nullptr, false);
     auto *key = window.findChild<QPushButton *>("toolsetButton");
-    auto *tools = window.findChild<QStackedWidget *>("toolPages");
-    require(key && key->isEnabled() && tools, "toolset available offline");
+    require(key && key->isEnabled() && !window.findChild<QWidget *>("toolsetPage"),
+            "toolset available offline without building the menu at startup");
     key->click();
+    auto *tools = window.findChild<QStackedWidget *>("toolPages");
+    require(tools && tools->findChildren<QWidget *>("toolDiagram").isEmpty(),
+            "opening the menu does not build the calculators");
     require(key->isChecked() && tools->count() == 108, "108 built-in calculators");
     require(window.findChild<QPushButton *>("toolKey107") != nullptr, "the last tool is available");
     auto *menu = window.findChild<QWidget *>("toolMenu");
@@ -1711,6 +1771,8 @@ void checkToolset()
     require(menuTitle->text() == "Wet van Ohm", "the tool title follows the selected key");
     back->click();
     require(!menu->isHidden() && toolView->isHidden(), "the back key returns to the menu");
+    require(tools->findChildren<QWidget *>("toolDiagram").size() == 1, "only the requested tool is built");
+    window.findChild<QPushButton *>("toolKey0")->click();
     auto *r = tools->findChild<QLabel *>("resistorValue");
     require(r && r->text().startsWith("4.7 kΩ"), "four-band default");
     tools->findChild<QComboBox *>("bandCount")->setCurrentIndex(1);
@@ -2009,6 +2071,11 @@ void checkToolset()
 
     window.findChild<QPushButton *>("toolsetScreenClose")->click();
     require(!key->isChecked(), "close toolset");
+    key->click();
+    window.findChild<QPushButton *>("toolKey0")->click();
+    require(tools->currentWidget()->findChild<QLabel *>("resistorValue") == r
+            && r->text().startsWith("4.7 Ω"), "reopening the tool preserves the edited resistor");
+    key->click();
     std::puts("PASS: toolset has 108 tools, four blocks and closing schematics");
 }
 
@@ -4820,11 +4887,25 @@ int main(int argc, char **argv)
         soakSimulator(seconds);
         return 0;
     }
+    if (app.arguments().contains(QStringLiteral("--startup"))) {
+        // Isolated settings, no physical instrument and no visible test window.
+        QElapsedTimer clock;
+        clock.start();
+        MainWindow window(QStringLiteral("DGscope-absent-test-port"), false, nullptr, true);
+        window.setAttribute(Qt::WA_DontShowOnScreen);
+        window.show();
+        QApplication::processEvents();
+        require(!window.grab().isNull(), "first window render");
+        std::printf("STARTUP: %lld ms, %lld widgets\n", static_cast<long long>(clock.elapsed()),
+                    static_cast<long long>(window.findChildren<QWidget *>().size()));
+        return 0;
+    }
     if (app.arguments().contains(QStringLiteral("--benchmark"))) {
         benchmarkScopeRendering(100);
         return 0;
     }
     checkPortRecovery();
+    checkIdleScope();
     benchmarkScopeRendering(5);
     checkPanelDetails();
     checkStartupSplash();

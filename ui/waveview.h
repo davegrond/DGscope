@@ -336,7 +336,6 @@ private:
     QTimer m_render;          // ~60 Hz render tick
     QElapsedTimer m_decayClock; // wall time since the last phosphor decay
     QElapsedTimer m_lastFresh;  // since a new frame was drawn (ghosts still fading)
-    QElapsedTimer m_lastUpdate; // since the tick last asked for a repaint
     bool m_newFrame = false;
     // Smooth roll: the trace is drawn m_rollD ms late and slid left by
     // the PC time since its WAV:SNAP on every tick. m_rollShift (s) is

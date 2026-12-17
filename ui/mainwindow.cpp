@@ -1312,12 +1312,14 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     auto *themeLayout = instrumentScreen(tr("Meterthema"), QStringLiteral("meterTheme"),
                                           m_meterThemeScreen, closeMeterTheme, false);
     auto *themeCard = settingsCard(m_meterThemeScreen);
-    themeCard->layout()->addWidget(new MeterThemeEditor(themeCard));
     themeLayout->addWidget(themeCard, 1);
-    const auto setMeterThemeOpen = [this](bool on) {
+    const auto setMeterThemeOpen = [this, themeCard](bool on) {
         m_meterThemeOpen = on && m_modeWant.isEmpty();
-        if (m_meterThemeOpen)
+        if (m_meterThemeOpen) {
+            if (!themeCard->layout()->count())
+                themeCard->layout()->addWidget(new MeterThemeEditor(themeCard));
             m_meterSettingsOpen = false;
+        }
         showInstrumentPanel();
         updateLowerPanels();
     };
@@ -1409,72 +1411,16 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         {{5,8},{6,8}}, {{10,8},{11,8}}, {{5,12},{6,12}}, {{10,12},{11,12}}}));
     panelKey(toolKey, QStringLiteral("Toolset"));
     InstrumentLed::onButton(toolKey);
-    m_toolset = makeToolset(m_scopeStack, [toolKey] { toolKey->click(); });
-    // The full-height calculator must not constrain the scope/analysis splitter.
-    const auto measureIcon = scopeIcon({{{1,8},{4,8},{6,2},{9,14},{11,8},{15,8}}});
-    for (auto *edit : m_toolset->findChildren<QLineEdit *>()) {
-        if (ToolUnit::fromField(edit->accessibleName()).base.isEmpty())
-            continue;
-        auto *action = edit->addAction(measureIcon, QLineEdit::TrailingPosition);
-        action->setObjectName("toolMeasure");
-        action->setText(tr("Meetwaarde overnemen"));
-        action->setToolTip(tr("Meetwaarde overnemen van de fysieke multimeter of oscilloscoop"));
-        connect(action, &QAction::triggered, this, [this, edit] {
-            const auto unit = ToolUnit::fromField(edit->accessibleName());
-            auto *menu = new QMenu(edit);
-            menu->setAttribute(Qt::WA_DeleteOnClose);
-            menu->addSection(tr("Meting voor %1").arg(edit->accessibleName()));
-            int choices = 0;
-            auto offer = [&](const QString &source, double value) {
-                if (!std::isfinite(value / unit.factor))
-                    return;
-                const auto number = QString::number(value / unit.factor, 'g', 9);
-                const auto description = source + "   " + number + " " + unit.text;
-                auto *choice = menu->addAction(description);
-                connect(choice, &QAction::triggered, edit, [edit, number, description] {
-                    edit->setText(number);
-                    edit->setToolTip(description);
-                });
-                ++choices;
-            };
-            const bool physical = m_online && !m_virtual && !m_virtualPending && m_modeWant.isEmpty();
-            if (physical && m_meterMode == "DMM") {
-                QString base, label;
-                double value = 0;
-                if (m_dmm->toolReading(base, value, label) && base == unit.base)
-                    offer(tr("Multimeter · %1").arg(label), value);
-            }
-            if (physical && m_meterMode == "SCOP") {
-                for (int c = 0; c < 2; ++c) {
-                    const auto res = m_meas->toolReading(c);
-                    if (res.clipHigh || res.clipLow)
-                        continue;
-                    for (auto k : {meas::Mean, meas::Vpp, meas::Rms, meas::AcRms,
-                                   meas::Min, meas::Max, meas::Freq, meas::Duty}) {
-                        if (!res.has(k))
-                            continue;
-                        const bool fits = unit.base == QString::fromLatin1(meas::unit(k))
-                            || (unit.base == "Vpp" && k == meas::Vpp)
-                            || (unit.base == "Vrms" && k == meas::Rms);
-                        if (fits)
-                            offer(tr("Scope CH%1 · %2").arg(c+1).arg(QString::fromLatin1(meas::tag(k))),
-                                  res.v[k]);
-                    }
-                }
-            }
-            if (!choices)
-                menu->addAction(!physical ? tr("Sluit een fysieke meter aan.")
-                    : tr("Kies eerst een passende meting op de multimeter of scope en open de tool opnieuw."))
-                    ->setEnabled(false);
-            menu->popup(edit->mapToGlobal(edit->rect().bottomLeft()));
-        });
-        connect(edit, &QLineEdit::textEdited, edit, [edit] { edit->setToolTip({}); });
-    }
-    m_toolset->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
-    m_scopeStack->addWidget(m_toolset);
-    connect(toolKey, &QPushButton::clicked, this, [this](bool open) {
-        if (open)
+    connect(toolKey, &QPushButton::clicked, this, [this, toolKey](bool open) {
+        if (open) {
             m_beforeToolset = m_scopeStack->currentWidget();
+            if (!m_toolset) {
+                m_toolset = makeToolset(m_scopeStack, [toolKey] { toolKey->click(); },
+                                        [this](QWidget *page) { prepareToolPage(page); });
+                m_toolset->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+                m_scopeStack->addWidget(m_toolset);
+            }
+        }
         m_scopeStack->setCurrentWidget(open ? m_toolset : m_beforeToolset);
     });
     connect(m_scopeStack, &QStackedWidget::currentChanged, toolKey, [this, toolKey] {

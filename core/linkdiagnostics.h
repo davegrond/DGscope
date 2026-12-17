@@ -44,14 +44,12 @@ QVector<Result> evaluate(const Snapshot &snapshot, bool english);
 constexpr qint64 kCookieBase = qint64(0x4C4E4B44) << 32; // "LNKD"
 constexpr int kQueryCount = 5;
 
-inline qint64 queryCookie(int index)
-{
-    return kCookieBase + index;
-}
-
+// The high word identifies diagnostics. The low word contains a session
+// number and an 8-bit query index so delayed replies cannot satisfy a retry.
 inline bool ownsCookie(qint64 cookie)
 {
-    return cookie >= kCookieBase && cookie < kCookieBase + kQueryCount;
+    return (quint64(cookie) >> 32) == (quint64(kCookieBase) >> 32)
+        && (cookie & 0xff) < kQueryCount;
 }
 
 class Session {
@@ -83,6 +81,7 @@ public:
 private:
     void finishQueries();
 
+    qint64 m_cookieBase;
     Snapshot m_snapshot;
     bool m_checkFrames = false;
     bool m_done = false;

@@ -236,6 +236,7 @@ private:
     QWidget *m_lowerPane = nullptr;
     VideoPanel *m_video = nullptr;
     QStackedWidget *m_scopeStack = nullptr;
+    void prepareToolPage(QWidget *page);
     QWidget *m_toolset = nullptr;
     QWidget *m_beforeToolset = nullptr;
     QWidget *m_generatorScreen = nullptr;

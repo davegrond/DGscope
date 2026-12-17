@@ -5,6 +5,7 @@
 #include <QStringList>
 #include <QVersionNumber>
 
+#include <atomic>
 #include <cmath>
 #include <iterator>
 
@@ -272,6 +273,9 @@ QVector<Result> evaluate(const Snapshot &snapshot, bool english)
 Session::Session(QString port, bool checkFrames)
     : m_checkFrames(checkFrames)
 {
+    static std::atomic<quint32> nextSession{0};
+    const quint32 generation = nextSession.fetch_add(1, std::memory_order_relaxed);
+    m_cookieBase = kCookieBase | (qint64(generation & 0xffffff) << 8);
     m_snapshot.port = port;
     m_snapshot.checkFrames = checkFrames;
 }
@@ -296,7 +300,7 @@ std::optional<Session::Query> Session::nextQuery()
     if (!m_snapshot.opened || m_done || m_nextQuery >= kQueryCount)
         return std::nullopt;
     const int index = m_nextQuery++;
-    return Query{queryCookie(index), QString::fromLatin1(kCommands[index])};
+    return Query{m_cookieBase + index, QString::fromLatin1(kCommands[index])};
 }
 
 void Session::onOpened()
@@ -319,8 +323,10 @@ void Session::onResponse(qint64 cookie, const QString &command, const QString &a
 {
     if (!m_snapshot.opened || m_done || !ownsCookie(cookie))
         return;
-    const int index = int(cookie - kCookieBase);
-    if (index < 0 || index >= kQueryCount || command != QLatin1String(kCommands[index]))
+    if (cookie < m_cookieBase || cookie >= m_cookieBase + m_nextQuery)
+        return;
+    const int index = int(cookie - m_cookieBase);
+    if (m_answered[index] || command != QLatin1String(kCommands[index]))
         return;
     m_answers[index] = answer;
     m_answered[index] = true;
@@ -351,6 +357,8 @@ void Session::finishQueries()
 
 void Session::onLinkLost(const QString &what)
 {
+    if (m_done)
+        return;
     m_snapshot.linkError = what;
     m_waitingFrames = false;
     m_done = true;
