@@ -3850,6 +3850,38 @@ void checkLogicAnalyzer()
     auto *symbols=window.findChild<QComboBox *>("icSymbols");
     auto *package=window.findChild<QWidget *>("icPackage");
     require(symbols && symbols->isVisible() && symbols->currentIndex()==0 && package, "default gate shapes");
+    auto *icMin=browser->findChild<QPushButton *>("icMinimize");
+    auto *icMax=browser->findChild<QPushButton *>("icMaximize");
+    auto *icClose=browser->findChild<QPushButton *>("icScreenClose");
+    require(icMin && icMax && icClose && browser->windowFlags().testFlag(Qt::FramelessWindowHint),
+            "database shares the instrument window controls");
+    const auto original=browser->size();
+    for (QSize size : {QSize(980,680), QSize(1600,1050)}) {
+        browser->resize(size);
+        QApplication::processEvents();
+        require(browser->size()==size && !package->grab().isNull(), "resizable IC diagram");
+        // On the 74HC00 the second gate is half a pin pitch below centre.
+        const qreal scale=qMax(0.86,qMin(package->width()/480., package->height()/602.));
+        const QPoint gate2(package->width()/2-qRound(54*scale),package->height()/2+qRound(35*scale));
+        group->setCurrentIndex(0);
+        sendMouse(*package,QEvent::MouseButtonPress,gate2,Qt::LeftButton,Qt::LeftButton);
+        sendMouse(*package,QEvent::MouseButtonRelease,gate2,Qt::LeftButton,Qt::NoButton);
+        require(group->currentIndex()==1 && pin->currentIndex()==5, "scaled gate click selects output 6");
+    }
+    browser->resize(original);
+    for (QString code : {"74HC86","74HC14","74HC04","74HC00"}) {
+        search->setText(code);
+        QApplication::processEvents();
+        require(view->currentIndex()==1 && !package->grab().isNull(), "keep internal view across supported searches");
+    }
+    icMax->click();
+    require(browser->isMaximized(), "maximize database window");
+    icMax->click();
+    require(!browser->isMaximized(), "restore database window");
+    icMin->click();
+    require(browser->isMinimized(), "minimize database window");
+    browser->showNormal();
+    QApplication::processEvents();
     symbols->setCurrentIndex(1);
     require(!package->grab().isNull(), "IEC render");
     symbols->setCurrentIndex(0);
@@ -3871,7 +3903,8 @@ void checkLogicAnalyzer()
     require(!pin->count(), "empty search clears pinout");
     search->setText("NE555");
     require(pin->count()==8 && pin->itemText(0).contains("GND"), "timer pinout");
-    db->click();
+    icClose->click();
+    require(!browser->isVisible() && !db->isChecked(), "database close resets shortcut");
     auto *source = dialog->findChild<QComboBox *>("logicChannel");
     auto *trigger = dialog->findChild<QComboBox *>("logicEdge");
     auto *demo = dialog->findChild<QPushButton *>("logicDemo");

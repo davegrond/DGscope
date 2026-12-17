@@ -74,15 +74,6 @@ void drawGate(QPainter &p, const QRectF &box, const GateSymbol &s, int direction
                   Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
     if (iec) {
         p.drawRect(QRectF(-21,-18,42,36));
-        p.save();
-        p.scale(direction,1);
-        auto font = theme::sansFont();
-        font.setBold(true);
-        font.setPixelSize(16);
-        p.setFont(font);
-        p.setPen(ink);
-        p.drawText(QRectF(-21,c.schmitt ? -24 : -18,42,36),Qt::AlignCenter,s.mark);
-        p.restore();
     } else if (c.type==Gate::Invert) {
         p.drawPolygon(QPolygonF{{-21,-21},{21,0},{-21,21}});
     } else {
@@ -107,13 +98,35 @@ void drawGate(QPainter &p, const QRectF &box, const GateSymbol &s, int direction
         shape.closeSubpath();
         p.drawPath(shape);
     }
+    // Mirror only the outline. Text must read left-to-right on both pin rows.
+    const bool triangle = !iec && c.type==Gate::Invert;
+    const bool curved = !iec && (c.type==Gate::Or || c.type==Gate::Nor || c.type==Gate::Xor);
+    p.save();
+    p.translate(triangle ? -8 : iec ? 0 : -2, 0);
+    p.scale(direction,1);
+    auto font = theme::sansFont();
+    font.setBold(true);
+    font.setPixelSize(triangle ? (c.schmitt ? 8 : 11) : 16);
+    p.setFont(font);
+    p.setPen(ink);
+    const bool showName = !iec && !triangle;
+    const int center = triangle ? -4 : (showName || c.schmitt) ? -6 : 0;
+    p.drawText(QRectF(-18,center-10,36,20),Qt::AlignCenter,
+               triangle && c.schmitt ? QStringLiteral("NOT") : s.mark);
+    if (showName || (triangle && !c.schmitt)) {
+        font.setPixelSize(triangle || curved ? 8 : 9);
+        p.setFont(font);
+        p.drawText(QRectF(-17,triangle ? -1 : curved ? 1 : 2,34,13),Qt::AlignCenter,s.name);
+    }
+    p.restore();
     if (s.inverted) {
         p.setPen(QPen(output, 1.8));
         p.setBrush(QColor("#111b22"));
         p.drawEllipse(QPointF(25,0),4,4);
     }
     if (c.schmitt) {
-        p.translate(iec ? QPointF(0,9) : QPointF(-7,0));
+        p.translate(iec ? QPointF(0,9) : QPointF(-8,6));
+        if (!iec) p.scale(0.75,0.75);
         p.setPen(QPen(ink,1.5));
         p.drawPolyline(QPolygonF{{-9,4},{1,4},{4,-4},{9,-4}});
         p.drawPolyline(QPolygonF{{-4,4},{-1,-4},{4,-4}});
@@ -128,12 +141,21 @@ public:
     bool iec = false;
     bool mismatch = false, observed = false, evaluated = false;
     std::function<void(int)> selectGate;
+    // Paint and hit-test in the same logical coordinates, preserving DIP proportions.
+    qreal zoom() const
+    {
+        const int baseWidth = circuit.gates.isEmpty() ? 420 : 480;
+        return qBound(0.86, qMin(width()/qreal(baseWidth), height()/qreal(pitch*pins.size()/2+112)), 2.5);
+    }
+    int drawingWidth() const { return qRound(width()/zoom()); }
+    int drawingHeight() const { return qRound(height()/zoom()); }
+    QPoint logical(QPoint pixel) const { return (QPointF(pixel)/zoom()).toPoint(); }
     int halfWidth() const { return circuit.gates.isEmpty() ? 82 : 96; }
     int pinY(int n) const { return top()+pitch*(n<=7 ? n-1 : 14-n)+pitch/2; }
     QRectF gateBox(component::GatePins pins) const
     {
         const int cy = pins.b ? (pinY(pins.a)+pinY(pins.b))/2 : pinY(pins.a);
-        const int x = width()/2+(pins.a<=7 ? -1 : 1)*(halfWidth()/2+6);
+        const int x = drawingWidth()/2+(pins.a<=7 ? -1 : 1)*(halfWidth()/2+6);
         return QRectF(x-21,cy-21,42,42);
     }
     QColor wire(int n) const
@@ -151,7 +173,7 @@ public:
             const auto pins = circuit.gates[i];
             const bool focus = i == active;
             const int d = pins.a<=7 ? 1 : -1;
-            const int edge = width()/2-d*halfWidth();
+            const int edge = drawingWidth()/2-d*halfWidth();
             const auto box = gateBox(pins);
             const auto center = box.center();
             auto route = [&](int n, int dy, bool out) {
@@ -170,12 +192,13 @@ public:
             route(pins.y,0,true);
             drawGate(p,box,s,d,circuit,focus,focus ? wire(pins.y) : QColor("#7993a2"),iec);
         }
+        if (top()<54) return; // The side panel already shows the part and gate.
         p.setPen(QColor("#dbeaf2"));
         auto font = theme::sansFont();
         font.setPixelSize(16);
         font.setBold(true);
         p.setFont(font);
-        p.drawText(QRect(0,height()-40,width(),32),Qt::AlignCenter,
+        p.drawText(QRect(0,drawingHeight()-40,drawingWidth(),32),Qt::AlignCenter,
                    id+"    ·    "+s.name+"    ·    "+tr("Poort %1").arg(active+1));
     }
     QString id, package;
@@ -199,42 +222,43 @@ public:
         active=0;
         selected=1;
         pitch=circuit.gates.isEmpty() ? qBound(30, 770/qMax(1,int(pins.size())), 54) : 70;
-        setMinimumSize(circuit.gates.isEmpty() ? 420 : 480, pitch*pins.size()/2+112);
+        setMinimumSize(circuit.gates.isEmpty() ? 362 : 414, qCeil((pitch*pins.size()/2+(circuit.gates.isEmpty() ? 112 : 48))*0.86));
         update();
     }
-    int top() const { return (height()-pitch*pins.size()/2)/2; }
+    int top() const { return (drawingHeight()-pitch*pins.size()/2)/2; }
     int pin(QPoint pos) const
     {
-        if (pos.y()<top() || pos.y()>=height()-top() || qAbs(pos.x()-width()/2)<halfWidth()) return 0;
+        if (pos.y()<top() || pos.y()>=drawingHeight()-top() || qAbs(pos.x()-drawingWidth()/2)<halfWidth()) return 0;
         int n=(pos.y()-top())/pitch;
         if (n>=pins.size()/2) return 0;
-        return pos.x()<width()/2 ? n+1 : pins.size()-n;
+        return pos.x()<drawingWidth()/2 ? n+1 : pins.size()-n;
     }
     void mouseMoveEvent(QMouseEvent *e) override
     {
-        const int n=pin(e->pos());
+        const int n=pin(logical(e->pos()));
         setToolTip(n ? QString::number(n)+"  ·  "+pins[n-1] : QString());
     }
     void mousePressEvent(QMouseEvent *e) override
     {
         if (mode && selectGate) {
             for (int i=0; i<circuit.gates.size(); ++i)
-                if (gateBox(circuit.gates[i]).adjusted(-8,-5,8,5).contains(e->pos())) {
+                if (gateBox(circuit.gates[i]).adjusted(-8,-5,8,5).contains(logical(e->pos()))) {
                     selectGate(i);
                     return;
                 }
         }
-        int n=pin(e->pos());
+        int n=pin(logical(e->pos()));
         if (n && choose) choose(n);
     }
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        const int w=width(), h=height(), mid=w/2;
+        p.scale(zoom(),zoom());
+        const int w=drawingWidth(), h=drawingHeight(), mid=w/2;
         QRadialGradient bg(mid,h/2,qMax(w,h)*0.72);
         bg.setColorAt(0,QColor("#21394a")); bg.setColorAt(1,QColor("#09131d"));
-        p.fillRect(rect(),bg);
+        p.fillRect(QRect(0,0,w+1,h+1),bg);
         p.setPen(QColor("#263f4e"));
         for (int x=mid%18;x<w;x+=18)
             for (int y=9;y<h;y+=18) p.drawPoint(x,y);
@@ -244,7 +268,8 @@ public:
         font.setBold(true);
         p.setFont(font);
         p.setPen(QColor("#9db9ca"));
-        p.drawText(QRect(0,6,w,22),Qt::AlignCenter,tr("BOVENAANZICHT")+"    ·    "+package);
+        if (top()>=44)
+            p.drawText(QRect(0,6,w,22),Qt::AlignCenter,tr("BOVENAANZICHT")+"    ·    "+package);
         const int body=halfWidth(), lead=body+32;
         const QRectF die(mid-body,top()-12,body*2,pitch*pins.size()/2+24);
         p.setPen(Qt::NoPen);
@@ -333,6 +358,7 @@ public:
         p.drawText(die.adjusted(8,0,-8,0),Qt::AlignCenter|Qt::TextWrapAnywhere,id);
         p.setPen(QColor("#859197"));font.setPixelSize(11);p.setFont(font);
         p.drawText(die.adjusted(0,0,0,-14),Qt::AlignHCenter|Qt::AlignBottom,package);
+        if (top()<48) return;
         p.setPen(QColor("#ffd35c"));
         p.drawText(QRect(0,h-34,w,26),Qt::AlignCenter,QStringLiteral("PIN %1    ·    %2").arg(selected).arg(pins.value(selected-1)));
     }
@@ -349,14 +375,11 @@ QLabel *note(const QString &text={})
 } // namespace
 
 IcBrowser::IcBrowser(QWidget *parent)
-    : QDialog(parent, Qt::Window | Qt::WindowMinMaxButtonsHint | Qt::WindowCloseButtonHint)
+    : InstrumentWindow(parent, "icBrowser", "ic", tr("DGscope · IC-database en componenttester"),
+                       QSize(1250, 840))
 {
-    setObjectName("icBrowser");
-    setAttribute(Qt::WA_DontShowOnScreen, parent->testAttribute(Qt::WA_DontShowOnScreen));
-    setWindowTitle(tr("DGscope · IC-database en componenttester"));
-    resize(1250,785);
     setMinimumSize(980,620);
-    auto *root=new QVBoxLayout(this);
+    auto *root=contentLayout;
     auto *header=new QHBoxLayout;
     root->addLayout(header);
     auto *search=new QLineEdit;
@@ -391,7 +414,7 @@ IcBrowser::IcBrowser(QWidget *parent)
     root->addLayout(body,1);
     auto *list=new QListWidget;
     list->setObjectName("icList");
-    list->setFixedWidth(202);
+    list->setFixedWidth(188);
     list->setUniformItemSizes(true);
     body->addWidget(list);
     auto *canvas=new Package;
@@ -645,7 +668,7 @@ IcBrowser::IcBrowser(QWidget *parent)
         }
         canvas->update();
         const int row=qMin(index,int(canvas->pins.size())-index-1);
-        scroll->ensureVisible(canvas->width()/2,canvas->top()+row*canvas->pitch+canvas->pitch/2,0,40);
+        scroll->ensureVisible(canvas->width()/2,qRound(canvas->zoom()*(canvas->top()+row*canvas->pitch+canvas->pitch/2)),0,40);
         const auto s=canvas->pins.value(index);
         const auto u=s.toUpper();
         QString text=tr("Controleer de functie in de datasheet.");
@@ -668,7 +691,7 @@ IcBrowser::IcBrowser(QWidget *parent)
     auto current=[list] {
         return list->currentItem()?library().at(list->currentItem()->data(Qt::UserRole).toInt()).toArray():QJsonArray{};
     };
-    connect(list,&QListWidget::currentRowChanged,this,[=] {
+    auto updatePart=[=] {
         const auto row=current();
         canvas->load(row);
         reading->clear();
@@ -692,7 +715,8 @@ IcBrowser::IcBrowser(QWidget *parent)
         group->setVisible(gates>0);
         for (int i=1;i<=gates;++i) group->addItem(tr("Poort %1").arg(i));
         refreshGate();
-    });
+    };
+    connect(list,&QListWidget::currentRowChanged,this,updatePart);
     connect(sheet,&QPushButton::clicked,this,[current]{
         QUrl url(current().at(3).toString());
         if(url.isValid() && url.scheme()=="https" && !url.host().isEmpty())QDesktopServices::openUrl(url);
@@ -718,6 +742,8 @@ IcBrowser::IcBrowser(QWidget *parent)
         if(key.startsWith("SN74"))key.remove(0,2);
         if(key.startsWith("CD4"))key.remove(0,2);
         const auto &data=library();
+        // Avoid switching back to Pinout while replacing the search results.
+        const QSignalBlocker rebuilding(list);
         list->setUpdatesEnabled(false);
         list->clear();
         int best=0, score=-1;
@@ -736,6 +762,7 @@ IcBrowser::IcBrowser(QWidget *parent)
         }
         count->setText(QString::number(list->count())+" / "+QString::number(data.size()));
         list->setCurrentRow(list->count()?best:-1);
+        updatePart();
         list->setUpdatesEnabled(true);
         if(list->currentItem())list->scrollToItem(list->currentItem(),QAbstractItemView::PositionAtCenter);
     };

@@ -6,11 +6,7 @@
 #include "core/logiccapture.h"
 #include "pcdecoderpanel.h"
 #include "theme.h"
-#include "instrumentchrome.h"
-#include "paneldetail.h"
-#include "scopeicons.h"
-
-#include <QScreen>
+#include <QWindow>
 #include <QPaintEvent>
 
 #include <QApplication>
@@ -37,21 +33,6 @@
 #include <cmath>
 
 namespace {
-class AnalyzerHeader final : public InstrumentHeader {
-public:
-    explicit AnalyzerHeader(QWidget *parent)
-        : InstrumentHeader(parent->windowTitle(), "logic", QString(), parent, true) {}
-
-protected:
-    void mouseDoubleClickEvent(QMouseEvent *e) override
-    {
-        if (e->button() == Qt::LeftButton) {
-            window()->isMaximized() ? window()->showNormal() : window()->showMaximized();
-            e->accept();
-        }
-    }
-};
-
 QString duration(double s)
 {
     if (std::abs(s) >= 1)
@@ -635,103 +616,8 @@ public:
 } // namespace
 
 LogicAnalyzer::LogicAnalyzer(QWidget *parent)
-    : QDialog(parent, Qt::Window | Qt::FramelessWindowHint | Qt::WindowSystemMenuHint
-                        | Qt::WindowMinMaxButtonsHint | Qt::WindowCloseButtonHint)
+    : InstrumentWindow(parent, "logicAnalyzer", "logic",
+                       QStringLiteral("DGscope · Ulegqin Logic Analyzer"), QSize(1190, 825))
 {
-    setObjectName("logicAnalyzer");
-    setWindowTitle(QStringLiteral("DGscope · Ulegqin Logic Analyzer"));
-    setAttribute(Qt::WA_TranslucentBackground);
-    setMouseTracking(true);
-    auto *root = new QVBoxLayout(this);
-    root->setContentsMargins(12, 12, 12, 12);
-    root->setSpacing(6);
-    auto *header = new AnalyzerHeader(this);
-    root->addWidget(header);
-    auto *title = static_cast<QHBoxLayout *>(header->layout());
-    auto *minimize = new QPushButton;
-    minimize->setObjectName("logicMinimize");
-    minimize->setIcon(scopeIcon({{{3,10},{13,10}}}));
-    minimize->setToolTip(tr("Minimaliseren"));
-    m_maximize = new QPushButton;
-    m_maximize->setObjectName("logicMaximize");
-    auto *closeKey = header->closeButton();
-    closeKey->setIcon(scopeIcon({{{3,3},{13,13}}, {{13,3},{3,13}}}));
-    closeKey->setToolTip(tr("Venster sluiten"));
-    title->insertWidget(1, minimize);
-    title->insertWidget(2, m_maximize);
-    updateWindowButtons();
-    for (auto *key : {minimize, m_maximize, closeKey}) {
-        key->setFixedSize(38, 28);
-        key->setAutoDefault(false);
-        key->setAccessibleName(key->toolTip());
-    }
-    connect(minimize, &QPushButton::clicked, this, &QWidget::showMinimized);
-    connect(m_maximize, &QPushButton::clicked, this, [this] {
-        isMaximized() ? showNormal() : showMaximized();
-    });
-    connect(closeKey, &QPushButton::clicked, this, &QWidget::close);
-    new Session(this, root, title, m_capture, m_preview);
-    const auto *display = parent ? parent->screen() : screen();
-    resize(QSize(1190, 825).boundedTo(display->availableGeometry().size()));
-}
-
-void LogicAnalyzer::updateWindowButtons()
-{
-    m_maximize->setToolTip(isMaximized() ? tr("Venster herstellen") : tr("Maximaliseren"));
-    m_maximize->setAccessibleName(m_maximize->toolTip());
-    m_maximize->setIcon(isMaximized()
-        ? scopeIcon({{{3,6},{10,6},{10,13},{3,13},{3,6}}, {{6,6},{6,3},{13,3},{13,10},{10,10}}})
-        : scopeIcon({{{3,3},{13,3},{13,13},{3,13},{3,3}}}));
-}
-
-void LogicAnalyzer::paintEvent(QPaintEvent *event)
-{
-    panel::paintCase(this, event->rect(), !isMaximized());
-}
-
-void LogicAnalyzer::changeEvent(QEvent *event)
-{
-    QDialog::changeEvent(event);
-    if (event->type() == QEvent::WindowStateChange && m_maximize) {
-        updateWindowButtons();
-        update();
-    }
-}
-
-Qt::Edges LogicAnalyzer::resizeEdges(QPoint pos) const
-{
-    Qt::Edges edges;
-    if (isMaximized())
-        return edges;
-    if (pos.x() < 11) edges |= Qt::LeftEdge;
-    if (pos.x() >= width()-11) edges |= Qt::RightEdge;
-    if (pos.y() < 11) edges |= Qt::TopEdge;
-    if (pos.y() >= height()-11) edges |= Qt::BottomEdge;
-    return edges;
-}
-
-void LogicAnalyzer::mousePressEvent(QMouseEvent *event)
-{
-    const auto edges = resizeEdges(event->pos());
-    if (event->button() == Qt::LeftButton && edges && windowHandle()
-        && windowHandle()->startSystemResize(edges)) {
-        event->accept();
-        return;
-    }
-    QDialog::mousePressEvent(event);
-}
-
-void LogicAnalyzer::mouseMoveEvent(QMouseEvent *event)
-{
-    const auto edges = resizeEdges(event->pos());
-    const bool horizontal = edges & (Qt::LeftEdge | Qt::RightEdge);
-    const bool vertical = edges & (Qt::TopEdge | Qt::BottomEdge);
-    if (horizontal && vertical)
-        setCursor(edges.testFlag(Qt::LeftEdge) == edges.testFlag(Qt::TopEdge)
-                      ? Qt::SizeFDiagCursor : Qt::SizeBDiagCursor);
-    else if (horizontal || vertical)
-        setCursor(horizontal ? Qt::SizeHorCursor : Qt::SizeVerCursor);
-    else
-        unsetCursor();
-    QDialog::mouseMoveEvent(event);
+    new Session(this, contentLayout, titleLayout, m_capture, m_preview);
 }
