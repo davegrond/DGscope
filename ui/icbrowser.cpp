@@ -297,7 +297,10 @@ public:
         hits.clear();
         pitch=(!mode && circuit.gates.isEmpty()) ? qBound(30,770/qMax(1,int(pins.size())),54)
             : pins.size()<=8 ? 78 : pins.size()<=16 ? 70 : qBound(30,1100/qMax(1,int(pins.size())),54);
-        setMinimumSize(!mode && circuit.gates.isEmpty() ? 362 : 414, qCeil((pitch*pins.size()/2+(circuit.gates.isEmpty() ? 112 : 48))*0.86));
+        const bool driver=diagram() && profile.drawing==component::Drawing::Darlington;
+        if (driver) pitch=82;
+        const int margin=driver ? 30 : circuit.gates.isEmpty() ? 112 : 48;
+        setMinimumSize(!mode && circuit.gates.isEmpty() ? 362 : 414, qCeil((pitch*pins.size()/2+margin)*0.86));
         update();
     }
     int top() const { return (drawingHeight()-pitch*pins.size()/2)/2; }
@@ -896,8 +899,14 @@ IcBrowser::IcBrowser(QWidget *parent)
                 tip=tr("Bij vrij tellen deelt Q0 de klok door 2 en Q3 door 16.");
             if (!tip.isEmpty()) text=stage+"  ·  "+s+"\n"+tip;
         }
-        if (drawing==component::Drawing::Darlington && unit>=0)
-            text+=QStringLiteral("\n")+tr("Controleer of de uitgang laag wordt bij een actieve ingang.");
+        if (drawing==component::Drawing::Darlington) {
+            if (unit>=0)
+                text+=QStringLiteral("\n")+tr("Controleer of de uitgang laag wordt bij een actieve ingang.");
+            else if (u=="COM")
+                text=tr("COM is de gemeenschappelijke kathode van de vrijloopdiodes.");
+            else
+                text=tr("E is de gemeenschappelijke emitter van de uitgangstransistoren.");
+        }
         pinInfo->setText(text);
     });
     canvas->choose=[=](int n) {

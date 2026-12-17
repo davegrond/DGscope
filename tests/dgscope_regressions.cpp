@@ -3841,6 +3841,16 @@ void checkLogicAnalyzer()
             require(pins[name=="6510" ? 5 : 7]=="VCC","MOS supply");
         }
         if (name=="74LS193") require(profile.units.value(1)==QVector<int>({5,4}),"counter clock order");
+        if (profile.drawing==component::Drawing::Darlington) {
+            const int e=pins.size()/2;
+            require((pins[e-1]=="E" || pins[e-1]=="GND") && pins[e]=="COM" &&
+                    profile.units.size()==e-1,"Darlington rail terminals");
+            for (int i=1;i<e;++i)
+                require(profile.units[i-1]==QVector<int>({i,int(pins.size())+1-i}),"Darlington channel pair");
+            if (name=="ULN2801A") require(profile.baseInput==component::BaseInput::Direct,"direct base");
+            if (name=="ULN2002A" || name=="ULN2802A")
+                require(profile.baseInput==component::BaseInput::ZenerResistor,"series Zener");
+        }
         if (name=="ULN2803A") require(profile.units.value(7)==QVector<int>({8,11}),"driver pair");
         if (profile.drawing==component::Drawing::Blocks) {
             require(profile.stages.size()==profile.units.size(),"block labels");
@@ -4021,6 +4031,20 @@ void checkLogicAnalyzer()
                        "MCP4922","ATtiny85-20P","ATMEGA8","PIC16F84A","PC817","4N35"}) {
         search->setText(code);
         require(pin->count() && view->tabText(1)!=QString() && !package->grab().isNull(),"expanded package render");
+    }
+    for (QString code : {"ULN2003","ULN2801A","ULN2802A","ULN2803A"}) {
+        search->setText(code);
+        QApplication::processEvents();
+        require(!package->grab().isNull(),"Darlington package");
+        const int half=pin->count()/2;
+        const qreal scale=qBound(0.86,qMin(package->width()/480.,package->height()/(82.*half+112)),2.5);
+        for (int x : {43,82}) {
+            const QPoint point(package->width()/2+qRound(x*scale),
+                               package->height()/2+qRound((82*(1.5-half/2.)+13)*scale));
+            sendMouse(*package,QEvent::MouseButtonPress,point,Qt::LeftButton,Qt::LeftButton);
+            sendMouse(*package,QEvent::MouseButtonRelease,point,Qt::LeftButton,Qt::NoButton);
+            require(pin->currentIndex()==half-1+(x==82),"Darlington bus selects physical rail pin");
+        }
     }
     auto *filter=browser->findChild<QComboBox *>("icCoverage");
     require(filter && !view->isTabEnabled(2),"no live logic on analog parts");

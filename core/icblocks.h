@@ -80,6 +80,9 @@ inline void functionalBlocks(Profile &p,const QString &name,const QString &group
         }
         p.drawing=Drawing::Darlington;
         p.function="DARLINGTON";
+        if (name=="ULN2801A") p.baseInput=BaseInput::Direct;
+        if (name=="ULN2002" || name=="ULN2002A" || name=="ULN2802A")
+            p.baseInput=BaseInput::ZenerResistor;
         for (int i=1;i<size/2;++i) {
             p.units.append(QVector<int>{i,size+1-i});
             p.stages<<QString("IN %1 → OUT %1").arg(i);

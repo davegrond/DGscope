@@ -246,7 +246,7 @@ In **Measure**, select the Ulegqin input D0–D7 wired to the pin. The readout s
 | --- | --- |
 | [![MOS 6510 bus and clock pins](docs/beta/ic-retro.png)](docs/beta/ic-retro.png) | [![ULN2003 paired inputs and outputs](docs/beta/ic-driver.png)](docs/beta/ic-driver.png) |
 
-Other profiles cover 74-series counters and registers, motor drivers, switching regulators, SPI memory, RS-232 transceivers, ADCs and DACs, AVR and PIC ports, and optocouplers. The diagrams simplify internal circuitry and omit some protection components.
+Other profiles cover 74-series counters and registers, motor drivers, switching regulators, SPI memory, RS-232 transceivers, ADCs and DACs, AVR and PIC ports, and optocouplers. The Darlington view shows the base-emitter resistors, common emitter rail and flyback diodes. Select E or COM to identify its package pin. The diagrams simplify internal circuitry and omit parasitic structures.
 
 ## Toolset
 

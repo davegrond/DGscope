@@ -443,34 +443,119 @@ public:
     }
     void darlington()
     {
-        for (int n=1;n<half();++n) {
+        const int e=half(), com=e+1, bottom=y(e);
+        const QColor emitter=selected==e ? yellow : cyan;
+        const QColor clamp=selected==com ? yellow : orange;
+        const auto pen=[&](QColor c,double width=1.6) {
+            p.setPen(QPen(c,width,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+        };
+        const auto dot=[&](int x,int h,QColor c) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(c);
+            p.drawEllipse(QPointF(x,h),2.6,2.6);
+            pen(c);
+        };
+        // The two rails terminate on distinct package pins. A wire bridge
+        // marks a crossing without a junction, even on a monochrome print.
+        pen(emitter);
+        p.drawLine(43,y(1)+31,43,bottom);
+        p.drawLine(43,bottom,-96,bottom);
+        pen(clamp);
+        p.drawLine(82,y(1)-31,82,bottom);
+        p.drawLine(82,bottom,96,bottom);
+        target(e,QRectF(38,y(1)+31,10,bottom-y(1)-31));
+        target(e,QRectF(-96,bottom-6,144,12));
+        target(com,QRectF(77,y(1)-34,10,bottom-y(1)+39));
+        target(com,QRectF(78,bottom-6,18,12));
+        text(-34,bottom-14,"E · "+QString::number(e),emitter,12);
+        text(64,bottom-14,"COM",clamp,10,31);
+        for (int n=1;n<e;++n) {
             const int out=pins.size()+1-n;
             const int cy=y(n);
             const auto ink=selected==n || selected==out ? yellow : signal;
-            trace(n,-42,cy,-64,ink);
-            trace(out,42,cy-14,67,ink);
-            p.setPen(QPen(ink,1.8));
-            // Input resistor, cascaded NPN pair and shared collector.
-            p.setBrush(QColor("#142d3b"));
-            p.drawRect(QRectF(-42,cy-4,17,8));
-            p.drawLine(-25,cy,-16,cy);
-            for (int x : {-16,10}) {
-                const int c=cy+(x==10 ? 9 : 0);
-                p.drawLine(x,c-8,x,c+8);
-                p.drawLine(x,c-3,x+13,c-10);
-                p.drawLine(x+13,c-10,x+13,cy-14);
-                p.drawLine(x,c+3,x+13,c+9);
-                p.drawLine(x+13,c+9,x+7,c+9);
-                p.drawLine(x+13,c+9,x+10,c+4);
+            p.save();
+            p.translate(0,cy);
+            pen(ink);
+            const auto bridge=[&](int x,int h) {
+                const QRectF arc(x-5,h-5,10,10);
+                pen(QColor("#191f25"),4.4);
+                p.drawArc(arc,0,180*16);
+                pen(ink);
+                p.drawArc(arc,0,180*16);
+            };
+            const auto resistor=[&](int x,int h) {
+                p.setBrush(QColor("#142d3b"));
+                p.drawRect(QRectF(x,h-3.5,16,7));
+            };
+            const auto npn=[&](int x,int h) {
+                p.drawLine(x,h-10,x,h+10);
+                p.drawLine(x,h-4,x+16,h-13);
+                p.drawLine(x+16,h-13,x+16,-31);
+                p.drawLine(x,h+4,x+16,h+13);
+                // Keep the entire outward arrowhead on the oblique lead.
+                p.save();
+                p.translate(x+13,h+4+13*9./16);
+                p.rotate(29.36);
+                p.setPen(Qt::NoPen);
+                p.setBrush(ink);
+                p.drawPolygon(QPolygonF{{0,0},{-7,-3.6},{-7,3.6}});
+                p.restore();
+            };
+            p.drawPolyline(QPolygonF{{-96,0},{-88,0},{-88,-7},{-26,-7}});
+            if (info.baseInput!=component::BaseInput::Direct) resistor(-65,-7);
+            if (info.baseInput==component::BaseInput::ZenerResistor) {
+                p.setBrush(ink);
+                p.drawPolygon(QPolygonF{{-71,-12},{-71,-2},{-81,-7}});
+                p.drawPolyline(QPolygonF{{-84,-10},{-81,-13},{-81,-1},{-78,-4}});
             }
-            p.drawLine(-3,cy+9,10,cy+9);
-            p.drawLine(-3,cy-14,42,cy-14);
-            p.drawLine(23,cy+18,34,cy+18);
-            text(46,cy+17,"E",cyan,10);
-            target(n,QRectF(-44,cy-15,44,34));
-            target(out,QRectF(0,cy-16,42,32));
+            npn(-26,-7);
+            npn(7,11);
+            p.drawLine(-10,6,-10,22);
+            p.drawLine(-10,11,7,11);
+            dot(-10,11,ink);
+            // Each base-emitter shunt returns to its own transistor emitter.
+            p.drawLine(-40,-7,-40,22);
+            dot(-40,-7,ink);
+            p.drawLine(-40,22,-10,22);
+            resistor(-33,22);
+            dot(-10,22,ink);
+            p.drawLine(-10,22,-10,31);
+            p.drawLine(-10,31,23,31);
+            resistor(-2,31);
+            p.drawLine(23,24,23,31);
+            dot(23,31,ink);
+            pen(emitter);
+            p.drawLine(23,31,43,31);
+            dot(43,31,emitter);
+            // Common collectors, output and flyback diode (cathode at COM).
+            pen(ink);
+            p.drawLine(-10,-31,38,-31);
+            dot(23,-31,ink);
+            if (n==1) p.drawLine(38,-31,48,-31);
+            else bridge(43,-31);
+            p.drawLine(48,-31,58,-31);
+            p.drawLine(58,-31,58,0);
+            dot(58,-31,ink);
+            p.drawLine(58,0,77,0);
+            bridge(82,0);
+            p.drawLine(87,0,96,0);
+            pen(clamp);
+            p.drawLine(58,-31,82,-31);
+            p.setBrush(clamp);
+            p.drawPolygon(QPolygonF{{64,-37},{64,-25},{74,-31}});
+            p.drawLine(74,-37,74,-25);
+            dot(82,-31,clamp);
+            p.restore();
+            target(n,QRectF(-96,cy-16,89,33));
+            target(n,QRectF(-45,cy+17,35,11));
+            target(out,QRectF(-6,cy-36,38,61));
+            target(out,QRectF(32,cy-37,30,12));
+            target(out,QRectF(53,cy-31,10,31));
+            target(out,QRectF(-15,cy-36,15,12));
+            target(out,QRectF(58,cy-7,38,14));
+            target(com,QRectF(62,cy-39,20,16));
+            target(e,QRectF(20,cy+26,26,10));
         }
-        text(0,y(half()),"E · "+QString::number(half())+"     COM · "+QString::number(half()+1),cyan,12,164);
     }
     void units()
     {

@@ -1,4 +1,6 @@
 {
+  "COM is de gemeenschappelijke kathode van de vrijloopdiodes.": "COM is the common cathode of the flyback diodes.",
+  "E is de gemeenschappelijke emitter van de uitgangstransistoren.": "E is the common emitter of the output transistors.",
   "Laatste opname": "Last capture",
   "Live": "Live",
   "%1 flanken · %2% hoog": "%1 edges · %2% high",
