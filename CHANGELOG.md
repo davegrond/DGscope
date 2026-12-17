@@ -1,5 +1,15 @@
 # Changelog
 
+## DGscope 2.37 – 2026-12-17
+
+DGscope now shows 892 specific IC diagrams and supports live Ulegqin checks for 78 parts.
+
+- Compare three- and four-input gates against their truth tables. Larger NAND gates show a compact truth table and the number of channels required.
+- Select amplifier inputs and outputs directly on the drawing. Explore 19 additional octal buffer, transceiver, latch and register diagrams.
+- Review updated supply references and datasheet links. The catalogue includes 3,420 references and a distributor search. An optional link checker is included for maintainers.
+
+Check the exact manufacturer, suffix, package and ratings before connecting a device. Software tests passed. Physical measurements are pending.
+
 ## DGscope 2.36 – 2026-12-17
 
 All 4,145 ICs now have functional categories. Use the new view filter to find 873 parts with specific circuit or functional diagrams, including 63 with live Ulegqin logic checks. The remaining 3,272 have pin function overviews without inferred internal wiring.
