@@ -1,5 +1,15 @@
 # Changelog
 
+## DGscope 2.34 – 2026-12-17
+
+Open Database and select Internal circuit to trace the connections inside 24 supported DIP-14 logic parts. Click a gate or signal pin to highlight its inputs and output.
+
+- Switch between distinctive gate shapes and rectangular IEC symbols for AND, NAND, OR, NOR, XOR, inverter and Schmitt inverter circuits.
+- Identify ground and the recommended supply range next to the correct pins. The range is a TI family reference. Check the exact device datasheet before applying power.
+- Compare expected levels with stable samples from the latest Ulegqin capture or use Live test during continuous USB acquisition. Unseen combinations remain blank and mismatches are highlighted.
+
+Automated tests cover all 24 pin mappings and simulated live measurements. Physical USB testing is pending.
+
 ## DGscope 2.33 – 2026-12-17
 
 DGscope now includes an offline database of 4,145 IC part numbers in the Windows executable. Select Database below Toolset to find a part, highlight its pins and view probe measurements. The catalogue includes 3,561 datasheet references, a Mouser search and source credits.
