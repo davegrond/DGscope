@@ -3,11 +3,12 @@
 #include <QJsonArray>
 
 namespace component {
-enum class Drawing { Ports, Gates, Amplifiers, Timer, Register, Optical, FlipFlop, Isolation, Current, SerialMemory, Linear, MultiGate, Routing, Bus485, PicGpio, VoltageReference };
+enum class Drawing { Ports, Gates, Amplifiers, Timer, Register, Optical, FlipFlop, Isolation, Current, SerialMemory, Linear, MultiGate, Routing, Bus485, PicGpio, VoltageReference, Blocks, Darlington };
 
 struct Profile {
     bool multi() const { return drawing==Drawing::MultiGate; }
     bool live() const { return drawing==Drawing::Gates || (multi() && units.first().size()<=5); }
+    bool retro=false;
     QString family;
     QString function;
     Drawing drawing = Drawing::Ports;

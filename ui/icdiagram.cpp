@@ -406,6 +406,72 @@ public:
             box(d*43,y(n),54,qMin(24,pitch-5),role,color);
         }
     }
+    void blocks()
+    {
+        // Scale each section by its row count. The numbers are individual
+        // physical pin targets, in package order within each signal group.
+        const int height=half()*pitch;
+        int lines=0;
+        for (const auto &unit:info.units) lines+=1+(unit.size()+5)/6;
+        const double step=qMin(30.,(height-8.)/lines);
+        double start=(height-lines*step)/2;
+        for (int i=0;i<info.units.size();++i) {
+            const auto &unit=info.units[i];
+            const auto &label=info.stages[i];
+            const int rows=(unit.size()+5)/6;
+            const double h=step*(1+rows);
+            const QColor ink=unit.contains(selected) ? yellow :
+                label=="SUPPLY" ? orange : label.contains("DATA") || label.contains("OUT") ? green : cyan;
+            p.setPen(QPen(ink,unit.contains(selected) ? 1.7 : 0.9));
+            p.setBrush(QColor("#102432"));
+            p.drawRoundedRect(QRectF(-79,start+2,158,h-4),5,5);
+            text(0,qRound(start+step*.55),label,ink,qBound(9,int(step*.57),14),150);
+            for (int j=0;j<unit.size();++j) {
+                const int columns=qMin(6,int(unit.size())-6*(j/6));
+                const int x=(2*(j%6)-columns+1)*12;
+                const int cy=qRound(start+step*(1.45+j/6));
+                const int n=unit[j];
+                const QRectF pad(x-11,cy-step*.4,22,step*.8);
+                target(n,pad);
+                p.setPen(Qt::NoPen);
+                p.setBrush(n==selected ? yellow : QColor("#243e50"));
+                p.drawRoundedRect(pad,3,3);
+                text(x,cy,QString::number(n),n==selected ? Qt::black : Qt::white,qBound(9,int(step*.54),13),21);
+            }
+            start+=h;
+        }
+    }
+    void darlington()
+    {
+        for (int n=1;n<half();++n) {
+            const int out=pins.size()+1-n;
+            const int cy=y(n);
+            const auto ink=selected==n || selected==out ? yellow : signal;
+            trace(n,-42,cy,-64,ink);
+            trace(out,42,cy-14,67,ink);
+            p.setPen(QPen(ink,1.8));
+            // Input resistor, cascaded NPN pair and shared collector.
+            p.setBrush(QColor("#142d3b"));
+            p.drawRect(QRectF(-42,cy-4,17,8));
+            p.drawLine(-25,cy,-16,cy);
+            for (int x : {-16,10}) {
+                const int c=cy+(x==10 ? 9 : 0);
+                p.drawLine(x,c-8,x,c+8);
+                p.drawLine(x,c-3,x+13,c-10);
+                p.drawLine(x+13,c-10,x+13,cy-14);
+                p.drawLine(x,c+3,x+13,c+9);
+                p.drawLine(x+13,c+9,x+7,c+9);
+                p.drawLine(x+13,c+9,x+10,c+4);
+            }
+            p.drawLine(-3,cy+9,10,cy+9);
+            p.drawLine(-3,cy-14,42,cy-14);
+            p.drawLine(23,cy+18,34,cy+18);
+            text(46,cy+17,"E",cyan,10);
+            target(n,QRectF(-44,cy-15,44,34));
+            target(out,QRectF(0,cy-16,42,32));
+        }
+        text(0,y(half()),"E · "+QString::number(half())+"     COM · "+QString::number(half()+1),cyan,12,164);
+    }
     void units()
     {
         const int count=info.units.size();
@@ -450,6 +516,8 @@ public:
     void render()
     {
         switch (info.drawing) {
+        case Drawing::Blocks: blocks(); break;
+        case Drawing::Darlington: darlington(); break;
         case Drawing::MultiGate:
         case Drawing::Routing: units(); break;
         case Drawing::Bus485: bus485(); break;
@@ -466,7 +534,8 @@ public:
             break;
         }
         case Drawing::Optical:
-            if (pins.size()==6) optical(1,2,5,4);
+            if (pins.size()==4) optical(1,2,4,3);
+            else if (pins.size()==6) optical(1,2,5,4);
             else for (int i=0;i<4;i++) optical(1+2*i,2+2*i,16-2*i,15-2*i);
             break;
         case Drawing::Timer:

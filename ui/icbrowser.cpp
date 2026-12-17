@@ -497,6 +497,8 @@ IcBrowser::IcBrowser(QWidget *parent)
         if (!groups.contains(part.family)) groups<<part.family;
     filter->setObjectName("icFamily");
     groups.sort();
+    groups.removeAll("Retro");
+    filter->addItem(tr("Retrocomputers"));
     filter->addItems(groups);
     header->addWidget(filter);
     auto *count=new QLabel;
@@ -569,10 +571,18 @@ IcBrowser::IcBrowser(QWidget *parent)
     auto *pinInfo=note();
     measure->addWidget(pinInfo);
     auto *channel=new QComboBox;
+    channel->setObjectName("icProbe");
     channel->addItems({"CH1","CH2"});
+    for (int i=0;i<8;i++) channel->addItem("Ulegqin · D"+QString::number(i));
     measure->addWidget(channel);
     auto *reading=note();
+    reading->setObjectName("icReading");
     measure->addWidget(reading);
+    auto *busOpen=new QPushButton("Ulegqin");
+    busOpen->hide();
+    measure->addWidget(busOpen);
+    connect(busOpen,&QPushButton::clicked,this,[this]{if(analyzer)analyzer();});
+    connect(channel,&QComboBox::currentIndexChanged,this,[busOpen](int i){busOpen->setVisible(i>=2);});
     measure->addStretch();
     measure->addWidget(note(tr("Plaats de probe zelf op de gekozen pin. Controleer eerst de massa en de toegestane spanning. De app schakelt geen uitgangen in.")));
     auto *gatePage=page(tr("Logica"));
@@ -776,7 +786,32 @@ IcBrowser::IcBrowser(QWidget *parent)
             "\n"+QString::number(f,'g',6)+" Hz" : tr("Controleer sinus, frequentie en bereik. Vereist CH1 > CH2 > 0 V AC."));
     });
     auto updateReading=[=] {
-        if (!isVisible() || tabs->currentIndex()!=0 || !scope || !source || canvas->id.isEmpty()) return;
+        if (!isVisible() || tabs->currentIndex()!=0 || canvas->id.isEmpty()) return;
+        if (channel->currentIndex()>=2) {
+            auto capture=preview ? preview() : logic::Capture{};
+            const bool live=capture.valid();
+            if (!live && digital) capture=digital();
+            if (!capture.valid()) {
+                reading->setText(tr("Maak eerst een Ulegqin-opname."));
+                return;
+            }
+            const int mask=1<<(channel->currentIndex()-2);
+            int high=0, edges=0;
+            bool previous=capture.data.front() & mask;
+            for (unsigned char sample:capture.data) {
+                const bool level=sample & mask;
+                high+=level;
+                edges+=level!=previous;
+                previous=level;
+            }
+            const QString status=live ? tr("Live") : tr("Laatste opname");
+            reading->setText(status+" · "+capture.source+"\n"+
+                tr("%1 flanken · %2% hoog").arg(edges).arg(high*100./capture.data.size(),0,'f',1)+"\n"+
+                tr("Laatste niveau: %1").arg(int(previous))+" · "+
+                QString::number(capture.data.size()*1000./capture.rate,'g',4)+" ms");
+            return;
+        }
+        if (!scope || !source) return;
         const auto m=scope(channel->currentIndex());
         QStringList lines{source()+"  ·  "+channel->currentText()};
         if (m.clipHigh || m.clipLow) lines<<tr("Signaal afgekapt");
@@ -842,6 +877,27 @@ IcBrowser::IcBrowser(QWidget *parent)
             text=(multi ? canvas->profile.function : canvas->profile.stages[unit])+"  ·  "+
                 inputs.join(", ")+output+"\n"+tr("De nummers in het schema zijn pinnummers.");
         }
+        if (unit>=0 && drawing==component::Drawing::Blocks) {
+            const auto stage=canvas->profile.stages[unit];
+            QString tip;
+            if (stage=="UP · DOWN") tip=tr("Controleer de telpulsen. De andere klokingang moet hoog blijven.");
+            if (stage=="SUPPLY") tip=tr("Controleer de voeding per pin in de datasheet.");
+            if (stage=="ADDR") tip=tr("Controleer de adreslijnen tijdens een buscyclus.");
+            if (stage=="DATA") tip=tr("Vergelijk de datalijnen met de lees- en schrijfsignalen.");
+            if (stage=="CLK") tip=tr("Controleer frequentie, flanken en dutycycle van de klok.");
+            if (stage=="RESET") tip=tr("Controleer of reset na het inschakelen wordt vrijgegeven.");
+            if (stage=="IRQ") tip=tr("Controleer op een blijvend actieve interrupt.");
+            if (stage=="SPI DATA") tip=tr("Vergelijk de data met de klok en chipselectie.");
+            if (stage=="FB · COMP") tip=tr("Vergelijk de terugkoppeling met de referentie in de datasheet.");
+            if (stage=="ADC IN") tip=tr("Vergelijk het ingangssignaal met het bereik van de omzetter.");
+            if (stage=="DAC OUT") tip=tr("Controleer de uitgang na het laden van een nieuwe code.");
+            if (stage.startsWith("Q0") && canvas->profile.function=="BIN" &&
+                canvas->profile.stages.contains("TC"))
+                tip=tr("Bij vrij tellen deelt Q0 de klok door 2 en Q3 door 16.");
+            if (!tip.isEmpty()) text=stage+"  ·  "+s+"\n"+tip;
+        }
+        if (drawing==component::Drawing::Darlington && unit>=0)
+            text+=QStringLiteral("\n")+tr("Controleer of de uitgang laag wordt bij een actieve ingang.");
         pinInfo->setText(text);
     });
     canvas->choose=[=](int n) {
@@ -925,6 +981,8 @@ IcBrowser::IcBrowser(QWidget *parent)
     auto searchNow=[=] {
         const QString query=search->text().trimmed().toUpper();
         QString key=query;
+        if (key.startsWith("MOS") || key.startsWith("CSG")) key=key.mid(3).trimmed();
+        if (key.startsWith("MC68")) key=key.mid(2);
         if(key.startsWith("SN74"))key.remove(0,2);
         if(key.startsWith("CD4"))key.remove(0,2);
         const auto &data=library();
@@ -937,14 +995,19 @@ IcBrowser::IcBrowser(QWidget *parent)
             const auto row=data.at(i).toArray();
             const auto id=row.at(0).toString();
             const auto &part=profiles().at(i);
-            if (filter->currentIndex() && part.family!=filter->currentText()) continue;
+            if (filter->currentIndex()==1 && !part.retro) continue;
+            if (filter->currentIndex()>1 && part.family!=filter->currentText()) continue;
             const int show=coverage->currentIndex();
             const bool ports=part.drawing==component::Drawing::Ports;
             if ((show==1 && ports) || (show==2 && !part.live()) ||
                 (show==3 && !ports)) continue;
             int rank=id.compare(query,Qt::CaseInsensitive)==0?4:id.compare(key,Qt::CaseInsensitive)==0?3:
                 id.startsWith(key,Qt::CaseInsensitive)?2:id.contains(key,Qt::CaseInsensitive)?1:0;
-            if(!rank && !row.at(2).toString().contains(query,Qt::CaseInsensitive))continue;
+            if (!key.isEmpty() && id.compare("MC"+key,Qt::CaseInsensitive)==0) rank=3;
+            if (!rank && !key.isEmpty() && id.contains(key,Qt::CaseInsensitive)) rank=1;
+            if (!rank && !(part.retro && query=="RETRO") &&
+                !part.function.contains(query,Qt::CaseInsensitive) &&
+                !row.at(2).toString().contains(query,Qt::CaseInsensitive)) continue;
             if(query.isEmpty() && id=="74HC00") rank=5;
             if(rank>score){best=list->count();score=rank;}
             auto *item=new QListWidgetItem(id,list);

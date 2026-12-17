@@ -1,4 +1,5 @@
 #include "icprofile.h"
+#include "icblocks.h"
 
 namespace component {
 namespace {
@@ -73,6 +74,7 @@ Profile profile(const QJsonArray &row)
     Profile p;
     const auto name=row.at(0).toString(), group=row.at(5).toString();
     if (name.isEmpty()) return p;
+    p.retro=retroPart(name,group);
     p.family=familyOf(name,group);
     p.function=functionOf(p.family,group,row.at(2).toString());
     QStringList pins;
@@ -221,6 +223,7 @@ Profile profile(const QJsonArray &row)
     } else if (name=="7474" || name=="4013" || pins.join(' ')=="/R D C /S Q /Q GND /Q Q /S C D /R VCC") {
         p.drawing=Drawing::FlipFlop;
     }
+    if (p.drawing==Drawing::Ports) functionalBlocks(p,name,group,pins);
     return p;
 }
 

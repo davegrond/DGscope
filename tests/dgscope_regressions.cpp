@@ -3822,7 +3822,7 @@ void checkLogicAnalyzer()
     }
     QFile chips(":/displays/chips.json");
     require(chips.open(QIODevice::ReadOnly), "embedded gate profiles");
-    int supported=0;
+    int supported=0,retroCount=0;
     QMap<int,int> kinds;
     for (const auto &entry : QJsonDocument::fromJson(chips.readAll()).array()) {
         const auto part=entry.toArray();
@@ -3832,6 +3832,20 @@ void checkLogicAnalyzer()
         const auto c=component::circuit(name,pins);
         const auto profile=component::profile(part);
         ++kinds[int(profile.drawing)];
+        if (profile.retro) ++retroCount;
+        if (name=="6510" || name=="6502") {
+            require(profile.retro && profile.stages.contains("CLK") && profile.stages.contains("RESET") &&
+                profile.units.at(profile.stages.indexOf("ADDR")).size()==16 &&
+                profile.units.at(profile.stages.indexOf("DATA")).size()==8 &&
+                pins[39]=="/RES" && pins[20]=="VSS","MOS bus and reset");
+            require(pins[name=="6510" ? 5 : 7]=="VCC","MOS supply");
+        }
+        if (name=="74LS193") require(profile.units.value(1)==QVector<int>({5,4}),"counter clock order");
+        if (name=="ULN2803A") require(profile.units.value(7)==QVector<int>({8,11}),"driver pair");
+        if (profile.drawing==component::Drawing::Blocks) {
+            require(profile.stages.size()==profile.units.size(),"block labels");
+            for (const auto &unit:profile.units) require(!unit.isEmpty(),"no empty terminal block");
+        }
         if (name=="MAX3485" || name=="SN75176AP")
             require(profile.drawing==component::Drawing::Bus485,"half duplex transceiver");
         if (name=="PIC12F675-xP")
@@ -3883,7 +3897,9 @@ void checkLogicAnalyzer()
     require(kinds[int(component::Drawing::Bus485)]==47 &&
             kinds[int(component::Drawing::PicGpio)]==68 &&
             kinds[int(component::Drawing::VoltageReference)]==94,"eight-pin diagram coverage");
-    require(supported==63 && kinds[int(component::Drawing::Ports)]==3044, "published diagram coverage");
+    require(supported==63 && kinds[int(component::Drawing::Ports)]==2101 &&
+            kinds[int(component::Drawing::Blocks)]==985 && kinds[int(component::Drawing::Darlington)]==21,
+            "published diagram coverage");
     require(component::expected(component::Gate::Xnor,1,1) && !component::expected(component::Gate::Xnor,1,0)
         && component::expected(component::Gate::Buffer,1,0),"XNOR and buffer truth tables");
     auto *db = window.findChild<QPushButton *>("databaseButton");
@@ -3981,6 +3997,31 @@ void checkLogicAnalyzer()
     search->setText("NE555");
     require(pin->count()==8 && pin->itemText(0).contains("GND"), "timer pinout");
     view->setCurrentIndex(1);
+    auto *family=browser->findChild<QComboBox *>("icFamily");
+    auto *probe=browser->findChild<QComboBox *>("icProbe");
+    auto *reading=browser->findChild<QLabel *>("icReading");
+    require(family && probe && reading && probe->count()==10,"IC probe selectors");
+    search->clear();
+    family->setCurrentIndex(1);
+    require(list->count()==retroCount && retroCount>100,"retro filter");
+    search->setText("MOS 6510");
+    require(pin->count()==40 && pin->itemText(39).contains("/RES"),"MOS alias");
+    browser->preview=[] {return logic::Capture{QByteArray::fromHex("00808000"),1000,-1,"RetroTest"};};
+    probe->setCurrentIndex(9);
+    require(waitUntil([&]{return reading->text().contains("RetroTest") && reading->text().contains("50.0%");}),
+            "D7 activity from capture");
+    probe->setCurrentIndex(0);
+    browser->preview=savedPreview;
+    for (QString code:{"6502","6510","6522","6526","6581","Z80","6800","6809","8255A","2114","6116","MK4164N"}) {
+        search->setText(code);
+        require(list->count() && pin->count() && !package->grab().isNull(),"retro package render");
+    }
+    family->setCurrentIndex(0);
+    for (QString code:{"74LS193","ULN2003","L293D","MC34063","AT25SF081-SSHD-X","MAX232","MCP3008",
+                       "MCP4922","ATtiny85-20P","ATMEGA8","PIC16F84A","PC817","4N35"}) {
+        search->setText(code);
+        require(pin->count() && view->tabText(1)!=QString() && !package->grab().isNull(),"expanded package render");
+    }
     auto *filter=browser->findChild<QComboBox *>("icCoverage");
     require(filter && !view->isTabEnabled(2),"no live logic on analog parts");
     for (QString code : {"MAX3485","PIC12F675-xP","REF5025AD","LM358","LM324","NE555P","NE556","4011","74LVC2G00","74HC595","4N35M","Z80","74HC74","74LVC3G17","4077","PS2501","24LC256","Si8660BA-AS1","ACS706xLC-05C","HCPL-0630","L78L05_SO8","74LS10","74HC138","Z80","LM339","74LS133","4050","74HC7014","4093"}) {

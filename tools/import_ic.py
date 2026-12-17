@@ -7,12 +7,12 @@ from pathlib import Path
 from urllib.parse import urlsplit
 import yaml
 
-base, chips = map(Path, sys.argv[1:])
+base, chips, retro = map(Path, sys.argv[1:])
 out = Path("data/ic")
 out.mkdir(parents=True, exist_ok=True)
 parts = {}
 # Known English manufacturer documentation and distributors only.
-domains = set("""ti.com analog.com st.com microchip.com onsemi.com nxp.com nexperia.com
+domains = set("""www.zimmers.net www.commodore.ca ti.com analog.com st.com microchip.com onsemi.com nxp.com nexperia.com
 diodes.com renesas.com mouser.com digikey.com rohm.com infineon.com silabs.com
 maximintegrated.com intel.com atmel.com ftdichip.com toshiba.com vishay.com
 mouser.de mouser.nl espressif.com littelfuse.com allegromicro.com broadcom.com
@@ -117,6 +117,54 @@ for path in sorted(base.glob("*.kicad_sym")):
                 pins = {n:ref[n] if re.match(r"^(IN|OUT)\d+\.",v) else v for n,v in pins.items()}
         save(name,pkg,desc,props.get("Datasheet",""),pins,group,"K")
 
+# RetroLib 3 uses the KiCad 6 format. Only extract physical DIP layouts.
+symbols = (retro/"65xx-library.kicad_sym").read_text(encoding="utf-8")
+layouts = {}
+for block in symbols.split('\n  (symbol "')[1:]:
+    name = block.split('"', 1)[0]
+    parent = re.search(r'\(extends "(.*?)"', block)
+    props, pins = layouts[parent[1]] if parent else ({}, {})
+    props = {**props, **dict(re.findall(r'\(property "([^"]+)" "([^"]*)"', block))}
+    if not parent:
+        pins = {}
+        for pin in block.split('\n      (pin ')[1:]:
+            num = int(re.search(r'\(number "(\d+)"', pin)[1])
+            sym = label(re.search(r'\(name "([^"]+)"', pin)[1])
+            assert num not in pins
+            pins[num] = "NC" if pin.startswith("no_connect ") else sym
+    layouts[name] = props, pins
+    dip = re.match(r"Package_DIP:DIP-(\d+)_", props["Footprint"])
+    if not dip or name in ("6522", "6581"):
+        continue
+    assert len(pins) == int(dip[1]), name
+    part = re.sub(r"xP$", "", name)
+    url = props["Datasheet"]
+    if re.fullmatch(r"650[2-8]|651[2-5]|652[035]|6532|656[0-3]-[0-3]01", part):
+        url = "https://www.zimmers.net/anonftp/pub/cbm/documents/chipdata/Commodore_Component_Data_Catalog_1981.pdf"
+    if part in ("6510", "6526"):
+        url = "https://www.commodore.ca/wp-content/uploads/2018/11/c64-programmers_reference_guide-07-appendices.pdf"
+    if part == "6567":
+        url = "https://www.zimmers.net/anonftp/pub/cbm/documents/chipdata/6567_vicII_preliminary.pdf"
+    save(part, "DIP", props["ki_description"], url, pins, "Retro", "R")
+
+# Common two-row parts, physical pins in counter-clockwise order.
+def dip(name, group, desc, labels, url=""):
+    assert not any(key[0] == name.upper() for key in parts), name
+    save(name, "DIP", desc, url, dict(enumerate(labels.split(), 1)), group, "D")
+
+dip("2114", "Memory_RAM", "1K x 4 static RAM", "A6 A5 A4 A3 A0 A1 A2 /CS GND /WE IO4 IO3 IO2 IO1 A9 A8 A7 VCC")
+dip("6116", "Memory_RAM", "2K x 8 static RAM", "A7 A6 A5 A4 A3 A2 A1 A0 IO0 IO1 IO2 GND IO3 IO4 IO5 IO6 IO7 /CS A10 /OE /WE A9 A8 VCC")
+for part in ("4N25", "4N26", "4N27", "4N28", "4N35", "4N36", "4N37"):
+    dip(part, "Isolator", "Phototransistor optocoupler with base", "A K NC E C B",
+        "https://www.vishay.com/docs/"+("83725/4n25" if part.startswith("4N2") else "81181/4n35")+".pdf")
+for part in ("PC817", "EL817"):
+    dip(part, "Isolator", "Phototransistor optocoupler", "A K E C")
+for code in ("161", "163", "393"):
+    dip("74HC"+code, "74xx", "Dual 4-bit binary counter" if code=="393" else "Synchronous 4-bit binary counter",
+        "1/CP 1MR 1Q0 1Q1 1Q2 1Q3 GND 2Q3 2Q2 2Q1 2Q0 2MR 2/CP VCC" if code=="393"
+        else "/MR CP D0 D1 D2 D3 CEP GND /PE CET Q3 Q2 Q1 Q0 TC VCC",
+        "https://www.ti.com/lit/ds/symlink/sn74hc"+code+".pdf")
+
 # Reconcile common devices against manufacturer package drawings.
 for code, gate in (("08","AND"),("32","OR")):
     save("74HC"+code, "DIP", "Quad 2-input "+gate+" gate",
@@ -125,6 +173,8 @@ parts.pop(("Z80","DIP-40"), None)  # ChipDB interchanges data bits 3 and 5.
 overrides = json.loads((out/"links.json").read_text(encoding="utf-8"))
 for row in parts.values():
     name, pkg, _, url, labels, group, source = row
+    if group == "Retro" or name in ("6522", "6581"):
+        row[4] = [p.replace("ϕ", "Φ").replace("∅", "Φ").replace("R//W", "R/W") for p in labels]
     if name == "Z80CPU":
         row[0] = "Z80"
         row[4][5] = "CLK"

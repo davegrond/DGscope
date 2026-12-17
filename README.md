@@ -217,24 +217,36 @@ Choose **Auto** in the baud list to estimate baud rate and polarity in the termi
 
 ## IC database
 
-Select **Database** below **Toolset**. Search 4,145 part numbers offline by name or function. Click a numbered pin in the top view to highlight it and see the probe readings. Check the exact package, orientation and ratings against the manufacturer's datasheet before connecting anything. The drawing represents a two-row package and is not to scale. The catalogue links 3,420 entries to manufacturer or distributor references. Some cover a part family or a later revision, such as a 74LS A variant. Confirm the suffix and use the Mouser search for alternatives.
+Select **Database** below **Toolset**. Search 4,217 part numbers offline by name or function. Click a numbered pin in the top view to highlight it and see the probe readings. Check the exact package, orientation and ratings against the manufacturer's datasheet before connecting anything. The drawing represents a two-row package and is not to scale. The catalogue links 3,471 entries to datasheets or reference manuals. Some cover a part family or a later revision, such as a 74LS A variant. Confirm the suffix and use the Mouser search for alternatives.
 
 ![IC database with a 74HC00 and probe measurements](docs/beta/ic-database.png)
 
 - **Measure** shows the selected scope channel or the current multimeter reading. Move the probe yourself.
-- Filter by component family or diagram type. All 4,145 entries have a pinout. **Internal circuit** covers 1,101 parts with specific logic, analogue or functional diagrams. The other 3,044 have a **Function block** view that groups labelled pins by role, including address, data and GPIO. It does not infer internal wiring.
-- **Internal circuit** includes 78 parts with live logic tests, 293 amplifier and comparator layouts, 29 timer layouts and 701 other diagrams. Examples include CMOS 4000 logic, small 74-series gates, multi-input gates, flip-flops, decoders, multiplexers, shift registers, optocouplers, isolators, current sensors, serial memory, octal bus transceivers, latches, linear regulators, RS-485 transceivers, PIC12 GPIO and voltage references. Numbers beside multi-input symbols refer to physical pins. Select a signal pin to see the associated stage. On an amplifier, click + or − to select the corresponding input, or click the triangle centre to select the output.
+- Filter by component family or diagram type. All 4,217 entries have a pinout. **Internal circuit** covers 2,116 parts with specific logic, analogue or functional diagrams. The other 2,101 have a **Function block** view that groups labelled pins by role, including address, data and GPIO. It does not infer internal wiring.
+- **Internal circuit** includes 78 parts with live logic tests, 293 amplifier and comparator layouts, 29 timer layouts and 1,716 other diagrams. Examples include CMOS 4000 logic, small 74-series gates, multi-input gates, flip-flops, decoders, multiplexers, shift registers, optocouplers, isolators, current sensors, serial memory, octal bus transceivers, latches, linear regulators, RS-485 transceivers, PIC12 GPIO and voltage references. Numbers beside multi-input symbols refer to physical pins. Select a signal pin to see the associated stage. On an amplifier, click + or − to select the corresponding input, or click the triangle centre to select the output.
 - **Live test available** filters for supported buffers, inverters and gates with two to four inputs. For eight- and thirteen-input NAND gates, the Logic tab summarizes the truth table. Capturing all inputs and the output simultaneously would require more than eight channels. Click a gate or signal pin to highlight its connections. Yellow and blue mark inputs A and B. Green marks the expected output Y. Switch between gate shapes and rectangular IEC symbols. Supply ranges are family references, never measurements. Check the exact manufacturer and suffix before applying power. Drag the window edges to scale the drawing or double-click the title bar to maximize and restore it.
 - **Live test** compares the latest rolling Ulegqin buffer with the selected truth table. Connect the displayed inputs (A through D as applicable) and Y to distinct digital channels, then start **Continuous USB** in Ulegqin. A red result indicates a mismatch in the displayed buffer. Check wiring, input thresholds and settling time before suspecting a faulty chip. A dash means the combination has not been observed. A mixed result shows both levels.
 - **Check last capture** uses the last completed recording. The lookup and comparison assume that you connected the selected pins to the assigned channels.
 - **R / L / C** estimates an isolated component from the AC voltage ratio across a series reference resistor and the component. Use a single sine wave and a common ground. The estimate assumes an ideal component.
-- **Datasheet** opens the linked reference when available. **Mouser** searches by part number. External references may change. The embedded [KiCad and ChipDB data](data/ic/README.md) have [separate license terms](data/ic/LICENSE.txt).
+- **Datasheet** opens the linked reference when available. **Mouser** searches by part number. External references may change. The embedded [KiCad, ChipDB and RetroLib data](data/ic/README.md) have [separate license terms](data/ic/LICENSE.txt).
 
 ![74HC00 internal circuit with the first NAND gate selected](docs/beta/ic-gates.png)
 
 | LM358 dual op amp | NE555 timer |
 | --- | --- |
 | [![LM358 signal paths](docs/beta/ic-opamp.png)](docs/beta/ic-opamp.png) | [![NE555 functional stages](docs/beta/ic-timer.png)](docs/beta/ic-timer.png) |
+
+### Retro computers and signal tracing
+
+Select **Retro computers** in the family filter or search for a device such as **MOS 6510**, **6502**, **Z80**, **6809**, **6522**, **8255A**, **2114** or **6116**. In the internal view, click a physical pin number in a group such as CLK, RESET, ADDR or DATA. Grouped pins share a function and can carry different signals.
+
+In **Measure**, select the Ulegqin input D0–D7 wired to the pin. The readout shows edge count, percentage high, final level and capture duration. It uses the continuous preview when available and labels the last recording separately. Moving the selection does not move the probe. Recapture after rewiring. A steady level alone does not establish a fault.
+
+| MOS 6510 processor | ULN2003 Darlington driver |
+| --- | --- |
+| [![MOS 6510 bus and clock pins](docs/beta/ic-retro.png)](docs/beta/ic-retro.png) | [![ULN2003 paired inputs and outputs](docs/beta/ic-driver.png)](docs/beta/ic-driver.png) |
+
+Other profiles cover 74-series counters and registers, motor drivers, switching regulators, SPI memory, RS-232 transceivers, ADCs and DACs, AVR and PIC ports, and optocouplers. The diagrams simplify internal circuitry and omit some protection components.
 
 ## Toolset
 
