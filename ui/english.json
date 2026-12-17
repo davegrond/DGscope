@@ -243,6 +243,8 @@
   "De meter stuurde geen herkenbare decodertabel.": "The meter did not send a recognizable decoder table.",
   "De meter wisselt van modus…": "The meter is changing modes…",
   "De opgehaalde data dekken niet het hele scherm": "The captured data does not cover the full display",
+  "De buffer (opname %1) wijkt af van het getoonde beeld (opname %2). Deze buffer toch opslaan?": "The buffer (capture %1) differs from the displayed waveform (capture %2). Save this buffer anyway?",
+  "Opnamebuffer": "Capture buffer",
   "De opname bevat geen kanaalgegevens": "The capture contains no channel data",
   "De scope-opname bevat ongeldige meetpunten.": "The scope capture contains invalid samples.",
   "De uitgang blijft actief als je de app afsluit of de verbinding verbreekt. Zet de uitgang hier of op de meter uit.": "The output remains active when you close the app or disconnect. Turn it off here or on the meter.",

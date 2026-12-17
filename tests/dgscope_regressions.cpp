@@ -20,6 +20,7 @@
 #include "core/metertheme.h"
 #include "core/remoteapi.h"
 #include "core/benchreport.h"
+#include "core/scopecsv.h"
 #include "core/lissajous.h"
 #include "core/livemark.h"
 #include "core/qrimage.h"
@@ -705,6 +706,116 @@ WaveFrame sineCapture(bool running, int sequence)
     for (int i = 0; i < channel.count; ++i)
         channel.v.append(float(0.125 * std::sin(i * 0.0314)));
     return frame;
+}
+
+// Time the same held record on each run. Report timing rather than imposing
+// machine-dependent wall-clock thresholds on shared CI runners.
+void benchmarkScopeRendering(int iterations)
+{
+    WaveView scope;
+    scope.resize(1200, 760);
+    auto record = sineCapture(false, 8);
+    for (int channels : {1, 2}) {
+        if (channels == 2) {
+            record.ch[1] = record.ch[0];
+            for (float &sample : record.ch[1].v)
+                sample = sample > 0 ? 0.06f : -0.06f;
+        }
+        scope.setRecord(record);
+        for (bool glow : {false, true}) {
+            scope.setTraceGlow(glow);
+            scope.refreshTheme();
+            QVector<double> times;
+            QElapsedTimer clock;
+            for (int i = 0; i < iterations; ++i) {
+                clock.start();
+                scope.refreshTheme();
+                times.append(clock.nsecsElapsed() / 1e6);
+            }
+            std::sort(times.begin(), times.end());
+            std::printf("BENCH: 1200x760 channels=%d glow=%d n=%d median=%.3f ms p95=%.3f ms\n",
+                        channels, int(glow), iterations, times[iterations / 2], times[(iterations * 95 - 1) / 100]);
+            require(scope.frame().seq == record.seq && scope.frame().ch[0].v == record.ch[0].v,
+                    "repainting preserves the held samples");
+        }
+    }
+}
+
+void checkCaptureIsolation()
+{
+    const auto key = QStringLiteral("trace/average");
+    QSettings().setValue(key, 4);
+    WaveView scope;
+    QSettings().remove(key);
+    auto live = sineCapture(true, 1);
+    live.ch[0].v.fill(1.0f);
+    scope.setFrame(live);
+    live.ch[0].v.fill(0.0f);
+    scope.setFrame(live);
+    require(scope.frame().ch[0].v.first() == 0.75f, "a continuous run averages four frames");
+    auto held = sineCapture(false, 2);
+    scope.setRecord(held);
+    require(scope.recordMatchesFrame(), "a held full capture belongs to the displayed frame");
+    live.seq = 3;
+    scope.setFrame(live);
+    require(scope.frame().ch[0].v.first() == 0.0f && !scope.hasRecord(),
+            "RUN discards the held buffer and the previous average");
+    live.ch[0].v.fill(1.0f);
+    live.ch[0].vdiv *= 2;
+    scope.setFrame(live);
+    require(scope.frame().ch[0].v.first() == 1.0f, "changing V/div starts a new average");
+    live.ch[0].v.fill(0.0f);
+    scope.resetAveraging(0);
+    scope.setFrame(live);
+    require(scope.frame().ch[0].v.first() == 0.0f, "changing coupling starts a new average");
+    live.full = true;
+    scope.setRecord(live);
+    require(scope.recordMatchesFrame(), "the running overview matches the current sequence");
+    ++live.seq;
+    scope.setFrame(live);
+    require(scope.canExportRecord() && !scope.recordMatchesFrame(),
+            "an older overview requires explicit confirmation");
+    live.running = false;
+    scope.setFrame(live);
+    require(!scope.canExportRecord(), "STOP invalidates the previous running overview");
+    scope.setRecord(held);
+    scope.resetCapture();
+    require(!scope.hasFrame() && !scope.hasRecord() && !scope.canExportRecord(),
+            "a new session cannot export the previous buffer");
+    std::puts("PASS: averaging and full records stay within the current acquisition");
+}
+
+void checkScopeCsv()
+{
+    QTemporaryDir dir;
+    require(dir.isValid(), "create a CSV test directory");
+    const auto path = dir.filePath("capture.csv");
+    const auto now = QDateTime::currentDateTime();
+    auto frame = sineCapture(false, 7);
+    frame.ch[0].v = {0.25f, 0.5f};
+    frame.ch[1] = frame.ch[0];
+    frame.ch[1].vHi = {0.75f, 1.0f};
+    require(writeScopeCsv(path, frame, true, true, now) == 2, "commit both CSV rows");
+    const auto read = [&] {
+        QFile file(path);
+        require(file.open(QIODevice::ReadOnly), "read the exported capture");
+        return file.readAll();
+    };
+    const auto original = read();
+    require(original.startsWith("# SIMULATION whole record") && original.contains("seq 7")
+            && original.contains("time_s,ch1_V,ch2_min_V,ch2_max_V")
+            && original.contains(",0.25,0.25,0.75"), "CSV preserves simulation, sequence and peaks");
+    frame.full = false;
+    require(!writeScopeCsv(path, frame, true, true, now) && read() == original,
+            "a partial buffer never overwrites a full capture");
+    require(!writeScopeCsv(dir.filePath("missing/data.csv"), frame, false, false, now),
+            "an unavailable destination reports failure");
+    frame.ch[1].xinc *= 2;
+    require(writeScopeCsv(path, frame, false, false, now) == 2
+            && read().startsWith("# ZOYI shown frame")
+            && read().contains("time1_s,ch1_V,time2_s,ch2_min_V,ch2_max_V"),
+            "replacing a capture keeps distinct time columns");
+    std::puts("PASS: scope CSV source, peak values, time columns and safe replacement");
 }
 
 void checkAutoscale()
@@ -2619,6 +2730,12 @@ void checkVirtualMeterLink()
     while (view->simulated() && clock.elapsed() < 4000)
         QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
     require(!view->simulated(), "disconnecting ends the virtual link");
+    require(!view->hasFrame() && !view->hasRecord() && view->frame().ch[0].v.isEmpty(),
+            "disconnecting cannot leave unlabeled simulation samples");
+    for (const char *name : {"copyWaveAction", "reportAction"}) {
+        auto *action = window.findChild<QAction *>(name);
+        require(action && !action->isEnabled(), "offline exports are disabled");
+    }
     std::puts("PASS: the virtual meter runs through the pump and stops on disconnect");
 }
 
@@ -4507,6 +4624,11 @@ int main(int argc, char **argv)
     app.setFont(theme::sansFont());
     app.setStyleSheet(theme::stylesheet());
 
+    if (app.arguments().contains(QStringLiteral("--benchmark"))) {
+        benchmarkScopeRendering(100);
+        return 0;
+    }
+    benchmarkScopeRendering(5);
     checkPanelDetails();
     checkStartupSplash();
     checkVersionIdentity();
@@ -4524,6 +4646,8 @@ int main(int argc, char **argv)
     checkConnectionEntry();
     checkConnectionCheckEmptyPort();
     checkConnectionCheckOnline();
+    checkCaptureIsolation();
+    checkScopeCsv();
     checkAutoscale();
     checkTriggerDropout();
     checkTraceGlow();

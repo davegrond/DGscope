@@ -7,6 +7,7 @@ namespace dec { struct Result; }
 
 #include <QElapsedTimer>
 #include <QPixmap>
+#include <QPolygonF>
 #include <QPoint>
 #include <QString>
 #include <QStringList>
@@ -102,6 +103,10 @@ public:
     bool hasFrame() const { return m_have; }
     bool hasRecord() const { return m_haveRec; }
     void resetCapture();
+    void resetAveraging(int channel);
+    void acquisitionChanged();
+    bool canExportRecord() const;
+    bool recordMatchesFrame() const;
     // Overview strip geometry as fractions of the record: the screen box
     // start and width, and the trigger point. False until there is a frame.
     bool overviewBox(double &start, double &width, double &trig) const;
@@ -257,6 +262,12 @@ private:
 
     void onRenderTick();      // ~60 Hz: decay, draw new frame, update
     void drawTraces(QPainter &p, const Grid &g); // glow+crisp(+dots), clipped
+    // One workspace per view, reused across channels and successive frames.
+    struct {
+        QVector<double> lo, hi, nextLo, nextHi;
+        QVector<QPolygonF> outlines;
+    } m_traceScratch;
+    void drawTraceBands(QPainter &p, const QPolygonF &poly, const QColor &color, bool glow);
     void renderLive(bool fresh); // redraw the live layer; fresh = new frame
     bool ensurePhosphor();    // (re)create both layers to fit the widget
     bool phosKeyMatches() const; // view/data mapping unchanged since last frame?

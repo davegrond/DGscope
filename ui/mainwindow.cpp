@@ -9,6 +9,7 @@
 #include "paneldetail.h"
 
 #include "core/framepump.h"
+#include "core/scopecsv.h"
 #include "core/diagnosticreport.h"
 #include "core/mcpserver.h"
 #include "core/remoteapi.h"
@@ -64,7 +65,7 @@
 #include <QGridLayout>
 #include <QDir>
 #include <QDockWidget>
-#include <QFile>
+#include <QMessageBox>
 #include <QFileDialog>
 #include <QFontMetrics>
 #include <QButtonGroup>
@@ -89,7 +90,6 @@
 #include <QScreen>
 #include <QSettings>
 #include <QSysInfo>
-#include <QTextStream>
 #include <QGuiApplication>
 #include <QImage>
 #include <QKeyEvent>
@@ -653,9 +653,11 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_saveRecordAct = new QAction(tr("Volledige opnamebuffer (CSV)"), this);
     connect(m_saveRecordAct, &QAction::triggered, this, [this] { saveCsv(true); });
     m_copyWaveAct = new QAction(tr("Golfvorm kopiëren"), this);
+    m_copyWaveAct->setObjectName("copyWaveAction");
     m_copyWaveAct->setToolTip(tr("Kopieer de golfvorm als PNG naar het klembord (Ctrl+Shift+C)"));
     connect(m_copyWaveAct, &QAction::triggered, this, &MainWindow::copyWaveform);
     m_reportAct = new QAction(tr("Rapport opslaan…"), this);
+    m_reportAct->setObjectName("reportAction");
     m_reportAct->setToolTip(
         tr("Schrijf een PDF met de golfvorm, de instellingen en de metingen (Ctrl+Shift+E)"));
     connect(m_reportAct, &QAction::triggered, this, &MainWindow::saveBenchReport);
@@ -686,6 +688,8 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_remoteAct->setEnabled(false);
     m_saveViewAct->setEnabled(false);
     m_saveRecordAct->setEnabled(false);
+    m_copyWaveAct->setEnabled(false);
+    m_reportAct->setEnabled(false);
 
     // Compact connection controls leave the middle of the toolbar clear.
     m_ports = new QComboBox(topbar);
@@ -2777,9 +2781,14 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     });
     connect(m_pump, &FramePump::stateChanged, m_controls, &ControlDock::setState);
     connect(m_pump, &FramePump::stateChanged, this, [this](const DeviceState &state) {
+        for (int c = 0; c < 2; ++c) {
+            const auto &old = m_lastState.ch[c];
+            const auto &next = state.ch[c];
+            if (old.ac != next.ac || old.prob != next.prob || old.disp != next.disp)
+                m_view->resetAveraging(c);
+            m_virtualSource[c].ac = next.ac;
+        }
         m_lastState = state;
-        for (int c = 0; c < 2; ++c)
-            m_virtualSource[c].ac = state.ch[c].ac;
     });
     connect(m_controls, &ControlDock::channelValue, m_pump, &FramePump::setChannelValue);
     // Trigger: dock + level tag drag -> pump; model -> view + status bar.
@@ -3202,9 +3211,6 @@ void MainWindow::requestMeterMode(const QString &mode)
     if (mode == QLatin1String("GEN") && m_meterMode == QLatin1String("SCOP") && m_view->hasFrame())
         m_gen->setScopeCapture(m_view->frame());
 
-    if (mode == QLatin1String("SCOP") && m_meterMode == QLatin1String("GEN"))
-        m_view->resetCapture();
-
     m_modeWant = mode;
     m_modeWantClock.start();
     m_scopeNotice->setText(tr("De meter wisselt van modus…"));
@@ -3215,6 +3221,8 @@ void MainWindow::requestMeterMode(const QString &mode)
         button->setEnabled(false);
     m_saveViewAct->setEnabled(false);
     m_saveRecordAct->setEnabled(false);
+    m_copyWaveAct->setEnabled(false);
+    m_reportAct->setEnabled(false);
     m_controls->setOnline(false);
     m_horiz->setOnline(false);
     m_dmm->setActive(false);
@@ -3652,6 +3660,7 @@ void MainWindow::onOpened(const QString &port)
                                              : QStringLiteral("font-weight:bold;"));
     m_meas->setLogSource(virtualLink ? QStringLiteral("simulation") : QStringLiteral("meter"));
     m_virtualPending = false;
+    m_view->resetCapture();
     m_view->setSimulated(virtualLink);
     if (m_virtualLed)
         m_virtualLed->setLit(virtualLink);
@@ -3916,6 +3925,7 @@ void MainWindow::onClosed()
     m_virtualPending = false;
     clearLogicLevels();
     clearRipple();
+    m_view->resetCapture();
     m_view->setSimulated(false);
     if (m_virtualLed)
         m_virtualLed->setLit(false);
@@ -3946,6 +3956,8 @@ void MainWindow::onClosed()
         b->setEnabled(false);
     m_saveViewAct->setEnabled(false);
     m_saveRecordAct->setEnabled(false);
+    m_copyWaveAct->setEnabled(false);
+    m_reportAct->setEnabled(false);
     m_shotAct->setEnabled(false);
     m_remoteAct->setEnabled(false);
     m_meterMode.clear();
@@ -4034,7 +4046,10 @@ void MainWindow::onAcqStatus(const QString &stat)
     if (!m_online || m_meterMode != QLatin1String("SCOP") || !m_modeWant.isEmpty())
         return;
     // TRIG:STAT? -> chip states. AUTO = Auto sweep running untriggered.
-    m_acqRunning = !stat.startsWith(QLatin1String("STOP"));
+    const bool running = !stat.startsWith(QLatin1String("STOP"));
+    if (running != m_acqRunning && m_view->hasFrame() && m_view->frame().running != running)
+        m_view->acquisitionChanged();
+    m_acqRunning = running;
     if (stat.startsWith(QLatin1String("TD")))
         setChipState(QStringLiteral("ok"), tr("GETRIGGERD"));
     else if (stat.startsWith(QLatin1String("WAIT")))
@@ -4283,6 +4298,8 @@ void MainWindow::setMeterMode(const QString &mode, bool refresh)
     m_modeWant.clear();
     const bool scope = mode == QLatin1String("SCOP");
     const bool modeChanged = mode != m_meterMode;
+    if (scope && modeChanged)
+        m_view->resetCapture();
     m_meterMode = mode;
     if (modeChanged)
         updateMeterSettingsTabs();
@@ -4319,7 +4336,7 @@ void MainWindow::setMeterMode(const QString &mode, bool refresh)
 
 void MainWindow::copyWaveform()
 {
-    if (!m_view)
+    if (!m_view || !m_copyWaveAct->isEnabled() || !m_view->hasFrame())
         return;
     const QPixmap shot = m_view->grab();
     if (shot.isNull())
@@ -4330,8 +4347,20 @@ void MainWindow::copyWaveform()
 
 void MainWindow::saveBenchReport()
 {
-    if (!m_view)
+    if (!m_view || !m_reportAct->isEnabled() || !m_view->hasFrame())
         return;
+    // Capture data and provenance together before the modal file dialog.
+    BenchReport report;
+    report.plot = m_view->grab().toImage();
+    report.model = (m_view->simulated() ? tr("SIMULATIE") + " " : QString()) + m_firmwareModel;
+    report.firmware = m_firmwareVersion;
+    report.appVersion = QLatin1String(DGSCOPE_VERSION);
+    report.mode = m_meterMode;
+    report.port = m_port;
+    report.madeAt = QLocale().toString(QDateTime::currentDateTime(), QLocale::ShortFormat);
+    report.settings = m_view->reportSettings();
+    report.measurements = m_view->reportMeasurements();
+
     const QString folder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     const QString name = QStringLiteral("dgscope-%1.pdf")
                              .arg(QDateTime::currentDateTime().toString(
@@ -4340,17 +4369,6 @@ void MainWindow::saveBenchReport()
         this, tr("Rapport opslaan"), QDir(folder).filePath(name), tr("PDF (*.pdf)"));
     if (path.isEmpty())
         return;
-
-    BenchReport report;
-    report.plot = m_view->grab().toImage();
-    report.model = (m_virtual ? tr("SIMULATIE") + " " : QString()) + m_firmwareModel;
-    report.firmware = m_firmwareVersion;
-    report.appVersion = QLatin1String(DGSCOPE_VERSION);
-    report.mode = m_meterMode;
-    report.port = m_port;
-    report.madeAt = QLocale().toString(QDateTime::currentDateTime(), QLocale::ShortFormat);
-    report.settings = m_view->reportSettings();
-    report.measurements = m_view->reportMeasurements();
 
     QString error;
     if (!writeBenchReport(path, report, &error)) {
@@ -4363,19 +4381,22 @@ void MainWindow::saveBenchReport()
 
 void MainWindow::saveCsv(bool whole)
 {
-    if (whole ? !m_view->hasRecord() : !m_view->hasFrame()) {
+    if (whole ? !m_view->canExportRecord() : !m_view->hasFrame()) {
         statusBar()->showMessage(whole ? tr("De volledige opnamebuffer is nog niet opgehaald") : tr("Nog geen opname"),
                                  6000);
         return;
     }
     const WaveFrame f = whole ? m_view->record() : m_view->frame(); // copy: frames keep coming
-    // One time column when the channels share their sampling (always the
-    // case for one SNAP lease), one per channel otherwise.
-    QList<int> chans;
-    for (int c = 0; c < 2; ++c)
-        if (f.ch[c].valid && !f.ch[c].v.isEmpty())
-            chans << c;
-    if (chans.isEmpty()) {
+    const bool simulated = m_view->simulated();
+    const QDateTime savedAt = QDateTime::currentDateTime();
+    if (whole && !m_view->recordMatchesFrame()) {
+        const QString question = tr("De buffer (opname %1) wijkt af van het getoonde beeld (opname %2). "
+                                    "Deze buffer toch opslaan?").arg(f.seq).arg(m_view->frame().seq);
+        if (QMessageBox::question(this, tr("Opnamebuffer"), question,
+                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+            return;
+    }
+    if (!scopeCsvRows(f)) {
         statusBar()->showMessage(tr("De opname bevat geen kanaalgegevens"), 6000);
         return;
     }
@@ -4388,56 +4409,8 @@ void MainWindow::saveCsv(bool whole)
         this, whole ? tr("Volledige opnamebuffer opslaan") : tr("Getoonde opname opslaan"), def, tr("CSV (*.csv)"));
     if (path.isEmpty())
         return;
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        statusBar()->showMessage(tr("Kan %1 niet schrijven").arg(path), 8000);
-        return;
-    }
-    QTextStream out(&file);
-    const ChannelFrame &a = f.ch[chans.first()];
-    bool shared = true;
-    for (int c : chans) {
-        const ChannelFrame &b = f.ch[c];
-        if (b.v.size() != a.v.size() || std::abs(b.xinc - a.xinc) > 1e-15
-            || std::abs(b.xorig - a.xorig) > 1e-12)
-            shared = false;
-    }
-    out << (m_virtual ? "# SIMULATION " : "# ZOYI ") << (whole ? "whole record" : "shown frame") << ", "
-        << QDateTime::currentDateTime().toString(Qt::ISODate) << ", timebase "
-        << QString::number(f.scal, 'g', 6) << " s/div, seq " << f.seq << '\n';
-    QStringList head;
-    if (shared)
-        head << QStringLiteral("time_s");
-    for (int c : chans) {
-        if (!shared)
-            head << QStringLiteral("time%1_s").arg(c + 1);
-        if (f.ch[c].isPeak())
-            head << QStringLiteral("ch%1_min_V").arg(c + 1)
-                 << QStringLiteral("ch%1_max_V").arg(c + 1);
-        else
-            head << QStringLiteral("ch%1_V").arg(c + 1);
-    }
-    out << head.join(QLatin1Char(',')) << '\n';
-    int rows = 0;
-    for (int c : chans)
-        rows = qMax(rows, int(f.ch[c].v.size()));
-    for (int i = 0; i < rows; ++i) {
-        QStringList cells;
-        if (shared)
-            cells << QString::number(a.xorig + i * a.xinc, 'g', 12);
-        for (int c : chans) {
-            const ChannelFrame &ch = f.ch[c];
-            const bool have = i < ch.v.size();
-            if (!shared)
-                cells << (have ? QString::number(ch.xorig + i * ch.xinc, 'g', 12) : QString());
-            cells << (have ? QString::number(ch.v.at(i), 'g', 7) : QString());
-            if (ch.isPeak())
-                cells << (have ? QString::number(ch.vHi.at(i), 'g', 7) : QString());
-        }
-        out << cells.join(QLatin1Char(',')) << '\n';
-    }
-    out.flush(); // also the file's own buffer: a full disk shows here
-    if (out.status() != QTextStream::Ok) {
+    const int rows = writeScopeCsv(path, f, simulated, whole, savedAt);
+    if (!rows) {
         statusBar()->showMessage(tr("Kan %1 niet schrijven").arg(path), 8000);
         return;
     }

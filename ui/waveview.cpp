@@ -119,85 +119,6 @@ private:
 constexpr double kRetainPerTick = 0.80;
 constexpr double kTickMs = 1000.0 / 60.0;
 
-// A thick line as one filled outline, for an antialiased fillPath. Wide AA
-// pens on a 1000+ point polyline cost about 210 ms per frame on the Mac:
-// the stroker's round joins make a huge self-overlapping outline that the
-// rasterizer then fills (Mac port, 2026-11-20, `sample` profile, zoomed in
-// with sinc). Sample the polyline once at half-pixel intervals and reuse
-// those extrema for the fine core and all phosphor layers.
-void drawTraceBands(QPainter &p, const QPolygonF &poly, const QColor &color, bool glow)
-{
-    const qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
-    const double step = 1.0 / qMax<qreal>(2.0, dpr);
-    double xMin = poly.first().x(), xMax = xMin;
-    for (const QPointF &pt : poly) {
-        xMin = qMin(xMin, pt.x());
-        xMax = qMax(xMax, pt.x());
-    }
-    const int cols = qMax(1, int(std::ceil((xMax - xMin) / step)));
-    QVector<double> lo(cols, 1e300), hi(cols, -1e300);
-    for (int k = 1; k < poly.size(); ++k) {
-        QPointF a = poly[k - 1], b = poly[k];
-        if (a.x() > b.x())
-            std::swap(a, b);
-        const double xa = (a.x() - xMin) / step, xb = (b.x() - xMin) / step;
-        const int c0 = qBound(0, int(std::floor(xa)), cols - 1);
-        const int c1 = qBound(0, int(std::floor(xb)), cols - 1);
-        const double dx = xb - xa;
-        for (int c = c0; c <= c1; ++c) {
-            double ya = a.y(), yb = b.y();
-            if (dx > 1e-9) {
-                const double l = qMax(xa, double(c));
-                const double r = qMin(xb, double(c + 1));
-                ya = a.y() + (b.y() - a.y()) * (l - xa) / dx;
-                yb = a.y() + (b.y() - a.y()) * (r - xa) / dx;
-            }
-            lo[c] = qMin(lo[c], qMin(ya, yb));
-            hi[c] = qMax(hi[c], qMax(ya, yb));
-        }
-    }
-    QPolygonF out;
-    out.reserve(2 * cols + 4);
-    QVector<double> dlo(cols), dhi(cols);
-    p.setPen(Qt::NoPen);
-    const auto layer = [&](double hw, QColor ink, int alpha) {
-        // Expand each column by the half-width of this band.
-        const int r = int(std::ceil(hw / step));
-        out.clear();
-        for (int c = 0; c < cols; ++c) {
-            double l = 1e300, h = -1e300;
-            for (int j = qMax(0, c - r); j <= qMin(cols - 1, c + r); ++j) {
-                l = qMin(l, lo[j]);
-                h = qMax(h, hi[j]);
-            }
-            dlo[c] = l - hw;
-            dhi[c] = h + hw;
-        }
-        out.append(QPointF(xMin - hw, dlo[0]));
-        for (int c = 0; c < cols; ++c)
-            out.append(QPointF(xMin + (c + 0.5) * step, dlo[c]));
-        out.append(QPointF(xMax + hw, dlo[cols - 1]));
-        out.append(QPointF(xMax + hw, dhi[cols - 1]));
-        for (int c = cols - 1; c >= 0; --c)
-            out.append(QPointF(xMin + (c + 0.5) * step, dhi[c]));
-        out.append(QPointF(xMin - hw, dhi[0]));
-        ink.setAlpha(alpha);
-        p.setBrush(ink);
-        p.drawPolygon(out);
-    };
-    if (glow) {
-        layer(9.0, color, 4);
-        layer(6.0, color, 8);
-        layer(4.0, color, 13);
-        layer(2.4, color, 24);
-        layer(1.45, color, 58);
-    }
-    layer(0.82, color, 175);
-    const bool light = theme::color(theme::kScopePlotBackground).lightness() > 128;
-    layer(0.5, light ? color.darker(120) : color.lighter(138), 255);
-    p.setBrush(Qt::NoBrush);
-}
-
 // Linear voltage of a channel at a display time; NaN outside its window.
 double channelValueAt(const ChannelFrame &channel, double time)
 {
@@ -337,8 +258,10 @@ WaveView::WaveView(QWidget *parent)
 
 void WaveView::refreshTheme()
 {
-    m_phosphor = QPixmap();
-    m_live = QPixmap();
+    // Keep the backing store. renderLive clears the foreground and
+    // ensurePhosphor reallocates both layers if the size or DPI changed.
+    if (!m_phosphor.isNull())
+        m_phosphor.fill(Qt::transparent);
     renderLive(false);
     update();
 }
@@ -350,10 +273,43 @@ void WaveView::setBrightness(int grid, int ch1, int ch2)
     m_traceBrightness[0] = ch1;
     m_traceBrightness[1] = ch2;
     if (tracesChanged) {
-        m_phosphor = QPixmap();
+        if (!m_phosphor.isNull())
+            m_phosphor.fill(Qt::transparent);
+        if (!m_live.isNull())
+            m_live.fill(Qt::transparent);
         m_liveDirty = true;
     }
     update();
+}
+
+void WaveView::resetAveraging(int channel)
+{
+    m_avgAcc[channel].clear();
+    m_stableClock.invalidate();
+}
+
+void WaveView::acquisitionChanged()
+{
+    for (auto &samples : m_avgAcc)
+        samples.clear();
+    m_stableClock.invalidate();
+    m_gapClock.invalidate();
+    if (m_haveRec) {
+        m_rec = {};
+        m_haveRec = false;
+        emit recordChanged();
+    }
+}
+
+bool WaveView::canExportRecord() const
+{
+    return m_have && m_haveRec && m_rec.full && m_rec.running == m_frame.running
+           && (m_frame.running || m_deep);
+}
+
+bool WaveView::recordMatchesFrame() const
+{
+    return canExportRecord() && (m_deep || (m_rec.seq >= 0 && m_rec.seq == m_frame.seq));
 }
 
 void WaveView::resetCapture()
@@ -365,6 +321,14 @@ void WaveView::resetCapture()
     m_frame = {};
     m_rec = {};
     m_hist = {};
+    m_pendingGap = {};
+    for (auto &readouts : m_scopeReadouts)
+        for (auto &text : readouts)
+            text.clear();
+    m_holdClock.invalidate();
+    m_lastFresh.invalidate();
+    for (auto &channel : m_stable)
+        channel = {};
     m_rollPrevSnap = 0;
     m_rollShift = 0.0;
     m_span = m_center = 0.0;
@@ -380,6 +344,8 @@ void WaveView::setRecord(const WaveFrame &rec)
     m_rec = rec;
     m_haveRec = true;
     if (!rec.running) {
+        for (auto &samples : m_avgAcc)
+            samples.clear();
         m_gapClock.invalidate();
         m_stableClock.invalidate();
         // Deep record: the stopped view shows it from now on. The view
@@ -725,7 +691,11 @@ void WaveView::averageFrame(WaveFrame &f)
             continue;
         }
         double *key = m_avgKey[c];
-        const bool same = acc.size() == ch.v.size() && key[0] == ch.xinc
+        const auto &previous = m_frame.ch[c];
+        const bool same = m_have && m_frame.running && !m_frame.roll
+                          && previous.vdiv == ch.vdiv && previous.offs == ch.offs
+                          && previous.yinc == ch.yinc && previous.stride == ch.stride
+                          && acc.size() == ch.v.size() && key[0] == ch.xinc
                           && std::abs(key[1] - ch.xorig) <= ch.xinc * 1.5 && key[2] == f.scal;
         if (!same) {
             acc = ch.v;
@@ -794,6 +764,8 @@ void WaveView::setFrame(const WaveFrame &f)
     // window slice only, the deep record is better.
     if (m_deep && !f.running && !m_followAutoScale)
         return;
+    if (m_have && (m_frame.running != f.running || m_frame.roll != f.roll))
+        acquisitionChanged();
     if (f.running && (m_deep || (m_have && !m_frame.running)))
         m_runShift = 0.0; // RUN starts on the device screen (pump does the same)
     if (f.running)
@@ -1241,6 +1213,104 @@ void WaveView::renderLive(bool fresh)
         drawTraces(lp, grid());
     lp.end();
     m_lastDrawMs = drawClock.nsecsElapsed() / 1e6;
+}
+
+// A thick line as one filled outline, for an antialiased fillPath. Wide AA
+// pens on a 1000+ point polyline cost about 210 ms per frame on the Mac:
+// the stroker's round joins make a huge self-overlapping outline that the
+// rasterizer then fills (Mac port, 2026-11-20, `sample` profile, zoomed in
+// with sinc). Sample the polyline once at half-pixel intervals and reuse
+// those extrema for the fine core and all phosphor layers.
+void WaveView::drawTraceBands(QPainter &p, const QPolygonF &poly, const QColor &color, bool glow)
+{
+    const qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
+    const double step = 1.0 / qMax<qreal>(2.0, dpr);
+    double xMin = poly.first().x(), xMax = xMin;
+    for (const QPointF &pt : poly) {
+        xMin = qMin(xMin, pt.x());
+        xMax = qMax(xMax, pt.x());
+    }
+    const int cols = qMax(1, int(std::ceil((xMax - xMin) / step)));
+    m_traceScratch.lo.fill(1e300, cols);
+    m_traceScratch.hi.fill(-1e300, cols);
+    m_traceScratch.nextLo.resize(cols);
+    m_traceScratch.nextHi.resize(cols);
+    auto *lo = m_traceScratch.lo.data();
+    auto *hi = m_traceScratch.hi.data();
+    auto *nextLo = m_traceScratch.nextLo.data();
+    auto *nextHi = m_traceScratch.nextHi.data();
+    for (int k = 1; k < poly.size(); ++k) {
+        QPointF a = poly[k - 1], b = poly[k];
+        if (a.x() > b.x())
+            std::swap(a, b);
+        const double xa = (a.x() - xMin) / step, xb = (b.x() - xMin) / step;
+        const int c0 = qBound(0, int(std::floor(xa)), cols - 1);
+        const int c1 = qBound(0, int(std::floor(xb)), cols - 1);
+        const double dx = xb - xa;
+        for (int c = c0; c <= c1; ++c) {
+            double ya = a.y(), yb = b.y();
+            if (dx > 1e-9) {
+                const double l = qMax(xa, double(c));
+                const double r = qMin(xb, double(c + 1));
+                ya = a.y() + (b.y() - a.y()) * (l - xa) / dx;
+                yb = a.y() + (b.y() - a.y()) * (r - xa) / dx;
+            }
+            lo[c] = qMin(lo[c], qMin(ya, yb));
+            hi[c] = qMax(hi[c], qMax(ya, yb));
+        }
+    }
+    // Build wider bands from narrower extrema. Three overlapping windows
+    // cover the next radius, so the cost per column is independent of width.
+    struct Band { double width; int alpha; };
+    static constexpr Band bands[] = {
+        {0.5, 255}, {0.82, 175}, {1.45, 58}, {2.4, 24}, {4.0, 13}, {6.0, 8}, {9.0, 4}
+    };
+    const int count = glow ? int(std::size(bands)) : 2;
+    m_traceScratch.outlines.resize(count);
+    int previous = 0;
+    for (int i = 0; i < count; ++i) {
+        const double hw = bands[i].width;
+        const int radius = int(std::ceil(hw / step));
+        while (previous < radius) {
+            const int delta = qMin(previous * 2 + 1, radius - previous);
+            for (int c = 0; c < cols; ++c) {
+                const int left = qMax(0, c - delta);
+                const int right = qMin(cols - 1, c + delta);
+                nextLo[c] = qMin(lo[c], qMin(lo[left], lo[right]));
+                nextHi[c] = qMax(hi[c], qMax(hi[left], hi[right]));
+            }
+            std::swap(lo, nextLo);
+            std::swap(hi, nextHi);
+            previous += delta;
+        }
+        auto &out = m_traceScratch.outlines[i];
+        out.clear();
+        out.reserve(2 * cols + 4);
+        out.append(QPointF(xMin - hw, lo[0] - hw));
+        for (int c = 0; c < cols; ++c) {
+            if (c && c + 1 < cols && lo[c - 1] == lo[c] && lo[c] == lo[c + 1])
+                continue;
+            out.append(QPointF(xMin + (c + 0.5) * step, lo[c] - hw));
+        }
+        out.append(QPointF(xMax + hw, lo[cols - 1] - hw));
+        out.append(QPointF(xMax + hw, hi[cols - 1] + hw));
+        for (int c = cols - 1; c >= 0; --c) {
+            if (c && c + 1 < cols && hi[c - 1] == hi[c] && hi[c] == hi[c + 1])
+                continue;
+            out.append(QPointF(xMin + (c + 0.5) * step, hi[c] + hw));
+        }
+        out.append(QPointF(xMin - hw, hi[0] + hw));
+    }
+    p.setPen(Qt::NoPen);
+    const bool light = theme::color(theme::kScopePlotBackground).lightness() > 128;
+    const QColor core = light ? color.darker(120) : color.lighter(138);
+    for (int i = count - 1; i >= 0; --i) {
+        QColor ink = i == 0 ? core : color;
+        ink.setAlpha(bands[i].alpha);
+        p.setBrush(ink);
+        p.drawPolygon(m_traceScratch.outlines[i]);
+    }
+    p.setBrush(Qt::NoBrush);
 }
 
 void WaveView::drawTraces(QPainter &p, const Grid &g)
