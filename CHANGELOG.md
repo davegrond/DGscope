@@ -1,5 +1,16 @@
 # Changelog
 
+## DGscope 2.33 – 2026-12-17
+
+DGscope now includes an offline database of 4,145 IC part numbers in the Windows executable. Select Database below Toolset to find a part, highlight its pins and view probe measurements. The catalogue includes 3,561 datasheet references, a Mouser search and source credits.
+
+- Compare stable Ulegqin samples with truth tables for common 74-series gates. Estimate R, L or C using two scope channels, a reference resistor and an external or instrument sine signal.
+- Choose Auto in the terminal or UART decoder to estimate baud rate and polarity from the captured waveform.
+- Use continuous USB acquisition with rolling history and pretrigger samples. Trigger on edges, a byte pattern, short high pulses, missing rising edges or a possible UART start.
+- AUTO moves to the right of the top row. Toolset and Database complete the two rows of four instrument keys.
+
+Check pin assignments and ratings against the exact manufacturer's datasheet. Measurements and logic comparisons require manual wiring. Physical meter and Ulegqin streaming tests are still pending.
+
 ## DGscope 2.32 – 2026-12-17
 
 DGscope now builds the Toolset, its 108 calculators and the instrument theme editor on demand. Opened calculators retain your inputs when you switch tools or close and reopen the menu.
