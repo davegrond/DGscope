@@ -3915,7 +3915,7 @@ void checkLogicAnalyzer()
     require(kinds[int(component::Drawing::BufferBank)]==12 && kinds[int(component::Drawing::SwitchBank)]==1,
             "buffer and switch diagrams");
     require(supported==63 && kinds[int(component::Drawing::Ports)]==2097 &&
-            kinds[int(component::Drawing::Blocks)]==1059 && kinds[int(component::Drawing::Darlington)]==21,
+            kinds[int(component::Drawing::Blocks)]==1066 && kinds[int(component::Drawing::Darlington)]==21,
             "published diagram coverage");
     require(component::expected(component::Gate::Xnor,1,1) && !component::expected(component::Gate::Xnor,1,0)
         && component::expected(component::Gate::Buffer,1,0),"XNOR and buffer truth tables");
@@ -4101,6 +4101,17 @@ void checkLogicAnalyzer()
     family->setCurrentIndex(0);
     search->setText("C64 U5");
     require(list->count()==1 && list->currentItem()->text()=="901225-01","C64 character ROM");
+    auto *reference=browser->findChild<QPushButton *>("icBoardReference");
+    search->setText("A4000 U890");
+    require(list->count()==1 && list->currentItem()->text()=="RAMSEY" &&
+            reference && reference->toolTip().contains("A4000"),"A4000 memory controller and manual");
+    search->setText("NMS8255 IC153");
+    require(list->count()==1 && list->currentItem()->text()=="WD2793" &&
+            model->currentText().contains("8255"),"Philips compact model and FDC");
+    search->setText("Falcon030 U31");
+    require(pin->count()==52 && model->currentText().contains("Falcon030"),"Falcon PLCC MFP");
+    search->setText("SX64 UD7");
+    require(list->count()==1 && list->currentItem()->text()=="6510","SX-64 CPU board");
     search->setText("250469 U9");
     require(list->count()==1 && list->currentItem()->text()=="8580" &&
             model->currentText().contains("250469"),"short board SID position");
@@ -4170,13 +4181,15 @@ void checkLogicAnalyzer()
         for (auto it=board.positions.cbegin();it!=board.positions.cend();++it)
             require(board.parts.contains(it.key()) && !it.value().isEmpty(),"board position resolves");
         require(board.parts.contains(board.clockPart) && board.mhz>0,"board reference");
-        if (board.clockPart=="6510") require(board.mhz==.985 && board.alternate==1.023,"PAL before NTSC");
+        if (board.family=="Commodore MAX") require(board.mhz==1.023 && board.alternate==0,"NTSC MAX");
+        else if (board.clockPart=="6510" || board.clockPart=="8500")
+            require(board.mhz==.985 && board.alternate==1.023,"PAL before NTSC");
         search->setText(board.clockPart);
         require(list->currentItem() && list->currentItem()->text()==board.clockPart &&
                 pin->count()>=board.clockPin && board.clockPin>0,"clock pin in reference package");
         const auto label=pin->itemText(board.clockPin-1).toUpper();
         require(label.contains("CLK") || label.contains("CLOCK") || label.contains("Φ") ||
-                label.contains("MHZ"),"clock pin role");
+                label.contains("MHZ") || label.contains("XIN"),"clock pin role");
         for (const auto &part:board.parts) require(parts.contains(part),"board pinout exists");
     }
     search->clear();

@@ -13,7 +13,7 @@ out.mkdir(parents=True, exist_ok=True)
 parts = {}
 # Known English manufacturer documentation and distributors only.
 domains = set("""
-amigawiki.org cselettronica.com valoroso.it 8bitclub.com alldatasheet.com allegromicro.com amiga.net.au ams.com analog.com atarimania.com
+spectrumforeveryone.com tautec-electronics.de amigawiki.org cselettronica.com valoroso.it 8bitclub.com alldatasheet.com allegromicro.com amiga.net.au ams.com analog.com atarimania.com
 atmel.com bitsavers.trailing-edge.com blog.3b2.sk broadcom.com datasheet.datasheetarchive.com
 digikey.com digikey.de diodes.com espressif.com fairchildsemi.com farnell.com
 files.serialport.org ftdichip.com ftp.whtech.com ftpmirror.your.org hansotten.file-hunter.com

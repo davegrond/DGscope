@@ -30,3 +30,12 @@ Profiles group selected parts across regional variants. Always check the assembl
 - [A1200 revision 2](https://amigawiki.org/dnl/schematics/A1200_R2.pdf) sheets 5–8 include the separate PLCC signal and supply connections for Paula and the CIAs. The PL suffix in the database identifies this package.
 - [Atari ST Internals](https://www.atarimania.com/documents/Atari-ST-Internals.pdf#page=21) covers the original ST custom chips and MFP. [STE board reference](https://retrotechwiki.com/Atari_STE_Troubleshooting_Guide) covers the later layout.
 - [Spectrum 128 service manual](https://spectrumforeveryone.com/wp-content/uploads/2017/11/ZX-Spectrum-128-Service-Manual.pdf#page=37), [CPC464 service manual](https://www.valoroso.it/file-share/documenti-manuali/Amstrad-CPC464-service-manual.pdf#page=13) and [Apple IIe repair guide](https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/hardware/machines/Apple%20IIe%20Repair%20Guide%20-%20Double%20Density.pdf).
+
+## System documentation in 2.48
+
+The 79 profiles cover 31 selectable system categories. The system documentation button opens an external reference for the model or its family. The reference index is in [icboards.h](../../ui/icboards.h). The selected package determines the physical pin numbers. Confirm its marking and the PCB revision before using a test plan.
+
+- Positions for the SX-64 refer to the CPU board. Its I/O board reuses some of the same locations. C128D and DCR have separate indexes.
+- The [A3000](https://www.amigawiki.org/dnl/schematics/A3000.pdf) and [A4000](https://www.amigawiki.org/dnl/schematics/A4000_Rb.pdf) have different CIA and Paula packages. Gayle and AA Gayle have distinct control lines. Their pinouts combine the control, supply, floppy and card sheets in the A600 and A1200 schematics.
+- [Atari clock references](https://github.com/hatari/hatari/blob/main/src/clocks_timings.c) distinguish the PSG, ACIA and MFP bus clocks from the processor and timer clocks. The Falcon profile uses the [52-pin MFP](https://www.tautec-electronics.de/Datenblaetter/Schaltkreise/MC68901.pdf#page=47). The 400 and 800 have separate early NTSC 6502B and later SALLY profiles.
+- The Philips 8235 is indexed as VG-8235. NMS 8235 is a search alias. The [8250/8255 service manual](https://markfixesstuff.com/wp-content/uploads/2026/11/Philips-NMS-8250-8255-MSX2-Service-Manual.pdf#page=36) identifies the VDP, CPU and disk controller positions. On turbo R, use the OPLL reference only on the indicated YM2413 package.

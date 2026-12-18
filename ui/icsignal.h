@@ -179,7 +179,7 @@ public:
         board=nullptr;
         points=iccheck::points(b.clockPart,b.clockPin,b.mhz,pins);
         speed->clear();
-        const bool region=b.clockPart=="6510" || b.clockPart=="6502C SALLY" ||
+        const bool region=(b.alternate>0 && b.clockPart=="6510") || b.clockPart=="8500" || b.clockPart=="6502C SALLY" ||
             b.family=="Commodore Amiga" || b.family=="Commodore VIC-20";
         for (double rate:{b.mhz,b.alternate}) if (rate>0) {
             QString title=QString::number(rate,'g',7)+" MHz";

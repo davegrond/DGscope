@@ -406,7 +406,8 @@ public:
         p.drawText(QRect(-160,-156,320,22),Qt::AlignCenter,tr("BOVENAANZICHT")+" · "+package);
         font.setPixelSize(19);
         p.setFont(font);
-        p.drawText(QRect(-160,-128,320,28),Qt::AlignCenter,id+" · "+profile.function);
+        const auto title=id==profile.function ? id : id+" · "+profile.function;
+        p.drawText(QRect(-160,-128,320,28),Qt::AlignCenter,title);
         font.setPixelSize(13);
         p.setFont(font);
         if (mode) {
@@ -1144,6 +1145,15 @@ IcBrowser::IcBrowser(QWidget *parent)
     plan->addWidget(advice);
     auto *substitute=note();
     plan->addWidget(substitute);
+    auto *reference=new QPushButton(tr("Systeemdocumentatie"));
+    reference->setObjectName("icBoardReference");
+    plan->addWidget(reference);
+    connect(reference,&QPushButton::clicked,this,[model] {
+        if (model->currentIndex()<0) return;
+        const QUrl url(icboards::boards().at(model->currentData().toInt()).reference());
+        if (url.isValid() && url.scheme()=="https" && !url.host().isEmpty())
+            QDesktopServices::openUrl(url);
+    });
     plan->addStretch();
     auto showBoard=[=] {
         if (model->currentIndex()<0) return;
@@ -1191,11 +1201,13 @@ IcBrowser::IcBrowser(QWidget *parent)
         if (board.family=="Commodore 1581" && (id=="WD1770" || id=="WD1772")) replacement=tr("1581 U4 accepteert WD1770 of WD1772. J1 hoort alleen bij WD1770.");
         if (id=="6581" || id=="8580") replacement=tr("6581 en 8580 gebruiken verschillende voedingsspanningen. Niet rechtstreeks uitwisselen.");
         if (id=="4532") replacement=tr("Kies dezelfde H/L-bankvariant. Controleer de geheugenlinks van de print.");
-        if (id=="8375" || id=="8372A" || id=="8371" || id=="8370")
+        if (id=="8375" || id=="8372A" || id=="8372B" || id=="8371" || id=="8370")
             replacement=tr("Vergelijk het volledige Agnus-nummer en de printrevisie. Dezelfde PLCC-84 past mechanisch bij verschillende pinouts.");
         if (id=="4464" || id=="41464") replacement=tr("4464 en 41464 zijn kandidaten bij dezelfde DIP-18-pinout. Vergelijk snelheid, refresh en voedingsspanning.");
         substitute->setText(replacement);
         substitute->setVisible(!replacement.isEmpty());
+        reference->setVisible(!board.reference().isEmpty());
+        reference->setToolTip(board.reference());
         clock->setText(tr(board.clock));
         reset->setText(tr(board.reset));
         signal->setText(tr(board.signal));
@@ -1229,14 +1241,15 @@ IcBrowser::IcBrowser(QWidget *parent)
             model->addItem(board.family+" · "+board.model,i);
             const auto query=search->text().trimmed();
             const bool familyMatch=!searchScope->currentIndex() && filter->currentText()==board.family;
-            int rank=familyMatch ? 3 : 0;
+            int rank=0;
             if (query.contains(board.family,Qt::CaseInsensitive)) ++rank;
             if (query.contains(board.model,Qt::CaseInsensitive)) rank+=5;
             for (const auto &token:query.split(' ',Qt::SkipEmptyParts))
-                if (token.size()>=3 && board.model.contains(token,Qt::CaseInsensitive)) rank+=4;
+                if (token.size()>=2 && board.keywords().contains(token,Qt::CaseInsensitive)) rank+=4;
             for (const auto &loc:board.positions.value(canvas->id).split(',',Qt::SkipEmptyParts))
                 if (query.split(' ').contains(loc,Qt::CaseInsensitive)) rank+=6;
-            if (i==selectedBoard()) rank+=20;
+            if (familyMatch) rank+=100;
+            if (i==selectedBoard()) rank+=200;
             if (rank>priority) { preferred=model->count(); priority=rank; }
         }
         if (priority>0) model->setCurrentIndex(preferred-1);

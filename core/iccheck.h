@@ -28,11 +28,11 @@ inline QVector<Point> points(const QString &part, int clockPin, double mhz,const
     result.append({Clock,clockPin,mhz*1e6});
     // Only the named reference ICs on the supported boards have a nominal 5 V rail.
     static const QStringList fiveVolt={"6502","6510","6532","7501","8253","8254","8374","8375",
-        "8501","8502","MC68000P","Z80","6502C SALLY","YM2149","R65C02","8088_Max_Mode"};
+        "8500","8501","8502","8372B","MC68008P","MC68901FN","YM2413","MC68000P","Z80","6502C SALLY","YM2149","R65C02","8088_Max_Mode"};
     for (int i=0;i<pins.size();++i) {
         auto pin=pins[i].toUpper().remove('_').remove('{').remove('}');
         if ((pin=="VCC" || pin=="VDD") && fiveVolt.contains(part)) result.append({Supply,i+1,5.});
-        if (pin=="/RES" || pin=="/RESET" || pin=="/RST") result.append({ResetLow,i+1,1.});
+        if (pin=="/RES" || pin=="/RESET" || pin=="/RST" || (part=="YM2413" && pin=="/IC")) result.append({ResetLow,i+1,1.});
         if (pin=="RESET") result.append({ResetHigh,i+1,0.});
     }
     return result;
