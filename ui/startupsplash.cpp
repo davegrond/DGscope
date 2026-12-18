@@ -41,12 +41,70 @@ void drawWordmark(QPainter &p, QPoint baseline, bool light)
     p.drawText(baseline, "scope");
 }
 
+struct LogoPaths {
+    QPainterPath bezel, square, sine;
+};
+
+const LogoPaths &logoPaths()
+{
+    static const LogoPaths paths = [] {
+        LogoPaths result;
+        auto &[bezel, square, sine] = result;
+        // A D-shaped scope bezel with the two traces from the launcher icon.
+        bezel.moveTo(20, 7);
+        bezel.lineTo(67, 7);
+        bezel.arcTo(10, 7, 114, 114, 90, -180);
+        bezel.lineTo(20, 121);
+        bezel.quadTo(6, 121, 6, 107);
+        bezel.lineTo(6, 21);
+        bezel.quadTo(6, 7, 20, 7);
+        bezel.closeSubpath();
+        square.moveTo(21, 52);
+        square.lineTo(35, 52);
+        square.lineTo(35, 30);
+        square.lineTo(57, 30);
+        square.lineTo(57, 52);
+        square.lineTo(79, 52);
+        square.lineTo(79, 30);
+        square.lineTo(91, 30);
+        sine.moveTo(21, 81);
+        sine.cubicTo(28, 61, 36, 61, 43, 81);
+        sine.cubicTo(50, 101, 58, 101, 65, 81);
+        sine.cubicTo(72, 61, 80, 61, 87, 81);
+        sine.cubicTo(92, 94, 97, 99, 102, 94);
+        return result;
+    }();
+    return paths;
+}
+
+void engrave(QPainter &p, const QPainterPath &path, bool light)
+{
+    // Light from the top left catches the lower lip of the recessed mark.
+    p.fillPath(path.translated(.18, .86), light ? QColor(255,255,255,238) : QColor(216,242,255,135));
+    p.fillPath(path.translated(-.28, -.85), light ? QColor(21,39,54,130) : QColor(1,7,12,230));
+    const QColor face(light ? "#3a5061" : "#607888");
+    const auto rect = path.boundingRect();
+    QLinearGradient finish(0, rect.top(), 0, rect.bottom());
+    finish.setColorAt(0, face.lighter(78));
+    finish.setColorAt(.28, face.lighter(96));
+    finish.setColorAt(.62, face.lighter(105));
+    finish.setColorAt(1, face.lighter(119));
+    p.fillPath(path, finish);
+    p.save();
+    p.setClipPath(path, Qt::IntersectClip);
+    for (int pass = 0; pass < 3; ++pass)
+        p.fillRect(rect, panel::caseGrain());
+    p.fillPath(path.subtracted(path.translated(.1, .48)), QColor(0,0,0,90));
+    p.fillPath(path.subtracted(path.translated(-.1, -.38)), QColor(255,255,255,75));
+    p.restore();
+}
+
 constexpr int logoSize = 32;
 constexpr int textStart = logoSize + 6;
 } // namespace
 
 ScopeBrand::ScopeBrand(QWidget *parent)
-    : QLabel(QLatin1String(DGSCOPE_APP_NAME), parent), m_logo(StartupSplash::logo(1))
+    : QLabel(QLatin1String(DGSCOPE_APP_NAME), parent)
 {
     const QFontMetrics metrics(brandFont(24));
     setFixedSize(textStart + metrics.horizontalAdvance(text()) + 3, logoSize);
@@ -54,13 +112,37 @@ ScopeBrand::ScopeBrand(QWidget *parent)
 
 void ScopeBrand::paintEvent(QPaintEvent *)
 {
-    QPainter p(this);
-    p.setRenderHints(QPainter::SmoothPixmapTransform | QPainter::TextAntialiasing);
-    p.drawPixmap(QRect(0, 0, logoSize, logoSize), m_logo);
-    p.setFont(brandFont(24));
-    const QRect ink = p.fontMetrics().tightBoundingRect(text());
-    const int baseline = (height() - ink.height()) / 2 - ink.top() + 3;
-    drawWordmark(p, QPoint(textStart, baseline), theme::color("#293a46").lightness() > 140);
+    const bool light = theme::color("#293a46").lightness() > 140;
+    const qreal scale = devicePixelRatioF();
+    if (m_engraving.isNull() || m_light != light || m_engraving.devicePixelRatio() != scale) {
+        m_light = light;
+        m_engraving = canvas(width(), height(), scale);
+        QPainter p(&m_engraving);
+        p.setRenderHint(QPainter::Antialiasing);
+        const auto &mark = logoPaths();
+        auto outline = [&](const QPainterPath &path, qreal weight) {
+            QPainterPathStroker pen;
+            pen.setWidth(weight);
+            pen.setJoinStyle(Qt::RoundJoin);
+            pen.setCapStyle(Qt::RoundCap);
+            const auto transform = QTransform::fromScale(logoSize / 128., logoSize / 128.);
+            engrave(p, transform.map(pen.createStroke(path)), light);
+        };
+        outline(mark.bezel, 8);
+        outline(mark.square, 6.6);
+        outline(mark.sine, 6.6);
+
+        p.setFont(brandFont(24));
+        const QRect ink = p.fontMetrics().tightBoundingRect(text());
+        const int baseline = (height() - ink.height()) / 2 - ink.top() + 3;
+        QPainterPath initials, suffix;
+        initials.addText(textStart, baseline, p.font(), "DG");
+        suffix.addText(textStart + p.fontMetrics().horizontalAdvance("DG"), baseline, p.font(), "scope");
+        engrave(p, initials, light);
+        engrave(p, suffix, light);
+    }
+    QPainter painter(this);
+    painter.drawPixmap(0, 0, m_engraving);
 }
 
 QPixmap StartupSplash::logo(qreal scale)
@@ -68,44 +150,20 @@ QPixmap StartupSplash::logo(qreal scale)
     auto image = canvas(128, 128, scale);
     QPainter p(&image);
     p.setRenderHint(QPainter::Antialiasing);
-    // A D-shaped scope bezel with the two traces from the launcher icon.
-    QPainterPath bezel;
-    bezel.moveTo(20, 7);
-    bezel.lineTo(67, 7);
-    bezel.arcTo(10, 7, 114, 114, 90, -180);
-    bezel.lineTo(20, 121);
-    bezel.quadTo(6, 121, 6, 107);
-    bezel.lineTo(6, 21);
-    bezel.quadTo(6, 7, 20, 7);
-    bezel.closeSubpath();
+    const auto &mark = logoPaths();
     QLinearGradient metal(0, 0, 0, 128);
     metal.setColorAt(0, QColor("#e6f4ff"));
     metal.setColorAt(.5, QColor("#7495ac"));
     metal.setColorAt(1, QColor("#c1d9e7"));
     p.setPen(QPen(QBrush(metal), 6));
     p.setBrush(QColor("#091722"));
-    p.drawPath(bezel);
-    p.setClipPath(bezel);
+    p.drawPath(mark.bezel);
+    p.setClipPath(mark.bezel);
     p.setPen(QPen(QColor(84, 134, 160, 68), 1));
     for (int i = 16; i < 128; i += 16) {
         p.drawLine(i, 11, i, 117);
         p.drawLine(10, i, 120, i);
     }
-    QPainterPath square;
-    square.moveTo(21, 52);
-    square.lineTo(35, 52);
-    square.lineTo(35, 30);
-    square.lineTo(57, 30);
-    square.lineTo(57, 52);
-    square.lineTo(79, 52);
-    square.lineTo(79, 30);
-    square.lineTo(91, 30);
-    QPainterPath sine;
-    sine.moveTo(21, 81);
-    sine.cubicTo(28, 61, 36, 61, 43, 81);
-    sine.cubicTo(50, 101, 58, 101, 65, 81);
-    sine.cubicTo(72, 61, 80, 61, 87, 81);
-    sine.cubicTo(92, 94, 97, 99, 102, 94);
     p.setBrush(Qt::NoBrush);
     auto trace = [&](const QPainterPath &path, QColor color) {
         QColor glow = color;
@@ -115,8 +173,8 @@ QPixmap StartupSplash::logo(qreal scale)
         p.setPen(QPen(color, 5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         p.drawPath(path);
     };
-    trace(square, QColor("#49dcf5"));
-    trace(sine, QColor("#ffcf4d"));
+    trace(mark.square, QColor("#49dcf5"));
+    trace(mark.sine, QColor("#ffcf4d"));
     p.end();
     return image;
 }

@@ -11,7 +11,8 @@ protected:
     void paintEvent(QPaintEvent *) override;
 
 private:
-    const QPixmap m_logo;
+    QPixmap m_engraving;
+    bool m_light = false;
 };
 
 class StartupSplash final : public QSplashScreen {
