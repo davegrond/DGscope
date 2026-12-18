@@ -1,4 +1,12 @@
 {
+  "Alle behuizingen": "All packages",
+  "Pinnen": "Pins",
+  "Met notities": "With notes",
+  "Notitie toevoegen": "Add note",
+  "Notitie bekijken": "View note",
+  "Reparatienotitie": "Repair note",
+  "Alleen lokaal opgeslagen. Maak de tekst leeg en sla op om de notitie te verwijderen.": "Stored locally. Clear the text and save to delete this note.",
+  "Notitie opslaan mislukt.": "Could not save note.",
   "Meetplan": "Test plan",
   "In categorie": "In category",
   "Hele database": "Entire database",

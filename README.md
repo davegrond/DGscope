@@ -240,6 +240,8 @@ Select **Database** below **Toolset**. Search 4,234 part numbers offline by name
 
 Select a family such as **Commodore 64**, **ZX Spectrum** or **74LS**, then use **In category** to narrow the results. **Entire database** searches across families, keeping your diagram and collection filters. Try `C64 CIA`, `MSX PSG` or `Atari RIOT`. Mark a favourite with the star. **Recently used** remembers the last 20 distinct selections on this computer when you click an entry, confirm a search or select a pin.
 
+Filter the list by package and pin count together, or enter a marked part such as `DM74LS00N`. An exact part number takes priority over a generic match. Confirm the suffix and package before use. **Add note** stores a private repair note for this part number in local settings. Select **With notes** to find annotated parts. Save an empty note to delete it.
+
 Open **Test plan** to see a clock test point, reset sequence and expected signal activity. For shared parts such as the Z80, choose the machine in the plan. The pin numbers refer to the chip named in each step. These are nominal references for specific boards. Check your revision and video standard before comparing readings.
 
 | Family | Representative parts |

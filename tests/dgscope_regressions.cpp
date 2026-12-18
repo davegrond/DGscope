@@ -1,6 +1,8 @@
 #include "ui/icbrowser.h"
 #include <QTabBar>
 #include <tuple>
+#include <QPlainTextEdit>
+#include <QDialogButtonBox>
 #include "core/autobaud.h"
 #include "core/componentcheck.h"
 #include "core/icprofile.h"
@@ -4070,6 +4072,32 @@ void checkLogicAnalyzer()
     search->setText("244");
     require(list->count()==1 && list->currentItem()->text()=="74LS244","TTL subfamily");
     family->setCurrentIndex(0);
+    auto *pkg=browser->findChild<QComboBox *>("icPackageFilter");
+    auto *pinsFilter=browser->findChild<QComboBox *>("icPinFilter");
+    auto *notes=browser->findChild<QPushButton *>("icNotes");
+    require(pkg && pinsFilter && notes,"package filters and notes");
+    pkg->setCurrentIndex(pkg->findText("DIP"));
+    pinsFilter->setCurrentIndex(pinsFilter->findData(14));
+    search->setText("DM74LS00N");
+    require(list->count() && list->currentItem()->text()=="74LS00","manufacturer and DIP alias");
+    pinsFilter->setCurrentIndex(pinsFilter->findData(16));
+    require(!list->count() && !notes->isEnabled(),"exclude incompatible pin count");
+    pinsFilter->setCurrentIndex(0);
+    pkg->setCurrentIndex(0);
+    for (bool remove:{false,true}) {
+        QTimer::singleShot(0,[remove] {
+            auto *dialog=QApplication::activeModalWidget();
+            auto *editor=dialog->findChild<QPlainTextEdit *>("icNoteEditor");
+            require(editor && editor->toPlainText().isEmpty()!=remove,"note persistence");
+            editor->setPlainText(remove ? "" : "Bench A");
+            dialog->findChild<QDialogButtonBox *>()->accepted();
+        });
+        notes->click();
+        search->clear();
+        collection->setCurrentIndex(3);
+        require(list->count()==(remove?0:1),"notes collection");
+    }
+    collection->setCurrentIndex(0);
     // Empty search results reset the view to the pinout.
     view->setCurrentIndex(1);
     for (QString code:{"74LS240","74LS244","74LS125A","74LS126A","4066","74LS193","ULN2003","L293D","MC34063","AT25SF081-SSHD-X","MAX232","MCP3008",

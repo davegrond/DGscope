@@ -2,6 +2,10 @@
 #include "icdiagram.h"
 #include "icboards.h"
 #include <QCompleter>
+#include <QDialogButtonBox>
+#include <QPlainTextEdit>
+#include <QRegularExpression>
+#include <algorithm>
 #include <QSettings>
 #include "core/componentcheck.h"
 #include "theme.h"
@@ -628,12 +632,37 @@ IcBrowser::IcBrowser(QWidget *parent)
     auto *collection=new QComboBox;
     collection->setObjectName("icCollection");
     collection->addItems({tr("Alle onderdelen"),tr("Favorieten"),tr("Recent gebruikt")});
+    collection->addItem(tr("Met notities"));
+    auto *packageFilter=new QComboBox;
+    auto *pinFilter=new QComboBox;
+    packageFilter->setObjectName("icPackageFilter");
+    pinFilter->setObjectName("icPinFilter");
+    packageFilter->addItem(tr("Alle behuizingen"));
+    pinFilter->addItem(tr("Pinnen"),0);
+    QStringList packages;
+    QList<int> counts;
+    for (auto v:library()) {
+        const auto row=v.toArray();
+        const auto type=row.at(1).toString().section('-',0,-2);
+        const int n=row.at(4).toArray().size();
+        if (!packages.contains(type)) packages<<type;
+        if (!counts.contains(n)) counts<<n;
+    }
+    packages.sort();
+    std::sort(counts.begin(),counts.end());
+    packageFilter->addItems(packages);
+    for (int n:counts) pinFilter->addItem(tr("Pinnen")+" · "+QString::number(n),n);
+    auto *notes=new QPushButton;
+    notes->setObjectName("icNotes");
     auto *favorite=new QPushButton;
     favorite->setObjectName("icFavorite");
     left->addWidget(searchScope);
     left->addWidget(collection);
     left->addWidget(coverage);
+    left->addWidget(packageFilter);
+    left->addWidget(pinFilter);
     left->addWidget(favorite);
+    left->addWidget(notes);
     left->addWidget(list,1);
     auto *canvas=new Package;
     connect(style,&QComboBox::currentIndexChanged,canvas,[canvas](int index) {
@@ -1073,11 +1102,18 @@ IcBrowser::IcBrowser(QWidget *parent)
         signal->setText(tr(board.signal));
     };
     connect(model,&QComboBox::currentIndexChanged,this,showBoard);
+    auto noteKey=[](QString id) { return QString::fromLatin1(id.toUtf8().toHex()); };
+    auto updateNotes=[=] {
+        notes->setEnabled(!canvas->id.isEmpty());
+        notes->setText(QSettings().contains("ic/notes/"+noteKey(canvas->id)) ?
+                       tr("Notitie bekijken") : tr("Notitie toevoegen"));
+    };
     auto updatePart=[=] {
         const auto row=current();
         const int rowIndex=list->currentItem() ? list->currentItem()->data(Qt::UserRole).toInt() : -1;
         const int previousCount=canvas->inputCount();
         canvas->load(row, profiles().value(rowIndex));
+        updateNotes();
         favorite->setEnabled(!row.isEmpty());
         favorite->setText(QSettings().value("ic/favorites").toStringList().contains(canvas->id)
                           ? tr("★ Favoriet") : tr("☆ Favoriet"));
@@ -1174,10 +1210,12 @@ IcBrowser::IcBrowser(QWidget *parent)
     auto searchNow=[=] {
         const QString query=search->text().trimmed().toUpper();
         QString key=query;
-        if (key.startsWith("MOS") || key.startsWith("CSG")) key=key.mid(3).trimmed();
-        if (key.startsWith("MC68")) key=key.mid(2);
-        if(key.startsWith("SN74"))key.remove(0,2);
-        if(key.startsWith("CD4"))key.remove(0,2);
+        // Preserve the exact manufacturer match ahead of a generic family hit.
+        static const QRegularExpression maker(
+            R"(\b(?:(?:MOS|CSG)\s*(?=\d)|(?:SN|DM|HD|MC|TC|MM)\s*(?=74)|(?:CD|HEF|HCF|MC1)\s*(?=4\d)|MC(?=68)|(?:ZILOG|INTEL)\s+(?=[A-Z0-9])))");
+        key.remove(maker);
+        static const QRegularExpression suffix(R"(\b(74(?:LS|HCT|HC)?\d{2,3}A?|4[05]\d\d)B?(?:N|P|D|E)\b)");
+        key.replace(suffix,"\\1");
         const auto &data=library();
         // Avoid switching back to Pinout while replacing the search results.
         const QSignalBlocker rebuilding(list);
@@ -1188,12 +1226,19 @@ IcBrowser::IcBrowser(QWidget *parent)
         const auto family=filter->itemText(category);
         const auto words=key.split(' ',Qt::SkipEmptyParts);
         const int subset=collection->currentIndex();
-        const auto ids=QSettings().value(subset==1?"ic/favorites":"ic/recent").toStringList();
+        QSettings settings;
+        const auto ids=settings.value(subset==1?"ic/favorites":"ic/recent").toStringList();
+        settings.beginGroup("ic/notes");
+        const auto annotated=settings.childKeys();
+        const int pinCount=pinFilter->currentData().toInt();
         for(int i=0;i<data.size();++i) {
             const auto row=data.at(i).toArray();
             const auto id=row.at(0).toString();
             const auto &part=profiles().at(i);
-            if (subset && !ids.contains(id)) continue;
+            if ((subset==1 || subset==2) && !ids.contains(id)) continue;
+            if (subset==3 && !annotated.contains(noteKey(id))) continue;
+            if (pinCount && row.at(4).toArray().size()!=pinCount) continue;
+            if (packageFilter->currentIndex() && row.at(1).toString().section('-',0,-2)!=packageFilter->currentText()) continue;
             const auto series=icboards::series(id);
             QStringList systems;
             for (const auto &board:icboards::boards())
@@ -1209,7 +1254,7 @@ IcBrowser::IcBrowser(QWidget *parent)
             if (!key.isEmpty() && id.compare("MC"+key,Qt::CaseInsensitive)==0) rank=3;
             if (!rank && !key.isEmpty() && id.contains(key,Qt::CaseInsensitive)) rank=1;
             if (!rank && !key.isEmpty()) {
-                const auto fields=QStringList{id,part.function,part.family,row.at(2).toString(),
+                const auto fields=QStringList{id,part.function,part.family,row.at(2).toString(),row.at(1).toString(),
                     series,systems.join(' '),icboards::aliases(id),part.retro ? tr("Retrocomputers") : QString()}.join(' ').toUpper();
                 bool match=true;
                 for (const auto &word:words) if (!fields.contains(word)) { match=false; break; }
@@ -1247,6 +1292,38 @@ IcBrowser::IcBrowser(QWidget *parent)
         settings.setValue("ic/favorites",ids);
         if (collection->currentIndex()==1) searchNow();
         else favorite->setText(ids.contains(canvas->id) ? tr("★ Favoriet") : tr("☆ Favoriet"));
+    });
+    connect(packageFilter,&QComboBox::currentIndexChanged,this,searchNow);
+    connect(pinFilter,&QComboBox::currentIndexChanged,this,searchNow);
+    connect(notes,&QPushButton::clicked,this,[=] {
+        const auto key="ic/notes/"+noteKey(canvas->id);
+        QSettings settings;
+        QDialog dialog(notes);
+        dialog.setWindowTitle(tr("Reparatienotitie")+" · "+canvas->id);
+        auto *layout=new QVBoxLayout(&dialog);
+        auto *editor=new QPlainTextEdit(settings.value(key).toString());
+        editor->setObjectName("icNoteEditor");
+        layout->addWidget(editor);
+        layout->addWidget(note(tr("Alleen lokaal opgeslagen. Maak de tekst leeg en sla op om de notitie te verwijderen.")));
+        auto *buttons=new QDialogButtonBox;
+        buttons->addButton(tr("Opslaan"),QDialogButtonBox::AcceptRole);
+        buttons->addButton(tr("Annuleren"),QDialogButtonBox::RejectRole);
+        layout->addWidget(buttons);
+        connect(buttons,&QDialogButtonBox::accepted,&dialog,[&] {
+            const auto body=editor->toPlainText();
+            if (body.trimmed().isEmpty()) settings.remove(key);
+            else settings.setValue(key,body);
+            settings.sync();
+            if (settings.status()!=QSettings::NoError) QMessageBox::warning(&dialog,canvas->id,tr("Notitie opslaan mislukt."));
+            else dialog.accept();
+        });
+        connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+        dialog.resize(510,330);
+        if (dialog.exec()==QDialog::Accepted) {
+            remember();
+            updateNotes();
+            if (collection->currentIndex()==3) searchNow();
+        }
     });
     connect(coverage,&QComboBox::currentIndexChanged,this,searchNow);
     root->addWidget(note(tr("Controleer typenummer, behuizing en pinaanduiding altijd in de fabrikantdatasheet. De tekening is schematisch.")));
