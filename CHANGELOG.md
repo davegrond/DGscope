@@ -1,5 +1,10 @@
 # Changelog
 
+## DGscope 2.45 – 2026-12-18
+
+- The desktop toolbar now shows a recessed DGscope emblem and wordmark with a brushed steel finish. Light and dark themes use different shades to keep the lettering legible.
+- The toolbar layout and logo dimensions stay the same. The startup splash retains its original colours.
+
 ## DGscope 2.44 – 2026-12-18
 
 - Open Test points in a retro test plan to select its reference chip and physical pin. Choose a clock rate, supply or released reset level and inspect a schematic reference waveform.
