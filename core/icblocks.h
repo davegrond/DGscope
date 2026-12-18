@@ -188,10 +188,19 @@ inline void functionalBlocks(Profile &p,const QString &name,const QString &group
     if (p.family=="Retro") {
         static const QMap<QString,QString> roles={
             {"906114-01","PLA"},{"901226-01","BASIC ROM"},{"901227-03","KERNAL ROM"},
+            {"8372A","AGNUS"},{"8375","AGNUS"},{"8374","ALICE"},{"4203","LISA"},{"8373","DENISE"},
+            {"901225-01","CHAR ROM"},{"7701","CLK"},{"8701","CLK"},{"8360","TED"},
+            {"7501","CPU"},{"8501","CPU"},{"R65C02","CPU"},{"TIA","TIA"},{"C061618","MMU"},
+            {"V9938","VDP"},{"V9958","VDP"},{"TMS9929A","VDP"},{"FREDDIE","DRAM CTRL"},
+            {"Z80SIO/0","SIO"},{"Z80CTC","CTC"},{"Z80DMA","DMA"},
             {"8370","AGNUS"},{"8371","AGNUS"},{"8362","DENISE"},{"8364","PAULA"},{"5719","GARY"},
             {"8520","CIA"},{"5C112E","ULA"},{"6C001E","ULA"},{"6532","RIOT"},
             {"ANTIC","ANTIC"},{"POKEY","POKEY"},{"GTIA","GTIA"},{"6502C SALLY","CPU"}
         };
+        if (name.startsWith("YM")) { p.function="FM"; return; }
+        if (name.startsWith("WD") || name=="uPD765A") { p.function="FDC"; return; }
+        if (name.startsWith("27") || name.startsWith("318")) { p.function="ROM"; return; }
+        if (name.startsWith("4") && name!="4203") { p.function="DRAM"; return; }
         if (roles.contains(name)) { p.function=roles.value(name); return; }
         p.function=groups.contains("AUDIO") ? "SID" : groups.contains("VIDEO") ? "VIDEO" :
                    name=="6526" ? "CIA" : name.startsWith("W65C22") ? "VIA" :

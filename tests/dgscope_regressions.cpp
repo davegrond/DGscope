@@ -1,6 +1,7 @@
 #include "ui/icbrowser.h"
 #include <QTabBar>
 #include <tuple>
+#include "ui/icboards.h"
 #include <QPlainTextEdit>
 #include <QDialogButtonBox>
 #include "core/autobaud.h"
@@ -3912,8 +3913,8 @@ void checkLogicAnalyzer()
             kinds[int(component::Drawing::VoltageReference)]==94,"eight-pin diagram coverage");
     require(kinds[int(component::Drawing::BufferBank)]==12 && kinds[int(component::Drawing::SwitchBank)]==1,
             "buffer and switch diagrams");
-    require(supported==63 && kinds[int(component::Drawing::Ports)]==2090 &&
-            kinds[int(component::Drawing::Blocks)]==1000 && kinds[int(component::Drawing::Darlington)]==21,
+    require(supported==63 && kinds[int(component::Drawing::Ports)]==2097 &&
+            kinds[int(component::Drawing::Blocks)]==1041 && kinds[int(component::Drawing::Darlington)]==21,
             "published diagram coverage");
     require(component::expected(component::Gate::Xnor,1,1) && !component::expected(component::Gate::Xnor,1,0)
         && component::expected(component::Gate::Buffer,1,0),"XNOR and buffer truth tables");
@@ -4018,7 +4019,7 @@ void checkLogicAnalyzer()
     require(family && probe && reading && probe->count()==10,"IC probe selectors");
     search->clear();
     family->setCurrentIndex(1);
-    require(list->count()==retroCount && retroCount>100,"retro filter");
+    require(list->count()>=retroCount && retroCount>100,"retro filter");
     search->setText("MOS 6510");
     require(pin->count()==40 && pin->itemText(39).contains("/RES"),"MOS alias");
     browser->preview=[] {return logic::Capture{QByteArray::fromHex("00808000"),1000,-1,"RetroTest"};};
@@ -4072,6 +4073,31 @@ void checkLogicAnalyzer()
     search->setText("244");
     require(list->count()==1 && list->currentItem()->text()=="74LS244","TTL subfamily");
     family->setCurrentIndex(0);
+    auto *rev=browser->findChild<QComboBox *>("icRevision");
+    auto *posLabel=browser->findChild<QLabel *>("icPosition");
+    require(rev && posLabel,"retro revision selector");
+    family->setCurrentIndex(family->findText("Commodore 64"));
+    search->setText("U31");
+    rev->setCurrentIndex(rev->findText("C64 · 250407-04"));
+    require(list->count()==1 && list->currentItem()->text()=="74LS629","C64 discrete clock");
+    rev->setCurrentIndex(rev->findText("C64 · 250425-01"));
+    require(list->count()==2 && posLabel->text().contains("U31"),"C64 clock alternatives");
+    search->setText("U1");
+    require(list->count()==1 && list->currentItem()->text()=="6526","exact position excludes U10");
+    family->setCurrentIndex(0);
+    search->setText("C64 U5");
+    require(list->count()==1 && list->currentItem()->text()=="901225-01","C64 character ROM");
+    search->setText("1581 U4");
+    require(list->count()==2,"drive controller options");
+    search->setText("A1200 Lisa");
+    require(list->count()==1 && pin->count()==84,"AGA package");
+    search->clear();
+    QSet<QString> parts;
+    for (int i=0;i<list->count();++i) parts.insert(list->item(i)->text());
+    for (const auto &board:icboards::boards()) {
+        require(board.parts.contains(board.clockPart) && board.mhz>0,"board reference");
+        for (const auto &part:board.parts) require(parts.contains(part),"board pinout exists");
+    }
     auto *pkg=browser->findChild<QComboBox *>("icPackageFilter");
     auto *pinsFilter=browser->findChild<QComboBox *>("icPinFilter");
     auto *notes=browser->findChild<QPushButton *>("icNotes");

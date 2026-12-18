@@ -595,7 +595,23 @@ IcBrowser::IcBrowser(QWidget *parent)
         if (filter->findText(board.family)<0) filter->addItem(board.family);
     filter->addItems({"74LS","74HC","74HCT","74xx","4000 CMOS"});
     filter->addItems(groups);
-    filter->setFixedWidth(180);
+    filter->setFixedWidth(190);
+    auto *revision=new QComboBox;
+    revision->setObjectName("icRevision");
+    revision->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    revision->setFixedWidth(188);
+    auto updateRevisions=[=] {
+        const QSignalBlocker block(revision);
+        revision->clear();
+        revision->addItem(tr("Alle modellen"),-1);
+        for (int i=0;i<icboards::boards().size();++i) {
+            const auto &board=icboards::boards()[i];
+            if (board.family==filter->itemText(filter->currentIndex()))
+                revision->addItem(board.model,i);
+        }
+        revision->setVisible(revision->count()>1);
+    };
+    updateRevisions();
     filter->setEditable(true);
     filter->setInsertPolicy(QComboBox::NoInsert);
     filter->completer()->setFilterMode(Qt::MatchContains);
@@ -657,6 +673,7 @@ IcBrowser::IcBrowser(QWidget *parent)
     auto *favorite=new QPushButton;
     favorite->setObjectName("icFavorite");
     left->addWidget(searchScope);
+    left->addWidget(revision);
     left->addWidget(collection);
     left->addWidget(coverage);
     left->addWidget(packageFilter);
@@ -1076,10 +1093,22 @@ IcBrowser::IcBrowser(QWidget *parent)
     auto current=[list] {
         return list->currentItem()?library().at(list->currentItem()->data(Qt::UserRole).toInt()).toArray():QJsonArray{};
     };
-    auto *plan=page(tr("Meetplan"));
+    auto *planPage=page(tr("Meetplan"));
+    planPage->setContentsMargins(0,0,0,0);
+    auto *planScroll=new QScrollArea;
+    planScroll->setFrameShape(QFrame::NoFrame);
+    planScroll->setWidgetResizable(true);
+    auto *planBody=new QWidget;
+    auto *plan=new QVBoxLayout(planBody);
+    planScroll->setWidget(planBody);
+    planPage->addWidget(planScroll);
     auto *model=new QComboBox;
     model->setObjectName("icModel");
+    model->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     plan->addWidget(model);
+    auto *position=note();
+    position->setObjectName("icPosition");
+    plan->addWidget(position);
     auto *clock=note(), *reset=note(), *signal=note();
     clock->setObjectName("icClock");
     auto section=[plan](QString heading,QLabel *label) {
@@ -1093,15 +1122,65 @@ IcBrowser::IcBrowser(QWidget *parent)
     section(tr("Klok"),clock);
     section("Reset",reset);
     section(tr("Verwacht signaal"),signal);
+    auto *symptom=new QComboBox;
+    symptom->setObjectName("icSymptom");
+    symptom->addItems({tr("Diagnose kiezen"),tr("Start niet"),tr("Beeld of geheugen"),tr("Geen geluid"),tr("Geen schijfactiviteit")});
+    plan->addWidget(symptom);
+    auto *advice=note();
+    plan->addWidget(advice);
+    auto *substitute=note();
+    plan->addWidget(substitute);
     plan->addStretch();
     auto showBoard=[=] {
         if (model->currentIndex()<0) return;
         const auto &board=icboards::boards().at(model->currentData().toInt());
+        const bool drive=board.family=="Commodore 1541" || board.family=="Commodore 1571" ||
+                         board.family=="Commodore 1581";
+        auto loc=board.positions.value(canvas->id);
+        position->setText(loc.isEmpty() ? QString() : canvas->id+"   ·   "+loc.replace(",",", "));
+        position->setVisible(!loc.isEmpty());
+        symptom->setItemText(2,drive ? tr("Geheugen") : tr("Beeld of geheugen"));
+        symptom->setItemText(3,drive ? tr("Motor stil") : tr("Geen geluid"));
+        QString hint;
+        switch (symptom->currentIndex()) {
+        case 1:
+            hint=board.family=="Commodore 64" ? tr("Zwart scherm? Controleer de 6510-klok en reset, daarna de KERNAL-selectie (U4, pin 20) en de PLA (U17).")
+                : tr("Controleer eerst voeding, klok en reset. Zoek daarna busactiviteit en ROM-selectie.");
+            break;
+        case 2:
+            hint=drive ? tr("Controleer bij geheugenfouten RAM-selectie en busactiviteit van de drive.")
+                : board.family=="ZX Spectrum" && board.model=="48K" ? tr("Controleer bij blokken in beeld eerst het lage RAM (IC6–IC13), daarna het hoge RAM. Let op de 4532-bankvariant.")
+                : board.family=="Commodore Amiga" ? tr("Controleer de videosynchronisatie en de RAS- en CAS-pulsen van Agnus of Alice vóór je RAM vervangt.")
+                : tr("Controleer bij beeldfouten de adreslijnen en RAM-selectie. Vergelijk datalijnen bij dezelfde geheugentoegang.");
+            break;
+        case 3:
+            hint=drive ? tr("Controleer de motorsturing bij een leesopdracht.") : board.family=="Commodore 64" ? tr("SID stil? Controleer op U18 de klok (6), /CS (8) tijdens afspelen en audio (27). Controleer daarna de uitgangstrap.")
+                : tr("Controleer klok en schrijfactiviteit op de geluidschip tijdens afspelen. Volg het audiosignaal naar de versterker.");
+            break;
+        case 4:
+            hint=tr("Controleer de reset en klok van de drive. Zoek bij een leesopdracht activiteit op STEP, TRACK 0 en de datalijnen.");
+            break;
+        }
+        advice->setText(hint);
+        advice->setVisible(!hint.isEmpty());
+        const auto id=canvas->id;
+        QString replacement;
+        if (id=="7701" || id=="8701") replacement=tr("U31 op 250425-01 kan een 7701 of 8701 zijn. Controleer de printrevisie.");
+        if (id=="WD1770" || id=="WD1772") replacement=tr("1581 U4 accepteert WD1770 of WD1772. J1 hoort alleen bij WD1770.");
+        if (id=="6581" || id=="8580") replacement=tr("6581 en 8580 gebruiken verschillende voedingsspanningen. Niet rechtstreeks uitwisselen.");
+        if (id=="4532") replacement=tr("Kies dezelfde H/L-bankvariant. Controleer de geheugenlinks van de print.");
+        if (id=="8375" || id=="8372A" || id=="8371" || id=="8370")
+            replacement=tr("Vergelijk het volledige Agnus-nummer en de printrevisie. Dezelfde PLCC-84 past mechanisch bij verschillende pinouts.");
+        if (id=="4464" || id=="41464") replacement=tr("4464 en 41464 zijn kandidaten bij dezelfde DIP-18-pinout. Vergelijk snelheid, refresh en voedingsspanning.");
+        substitute->setText(replacement);
+        substitute->setVisible(!replacement.isEmpty());
         clock->setText(tr(board.clock));
         reset->setText(tr(board.reset));
         signal->setText(tr(board.signal));
     };
     connect(model,&QComboBox::currentIndexChanged,this,showBoard);
+    connect(symptom,&QComboBox::currentIndexChanged,this,showBoard);
+    auto selectedBoard=[=] { return searchScope->currentIndex() ? -1 : revision->currentData().toInt(); };
     auto noteKey=[](QString id) { return QString::fromLatin1(id.toUtf8().toHex()); };
     auto updateNotes=[=] {
         notes->setEnabled(!canvas->id.isEmpty());
@@ -1121,14 +1200,20 @@ IcBrowser::IcBrowser(QWidget *parent)
         const QSignalBlocker changing(model);
         const auto previous=model->currentData();
         model->clear();
-        int preferred=0;
+        int preferred=0, priority=0;
         for (int i=0;i<icboards::boards().size();++i) {
             const auto &board=icboards::boards()[i];
             if (!board.parts.contains(canvas->id)) continue;
             model->addItem(board.family+" · "+board.model,i);
-            if ((searchScope->currentIndex()==0 && filter->currentText()==board.family) ||
-                search->text().contains(board.family,Qt::CaseInsensitive) ||
-                search->text().contains(board.model,Qt::CaseInsensitive)) preferred=model->count();
+            const auto query=search->text().trimmed();
+            const bool familyMatch=!searchScope->currentIndex() && filter->currentText()==board.family;
+            int rank=familyMatch ? 3 : 0;
+            if (query.contains(board.family,Qt::CaseInsensitive)) ++rank;
+            if (query.contains(board.model,Qt::CaseInsensitive)) rank+=5;
+            for (const auto &loc:board.positions.value(canvas->id).split(',',Qt::SkipEmptyParts))
+                if (query.split(' ').contains(loc,Qt::CaseInsensitive)) rank+=6;
+            if (i==selectedBoard()) rank+=20;
+            if (rank>priority) { preferred=model->count(); priority=rank; }
         }
         if (preferred) model->setCurrentIndex(preferred-1);
         else if (previous.isValid() && model->findData(previous)>=0) model->setCurrentIndex(model->findData(previous));
@@ -1224,7 +1309,13 @@ IcBrowser::IcBrowser(QWidget *parent)
         int best=0, score=-1;
         const int category=searchScope->currentIndex() ? 0 : filter->currentIndex();
         const auto family=filter->itemText(category);
+        const int chosen=selectedBoard();
+        revision->setEnabled(!searchScope->currentIndex());
+        static const QRegularExpression location(R"(^(?:U[A-Z]?|IC|A20)\d+$)");
         const auto words=key.split(' ',Qt::SkipEmptyParts);
+        const bool positionQuery=std::any_of(words.cbegin(),words.cend(),[](const auto &w) {
+            return location.match(w).hasMatch();
+        });
         const int subset=collection->currentIndex();
         QSettings settings;
         const auto ids=settings.value(subset==1?"ic/favorites":"ic/recent").toStringList();
@@ -1240,11 +1331,16 @@ IcBrowser::IcBrowser(QWidget *parent)
             if (pinCount && row.at(4).toArray().size()!=pinCount) continue;
             if (packageFilter->currentIndex() && row.at(1).toString().section('-',0,-2)!=packageFilter->currentText()) continue;
             const auto series=icboards::series(id);
-            QStringList systems;
-            for (const auto &board:icboards::boards())
-                if (board.parts.contains(id)) systems<<board.family<<board.model;
-            if (category==1 && !part.retro) continue;
-            if (category>1 && part.family!=family && family!=series && !systems.contains(family)) continue;
+            const auto memberships=icboards::membership().value(id);
+            if (chosen>=0 && !memberships.contains(chosen)) continue;
+            if (category==1 && !part.retro && memberships.isEmpty()) continue;
+            QList<int> systems;
+            for (int index:memberships) {
+                if (chosen>=0 && index!=chosen) continue;
+                if (category>1 && part.family!=family && family!=series && icboards::boards()[index].family!=family) continue;
+                systems<<index;
+            }
+            if (category>1 && part.family!=family && family!=series && systems.isEmpty()) continue;
             const int show=coverage->currentIndex();
             const bool ports=part.drawing==component::Drawing::Ports;
             if ((show==1 && ports) || (show==2 && !part.live()) ||
@@ -1253,11 +1349,19 @@ IcBrowser::IcBrowser(QWidget *parent)
                 id.startsWith(key,Qt::CaseInsensitive)?2:id.contains(key,Qt::CaseInsensitive)?1:0;
             if (!key.isEmpty() && id.compare("MC"+key,Qt::CaseInsensitive)==0) rank=3;
             if (!rank && !key.isEmpty() && id.contains(key,Qt::CaseInsensitive)) rank=1;
-            if (!rank && !key.isEmpty()) {
+            if (positionQuery || (!rank && !key.isEmpty())) {
                 const auto fields=QStringList{id,part.function,part.family,row.at(2).toString(),row.at(1).toString(),
-                    series,systems.join(' '),icboards::aliases(id),part.retro ? tr("Retrocomputers") : QString()}.join(' ').toUpper();
-                bool match=true;
-                for (const auto &word:words) if (!fields.contains(word)) { match=false; break; }
+                    series,icboards::aliases(id),part.retro ? tr("Retrocomputers") : QString()}.join(' ').toUpper();
+                auto matches=[&](const icboards::Board *board) {
+                    for (const auto &word:words) {
+                        if (location.match(word).hasMatch()) {
+                            if (!board || !board->positions.value(id).split(',').contains(word)) return false;
+                        } else if (!fields.contains(word) && (!board || !board->keywords().contains(word,Qt::CaseInsensitive))) return false;
+                    }
+                    return true;
+                };
+                bool match=matches(nullptr);
+                for (int j:systems) if (!match && matches(&icboards::boards()[j])) match=true;
                 if (!match) continue;
             }
             if(query.isEmpty() && id=="74HC00" && subset!=2) rank=5;
@@ -1279,7 +1383,9 @@ IcBrowser::IcBrowser(QWidget *parent)
     connect(search,&QLineEdit::textChanged,this,searchNow);
     connect(searchScope,&QComboBox::currentIndexChanged,this,searchNow);
     connect(collection,&QComboBox::currentIndexChanged,this,searchNow);
+    connect(revision,&QComboBox::currentIndexChanged,this,searchNow);
     connect(filter,&QComboBox::currentIndexChanged,this,[=] {
+        updateRevisions();
         const QSignalBlocker changing(searchScope);
         searchScope->setCurrentIndex(0);
         searchNow();

@@ -12,15 +12,23 @@ out = Path("data/ic")
 out.mkdir(parents=True, exist_ok=True)
 parts = {}
 # Known English manufacturer documentation and distributors only.
-domains = set("""8bitclub.com skoe.de amiga.net.au hardwarecomputerist.atariverse.com map.grauw.nl vintageapple.org sinclair.wiki.zxnet.co.uk atarimania.com www.zimmers.net www.commodore.ca ti.com analog.com st.com microchip.com onsemi.com nxp.com nexperia.com
-diodes.com renesas.com mouser.com digikey.com rohm.com infineon.com silabs.com
-maximintegrated.com intel.com atmel.com ftdichip.com toshiba.com vishay.com
-mouser.de mouser.nl espressif.com littelfuse.com allegromicro.com broadcom.com
-toshiba.semicon-storage.com holtek.com mouser.co.uk skyworksinc.com
-mouser.be monolithicpower.com ams.com littelfuse.com ti.com zilog.com
-microsemi.com mouser.fr fairchildsemi.com analog.com mccsemi.com westerndesigncenter.com
-linear.com alldatasheet.com mouser.eu farnell.com texas-instruments.com
-winbond.com issi.com mouser.de digikey.de""".split())
+domains = set("""
+8bitclub.com alldatasheet.com allegromicro.com amiga.net.au ams.com analog.com atarimania.com
+atmel.com bitsavers.trailing-edge.com blog.3b2.sk broadcom.com datasheet.datasheetarchive.com
+digikey.com digikey.de diodes.com espressif.com fairchildsemi.com farnell.com
+files.serialport.org ftdichip.com ftp.whtech.com ftpmirror.your.org hansotten.file-hunter.com
+hardwarecomputerist.atariverse.com hd.retrorewind.ca holtek.com hxc2001.com infineon.com
+intel.com issi.com linear.com littelfuse.com map.grauw.nl markfixesstuff.com maximintegrated.com
+mccsemi.com media.digikey.com microchip.com microsemi.com monolithicpower.com mouser.be
+mouser.co.uk mouser.com mouser.de mouser.eu mouser.fr mouser.nl myoldcomputer.nl nexperia.com
+nxp.com onsemi.com peacockmedia.software renesas.com retro-bobbel.de richardhess.com rohm.com
+silabs.com sinclair.wiki.zxnet.co.uk skoe.de skyworksinc.com smiggy.com st.com
+statics.cirrus.com texas-instruments.com ti.com toshiba.com toshiba.semicon-storage.com
+vintageapple.org vishay.com westerndesigncenter.com winbond.com www.amigawiki.org
+www.ardent-tool.com www.atarimania.com www.atarimax.com www.commodore.ca www.cypress.com
+www.dinoboards.com.au www.dosdays.co.uk www.hxc2001.com www.opencbm.org www.ti.com
+www.vgamuseum.info www.zimmers.net zilog.com
+""".split())
 def link(url):
     u = urlsplit(url)
     host = u.hostname or ""
@@ -210,6 +218,17 @@ for code, gate in (("08","AND"),("32","OR")):
     save("74HC"+code, "DIP", "Quad 2-input "+gate+" gate",
          "https://www.ti.com/lit/ds/symlink/sn74hc"+code+".pdf", legacy["74"+code], "74xx", "C")
 parts.pop(("Z80","DIP-40"), None)  # ChipDB interchanges data bits 3 and 5.
+# Pin assignments transcribed from the individual references in retro.tsv.
+for entry in (out/"retro.tsv").read_text(encoding="utf-8").splitlines():
+    names, body, desc, reference, labels = entry.split("\t")
+    assert link(reference) == reference, reference
+    for name in names.split():
+        package_pins = labels.split()
+        assert not any(k[0]==name.upper() for k in parts), name
+        save(name, body, desc, reference, dict(enumerate(package_pins,1)),
+             "74xx" if name.startswith("74LS") else "Retro", "D")
+        assert (name.upper(),body+"-"+str(len(package_pins))) in parts, name
+
 overrides = json.loads((out/"links.json").read_text(encoding="utf-8"))
 for row in parts.values():
     name, pkg, _, url, labels, group, source = row
