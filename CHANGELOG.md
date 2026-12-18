@@ -1,5 +1,10 @@
 # Changelog
 
+## DGscope 2.46 – 2026-12-18
+
+- The desktop toolbar pairs a silver DG and sine trace with a blue steel scope wordmark and square wave. Raised highlights and shadows follow the brushed finish in light and dark themes.
+- Logo placement, control spacing and startup splash colours stay the same.
+
 ## DGscope 2.45 – 2026-12-18
 
 - The desktop toolbar now shows a recessed DGscope emblem and wordmark with a brushed steel finish. Light and dark themes use different shades to keep the lettering legible.
