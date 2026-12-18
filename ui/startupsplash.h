@@ -11,7 +11,7 @@ protected:
     void paintEvent(QPaintEvent *) override;
 
 private:
-    QPixmap m_engraving;
+    QPixmap m_embossed;
     bool m_light = false;
 };
 

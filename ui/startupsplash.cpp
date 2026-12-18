@@ -77,25 +77,27 @@ const LogoPaths &logoPaths()
     return paths;
 }
 
-void engrave(QPainter &p, const QPainterPath &path, bool light)
+void emboss(QPainter &p, const QPainterPath &path, bool light, const QColor &face)
 {
-    // Light from the top left catches the lower lip of the recessed mark.
-    p.fillPath(path.translated(.18, .86), light ? QColor(255,255,255,238) : QColor(216,242,255,135));
-    p.fillPath(path.translated(-.28, -.85), light ? QColor(21,39,54,130) : QColor(1,7,12,230));
-    const QColor face(light ? "#3a5061" : "#607888");
+    // Light from the top left catches the raised edge of the mark.
+    const QColor edge = light ? QColor(255,255,255,238) : QColor(216,242,255,135);
+    const QColor shadow = light ? QColor(21,39,54,130) : QColor(1,7,12,230);
+    p.fillPath(path.translated(.45, 1.02), shadow);
+    p.fillPath(path.translated(.2, .55), shadow);
+    p.fillPath(path.translated(-.35, -.65), edge);
     const auto rect = path.boundingRect();
     QLinearGradient finish(0, rect.top(), 0, rect.bottom());
-    finish.setColorAt(0, face.lighter(78));
-    finish.setColorAt(.28, face.lighter(96));
-    finish.setColorAt(.62, face.lighter(105));
-    finish.setColorAt(1, face.lighter(119));
+    finish.setColorAt(0, face.lighter(124));
+    finish.setColorAt(.28, face.lighter(110));
+    finish.setColorAt(.62, face.lighter(90));
+    finish.setColorAt(1, face.lighter(99));
     p.fillPath(path, finish);
     p.save();
     p.setClipPath(path, Qt::IntersectClip);
     for (int pass = 0; pass < 3; ++pass)
         p.fillRect(rect, panel::caseGrain());
-    p.fillPath(path.subtracted(path.translated(.1, .48)), QColor(0,0,0,90));
-    p.fillPath(path.subtracted(path.translated(-.1, -.38)), QColor(255,255,255,75));
+    p.fillPath(path.subtracted(path.translated(.1, .48)), QColor(255,255,255,119));
+    p.fillPath(path.subtracted(path.translated(-.1, -.38)), QColor(0,0,0,88));
     p.restore();
 }
 
@@ -114,23 +116,25 @@ void ScopeBrand::paintEvent(QPaintEvent *)
 {
     const bool light = theme::color("#293a46").lightness() > 140;
     const qreal scale = devicePixelRatioF();
-    if (m_engraving.isNull() || m_light != light || m_engraving.devicePixelRatio() != scale) {
+    if (m_embossed.isNull() || m_light != light || m_embossed.devicePixelRatio() != scale) {
         m_light = light;
-        m_engraving = canvas(width(), height(), scale);
-        QPainter p(&m_engraving);
+        m_embossed = canvas(width(), height(), scale);
+        QPainter p(&m_embossed);
         p.setRenderHint(QPainter::Antialiasing);
         const auto &mark = logoPaths();
-        auto outline = [&](const QPainterPath &path, qreal weight) {
+        const QColor silver(light ? "#4c6372" : "#adbdc5");
+        const QColor blue(light ? "#376984" : "#75a1b5");
+        auto outline = [&](const QPainterPath &path, qreal weight, const QColor &face) {
             QPainterPathStroker pen;
             pen.setWidth(weight);
             pen.setJoinStyle(Qt::RoundJoin);
             pen.setCapStyle(Qt::RoundCap);
             const auto transform = QTransform::fromScale(logoSize / 128., logoSize / 128.);
-            engrave(p, transform.map(pen.createStroke(path)), light);
+            emboss(p, transform.map(pen.createStroke(path)), light, face);
         };
-        outline(mark.bezel, 8);
-        outline(mark.square, 6.6);
-        outline(mark.sine, 6.6);
+        outline(mark.bezel, 8, silver);
+        outline(mark.square, 6.6, blue);
+        outline(mark.sine, 6.6, silver);
 
         p.setFont(brandFont(24));
         const QRect ink = p.fontMetrics().tightBoundingRect(text());
@@ -138,11 +142,11 @@ void ScopeBrand::paintEvent(QPaintEvent *)
         QPainterPath initials, suffix;
         initials.addText(textStart, baseline, p.font(), "DG");
         suffix.addText(textStart + p.fontMetrics().horizontalAdvance("DG"), baseline, p.font(), "scope");
-        engrave(p, initials, light);
-        engrave(p, suffix, light);
+        emboss(p, initials, light, silver);
+        emboss(p, suffix, light, blue);
     }
     QPainter painter(this);
-    painter.drawPixmap(0, 0, m_engraving);
+    painter.drawPixmap(0, 0, m_embossed);
 }
 
 QPixmap StartupSplash::logo(qreal scale)
