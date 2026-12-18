@@ -1,5 +1,11 @@
 # Changelog
 
+## DGscope 2.47 – 2026-12-18
+
+- 4,301 offline parts, including 18 new pinouts for Commodore, Amiga, Atari ST, ZX Spectrum and Amstrad CPC. PLCC views now handle 44, 52, 68 and 84 pins.
+- 41 board profiles with separate C64C 250469 A and B layouts. Find the short-board SID at U9, the VIC-20 VIA at UAB1 and the Spectrum 128K sound chip at IC32.
+- Expanded parts and location indexes, including the C128 MMU, PLA, VDC and VIC-IIe. Repair hints follow the selected board.
+
 ## DGscope 2.46 – 2026-12-18
 
 - The desktop toolbar pairs a silver DG and sine trace with a blue steel scope wordmark and square wave. Raised highlights and shadows follow the brushed finish in light and dark themes.
