@@ -1,5 +1,11 @@
 # Changelog
 
+## DGscope 2.49 – 2026-12-18
+
+- Find 1,233 more boards, modules and microcontroller variants in the embedded database, bringing the total to 5,541. The additions include ESP32, ESP8266, Arduino, Raspberry Pi, STM32, Teensy, AVR and PIC.
+- Switch between top and bottom views while keeping the same contact selected. Highlight labelled functions such as UART, I²C and SPI and use the existing probe readout.
+- Search pin labels and browse by family or layout. Check the linked documentation, board revision and firmware before probing. The drawings are schematic and may omit auxiliary connectors.
+
 ## DGscope 2.48 – 2026-12-18
 
 - 79 profiles across 31 system categories. Add the SX-64, MAX, C128D/DCR, six Amigas, ZX80, Spectrum variants, QL, Atari 8-bit and ST successors, Philips MSX and Panasonic turbo R models.
