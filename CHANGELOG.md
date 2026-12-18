@@ -1,5 +1,11 @@
 # Changelog
 
+## DGscope 2.50 – 2026-12-18
+
+- Inspect more detailed board drawings with plated contacts, connectors, shields and silkscreen. Selecting a contact on the underside keeps that side visible.
+- Browse 5,552 database entries including the LILYGO T-Display-S3, six M5Stack Atom Grove connector maps and four ESP32 development board variants.
+- See expanded pin labels on 575 existing entries. Board info includes supply, GPIO limits, boot and reset guidance where documented. Check the exact revision and pin mode before connecting hardware.
+
 ## DGscope 2.49 – 2026-12-18
 
 - Find 1,233 more boards, modules and microcontroller variants in the embedded database, bringing the total to 5,541. The additions include ESP32, ESP8266, Arduino, Raspberry Pi, STM32, Teensy, AVR and PIC.
