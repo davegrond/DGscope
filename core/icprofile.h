@@ -3,7 +3,7 @@
 #include <QJsonArray>
 
 namespace component {
-enum class Drawing { Ports, Gates, Amplifiers, Timer, Register, Optical, FlipFlop, Isolation, Current, SerialMemory, Linear, MultiGate, Routing, Bus485, PicGpio, VoltageReference, Blocks, Darlington };
+enum class Drawing { Ports, Gates, Amplifiers, Timer, Register, Optical, FlipFlop, Isolation, Current, SerialMemory, Linear, MultiGate, Routing, Bus485, PicGpio, VoltageReference, Blocks, Darlington, BufferBank, SwitchBank };
 
 enum class BaseInput { Resistor, ZenerResistor, Direct };
 struct Profile {

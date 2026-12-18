@@ -201,6 +201,7 @@ app-shot: $(APPSHOT_TARGET)
 	./$(APPSHOT_TARGET) --out docs/beta/ic-opamp.png --lang en --theme night --gates --chip LM358
 	./$(APPSHOT_TARGET) --out docs/beta/ic-timer.png --lang en --theme night --gates --chip NE555P
 	./$(APPSHOT_TARGET) --out docs/beta/ic-retro.png --lang en --theme night --gates --chip 6510
+	./$(APPSHOT_TARGET) --out docs/beta/ic-agnus.png --lang en --theme night --gates --chip 8371 --board "Commodore Amiga"
 	./$(APPSHOT_TARGET) --out docs/beta/ic-driver.png --lang en --theme night --gates --chip ULN2003
 	./$(APPSHOT_TARGET) --out docs/beta/nl/logic-analyzer.png --lang nl --theme night --logic-analyzer
 	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-database.png --lang nl --theme night --database
@@ -208,6 +209,7 @@ app-shot: $(APPSHOT_TARGET)
 	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-opamp.png --lang nl --theme night --gates --chip LM358
 	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-timer.png --lang nl --theme night --gates --chip NE555P
 	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-retro.png --lang nl --theme night --gates --chip 6510
+	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-agnus.png --lang nl --theme night --gates --chip 8371 --board "Commodore Amiga"
 	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-driver.png --lang nl --theme night --gates --chip ULN2003
 	./$(APPSHOT_TARGET) --out docs/beta/terminal.png --lang en --theme night --decoder --terminal
 	./$(APPSHOT_TARGET) --out docs/beta/nl/terminal.png --lang nl --theme night --decoder --terminal

@@ -1,5 +1,6 @@
 #include "ui/icbrowser.h"
 #include <QTabBar>
+#include <tuple>
 #include "core/autobaud.h"
 #include "core/componentcheck.h"
 #include "core/icprofile.h"
@@ -3907,8 +3908,10 @@ void checkLogicAnalyzer()
     require(kinds[int(component::Drawing::Bus485)]==47 &&
             kinds[int(component::Drawing::PicGpio)]==68 &&
             kinds[int(component::Drawing::VoltageReference)]==94,"eight-pin diagram coverage");
-    require(supported==63 && kinds[int(component::Drawing::Ports)]==2101 &&
-            kinds[int(component::Drawing::Blocks)]==985 && kinds[int(component::Drawing::Darlington)]==21,
+    require(kinds[int(component::Drawing::BufferBank)]==12 && kinds[int(component::Drawing::SwitchBank)]==1,
+            "buffer and switch diagrams");
+    require(supported==63 && kinds[int(component::Drawing::Ports)]==2090 &&
+            kinds[int(component::Drawing::Blocks)]==1000 && kinds[int(component::Drawing::Darlington)]==21,
             "published diagram coverage");
     require(component::expected(component::Gate::Xnor,1,1) && !component::expected(component::Gate::Xnor,1,0)
         && component::expected(component::Gate::Buffer,1,0),"XNOR and buffer truth tables");
@@ -4026,8 +4029,50 @@ void checkLogicAnalyzer()
         search->setText(code);
         require(list->count() && pin->count() && !package->grab().isNull(),"retro package render");
     }
+    auto *scope=browser->findChild<QComboBox *>("icScope");
+    auto *model=browser->findChild<QComboBox *>("icModel");
+    auto *icClockLabel=browser->findChild<QLabel *>("icClock");
+    auto *collection=browser->findChild<QComboBox *>("icCollection");
+    auto *star=browser->findChild<QPushButton *>("icFavorite");
+    require(scope && model && icClockLabel && collection && star,"IC navigation");
+    family->setCurrentIndex(family->findText("ZX Spectrum"));
+    search->setText("Z80");
+    require(model->currentText().contains("48K") && icClockLabel->text().contains("3,5"),"Spectrum clock");
+    family->setCurrentIndex(family->findText("MSX"));
+    require(model->currentText().contains("MSX") && icClockLabel->text().contains("579545"),"MSX clock");
+    search->setText("8371");
+    require(!list->count(),"limit to family");
+    scope->setCurrentIndex(1);
+    require(pin->count()==84 && !package->grab().isNull(),"Agnus PLCC");
+    view->setCurrentIndex(1);
+    QApplication::processEvents();
+    package->grab();
+    const qreal plccScale=qBound(0.8,qMin(package->width(),package->height())/600.,2.5);
+    for (auto [x,y,n]:{std::tuple{0,-210,1},std::tuple{-210,0,22},std::tuple{0,210,43},std::tuple{210,0,64}}) {
+        const QPoint pos(package->width()/2+qRound(x*plccScale),package->height()/2+qRound(y*plccScale));
+        sendMouse(*package,QEvent::MouseButtonPress,pos,Qt::LeftButton,Qt::LeftButton);
+        sendMouse(*package,QEvent::MouseButtonRelease,pos,Qt::LeftButton,Qt::NoButton);
+        require(pin->currentIndex()==n-1,"PLCC orientation and hit target");
+    }
+    QSettings().remove("ic/recent");
+    star->click();
+    search->returnPressed();
+    search->clear();
+    for (int i:{1,2}) {
+        collection->setCurrentIndex(i);
+        require(list->count()==1 && list->currentItem()->text()=="8371","explicit IC history and favourites");
+    }
+    star->click();
+    collection->setCurrentIndex(0);
+    search->setText("C64 CIA");
+    require(list->count() && list->currentItem()->text()=="6526","machine and function");
+    family->setCurrentIndex(family->findText("74LS"));
+    search->setText("244");
+    require(list->count()==1 && list->currentItem()->text()=="74LS244","TTL subfamily");
     family->setCurrentIndex(0);
-    for (QString code:{"74LS193","ULN2003","L293D","MC34063","AT25SF081-SSHD-X","MAX232","MCP3008",
+    // Empty search results reset the view to the pinout.
+    view->setCurrentIndex(1);
+    for (QString code:{"74LS240","74LS244","74LS125A","74LS126A","4066","74LS193","ULN2003","L293D","MC34063","AT25SF081-SSHD-X","MAX232","MCP3008",
                        "MCP4922","ATtiny85-20P","ATMEGA8","PIC16F84A","PC817","4N35"}) {
         search->setText(code);
         require(pin->count() && view->tabText(1)!=QString() && !package->grab().isNull(),"expanded package render");

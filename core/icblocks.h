@@ -1,5 +1,6 @@
 #pragma once
 #include "icprofile.h"
+#include <QMap>
 
 namespace component {
 // Functional groups are derived from the terminals of this package. They
@@ -34,6 +35,20 @@ inline void functionalBlocks(Profile &p,const QString &name,const QString &group
         p.units=units;
         p.drawing=Drawing::Blocks;
     };
+    static const QRegularExpression octal("^74(?:LS|HC|HCT)?24[04]$");
+    if ((size==20 && octal.match(name).hasMatch()) ||
+        (size==14 && (name=="74125" || name=="74126" || name=="74LS125A" || name=="74LS126A" || name=="4066"))) {
+        const bool sw=name=="4066";
+        p.drawing=sw ? Drawing::SwitchBank : Drawing::BufferBank;
+        p.function=sw ? "SW" : name.endsWith("240") ? "INV 3-STATE" : "BUF 3-STATE";
+        // Input, output, enable. Both groups on the octal buffers share an enable.
+        if (sw) p.units={{1,2,13},{4,3,5},{8,9,6},{11,10,12}};
+        else if (size==14) p.units={{2,3,1},{5,6,4},{9,8,10},{12,11,13}};
+        else p.units={{2,18,1},{4,16,1},{6,14,1},{8,12,1},{11,9,19},{13,7,19},{15,5,19},{17,3,19}};
+        const QString control=sw ? "EN" : name.contains("126") ? "OE" : "/OE";
+        for (int i=0;i<p.units.size();++i) p.stages<<QString::number(i+1)+" · "+control;
+        return;
+    }
     static const QRegularExpression seq("^74(?:LS|HC|HCT)?(16[0-3]|166|168|169|19[0-7]|390|393|90|93|95)$");
     const auto code=seq.match(name).captured(1);
     if (!code.isEmpty()) {
@@ -132,11 +147,11 @@ inline void functionalBlocks(Profile &p,const QString &name,const QString &group
             else if (s.startsWith("SO") || s.startsWith("SI") || s.contains("IO") || s=="MOSI" || s=="MISO" || s=="DO" || s=="DI") stage="SPI DATA";
             else stage="CTRL";
         } else if ((micro || io) && !portName.isEmpty()) stage=portName;
-        else if (s.contains("CLK") || s.startsWith("XTAL") || s.startsWith("EXTAL") || s=="SCK" ||
+        else if (s.endsWith("MHZ") || s.startsWith("CCK") || s.contains("CLK") || s.startsWith("XTAL") || s.startsWith("EXTAL") || s=="SCK" ||
                  s=="CLOCK" || s.startsWith("Φ") || s.startsWith("PHI") || s.startsWith("OSC") ||
                  (name.startsWith("MC68") && (s=="E" || s=="Q"))) stage="CLK";
         else if (s=="/RES" || s.contains("RESET") || s.contains("MCLR") || s=="/RST" || s=="/CLEAR") stage="RESET";
-        else if (s.contains("IRQ") || s.contains("NMI") || s=="/INT" || s.startsWith("/IPL")) stage="IRQ";
+        else if (s.contains("IRQ") || s.contains("NMI") || s.startsWith("/INT") || s.startsWith("/IPL")) stage="IRQ";
         else if (s=="SDA" || s=="SCL") stage="I²C";
         else if (s.startsWith("SDI") || s.startsWith("SDO") || s.startsWith("DIN") || s.startsWith("DOUT") ||
                  data.match(s).hasMatch()) stage="DATA";
@@ -171,6 +186,13 @@ inline void functionalBlocks(Profile &p,const QString &name,const QString &group
     if (io) p.function="I²C GPIO";
     if (memory && !spi) p.retro=true;
     if (p.family=="Retro") {
+        static const QMap<QString,QString> roles={
+            {"906114-01","PLA"},{"901226-01","BASIC ROM"},{"901227-03","KERNAL ROM"},
+            {"8370","AGNUS"},{"8371","AGNUS"},{"8362","DENISE"},{"8364","PAULA"},{"5719","GARY"},
+            {"8520","CIA"},{"5C112E","ULA"},{"6C001E","ULA"},{"6532","RIOT"},
+            {"ANTIC","ANTIC"},{"POKEY","POKEY"},{"GTIA","GTIA"},{"6502C SALLY","CPU"}
+        };
+        if (roles.contains(name)) { p.function=roles.value(name); return; }
         p.function=groups.contains("AUDIO") ? "SID" : groups.contains("VIDEO") ? "VIDEO" :
                    name=="6526" ? "CIA" : name.startsWith("W65C22") ? "VIA" :
                    groups.contains("ADDR") && pins.contains("A12") ? "CPU" : "I/O";

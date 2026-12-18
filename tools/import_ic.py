@@ -12,7 +12,7 @@ out = Path("data/ic")
 out.mkdir(parents=True, exist_ok=True)
 parts = {}
 # Known English manufacturer documentation and distributors only.
-domains = set("""www.zimmers.net www.commodore.ca ti.com analog.com st.com microchip.com onsemi.com nxp.com nexperia.com
+domains = set("""8bitclub.com skoe.de amiga.net.au hardwarecomputerist.atariverse.com map.grauw.nl vintageapple.org sinclair.wiki.zxnet.co.uk atarimania.com www.zimmers.net www.commodore.ca ti.com analog.com st.com microchip.com onsemi.com nxp.com nexperia.com
 diodes.com renesas.com mouser.com digikey.com rohm.com infineon.com silabs.com
 maximintegrated.com intel.com atmel.com ftdichip.com toshiba.com vishay.com
 mouser.de mouser.nl espressif.com littelfuse.com allegromicro.com broadcom.com
@@ -32,7 +32,7 @@ def link(url):
 
 def save(name, package, desc, url, pins, group, src):
     n = len(pins)
-    if n < 4 or n > 64 or n % 2 or set(pins) != set(range(1, n+1)):
+    if n < 4 or (n > 64 and not (package == 'PLCC' and n == 84)) or n % 2 or set(pins) != set(range(1, n+1)):
         return
     if not package or any(not p for p in pins.values()):
         return
@@ -152,6 +152,10 @@ def dip(name, group, desc, labels, url=""):
     assert not any(key[0] == name.upper() for key in parts), name
     save(name, "DIP", desc, url, dict(enumerate(labels.split(), 1)), group, "D")
 
+for code in ("125","126"):
+    dip("74LS"+code+"A","74xx","Quad tri-state bus buffer",
+        " ".join(legacy["74"+code][i] for i in range(1,15)),
+        "https://www.ti.com/lit/ds/symlink/sn74ls126a.pdf")
 dip("2114", "Memory_RAM", "1K x 4 static RAM", "A6 A5 A4 A3 A0 A1 A2 /CS GND /WE IO4 IO3 IO2 IO1 A9 A8 A7 VCC")
 dip("6116", "Memory_RAM", "2K x 8 static RAM", "A7 A6 A5 A4 A3 A2 A1 A0 IO0 IO1 IO2 GND IO3 IO4 IO5 IO6 IO7 /CS A10 /OE /WE A9 A8 VCC")
 for part in ("4N25", "4N26", "4N27", "4N28", "4N35", "4N36", "4N37"):
@@ -164,6 +168,42 @@ for code in ("161", "163", "393"):
         "1/CP 1MR 1Q0 1Q1 1Q2 1Q3 GND 2Q3 2Q2 2Q1 2Q0 2MR 2/CP VCC" if code=="393"
         else "/MR CP D0 D1 D2 D3 CEP GND /PE CET Q3 Q2 Q1 Q0 TC VCC",
         "https://www.ti.com/lit/ds/symlink/sn74hc"+code+".pdf")
+
+# Computer-specific package drawings and board references (see data/ic/README.md).
+c64 = "https://8bitclub.com/wp-content/uploads/2024/06/C64-C64C_Service_Manual_314001-03_1992_Mar.pdf"
+amiga = "https://amiga.net.au/files/Tech_Amiga/Commodore_Amiga_500_Technical_Manual.pdf"
+atari = "https://hardwarecomputerist.atariverse.com/media/pdf/manual/Atari%20800XL%20-%20Service%20%28Rev.%202%29.pdf"
+zx = "https://sinclair.wiki.zxnet.co.uk/wiki/ZX_Spectrum_ULA"
+dip("906114-01", "Retro", "Commodore 64 PLA address decoder",
+    "FE/NC A13 A14 A15 /VA14 /CHAREN /HIRAM /LORAM /CAS /ROMH /ROML /IO /GRW VSS /CHARROM /KERNAL /BASIC /CASRAM /OE VA12 VA13 /GAME /EXROM R/W /AEC BA A12 VCC",
+    "https://skoe.de/docs/c64-dissected/pla/c64_pla_dissected_a4ss.pdf#page=17")
+for part, rom in [("901226-01","BASIC"), ("901227-03","KERNAL")]:
+    dip(part, "Retro", "Commodore 64 " + rom + " ROM 2364, 8K x 8",
+        "A7 A6 A5 A4 A3 A2 A1 A0 D0 D1 D2 GND D3 D4 D5 D6 D7 A11 A10 /CS A12 A9 A8 VCC", c64)
+dip("8362", "Retro", "Amiga OCS Denise video",
+    "D6 D5 D4 D3 D2 D1 D0 M1H M0H RGA8 RGA7 RGA6 RGA5 RGA4 RGA3 RGA2 RGA1 BST VCC R0 R1 R2 R3 B0 B1 B2 B3 G0 G1 G2 G3 NC ZD NC CLK CCK VSS M0V M1V D15 D14 D13 D12 D11 D10 D9 D8 D7", amiga+"#page=13")
+dip("8364", "Retro", "Amiga Paula audio, floppy and serial",
+    "D8 D7 D6 D5 D4 D3 D2 VSS D1 D0 /RES DMAL /IPL0 /IPL1 /IPL2 /INT2 /INT3 /INT6 RGA8 RGA7 RGA6 RGA5 RGA4 RGA3 RGA2 RGA1 VCC CCK CCKQ AUDB AUDA P0X P0Y AGND P1X P1Y /DKRD /DKWD /DKWE TXD RXD D15 D14 D13 D12 D11 D10 D9", amiga+"#page=15")
+dip("5719", "Retro", "Amiga Gary system control",
+    "GND1 /VPA DEL /DEB /KBRESET VCC1 /MTR DKWE /DKWD /LDS /UDS R/W /AS /BGACK /BLIT /SEL VCC2 /REGEN /BLISS /RAMEN /ROMEN /CLKRD /CLKWR GND2 /LATCH /CDAC CCKQ CCK /OVR OVL XRDY /EXRAM A17 A18 A19 A20 A21 A22 A23 GND3 /RST /HLT /DTACK DKWEB DKWDB MTRON MTRX VCC3", amiga+"#page=17")
+dip("8520", "Retro", "Amiga CIA complex interface adapter",
+    "VSS PA0 PA1 PA2 PA3 PA4 PA5 PA6 PA7 PB0 PB1 PB2 PB3 PB4 PB5 PB6 PB7 /PC TOD VCC /IRQ R/W /CS /FLAG Φ2 D7 D6 D5 D4 D3 D2 D1 D0 /RES RS3 RS2 RS1 RS0 SP CNT", amiga+"#page=19")
+agnus = ("RD13 RD12 RD11 RD10 RD9 RD8 RD7 RD6 RD5 RD4 RD3 RD2 RD1 RD0 VCC /RST /INT3 DMAL /BLS /DBR RRW PRW /RGEN /AS /RAMEN "
+         "RGA8 RGA7 RGA6 RGA5 RGA4 RGA3 RGA2 RGA1 28MHz XCLK /XCLKEN /CDAC 7MHz CCKQ CCK TEST VSS "
+         "MA0 MA1 MA2 MA3 MA4 MA5 MA6 MA7 MA8 /LDS /UDS /CASL /CASU /RAS1 /RAS0 VSS A19 A1 A2 A3 A4 A5 A6 A7 A8 A9 A10 A11 A12 A13 A14 A15 A16 A17 A18 /LP /VSY /CSY /HSY VSS RD15 RD14").split()
+for part, standard in [("8370","NTSC"),("8371","PAL")]:
+    save(part, "PLCC", "Amiga Fat Agnus OCS " + standard, amiga+"#page=11", dict(enumerate(agnus,1)), "Retro", "D")
+for part in ("5C112E", "6C001E"):
+    dip(part,"Retro","ZX Spectrum 16K/48K ULA",
+        "/CAS /WR /RD /WE A0 A1 A2 A3 A4 A5 A6 /INT VCC-L VCC-IO U V /Y D0 KB0 KB1 D1 D2 KB2 KB3 D3 KB4 D4 SOUND D5 D6 D7 CLK /IORQ /ROMCS /RAS A14 A15 /MREQ OSC GND",zx)
+dip("6502C SALLY","Retro","Atari XL/XE modified CPU with HALT",
+    "VSS RDY Φ1 /IRQ NC /NMI NC VCC A0 A1 A2 A3 A4 A5 A6 A7 A8 A9 A10 A11 VSS A12 A13 A14 A15 D7 D6 D5 D4 D3 D2 D1 D0 NC /HALT R/W Φ0 SO Φ2 /RES",atari+"#page=13")
+dip("ANTIC","Retro","Atari 800XL display processor",
+    "VSS AN0 AN1 /LP AN2 /RNMI /NMI /REF /HALT A3 A2 A1 A0 R/W RDY A10 A12 A13 A14 A15 VCC A11 A9 A8 A7 A6 A5 A4 Φ2 D0 D1 D2 D3 Φ0 FΦ0 /RST D7 D6 D5 D4",atari+"#page=14")
+dip("GTIA","Retro","Atari 800XL graphics and television interface",
+    "A1 A0 VSS D3 D2 D1 D0 T0 T1 T2 T3 S0 S1 S2 S3 PAL CADJ AN0 AN1 AN2 COL LUM0 LUM1 LUM2 CSYNC /HALT VCC OSC FΦ0 Φ2 LUM3 /CS R/W D7 D6 D5 D4 A4 A3 A2",atari+"#page=15")
+dip("POKEY","Retro","Atari 800XL audio, keyboard and serial I/O",
+    "VSS D3 D4 D5 D6 D7 Φ2 P6 P7 P4 P5 P2 P3 P0 P1 /KR2 VCC /K5 /K4 /K3 /K2 /K1 /K0 SID /KR1 BCLK ACLK SOD /IRQ /CS0 CS1 R/W A3 A2 A1 A0 AUDIO D0 D1 D2",atari+"#page=16")
 
 # Reconcile common devices against manufacturer package drawings.
 for code, gate in (("08","AND"),("32","OR")):

@@ -1,5 +1,8 @@
 #include "icbrowser.h"
 #include "icdiagram.h"
+#include "icboards.h"
+#include <QCompleter>
+#include <QSettings>
 #include "core/componentcheck.h"
 #include "theme.h"
 
@@ -183,8 +186,10 @@ public:
     bool mismatch = false, observed = false, evaluated = false;
     std::function<void(int)> selectGate;
     // Paint and hit-test in the same logical coordinates, preserving DIP proportions.
+    bool plcc() const { return package=="PLCC-84" && pins.size()==84; }
     qreal zoom() const
     {
+        if (plcc()) return qBound(0.8,qMin(width(),height())/600.,2.5);
         const int baseWidth = !mode && circuit.gates.isEmpty() ? 420 : 480;
         return qBound(0.86, qMin(width()/qreal(baseWidth), height()/qreal(pitch*pins.size()/2+112)), 2.5);
     }
@@ -295,6 +300,7 @@ public:
     void adjustDrawing()
     {
         hits.clear();
+        if (plcc()) { setMinimumSize(480,480); update(); return; }
         pitch=(!mode && circuit.gates.isEmpty()) ? qBound(30,770/qMax(1,int(pins.size())),54)
             : pins.size()<=8 ? 78 : pins.size()<=16 ? 70 : qBound(30,1100/qMax(1,int(pins.size())),54);
         const bool driver=diagram() && profile.drawing==component::Drawing::Darlington;
@@ -306,6 +312,10 @@ public:
     int top() const { return (drawingHeight()-pitch*pins.size()/2)/2; }
     int pin(QPoint pos) const
     {
+        if (plcc()) {
+            for (const auto &hit:hits) if (hit.area.contains(pos)) return hit.pin;
+            return 0;
+        }
         if (diagram() && qAbs(pos.x()-drawingWidth()/2)<halfWidth()) {
             const QPoint local=pos-QPoint(drawingWidth()/2,top());
             for (auto it=hits.crbegin();it!=hits.crend();++it)
@@ -334,6 +344,80 @@ public:
         int n=pin(logical(e->pos()));
         if (n && choose) choose(n);
     }
+    void drawPlcc(QPainter &p)
+    {
+        hits.clear();
+        const QPointF center(drawingWidth()/2,drawingHeight()/2);
+        p.translate(center);
+        QLinearGradient body(-204,0,204,0);
+        body.setColorAt(0,QColor("#536271"));
+        body.setColorAt(.05,QColor("#202730"));
+        body.setColorAt(1,QColor("#10141b"));
+        p.setBrush(body);
+        p.setPen(QPen(Qt::black,3));
+        p.drawRoundedRect(QRectF(-204,-204,408,408),14,14);
+        auto font=theme::sansFont();
+        font.setBold(true);
+        font.setPixelSize(12);
+        p.setFont(font);
+        const QColor gold("#ffcf51"),blue("#7cd3ea");
+        auto hit=[&](QRectF rect,int pin) {
+            QPainterPath path;
+            path.addRect(rect.translated(center));
+            hits.append({path,pin});
+        };
+        // Top view. Pin 1 is centred on the top edge, numbering counterclockwise.
+        for (int n=1;n<=84;++n) {
+            const int k=(n+9)%84;
+            const int side=k/21;
+            const int offset=18*(10-k%21);
+            auto at=[=](int radius) {
+                switch (side) {
+                case 0: return QPointF(offset,-radius);
+                case 1: return QPointF(-radius,-offset);
+                case 2: return QPointF(-offset,radius);
+                default: return QPointF(radius,offset);
+                }
+            };
+            const QColor ink=n==selected ? gold : QColor("#cedeea");
+            p.setPen(Qt::NoPen);
+            p.setBrush(ink);
+            p.drawRoundedRect(QRectF(-6,-6,12,12).translated(at(210)),2,2);
+            p.setPen(ink);
+            p.drawText(QRectF(-9,-9,18,18).translated(at(190)),Qt::AlignCenter,QString::number(n));
+            p.save();
+            p.translate(at(220));
+            if (!(side%2)) p.rotate(-90);
+            const bool right=side==0 || side==3;
+            p.drawText(QRectF(right?0:-78,-9,78,18),Qt::AlignVCenter|(right?Qt::AlignLeft:Qt::AlignRight),pins[n-1]);
+            p.restore();
+            hit((side%2 ? QRectF(-59,-9,118,18) : QRectF(-9,-59,18,118)).translated(at(240)),n);
+        }
+        p.setBrush(gold);
+        p.setPen(Qt::NoPen);
+        p.drawEllipse(QPoint(0,-172),4,4);
+        p.setPen(blue);
+        p.drawText(QRect(-160,-156,320,22),Qt::AlignCenter,tr("BOVENAANZICHT")+" · "+package);
+        font.setPixelSize(19);
+        p.setFont(font);
+        p.drawText(QRect(-160,-128,320,28),Qt::AlignCenter,id+" · "+profile.function);
+        font.setPixelSize(13);
+        p.setFont(font);
+        if (mode) {
+            const int step=206/qMax(1,int(profile.units.size()));
+            for (int i=0;i<profile.units.size();++i) {
+                const auto &unit=profile.units[i];
+                const QRectF box(-132,-89+i*step,264,step-3);
+                p.setPen(unit.contains(selected)?gold:blue);
+                p.setBrush(QColor("#0c1925"));
+                p.drawRoundedRect(box,4,4);
+                p.drawText(box,Qt::AlignCenter,profile.stages[i]+"   ·   "+QString::number(unit.size()));
+                hit(box,unit.first());
+            }
+        }
+        p.setPen(gold);
+        p.drawText(QRect(-160,125,320,28),Qt::AlignCenter,QString::number(selected)+"  ·  "+pins[selected-1]);
+    }
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
@@ -347,6 +431,7 @@ public:
         for (int x=mid%18;x<w;x+=18)
             for (int y=9;y<h;y+=18) p.drawPoint(x,y);
         if (pins.isEmpty()) return;
+        if (plcc()) { drawPlcc(p); return; }
         auto font=theme::sansFont();
         font.setPixelSize(11);
         font.setBold(true);
@@ -371,7 +456,7 @@ public:
                 if (n==circuit.ground && s=="GND") caption="GND  ·  0 V";
                 if (n==circuit.power && !circuit.supply.isEmpty()) caption=s.toUpper()+"  ·  "+circuit.supply;
             }
-            const bool selectedPin=diagram() ? selected==n || (numberedUnit(n)>=0 && numberedUnit(n)==numberedUnit(selected)) || (unitForPin(n)>=0 && unitForPin(n)==unitForPin(selected))
+            const bool selectedPin=diagram() ? selected==n || (numberedUnit(n)>=0 && profile.units[numberedUnit(n)].contains(selected)) || (numberedUnit(selected)>=0 && profile.units[numberedUnit(selected)].contains(n)) || (unitForPin(n)>=0 && unitForPin(n)==unitForPin(selected))
                                    : mode ? circuit.indexForPin(n)==active : selected==n;
             const QString u=s.toUpper();
             QColor c= u=="VCC" || u=="VDD" || u=="V+" || u=="AVCC" ? QColor("#ff946e")
@@ -490,7 +575,7 @@ IcBrowser::IcBrowser(QWidget *parent)
     root->addLayout(header);
     auto *search=new QLineEdit;
     search->setObjectName("icSearch");
-    search->setPlaceholderText(tr("Zoek op typenummer of functie…"));
+    search->setPlaceholderText(tr("Zoek op type, familie of functie…"));
     search->setClearButtonEnabled(true);
     header->addWidget(search,2);
     auto *filter=new QComboBox;
@@ -502,7 +587,15 @@ IcBrowser::IcBrowser(QWidget *parent)
     groups.sort();
     groups.removeAll("Retro");
     filter->addItem(tr("Retrocomputers"));
+    for (const auto &board:icboards::boards())
+        if (filter->findText(board.family)<0) filter->addItem(board.family);
+    filter->addItems({"74LS","74HC","74HCT","74xx","4000 CMOS"});
     filter->addItems(groups);
+    filter->setFixedWidth(180);
+    filter->setEditable(true);
+    filter->setInsertPolicy(QComboBox::NoInsert);
+    filter->completer()->setFilterMode(Qt::MatchContains);
+    filter->completer()->setCaseSensitivity(Qt::CaseInsensitive);
     header->addWidget(filter);
     auto *count=new QLabel;
     header->addWidget(count);
@@ -529,7 +622,18 @@ IcBrowser::IcBrowser(QWidget *parent)
     coverage->addItems({tr("Alle weergaven"),tr("Met intern schema"),tr("Met live test"),tr("Functieblokken")});
     auto *left=new QVBoxLayout;
     body->insertLayout(0,left);
+    auto *searchScope=new QComboBox;
+    searchScope->setObjectName("icScope");
+    searchScope->addItems({tr("In categorie"),tr("Hele database")});
+    auto *collection=new QComboBox;
+    collection->setObjectName("icCollection");
+    collection->addItems({tr("Alle onderdelen"),tr("Favorieten"),tr("Recent gebruikt")});
+    auto *favorite=new QPushButton;
+    favorite->setObjectName("icFavorite");
+    left->addWidget(searchScope);
+    left->addWidget(collection);
     left->addWidget(coverage);
+    left->addWidget(favorite);
     left->addWidget(list,1);
     auto *canvas=new Package;
     connect(style,&QComboBox::currentIndexChanged,canvas,[canvas](int index) {
@@ -560,6 +664,8 @@ IcBrowser::IcBrowser(QWidget *parent)
     right->addWidget(title);
     right->addWidget(desc);
     auto *tabs=new QTabWidget;
+    tabs->setObjectName("icDetails");
+    tabs->tabBar()->setStyleSheet("QTabBar::tab {padding: 6px 7px; font-size:14px;}");
     right->addWidget(tabs,1);
     auto page=[tabs](const QString &name) {
         auto *w=new QWidget;
@@ -838,7 +944,7 @@ IcBrowser::IcBrowser(QWidget *parent)
         }
         canvas->update();
         const int row=qMin(index,int(canvas->pins.size())-index-1);
-        scroll->ensureVisible(canvas->width()/2,qRound(canvas->zoom()*(canvas->top()+row*canvas->pitch+canvas->pitch/2)),0,40);
+        if (!canvas->plcc()) scroll->ensureVisible(canvas->width()/2,qRound(canvas->zoom()*(canvas->top()+row*canvas->pitch+canvas->pitch/2)),0,40);
         const auto s=canvas->pins.value(index);
         const auto u=s.toUpper();
         QString text=tr("Controleer de functie in de datasheet.");
@@ -880,6 +986,16 @@ IcBrowser::IcBrowser(QWidget *parent)
             text=(multi ? canvas->profile.function : canvas->profile.stages[unit])+"  ·  "+
                 inputs.join(", ")+output+"\n"+tr("De nummers in het schema zijn pinnummers.");
         }
+        if (unit>=0 && (drawing==component::Drawing::BufferBank || drawing==component::Drawing::SwitchBank)) {
+            QStringList lines;
+            for (int i=0;i<canvas->profile.units.size();++i) {
+                const auto &u=canvas->profile.units[i];
+                if (u.contains(index+1)) lines<<QString("%1 %2 %3    ·    %4 %5").arg(u[0])
+                    .arg(drawing==component::Drawing::SwitchBank ? "↔" : "→").arg(u[1])
+                    .arg(canvas->profile.stages[i].section(' ',2)).arg(u[2]);
+            }
+            text=canvas->profile.function+"\n"+lines.join("\n");
+        }
         if (unit>=0 && drawing==component::Drawing::Blocks) {
             const auto stage=canvas->profile.stages[unit];
             QString tip;
@@ -909,7 +1025,20 @@ IcBrowser::IcBrowser(QWidget *parent)
         }
         pinInfo->setText(text);
     });
+    auto remember=[canvas] {
+        if (canvas->id.isEmpty()) return;
+        QSettings settings;
+        auto ids=settings.value("ic/recent").toStringList();
+        ids.removeAll(canvas->id);
+        ids.prepend(canvas->id);
+        settings.setValue("ic/recent",ids.mid(0,20));
+    };
+    connect(list,&QListWidget::itemClicked,this,remember);
+    connect(list,&QListWidget::itemActivated,this,remember);
+    connect(selector,&QComboBox::activated,this,remember);
+    connect(search,&QLineEdit::returnPressed,this,remember);
     canvas->choose=[=](int n) {
+        remember();
         const int gate=canvas->gateIndex(n);
         if (canvas->mode && !canvas->diagram() && gate<0) mode->setCurrentIndex(0);
         if (gate>=0 && canvas->mode) group->setCurrentIndex(gate);
@@ -918,11 +1047,58 @@ IcBrowser::IcBrowser(QWidget *parent)
     auto current=[list] {
         return list->currentItem()?library().at(list->currentItem()->data(Qt::UserRole).toInt()).toArray():QJsonArray{};
     };
+    auto *plan=page(tr("Meetplan"));
+    auto *model=new QComboBox;
+    model->setObjectName("icModel");
+    plan->addWidget(model);
+    auto *clock=note(), *reset=note(), *signal=note();
+    clock->setObjectName("icClock");
+    auto section=[plan](QString heading,QLabel *label) {
+        auto *caption=note(heading);
+        caption->setStyleSheet("font-weight:bold");
+        plan->addWidget(caption);
+        label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        plan->addWidget(label);
+        plan->addSpacing(6);
+    };
+    section(tr("Klok"),clock);
+    section("Reset",reset);
+    section(tr("Verwacht signaal"),signal);
+    plan->addStretch();
+    auto showBoard=[=] {
+        if (model->currentIndex()<0) return;
+        const auto &board=icboards::boards().at(model->currentData().toInt());
+        clock->setText(tr(board.clock));
+        reset->setText(tr(board.reset));
+        signal->setText(tr(board.signal));
+    };
+    connect(model,&QComboBox::currentIndexChanged,this,showBoard);
     auto updatePart=[=] {
         const auto row=current();
         const int rowIndex=list->currentItem() ? list->currentItem()->data(Qt::UserRole).toInt() : -1;
         const int previousCount=canvas->inputCount();
         canvas->load(row, profiles().value(rowIndex));
+        favorite->setEnabled(!row.isEmpty());
+        favorite->setText(QSettings().value("ic/favorites").toStringList().contains(canvas->id)
+                          ? tr("★ Favoriet") : tr("☆ Favoriet"));
+        const bool readingPlan=tabs->currentIndex()==3;
+        const QSignalBlocker changing(model);
+        const auto previous=model->currentData();
+        model->clear();
+        int preferred=0;
+        for (int i=0;i<icboards::boards().size();++i) {
+            const auto &board=icboards::boards()[i];
+            if (!board.parts.contains(canvas->id)) continue;
+            model->addItem(board.family+" · "+board.model,i);
+            if ((searchScope->currentIndex()==0 && filter->currentText()==board.family) ||
+                search->text().contains(board.family,Qt::CaseInsensitive) ||
+                search->text().contains(board.model,Qt::CaseInsensitive)) preferred=model->count();
+        }
+        if (preferred) model->setCurrentIndex(preferred-1);
+        else if (previous.isValid() && model->findData(previous)>=0) model->setCurrentIndex(model->findData(previous));
+        tabs->setTabVisible(1,model->count()==0 || canvas->profile.live());
+        tabs->setTabVisible(3,model->count()>0);
+        showBoard();
         if (previousCount!=canvas->inputCount() && canvas->profile.live()) {
             const QSignalBlocker block(y);
             y->setCurrentIndex(qMax(2,canvas->inputCount()));
@@ -951,7 +1127,8 @@ IcBrowser::IcBrowser(QWidget *parent)
         for(int i=0;i<canvas->pins.size();++i)
             selector->addItem(QStringLiteral("Pin %1    %2").arg(i+1).arg(canvas->pins[i]));
         const auto url=QUrl(row.at(3).toString());
-        sheet->setEnabled(url.isValid() && url.scheme()=="https" && !url.host().isEmpty());
+        sheet->setEnabled(!row.isEmpty());
+        sheet->setText(url.isEmpty() ? tr("Zoek PDF ↗") : QString("Datasheet ↗"));
         sheet->setToolTip(url.toString());
         shop->setEnabled(!row.isEmpty());
         const int gates=canvas->profile.multi() ? canvas->profile.units.size() : canvas->circuit.gates.size();
@@ -959,7 +1136,8 @@ IcBrowser::IcBrowser(QWidget *parent)
         mode->setTabText(1,canvas->profile.drawing==component::Drawing::Ports ? tr("Functieblok") : tr("Intern schema"));
         mode->setTabEnabled(1,!row.isEmpty());
         tabs->setTabEnabled(1,gates>0);
-        if (canvas->mode==1) tabs->setCurrentIndex(gates ? 1 : 0);
+        if (readingPlan && model->count()) tabs->setCurrentIndex(3);
+        else if (canvas->mode==1 || tabs->currentIndex()==3) tabs->setCurrentIndex(gates ? 1 : 0);
         style->setVisible(canvas->mode && gates && !canvas->profile.multi());
         mode->setTabEnabled(2,canvas->profile.live());
         group->setVisible(gates>0);
@@ -970,6 +1148,12 @@ IcBrowser::IcBrowser(QWidget *parent)
     connect(list,&QListWidget::currentRowChanged,this,updatePart);
     connect(sheet,&QPushButton::clicked,this,[current]{
         QUrl url(current().at(3).toString());
+        if (url.isEmpty()) {
+            url=QUrl("https://www.alldatasheet.com/view.jsp");
+            QUrlQuery args;
+            args.addQueryItem("Searchword",current().at(0).toString());
+            url.setQuery(args);
+        }
         if(url.isValid() && url.scheme()=="https" && !url.host().isEmpty())QDesktopServices::openUrl(url);
     });
     connect(shop,&QPushButton::clicked,this,[canvas] {
@@ -1000,12 +1184,22 @@ IcBrowser::IcBrowser(QWidget *parent)
         list->setUpdatesEnabled(false);
         list->clear();
         int best=0, score=-1;
+        const int category=searchScope->currentIndex() ? 0 : filter->currentIndex();
+        const auto family=filter->itemText(category);
+        const auto words=key.split(' ',Qt::SkipEmptyParts);
+        const int subset=collection->currentIndex();
+        const auto ids=QSettings().value(subset==1?"ic/favorites":"ic/recent").toStringList();
         for(int i=0;i<data.size();++i) {
             const auto row=data.at(i).toArray();
             const auto id=row.at(0).toString();
             const auto &part=profiles().at(i);
-            if (filter->currentIndex()==1 && !part.retro) continue;
-            if (filter->currentIndex()>1 && part.family!=filter->currentText()) continue;
+            if (subset && !ids.contains(id)) continue;
+            const auto series=icboards::series(id);
+            QStringList systems;
+            for (const auto &board:icboards::boards())
+                if (board.parts.contains(id)) systems<<board.family<<board.model;
+            if (category==1 && !part.retro) continue;
+            if (category>1 && part.family!=family && family!=series && !systems.contains(family)) continue;
             const int show=coverage->currentIndex();
             const bool ports=part.drawing==component::Drawing::Ports;
             if ((show==1 && ports) || (show==2 && !part.live()) ||
@@ -1014,12 +1208,20 @@ IcBrowser::IcBrowser(QWidget *parent)
                 id.startsWith(key,Qt::CaseInsensitive)?2:id.contains(key,Qt::CaseInsensitive)?1:0;
             if (!key.isEmpty() && id.compare("MC"+key,Qt::CaseInsensitive)==0) rank=3;
             if (!rank && !key.isEmpty() && id.contains(key,Qt::CaseInsensitive)) rank=1;
-            if (!rank && !(part.retro && query=="RETRO") &&
-                !part.function.contains(query,Qt::CaseInsensitive) &&
-                !row.at(2).toString().contains(query,Qt::CaseInsensitive)) continue;
-            if(query.isEmpty() && id=="74HC00") rank=5;
+            if (!rank && !key.isEmpty()) {
+                const auto fields=QStringList{id,part.function,part.family,row.at(2).toString(),
+                    series,systems.join(' '),icboards::aliases(id),part.retro ? tr("Retrocomputers") : QString()}.join(' ').toUpper();
+                bool match=true;
+                for (const auto &word:words) if (!fields.contains(word)) { match=false; break; }
+                if (!match) continue;
+            }
+            if(query.isEmpty() && id=="74HC00" && subset!=2) rank=5;
+            if (subset==2) rank=0;
             if(rank>score){best=list->count();score=rank;}
-            auto *item=new QListWidgetItem(id,list);
+            auto *item=new QListWidgetItem(id);
+            int position=list->count();
+            if (subset==2) while (position && ids.indexOf(list->item(position-1)->text())>ids.indexOf(id)) --position;
+            list->insertItem(position,item);
             item->setData(Qt::UserRole,i);
             item->setToolTip(row.at(1).toString()+" · "+row.at(2).toString());
         }
@@ -1030,7 +1232,22 @@ IcBrowser::IcBrowser(QWidget *parent)
         if(list->currentItem())list->scrollToItem(list->currentItem(),QAbstractItemView::PositionAtCenter);
     };
     connect(search,&QLineEdit::textChanged,this,searchNow);
-    connect(filter,&QComboBox::currentIndexChanged,this,searchNow);
+    connect(searchScope,&QComboBox::currentIndexChanged,this,searchNow);
+    connect(collection,&QComboBox::currentIndexChanged,this,searchNow);
+    connect(filter,&QComboBox::currentIndexChanged,this,[=] {
+        const QSignalBlocker changing(searchScope);
+        searchScope->setCurrentIndex(0);
+        searchNow();
+    });
+    connect(filter,&QComboBox::activated,this,[searchScope] { searchScope->setCurrentIndex(0); });
+    connect(favorite,&QPushButton::clicked,this,[=] {
+        QSettings settings;
+        auto ids=settings.value("ic/favorites").toStringList();
+        if (!ids.removeAll(canvas->id)) ids<<canvas->id;
+        settings.setValue("ic/favorites",ids);
+        if (collection->currentIndex()==1) searchNow();
+        else favorite->setText(ids.contains(canvas->id) ? tr("★ Favoriet") : tr("☆ Favoriet"));
+    });
     connect(coverage,&QComboBox::currentIndexChanged,this,searchNow);
     root->addWidget(note(tr("Controleer typenummer, behuizing en pinaanduiding altijd in de fabrikantdatasheet. De tekening is schematisch.")));
     searchNow();

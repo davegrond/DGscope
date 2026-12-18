@@ -441,6 +441,40 @@ public:
             start+=h;
         }
     }
+    void channels()
+    {
+        const bool sw=info.drawing==Drawing::SwitchBank;
+        const bool inverted=info.function.startsWith("INV");
+        const int span=half()*pitch/info.units.size();
+        for (int i=0;i<info.units.size();++i) {
+            const auto &u=info.units[i];
+            const int cy=span*i+span/2+6;
+            const auto ink=u.contains(selected) ? yellow : signal;
+            const auto control=info.stages[i].section(' ',2);
+            const bool low=control.startsWith('/');
+            p.setBrush(Qt::NoBrush);
+            p.setPen(QPen(ink,1.8));
+            p.drawLine(-58,cy,-16,cy);
+            p.drawLine(inverted?24:16,cy,58,cy);
+            if (sw) {
+                for (int x:{-16,16}) p.drawEllipse(QPoint(x,cy),3,3);
+                p.drawLine(-14,cy-2,16,cy-12);
+                p.setPen(QPen(ink,1,Qt::DashLine));
+                p.drawLine(0,cy-7,0,cy-21);
+            } else {
+                p.drawPolygon(QPolygon({{-16,cy-17},{16,cy},{-16,cy+17}}));
+                if (inverted) p.drawEllipse(QPoint(20,cy),4,4);
+                if (low) p.drawEllipse(QPoint(0,cy-12),3,3);
+                p.drawLine(0,cy-(low?15:9),0,cy-21);
+            }
+            text(-69,cy,QString::number(u[0]),selected==u[0]?yellow:cyan,13);
+            text(69,cy,QString::number(u[1]),selected==u[1]?yellow:green,13);
+            text(0,cy-28,control+" "+QString::number(u[2]),selected==u[2]?yellow:orange);
+            target(u[0],{-87.,cy-11.,71.,22.});
+            target(u[1],{-16.,cy-10.,103.,22.});
+            target(u[2],{-27.,cy-37.,54.,26.});
+        }
+    }
     void darlington()
     {
         const int e=half(), com=e+1, bottom=y(e);
@@ -602,6 +636,7 @@ public:
     {
         switch (info.drawing) {
         case Drawing::Blocks: blocks(); break;
+        case Drawing::BufferBank: case Drawing::SwitchBank: channels(); break;
         case Drawing::Darlington: darlington(); break;
         case Drawing::MultiGate:
         case Drawing::Routing: units(); break;

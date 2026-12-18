@@ -217,18 +217,18 @@ Choose **Auto** in the baud list to estimate baud rate and polarity in the termi
 
 ## IC database
 
-Select **Database** below **Toolset**. Search 4,217 part numbers offline by name or function. Click a numbered pin in the top view to highlight it and see the probe readings. Check the exact package, orientation and ratings against the manufacturer's datasheet before connecting anything. The drawing represents a two-row package and is not to scale. The catalogue links 3,471 entries to datasheets or reference manuals. Some cover a part family or a later revision, such as a 74LS A variant. Confirm the suffix and use the Mouser search for alternatives.
+Select **Database** below **Toolset**. Search 4,234 part numbers offline by name or function. Click a numbered pin in the top view to highlight it and see the probe readings. Check the exact package, orientation and ratings against the manufacturer's datasheet before connecting anything. The top views cover two-row packages and the square PLCC-84 used for Fat Agnus. Drawings are schematic. The catalogue links 3,520 entries to datasheets or reference manuals. Some cover a part family or a later revision, such as a 74LS A variant. Confirm the suffix and use the Mouser search for alternatives.
 
 ![IC database with a 74HC00 and probe measurements](docs/beta/ic-database.png)
 
 - **Measure** shows the selected scope channel or the current multimeter reading. Move the probe yourself.
-- Filter by component family or diagram type. All 4,217 entries have a pinout. **Internal circuit** covers 2,116 parts with specific logic, analogue or functional diagrams. The other 2,101 have a **Function block** view that groups labelled pins by role, including address, data and GPIO. It does not infer internal wiring.
-- **Internal circuit** includes 78 parts with live logic tests, 293 amplifier and comparator layouts, 29 timer layouts and 1,716 other diagrams. Examples include CMOS 4000 logic, small 74-series gates, multi-input gates, flip-flops, decoders, multiplexers, shift registers, optocouplers, isolators, current sensors, serial memory, octal bus transceivers, latches, linear regulators, RS-485 transceivers, PIC12 GPIO and voltage references. Numbers beside multi-input symbols refer to physical pins. Select a signal pin to see the associated stage. On an amplifier, click + or − to select the corresponding input, or click the triangle centre to select the output.
+- Filter by component family or diagram type. All 4,234 entries have a pinout. **Internal circuit** covers 2,144 parts with specific logic, analogue or functional diagrams. The other 2,090 have a **Function block** view that groups labelled pins by role, including address, data and GPIO. It does not infer internal wiring.
+- **Internal circuit** includes 78 parts with live logic tests, 293 amplifier and comparator layouts, 29 timer layouts and 1,744 other diagrams. Examples include CMOS 4000 logic, small 74-series gates, multi-input gates, flip-flops, decoders, multiplexers, shift registers, optocouplers, isolators, current sensors, serial memory, octal bus transceivers, 74-series three-state buffers, 4066 switches, latches, linear regulators, RS-485 transceivers, PIC12 GPIO and voltage references. Numbers beside multi-input symbols refer to physical pins. Select a signal pin to see the associated stage. On an amplifier, click + or − to select the corresponding input, or click the triangle centre to select the output.
 - **Live test available** filters for supported buffers, inverters and gates with two to four inputs. For eight- and thirteen-input NAND gates, the Logic tab summarizes the truth table. Capturing all inputs and the output simultaneously would require more than eight channels. Click a gate or signal pin to highlight its connections. Yellow and blue mark inputs A and B. Green marks the expected output Y. Switch between gate shapes and rectangular IEC symbols. Supply ranges are family references, never measurements. Check the exact manufacturer and suffix before applying power. Drag the window edges to scale the drawing or double-click the title bar to maximize and restore it.
 - **Live test** compares the latest rolling Ulegqin buffer with the selected truth table. Connect the displayed inputs (A through D as applicable) and Y to distinct digital channels, then start **Continuous USB** in Ulegqin. A red result indicates a mismatch in the displayed buffer. Check wiring, input thresholds and settling time before suspecting a faulty chip. A dash means the combination has not been observed. A mixed result shows both levels.
 - **Check last capture** uses the last completed recording. The lookup and comparison assume that you connected the selected pins to the assigned channels.
 - **R / L / C** estimates an isolated component from the AC voltage ratio across a series reference resistor and the component. Use a single sine wave and a common ground. The estimate assumes an ideal component.
-- **Datasheet** opens the linked reference when available. **Mouser** searches by part number. External references may change. The embedded [KiCad, ChipDB and RetroLib data](data/ic/README.md) have [separate license terms](data/ic/LICENSE.txt).
+- **Datasheet** opens the linked reference when available. **Find PDF** searches AllDataSheet when a reference is missing. **Mouser** searches by part number. External references may change. The embedded [KiCad, ChipDB and RetroLib data](data/ic/README.md) have [separate license terms](data/ic/LICENSE.txt).
 
 ![74HC00 internal circuit with the first NAND gate selected](docs/beta/ic-gates.png)
 
@@ -237,6 +237,21 @@ Select **Database** below **Toolset**. Search 4,217 part numbers offline by name
 | [![LM358 signal paths](docs/beta/ic-opamp.png)](docs/beta/ic-opamp.png) | [![NE555 functional stages](docs/beta/ic-timer.png)](docs/beta/ic-timer.png) |
 
 ### Retro computers and signal tracing
+
+Select a family such as **Commodore 64**, **ZX Spectrum** or **74LS**, then use **In category** to narrow the results. **Entire database** searches across families, keeping your diagram and collection filters. Try `C64 CIA`, `MSX PSG` or `Atari RIOT`. Mark a favourite with the star. **Recently used** remembers the last 20 distinct selections on this computer when you click an entry, confirm a search or select a pin.
+
+Open **Test plan** to see a clock test point, reset sequence and expected signal activity. For shared parts such as the Z80, choose the machine in the plan. The pin numbers refer to the chip named in each step. These are nominal references for specific boards. Check your revision and video standard before comparing readings.
+
+| Family | Representative parts |
+| --- | --- |
+| Commodore 64 | 6510, PLA, VIC-II, SID, CIA, BASIC and KERNAL ROMs, 4164 and 2114 RAM |
+| Commodore Amiga 500 OCS | 68000, Fat Agnus 8370/8371, Denise, Paula, Gary and CIA |
+| MSX1 | Z80, TMS9918A/9928A VDP, 8255A PPI and AY-3-8910 PSG |
+| ZX Spectrum 48K | ULA 5C112E/6C001E, Z80 and 4116 DRAM |
+| Atari | 800XL SALLY, ANTIC, GTIA and POKEY, plus 2600 6507 and RIOT |
+| Apple II Plus | 6502, 4116 DRAM and supporting 74LS logic |
+
+[![Fat Agnus PLCC-84 and Amiga 500 test plan](docs/beta/ic-agnus.png)](docs/beta/ic-agnus.png)
 
 Select **Retro computers** in the family filter or search for a device such as **MOS 6510**, **6502**, **Z80**, **6809**, **6522**, **8255A**, **2114** or **6116**. In the internal view, click a physical pin number in a group such as CLK, RESET, ADDR or DATA. Grouped pins share a function and can carry different signals.
 

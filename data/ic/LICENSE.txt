@@ -5,7 +5,7 @@ C — ChipDB https://github.com/74hc595/chipdb
 Open Data Commons PDDL https://opendatacommons.org/licenses/pddl/1-0/
 R — RetroLib 3.0.0 by Nicholas Parks Young, CC BY-SA 4.0
 https://github.com/Alarm-Siren/6502-kicad-library/tree/b14debde2c6265eccf7fe188cb9ef0449b4b915a
-D — DGscope additional DIP pin assignments
+D — DGscope additional IC pin assignments
 Changes: filtered two-row packages, extracted pin labels, supplemented gate
 names with ChipDB, normalized pin names and revised datasheet links.
 The adapted collection is distributed under CC BY-SA 4.0 with the KiCad
