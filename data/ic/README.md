@@ -11,8 +11,12 @@ Each row contains part, package, description, datasheet URL, pin labels in numer
 The separate CC BY-SA 4.0 collection in `controllers.json` is compiled into the same executable. See LICENSE.txt for the sources and exception. Rebuild from the repository root with Python 3 and `sexpdata`, the Debian KiCad 10.0.8-1 symbol and footprint trees and [Espressif libraries](https://github.com/espressif/kicad-libraries/tree/d5b68fd9269c639b3a60681e00b91df33b4db4a3).
 
 ```sh
-python tools/import_controllers.py path/to/symbols path/to/footprints path/to/kicad-libraries
+python tools/import_controllers.py path/to/symbols path/to/footprints path/to/kicad-libraries path/to/STM32_open_pin_data
 ```
+
+The last argument is [STMicroelectronics open pin data](https://github.com/STMicroelectronics/STM32_open_pin_data/tree/45c04599e2e0a788c5ed9b6218dc5a28a36041f7), BSD-3-Clause. The importer matches order code, pad number and port for packaged STM32 devices. Blue and Black Pill boards match by port name. The STM32F103x8/xB examples for FT inputs use the [ST pin definition table](https://www.st.com/resource/en/datasheet/stm32f103r8.pdf).
+
+Cross-checks for the additional diagrams include [LILYGO P2 and P1](https://github.com/Xinyuan-LilyGO/T-Display-S3/blob/main/schematic/T_Display_S3.pdf), [AtomS3 cable order](https://docs.m5stack.com/en/core/AtomS3), [DevKitC-1 revision history](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html) and the [classic DevKitC headers](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html). The Grove drawings show the connector in cable colour order. Decorative component positions and traces are illustrative.
 
 Rows contain model, layout, description, reference URL, pin labels, family, source and top-view pad coordinates in minimum-pitch units. K and E include variants adapted from the indicated libraries. D identifies manually mapped headers. Pin order corresponds to the label array. Board header positions can be diagram indices. Some boards expose additional test points or connectors outside the drawing. Chip counts include a separately numbered exposed pad when present. Bus labels are selected functions, subject to pin multiplexing and firmware.
 

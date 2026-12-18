@@ -217,7 +217,7 @@ Choose **Auto** in the baud list to estimate baud rate and polarity in the termi
 
 ## IC database
 
-Select **Database** below **Toolset**. Search 5,541 entries offline by name or function. Click a numbered pin in the top view to highlight it and see the probe readings. Check the exact package, orientation and ratings against the manufacturer's datasheet before connecting anything. The 4,308 classic IC layouts cover two-row packages and square PLCC packages with 44, 52, 68 or 84 pins. Drawings are schematic. The classic collection links 3,681 entries to datasheets or reference manuals. Some cover a part family or a later revision, such as a 74LS A variant. Confirm the suffix and use the Mouser search for alternatives.
+Select **Database** below **Toolset**. Search 5,552 entries offline by name or function. Click a numbered pin in the top view to highlight it and see the probe readings. Check the exact package, orientation and ratings against the manufacturer's datasheet before connecting anything. The 4,308 classic IC layouts cover two-row packages and square PLCC packages with 44, 52, 68 or 84 pins. Drawings are schematic. The classic collection links 3,681 entries to datasheets or reference manuals. Some cover a part family or a later revision, such as a 74LS A variant. Confirm the suffix and use the Mouser search for alternatives.
 
 ![IC database with a 74HC00 and probe measurements](docs/beta/ic-database.png)
 
@@ -232,11 +232,15 @@ Select **Database** below **Toolset**. Search 5,541 entries offline by name or f
 
 ### Microcontrollers and development boards
 
-Use **Board and chip layouts** to browse 1,233 additional entries, each with a reference link. These include ESP32 and ESP8266 modules and boards, Arduino, Raspberry Pi GPIO headers and Pico, STM32, Teensy, AVR and PIC. Search for a model such as `ESP32-DevKitC` or combine a family and a pin label, for example `Pico GPIO26`.
+Use **Board and chip layouts** to browse 1,244 additional entries, each with a reference link. These include ESP32 and ESP8266 modules and boards, Arduino, Raspberry Pi GPIO headers and Pico, STM32, Teensy, AVR and PIC. Search for a model such as `ESP32-DevKitC` or combine a family and a pin label, for example `Pico GPIO26`.
 
 Switch between **Top** and **Bottom** to keep track of the same contact when turning the board over. Select a function such as UART, I²C or SPI to highlight matching labels. The firmware determines which functions are active. Board numbers can be diagram positions. Follow the silkscreen and verify the revision before probing. Drawings show the mapped headers and may omit auxiliary connectors and test pads.
 
+Open **Board info** for alternate functions, supply limits and startup notes where documented. Check the exact input mode and voltage rating before connecting a 5 V signal. The LILYGO T-Display-S3 view follows the header numbering in the schematic. M5Stack Atom entries show the four-wire Grove connector in cable colour order.
+
 ![ESP32 development board with colour-coded pins](docs/beta/ic-controllers.png)
+
+![LILYGO T-Display-S3 with boot and GPIO notes](docs/beta/ic-board-info.png)
 
 ### IC diagram examples
 

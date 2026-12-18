@@ -666,6 +666,8 @@ IcBrowser::IcBrowser(QWidget *parent)
     list->setObjectName("icList");
     list->setFixedWidth(188);
     list->setUniformItemSizes(true);
+    list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    list->setTextElideMode(Qt::ElideMiddle);
 
     auto *coverage=new QComboBox;
     coverage->setObjectName("icCoverage");
@@ -768,6 +770,8 @@ IcBrowser::IcBrowser(QWidget *parent)
                 }
         }
     });
+    auto *boardInfo=new QTextBrowser;
+    boardInfo->setObjectName("icBoardInfo");
     auto *pinInfo=note();
     measure->addWidget(pinInfo);
     auto *channel=new QComboBox;
@@ -926,7 +930,8 @@ IcBrowser::IcBrowser(QWidget *parent)
     connect(mode,&QTabBar::currentChanged,this,[=](int index) {
         canvas->mode=index;
         canvas->adjustDrawing();
-        style->setVisible(index!=0 && !canvas->diagram());
+        style->setVisible(!canvas->layout.valid() && index!=0 && !canvas->diagram());
+        if (canvas->layout.valid()) return;
         tabs->setCurrentIndex(index && canvas->inputCount() ? 1 : 0);
         refreshGate();
     });
@@ -1025,7 +1030,7 @@ IcBrowser::IcBrowser(QWidget *parent)
     timer->start(300);
     connect(channel,&QComboBox::currentIndexChanged,this,updateReading);
     connect(selector,&QComboBox::currentIndexChanged,this,[=](int index){
-        if(index<0){pinInfo->clear();return;}
+        if(index<0){pinInfo->clear();boardInfo->clear();return;}
         canvas->selected=index+1;
         const int gate=canvas->gateIndex(index+1);
         if (gate>=0 && gate!=group->currentIndex() && gate<group->count()) {
@@ -1118,7 +1123,8 @@ IcBrowser::IcBrowser(QWidget *parent)
                 text=tr("E is de gemeenschappelijke emitter van de uitgangstransistoren.");
         }
         if (canvas->layout.valid()) {
-            text=s+"\n"+tr("Controleer de printversie en de pinfunctie in de firmware.");
+            boardInfo->setHtml(controller::reference(canvas->id,s,desc->toolTip()));
+            text=pinInfo->fontMetrics().elidedText(s,Qt::ElideRight,277)+"\n"+tr("Meer pinfuncties en grenzen bij Bordinfo.");
             if (!canvas->layout.chip && canvas->layout.kind!="Module" && canvas->layout.kind!="GPIO")
                 text+="\n"+tr("De nummers zijn posities in de tekening. Volg de opdruk op de print.");
         }
@@ -1139,7 +1145,7 @@ IcBrowser::IcBrowser(QWidget *parent)
     canvas->choose=[=](int n) {
         remember();
         const int gate=canvas->gateIndex(n);
-        if (canvas->mode && !canvas->diagram() && gate<0) mode->setCurrentIndex(0);
+        if (canvas->mode && !canvas->layout.valid() && !canvas->diagram() && gate<0) mode->setCurrentIndex(0);
         if (gate>=0 && canvas->mode) group->setCurrentIndex(gate);
         selector->setCurrentIndex(n-1);
     };
@@ -1147,6 +1153,7 @@ IcBrowser::IcBrowser(QWidget *parent)
         return list->currentItem()?library().at(list->currentItem()->data(Qt::UserRole).toInt()).toArray():QJsonArray{};
     };
     auto *planPage=page(tr("Meetplan"));
+    tabs->addTab(boardInfo,tr("Bordinfo"));
     planPage->setContentsMargins(0,0,0,0);
     auto *planScroll=new QScrollArea;
     planScroll->setFrameShape(QFrame::NoFrame);
@@ -1316,7 +1323,8 @@ IcBrowser::IcBrowser(QWidget *parent)
         }
         if (priority>0) model->setCurrentIndex(preferred-1);
         else if (previous.isValid() && model->findData(previous)>=0) model->setCurrentIndex(model->findData(previous));
-        tabs->setTabVisible(1,model->count()==0 || canvas->profile.live());
+        tabs->setTabVisible(1,!mapped && (model->count()==0 || canvas->profile.live()));
+        tabs->setTabVisible(4,mapped);
         tabs->setTabVisible(3,model->count()>0);
         showBoard();
         if (previousCount!=canvas->inputCount() && canvas->profile.live()) {
@@ -1358,7 +1366,7 @@ IcBrowser::IcBrowser(QWidget *parent)
         mode->setTabEnabled(1,!row.isEmpty());
         tabs->setTabEnabled(1,gates>0);
         if (readingPlan && model->count()) tabs->setCurrentIndex(3);
-        else if (canvas->mode==1 || tabs->currentIndex()==3) tabs->setCurrentIndex(gates ? 1 : 0);
+        else if ((!mapped && canvas->mode==1) || tabs->currentIndex()==3) tabs->setCurrentIndex(gates ? 1 : 0);
         style->setVisible(canvas->mode && gates && !canvas->profile.multi());
         mode->setTabEnabled(2,canvas->profile.live());
         group->setVisible(gates>0);
@@ -1497,7 +1505,7 @@ IcBrowser::IcBrowser(QWidget *parent)
             if (subset==2) while (position && ids.indexOf(list->item(position-1)->text())>ids.indexOf(id)) --position;
             list->insertItem(position,item);
             item->setData(Qt::UserRole,i);
-            item->setToolTip(row.at(1).toString()+" · "+row.at(2).toString());
+            item->setToolTip(id+" · "+row.at(1).toString()+" · "+row.at(2).toString());
         }
         count->setText(QString::number(list->count())+" / "+QString::number(data.size()));
         list->setCurrentRow(list->count()?best:-1);

@@ -5,7 +5,7 @@ import re, json, sys
 
 import sexpdata as sex
 
-base, fp, esp = map(Path, sys.argv[1:])
+base, fp, esp, st = map(Path, sys.argv[1:])
 
 
 def children(o, key):
@@ -432,6 +432,162 @@ board(
     15.24,
 )
 
+
+# Header numbering follows the manufacturer's schematic. P2 and P1 run 12 to 1.
+lily = "https://wiki.lilygo.cc/products/t-display-series/t-display-s3/"
+board(
+    "LILYGO T-Display-S3",
+    "LILYGO",
+    "LCD",
+    "3V3 GPIO1 GPIO2 GPIO3 GPIO10 GPIO11 GPIO12 GPIO13 NC NC GND 5V",
+    "GND GND GPIO43/U0TXD GPIO44/U0RXD GPIO18/SDA GPIO17/SCL TP_RESET TP_INT NC GND GND 3V3",
+    lily,
+    25.4,
+)
+out["LILYGO T-Display-S3"][2] = "ESP32-S3 · P2 / P1 · 12 → 1 · ST7789"
+# Cable order, independent of which way the enclosure is held.
+for name in ["Atom-Lite", "Atom-Matrix", "AtomS3", "AtomS3-Lite", "AtomS3R", "AtomS3R-CAM"]:
+    pair = ["GPIO2", "GPIO1"] if "S3" in name else ["GPIO26", "GPIO32"]
+    add(
+        "M5Stack " + name + " Grove",
+        "M5Stack",
+        "Grove",
+        ["GND", "5V"] + pair,
+        [[i, 0] for i in range(4)],
+        "https://docs.m5stack.com/en/core/" + name,
+        "HY2.0-4P · PORT.CUSTOM",
+    )
+for version, pin in [("v1.0", 48), ("v1.1", 38)]:
+    name = "ESP32-S3-DevKitC-1 " + version
+    clone(
+        "ESP32-S3-DevKitC-1",
+        name,
+        "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/"
+        + ("user_guide_v1.1.html" if pin == 38 else "user_guide.html"),
+    )
+    a = out[name][4]
+    a[a.index("GPIO" + str(pin))] += "/RGB"
+for model in ["WROOM-32E", "WROVER-E"]:
+    name = "ESP32-DevKitC V4 " + model
+    clone("ESP32-DevKitC", name, out["ESP32-DevKitC"][3])
+    if model == "WROVER-E":
+        a = out[name][4]
+        for label in ["GPIO16", "GPIO17"]:
+            a[a.index(label)] = "NC"
+
+# Match ST metadata by exact ordering code AND physical pin. Board headers use the port name.
+import xml.etree.ElementTree as ET
+
+stfiles = {}
+for f in sorted((st / "mcu").glob("STM32*.xml")):
+    for key in re.sub(r"\(([^)]+)\)", r"{\1}", f.stem).split(","):
+        m = re.fullmatch(r"(.*)\{(.*)\}(.*)", key)
+        for part in ([m[1] + i + m[3] for i in m[2].split("-")] if m else [key]):
+            stfiles[part] = f
+
+
+def stm_pins(n, r):
+    code = {"Blue": "STM32F103C8Tx", "Black": "STM32F411CEUx"}.get(r[1].split("-")[0], n)
+    if code not in stfiles:
+        return
+    root = ET.parse(stfiles[code]).getroot()
+    for pin in root.findall("{*}Pin"):
+        port = re.match(r"P[A-Z]\d+", pin.get("Name"))
+        if not port:
+            continue
+        pos = pin.get("Position")
+        if code == n and not pos.isdigit():
+            continue
+        for i, label in enumerate(r[4]):
+            if code == n and i + 1 != int(pos):
+                continue
+            if label.split("/")[0] != port[0]:
+                continue
+            signals = [s.get("Name") for s in pin.findall("{*}Signal")]
+            extra = [
+                s
+                for s in signals
+                if re.match(
+                    r"((LPUART|USART|UART|I2C|SPI|CAN|FDCAN|I2S|TIM|ADC|DAC|USB|SYS|RCC)\d*_|USB_)", s
+                )
+                and not re.search("EXTI|EVENTOUT", s)
+            ]
+            r[4][i] = "/".join([label] + sorted(set(extra)))
+    voltage = root.find("{*}Voltage")
+    if n == code and voltage is not None:
+        r[2] = "VDD " + voltage.get("Min") + "–" + voltage.get("Max") + " V · " + r[2]
+
+
+def aliases(n, r):
+    # Microchip DS40002061B, port functions shared across the listed package options.
+    if re.match(r"ATmega(48|88|168|328)(A|P|PA)?-", n):
+        avr = {
+            "PD0": "RXD",
+            "PD1": "TXD",
+            "PD2": "INT0",
+            "PD3": "INT1/OC2B",
+            "PD5": "OC0B",
+            "PD6": "OC0A",
+            "PB1": "OC1A",
+            "PB2": "SS/OC1B",
+            "PB3": "MOSI/OC2A",
+            "PB4": "MISO",
+            "PB5": "SCK",
+            "PC6": "RESET",
+        }
+        for channel in range(6):
+            avr["PC" + str(channel)] = "ADC" + str(channel) + {4: "/SDA", 5: "/SCL"}.get(channel, "")
+        r[4] = [x + "/" + avr[x] if x in avr else x for x in r[4]]
+    if n.startswith("ATSAMD21"):
+        r[4] = [{"PA24": "PA24/USB_DM", "PA25": "PA25/USB_DP"}.get(x, x) for x in r[4]]
+    for i, label in enumerate(r[4]):
+        m = re.search(r"(?:^|/)(?:GP)?IO(\d+)\b", label)
+        if not m:
+            continue
+        x = int(m[1])
+        extra = []
+        if n.startswith(("ESP32-S3", "Arduino Nano ESP32", "LILYGO", "Seeed XIAO ESP32S3", "M5Stack AtomS3")):
+            if 1 <= x <= 14:
+                extra.append("TOUCH" + str(x))
+            if 1 <= x <= 20:
+                extra.append(f"ADC{1+(x-1)//10}_CH{(x-1)%10}")
+            extra += {
+                0: ["BOOT"],
+                17: ["U1TXD"],
+                18: ["U1RXD"],
+                19: ["USB_D-"],
+                20: ["USB_D+"],
+                43: ["U0TXD"],
+                44: ["U0RXD"],
+            }.get(x, [])
+        elif n.startswith(("ESP32-WROOM", "ESP32-WROVER", "ESP32-DevKitC", "ESP32 DOIT", "M5Stack Atom-")):
+            if x in (4, 0, 2, 15, 13, 12, 14, 27, 33, 32):
+                extra.append("TOUCH" + str((4, 0, 2, 15, 13, 12, 14, 27, 33, 32).index(x)))
+            for unit, ports in enumerate(
+                ((36, 37, 38, 39, 32, 33, 34, 35), (4, 0, 2, 15, 13, 12, 14, 27, 25, 26)), 1
+            ):
+                if x in ports:
+                    extra.append(f"ADC{unit}_CH{ports.index(x)}")
+            extra += {
+                0: ["BOOT"],
+                1: ["U0TXD"],
+                3: ["U0RXD"],
+                5: ["VSPICS0"],
+                18: ["VSPICLK"],
+                19: ["VSPIQ"],
+                23: ["VSPID"],
+                25: ["DAC_1"],
+                26: ["DAC_2"],
+            }.get(x, [])
+        elif n.startswith(("ESP32-C3", "Seeed XIAO ESP32C3")):
+            if x < 5:
+                extra.append("ADC1_CH" + str(x))
+            extra += {9: ["BOOT"], 18: ["USB_D-"], 19: ["USB_D+"], 20: ["U0RXD"], 21: ["U0TXD"]}.get(x, [])
+        elif n.startswith("Raspberry Pi Pico") and "Pico 2" not in n:
+            extra.append(f"PWM{(x//2)%8}" + ("B" if x % 2 else "A"))
+        r[4][i] = "/".join([label] + [a for a in extra if a not in label.split("/")])
+
+
 for n, r in out.items():
     if n in ("ESP32-P4", "ESP32-P4X", "ESP32-S3-PICO-1"):
         r[1] = "QFN-" + str(len(r[4]))
@@ -458,6 +614,9 @@ for n, r in out.items():
         r[2] += " · GPIO / UART / I²C / SPI"
     if "FN-" in r[1] and len(r[4]) % 4 == 1:
         r[1] = r[1].split("-")[0] + "-" + str(len(r[4]) - 1) + "+EP"
+    if r[5] == "STM32":
+        stm_pins(n, r)
+    aliases(n, r)
     # Store pad positions in minimum-pitch units. Keep the aspect ratio and original orientation.
     b = r[7]
     pitch = min(max(abs(x - u), abs(y - v)) for i, (x, y) in enumerate(b) for u, v in b[:i])

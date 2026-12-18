@@ -541,7 +541,13 @@ int main(int argc, char **argv)
             }
             if (!view->isTabEnabled(1)) return 4;
             auto *functions=window.findChild<QComboBox *>("icFunction");
-            view->setCurrentIndex(functions && !functions->isHidden() ? 0 : 1);
+            const bool mapped=functions && !functions->isHidden();
+            view->setCurrentIndex(mapped ? 0 : 1);
+            if (mapped && parser.isSet(pointOption)) {
+                auto *details=dialog->findChild<QTabWidget *>("icDetails");
+                if (!details || !details->isTabVisible(4)) return 4;
+                details->setCurrentIndex(4);
+            }
             if (parser.isSet(boardOption)) {
                 auto *details=dialog->findChild<QTabWidget *>("icDetails");
                 if (!details || !details->isTabVisible(3)) return 4;

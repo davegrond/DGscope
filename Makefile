@@ -199,6 +199,7 @@ app-shot: $(APPSHOT_TARGET)
 	./$(APPSHOT_TARGET) --out docs/beta/ic-database.png --lang en --theme night --database
 	./$(APPSHOT_TARGET) --out docs/beta/ic-gates.png --lang en --theme night --gates
 	./$(APPSHOT_TARGET) --out docs/beta/ic-controllers.png --lang en --theme night --gates --chip ESP32-DevKitC
+	./$(APPSHOT_TARGET) --out docs/beta/ic-board-info.png --lang en --theme night --gates --chip "LILYGO T-Display-S3" --points
 	./$(APPSHOT_TARGET) --out docs/beta/ic-opamp.png --lang en --theme night --gates --chip LM358
 	./$(APPSHOT_TARGET) --out docs/beta/ic-timer.png --lang en --theme night --gates --chip NE555P
 	./$(APPSHOT_TARGET) --out docs/beta/ic-retro.png --lang en --theme night --gates --chip 6510
@@ -209,6 +210,7 @@ app-shot: $(APPSHOT_TARGET)
 	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-database.png --lang nl --theme night --database
 	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-gates.png --lang nl --theme night --gates
 	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-controllers.png --lang nl --theme night --gates --chip ESP32-DevKitC
+	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-board-info.png --lang nl --theme night --gates --chip "LILYGO T-Display-S3" --points
 	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-opamp.png --lang nl --theme night --gates --chip LM358
 	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-timer.png --lang nl --theme night --gates --chip NE555P
 	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-retro.png --lang nl --theme night --gates --chip 6510

@@ -28,6 +28,7 @@
 #include "tests/uartcapture.h"
 #include <QTableView>
 #include <QTabWidget>
+#include <QTextBrowser>
 #include "core/version.h"
 #include "core/diagnosticreport.h"
 #include "core/linkdiagnostics.h"
@@ -4192,7 +4193,7 @@ void checkLogicAnalyzer()
         }
         require(points.size()==coords.size(),"distinct controller pads");
     }
-    require(models.size()>=1233,"controller catalogue coverage");
+    require(models.size()>=1244,"controller catalogue coverage");
     auto *functions=browser->findChild<QComboBox *>("icFunction");
     search->setText("ESP32-DevKitC");
     require(functions && pin->count()==38 && pin->itemText(0).contains("3V3"),"ESP32 header orientation");
@@ -4213,6 +4214,24 @@ void checkLogicAnalyzer()
     require(pin->count()==48 && pin->itemText(47).contains("VIN"),"Teensy rails");
     search->setText("STM32F103C8Tx");
     require(pin->count()==48 && pin->itemText(0).contains("VBAT"),"LQFP pin one");
+    auto *boardInfo=browser->findChild<QTextBrowser *>("icBoardInfo");
+    pin->setCurrentIndex(29);
+    require(boardInfo && boardInfo->toPlainText().contains("FT") &&
+            pin->currentText().contains("USART1_TX"),"F103 PA9 digital tolerance and alternate function");
+    search->setText("M5Stack AtomS3 Grove");
+    require(pin->count()==4 && pin->itemText(2).contains("GPIO2"),"Grove cable order");
+    view->setCurrentIndex(1);
+    package->grab();
+    const auto cableScale=qBound(.85,qMin(package->width()/506.,package->height()/282.),1.6);
+    const QPoint yellow(package->width()/2-qRound(29*cableScale),package->height()/2);
+    sendMouse(*package,QEvent::MouseButtonPress,yellow,Qt::LeftButton,Qt::LeftButton);
+    sendMouse(*package,QEvent::MouseButtonRelease,yellow,Qt::LeftButton,Qt::NoButton);
+    require(view->currentIndex()==1 && pin->currentIndex()==2,"mirrored Grove contact stays on bottom");
+    view->setCurrentIndex(0);
+    search->setText("LILYGO T-Display-S3");
+    require(pin->count()==24 && pin->itemText(19).contains("GPIO18"),"LilyGO P1 SDA");
+    search->setText("ESP32-S3-DevKitC-1 v1.1");
+    require(pin->count()==44 && pin->itemText(34).contains("RGB"),"DevKitC v1.1 RGB on IO38");
     search->setText("A1200 Lisa");
     require(list->count()==1 && pin->count()==84,"AGA package");
     search->clear();
