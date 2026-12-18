@@ -191,7 +191,7 @@ public:
     bool mismatch = false, observed = false, evaluated = false;
     std::function<void(int)> selectGate;
     // Paint and hit-test in the same logical coordinates, preserving DIP proportions.
-    bool plcc() const { return package=="PLCC-84" && pins.size()==84; }
+    bool plcc() const { return package.startsWith("PLCC-") && pins.size()%4==0 && !pins.isEmpty(); }
     qreal zoom() const
     {
         if (plcc()) return qBound(0.8,qMin(width(),height())/600.,2.5);
@@ -372,10 +372,11 @@ public:
             hits.append({path,pin});
         };
         // Top view. Pin 1 is centred on the top edge, numbering counterclockwise.
-        for (int n=1;n<=84;++n) {
-            const int k=(n+9)%84;
-            const int side=k/21;
-            const int offset=18*(10-k%21);
+        const int count=pins.size(), perSide=count/4;
+        for (int n=1;n<=count;++n) {
+            const int k=(n-1+perSide/2)%count;
+            const int side=k/perSide;
+            const int offset=360*(perSide/2-k%perSide)/(perSide-1);
             auto at=[=](int radius) {
                 switch (side) {
                 case 0: return QPointF(offset,-radius);
@@ -1151,6 +1152,7 @@ IcBrowser::IcBrowser(QWidget *parent)
         guide->show();
         compare->setText(tr("Meetpunten · %1").arg(board.clockPart));
         compare->setToolTip(tr("Open de referentiechip en de bijbehorende meetpunten."));
+        const bool shortBoard=board.positions.value("8500")=="U6";
         const bool drive=board.family=="Commodore 1541" || board.family=="Commodore 1571" ||
                          board.family=="Commodore 1581";
         auto loc=board.positions.value(canvas->id);
@@ -1161,7 +1163,8 @@ IcBrowser::IcBrowser(QWidget *parent)
         QString hint;
         switch (symptom->currentIndex()) {
         case 1:
-            hint=board.family=="Commodore 64" ? tr("Zwart scherm? Controleer de 6510-klok en reset, daarna de KERNAL-selectie (U4, pin 20) en de PLA (U17).")
+            hint=shortBoard ? tr("Zwart scherm? Controleer klok en reset op U6, daarna /CS op U4 (22) en /CASRAM op U8 (22).")
+                : board.family=="Commodore 64" && board.positions.contains("6510") ? tr("Zwart scherm? Controleer de 6510-klok en reset, daarna de KERNAL-selectie (U4, pin 20) en de PLA (U17).")
                 : tr("Controleer eerst voeding, klok en reset. Zoek daarna busactiviteit en ROM-selectie.");
             break;
         case 2:
@@ -1171,7 +1174,9 @@ IcBrowser::IcBrowser(QWidget *parent)
                 : tr("Controleer bij beeldfouten de adreslijnen en RAM-selectie. Vergelijk datalijnen bij dezelfde geheugentoegang.");
             break;
         case 3:
-            hint=drive ? tr("Controleer de motorsturing bij een leesopdracht.") : board.family=="Commodore 64" ? tr("SID stil? Controleer op U18 de klok (6), /CS (8) tijdens afspelen en audio (27). Controleer daarna de uitgangstrap.")
+            hint=drive ? tr("Controleer de motorsturing bij een leesopdracht.")
+                : shortBoard ? tr("SID stil? Controleer U9 op klok (6), /CS (8) en audio (27) tijdens afspelen.")
+                : board.family=="Commodore 64" && board.positions.contains("6581") ? tr("SID stil? Controleer op U18 de klok (6), /CS (8) tijdens afspelen en audio (27). Controleer daarna de uitgangstrap.")
                 : tr("Controleer klok en schrijfactiviteit op de geluidschip tijdens afspelen. Volg het audiosignaal naar de versterker.");
             break;
         case 4:
@@ -1182,8 +1187,8 @@ IcBrowser::IcBrowser(QWidget *parent)
         advice->setVisible(!hint.isEmpty());
         const auto id=canvas->id;
         QString replacement;
-        if (id=="7701" || id=="8701") replacement=tr("U31 op 250425-01 kan een 7701 of 8701 zijn. Controleer de printrevisie.");
-        if (id=="WD1770" || id=="WD1772") replacement=tr("1581 U4 accepteert WD1770 of WD1772. J1 hoort alleen bij WD1770.");
+        if (board.model.contains("250425") && (id=="7701" || id=="8701")) replacement=tr("U31 op 250425-01 kan een 7701 of 8701 zijn. Controleer de printrevisie.");
+        if (board.family=="Commodore 1581" && (id=="WD1770" || id=="WD1772")) replacement=tr("1581 U4 accepteert WD1770 of WD1772. J1 hoort alleen bij WD1770.");
         if (id=="6581" || id=="8580") replacement=tr("6581 en 8580 gebruiken verschillende voedingsspanningen. Niet rechtstreeks uitwisselen.");
         if (id=="4532") replacement=tr("Kies dezelfde H/L-bankvariant. Controleer de geheugenlinks van de print.");
         if (id=="8375" || id=="8372A" || id=="8371" || id=="8370")
@@ -1227,12 +1232,14 @@ IcBrowser::IcBrowser(QWidget *parent)
             int rank=familyMatch ? 3 : 0;
             if (query.contains(board.family,Qt::CaseInsensitive)) ++rank;
             if (query.contains(board.model,Qt::CaseInsensitive)) rank+=5;
+            for (const auto &token:query.split(' ',Qt::SkipEmptyParts))
+                if (token.size()>=3 && board.model.contains(token,Qt::CaseInsensitive)) rank+=4;
             for (const auto &loc:board.positions.value(canvas->id).split(',',Qt::SkipEmptyParts))
                 if (query.split(' ').contains(loc,Qt::CaseInsensitive)) rank+=6;
             if (i==selectedBoard()) rank+=20;
             if (rank>priority) { preferred=model->count(); priority=rank; }
         }
-        if (preferred) model->setCurrentIndex(preferred-1);
+        if (priority>0) model->setCurrentIndex(preferred-1);
         else if (previous.isValid() && model->findData(previous)>=0) model->setCurrentIndex(model->findData(previous));
         tabs->setTabVisible(1,model->count()==0 || canvas->profile.live());
         tabs->setTabVisible(3,model->count()>0);
@@ -1328,7 +1335,7 @@ IcBrowser::IcBrowser(QWidget *parent)
         const auto family=filter->itemText(category);
         const int chosen=selectedBoard();
         revision->setEnabled(!searchScope->currentIndex());
-        static const QRegularExpression location(R"(^(?:U[A-Z]?|IC|A20)\d+$)");
+        static const QRegularExpression location(R"(^(?:U[A-Z]?|UAB|IC|A20)\d+$)");
         const auto words=key.split(' ',Qt::SkipEmptyParts);
         const bool positionQuery=std::any_of(words.cbegin(),words.cend(),[](const auto &w) {
             return location.match(w).hasMatch();

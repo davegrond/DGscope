@@ -13,7 +13,7 @@ out.mkdir(parents=True, exist_ok=True)
 parts = {}
 # Known English manufacturer documentation and distributors only.
 domains = set("""
-8bitclub.com alldatasheet.com allegromicro.com amiga.net.au ams.com analog.com atarimania.com
+amigawiki.org cselettronica.com valoroso.it 8bitclub.com alldatasheet.com allegromicro.com amiga.net.au ams.com analog.com atarimania.com
 atmel.com bitsavers.trailing-edge.com blog.3b2.sk broadcom.com datasheet.datasheetarchive.com
 digikey.com digikey.de diodes.com espressif.com fairchildsemi.com farnell.com
 files.serialport.org ftdichip.com ftp.whtech.com ftpmirror.your.org hansotten.file-hunter.com
@@ -40,7 +40,7 @@ def link(url):
 
 def save(name, package, desc, url, pins, group, src):
     n = len(pins)
-    if n < 4 or (n > 64 and not (package == 'PLCC' and n == 84)) or n % 2 or set(pins) != set(range(1, n+1)):
+    if n < 4 or (n > 64 and not (package == 'PLCC' and n in (68, 84))) or n % 2 or set(pins) != set(range(1, n+1)):
         return
     if not package or any(not p for p in pins.values()):
         return

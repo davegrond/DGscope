@@ -187,6 +187,11 @@ inline void functionalBlocks(Profile &p,const QString &name,const QString &group
     if (memory && !spi) p.retro=true;
     if (p.family=="Retro") {
         static const QMap<QString,QString> roles={
+            {"251715","PLA"},{"252535","PLA"},{"251913-01","ROM"},{"8722","MMU"},
+            {"8721","PLA"},{"8564","VIC-IIe"},{"8566","VIC-IIe"},{"8563","VDC"},
+            {"AY-3-8912","PSG"},{"8364PL","PAULA"},{"8520PL","CIA"},{"C025913","DMA"},
+            {"C025914","SHIFTER"},{"MC68901","MFP"},{"C025912","MMU"},{"C025915","GLUE"},
+            {"7C001","ULA"},{"20RA043","GATE ARRAY"},
             {"906114-01","PLA"},{"901226-01","BASIC ROM"},{"901227-03","KERNAL ROM"},
             {"8372A","AGNUS"},{"8375","AGNUS"},{"8374","ALICE"},{"4203","LISA"},{"8373","DENISE"},
             {"901225-01","CHAR ROM"},{"7701","CLK"},{"8701","CLK"},{"8360","TED"},
@@ -197,6 +202,7 @@ inline void functionalBlocks(Profile &p,const QString &name,const QString &group
             {"8520","CIA"},{"5C112E","ULA"},{"6C001E","ULA"},{"6532","RIOT"},
             {"ANTIC","ANTIC"},{"POKEY","POKEY"},{"GTIA","GTIA"},{"6502C SALLY","CPU"}
         };
+        if (name=="YM2149") { p.function="PSG"; return; }
         if (name.startsWith("YM")) { p.function="FM"; return; }
         if (name.startsWith("WD") || name=="uPD765A") { p.function="FDC"; return; }
         if (name.startsWith("27") || name.startsWith("318")) { p.function="ROM"; return; }

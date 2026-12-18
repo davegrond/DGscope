@@ -3915,7 +3915,7 @@ void checkLogicAnalyzer()
     require(kinds[int(component::Drawing::BufferBank)]==12 && kinds[int(component::Drawing::SwitchBank)]==1,
             "buffer and switch diagrams");
     require(supported==63 && kinds[int(component::Drawing::Ports)]==2097 &&
-            kinds[int(component::Drawing::Blocks)]==1041 && kinds[int(component::Drawing::Darlington)]==21,
+            kinds[int(component::Drawing::Blocks)]==1059 && kinds[int(component::Drawing::Darlington)]==21,
             "published diagram coverage");
     require(component::expected(component::Gate::Xnor,1,1) && !component::expected(component::Gate::Xnor,1,0)
         && component::expected(component::Gate::Buffer,1,0),"XNOR and buffer truth tables");
@@ -4058,6 +4058,19 @@ void checkLogicAnalyzer()
         sendMouse(*package,QEvent::MouseButtonRelease,pos,Qt::LeftButton,Qt::NoButton);
         require(pin->currentIndex()==n-1,"PLCC orientation and hit target");
     }
+    for (const auto &id:{"8520PL","8364PL","C025915"}) {
+        search->setText(id);
+        const int count=pin->count();
+        require(count==(QString(id)=="8520PL"?44:QString(id)=="8364PL"?52:68),"PLCC package size");
+        QApplication::processEvents();
+        package->grab();
+        const qreal scale=qBound(0.8,qMin(package->width(),package->height())/600.,2.5);
+        const QPoint pos(package->width()/2-qRound(210*scale),package->height()/2);
+        sendMouse(*package,QEvent::MouseButtonPress,pos,Qt::LeftButton,Qt::LeftButton);
+        sendMouse(*package,QEvent::MouseButtonRelease,pos,Qt::LeftButton,Qt::NoButton);
+        require(pin->currentIndex()==count/4,"PLCC left midpoint");
+    }
+    search->setText("8371");
     QSettings().remove("ic/recent");
     star->click();
     search->returnPressed();
@@ -4088,6 +4101,13 @@ void checkLogicAnalyzer()
     family->setCurrentIndex(0);
     search->setText("C64 U5");
     require(list->count()==1 && list->currentItem()->text()=="901225-01","C64 character ROM");
+    search->setText("250469 U9");
+    require(list->count()==1 && list->currentItem()->text()=="8580" &&
+            model->currentText().contains("250469"),"short board SID position");
+    search->setText("324003 UAB1");
+    require(list->count()==1 && list->currentItem()->text()=="6522","VIC-20 double-letter position");
+    search->setText("128K IC32");
+    require(list->count()==1 && list->currentItem()->text()=="AY-3-8912","Spectrum PSG position");
     search->setText("1581 U4");
     require(list->count()==2,"drive controller options");
     auto *details=browser->findChild<QTabWidget *>("icDetails");
@@ -4147,6 +4167,8 @@ void checkLogicAnalyzer()
     QSet<QString> parts;
     for (int i=0;i<list->count();++i) parts.insert(list->item(i)->text());
     for (const auto &board:icboards::boards()) {
+        for (auto it=board.positions.cbegin();it!=board.positions.cend();++it)
+            require(board.parts.contains(it.key()) && !it.value().isEmpty(),"board position resolves");
         require(board.parts.contains(board.clockPart) && board.mhz>0,"board reference");
         if (board.clockPart=="6510") require(board.mhz==.985 && board.alternate==1.023,"PAL before NTSC");
         search->setText(board.clockPart);
