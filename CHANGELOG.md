@@ -1,5 +1,11 @@
 # Changelog
 
+## DGscope 2.48 – 2026-12-18
+
+- 79 profiles across 31 system categories. Add the SX-64, MAX, C128D/DCR, six Amigas, ZX80, Spectrum variants, QL, Atari 8-bit and ST successors, Philips MSX and Panasonic turbo R models.
+- 4,308 offline IC entries with 2,211 specific circuit or functional diagrams. New layouts include Fat Buster, Ramsey, two Gayle variants, 8372B Agnus, ZX81 ULA and the Falcon PLCC MFP.
+- Find parts by board position with searches such as A4000 U890, NMS8255 IC153 or Falcon030 U31. Open available system documentation from the test plan. Verify the actual model, board revision and package before measuring.
+
 ## DGscope 2.47 – 2026-12-18
 
 - 4,301 offline parts, including 18 new pinouts for Commodore, Amiga, Atari ST, ZX Spectrum and Amstrad CPC. PLCC views now handle 44, 52, 68 and 84 pins.
