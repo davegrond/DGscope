@@ -1,5 +1,11 @@
 # Changelog
 
+## DGscope 2.44 – 2026-12-18
+
+- Open Test points in a retro test plan to select its reference chip and physical pin. Choose a clock rate, supply or released reset level and inspect a schematic reference waveform.
+- Compare CH1 or CH2 readings with adjustable clock and supply tolerances. Missing, clipped or uncertain readings receive separate indications. Reset checks apply to the released level only.
+- Request a scope preset during RUN with DC coupling, 2 V/div, zero offset and a timebase for the selected point. Confirm the probe ratio and board variant before use. The README shows a simulated C64 clock measurement.
+
 ## DGscope 2.43 – 2026-12-18
 
 - Browse 39 model and board profiles, including the additional Commodore computers and drives, Amigas, Atari systems, MSX, Sinclair, Apple, Amstrad, Acorn, IBM, TRS-80 and Tandy families. Select a revision or search for a board position such as C64 U31 or 1581 U4.
