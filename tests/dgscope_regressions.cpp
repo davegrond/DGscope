@@ -2,6 +2,7 @@
 #include <QTabBar>
 #include <tuple>
 #include "ui/icboards.h"
+#include "core/iccheck.h"
 #include <QPlainTextEdit>
 #include <QDialogButtonBox>
 #include "core/autobaud.h"
@@ -4089,6 +4090,57 @@ void checkLogicAnalyzer()
     require(list->count()==1 && list->currentItem()->text()=="901225-01","C64 character ROM");
     search->setText("1581 U4");
     require(list->count()==2,"drive controller options");
+    auto *details=browser->findChild<QTabWidget *>("icDetails");
+    auto *compareButton=browser->findChild<QPushButton *>("icCompare");
+    auto *point=browser->findChild<QComboBox *>("icPoint");
+    auto *preset=browser->findChild<QPushButton *>("icPreset");
+    auto *input=browser->findChild<QComboBox *>("icSignalChannel");
+    auto *signalVerdict=browser->findChild<QLabel *>("icComparison");
+    auto *speed=browser->findChild<QComboBox *>("icSpeed");
+    require(details && compareButton && point && preset && input && signalVerdict && speed,"comparison controls");
+    search->setText("C64 U5");
+    details->setCurrentIndex(3);
+    const auto oldGuard=browser->scopeGuard;
+    const auto oldPreset=browser->scopePreset;
+    const auto oldReading=browser->scope;
+    int applied=-1;
+    double seconds=0;
+    browser->scopePreset=[&](int ch,double div){ applied=ch; seconds=div; };
+    browser->scopeGuard=[](int,bool){return QString("STOP");};
+    compareButton->click();
+    require(list->currentItem()->text()=="6510" && point->count()==3 && pin->currentIndex()==0,
+            "navigate from character ROM to the CPU clock pin");
+    require(!preset->isEnabled() && signalVerdict->text()=="STOP","no preset while stopped");
+    meas::Result readingTest;
+    readingTest.valid=true;
+    readingTest.mask=(1u<<meas::Freq)|(1u<<meas::Mean)|(1u<<meas::Max)|(1u<<meas::Min);
+    readingTest.v[meas::Freq]=985000;
+    readingTest.v[meas::Mean]=5.;
+    readingTest.v[meas::Min]=4.9;
+    readingTest.v[meas::Max]=5.1;
+    browser->scope=[&](int){return readingTest;};
+    browser->scopeGuard=[](int,bool){return QString();};
+    input->setCurrentIndex(1);
+    require(signalVerdict->text().contains("Binnen") && applied<0,"within PAL reference without changing scope");
+    speed->setCurrentIndex(1);
+    require(signalVerdict->text().contains("Buiten"),"regional clock comparison");
+    point->setCurrentIndex(1);
+    require(pin->currentIndex()==5 && signalVerdict->text().contains("Binnen"),"supply check follows physical pin");
+    pin->setCurrentIndex(39);
+    require(point->currentData().toInt()==40 && signalVerdict->text().contains("Binnen"),"released reset");
+    readingTest.v[meas::Min]=0;
+    require(iccheck::compare({iccheck::ResetLow,40,1.},readingTest,2.)==iccheck::Uncertain,"reject reset transition");
+    readingTest.clipHigh=true;
+    require(iccheck::compare({iccheck::Clock,1,985000},readingTest,2.)==iccheck::Clipped,"reject clipping");
+    require(iccheck::compare({iccheck::Clock,1,985000},{},2.)==iccheck::Missing,"reject missing measurement");
+    point->setCurrentIndex(0);
+    preset->click();
+    require(applied==1 && qAbs(seconds-5e-7)<1e-12,"apply clock timebase to CH2 on request");
+    browser->scopeGuard=oldGuard;
+    browser->scopePreset=oldPreset;
+    browser->scope=oldReading;
+    compareButton->click();
+    family->setCurrentIndex(0);
     search->setText("A1200 Lisa");
     require(list->count()==1 && pin->count()==84,"AGA package");
     search->clear();
@@ -4096,8 +4148,16 @@ void checkLogicAnalyzer()
     for (int i=0;i<list->count();++i) parts.insert(list->item(i)->text());
     for (const auto &board:icboards::boards()) {
         require(board.parts.contains(board.clockPart) && board.mhz>0,"board reference");
+        if (board.clockPart=="6510") require(board.mhz==.985 && board.alternate==1.023,"PAL before NTSC");
+        search->setText(board.clockPart);
+        require(list->currentItem() && list->currentItem()->text()==board.clockPart &&
+                pin->count()>=board.clockPin && board.clockPin>0,"clock pin in reference package");
+        const auto label=pin->itemText(board.clockPin-1).toUpper();
+        require(label.contains("CLK") || label.contains("CLOCK") || label.contains("Φ") ||
+                label.contains("MHZ"),"clock pin role");
         for (const auto &part:board.parts) require(parts.contains(part),"board pinout exists");
     }
+    search->clear();
     auto *pkg=browser->findChild<QComboBox *>("icPackageFilter");
     auto *pinsFilter=browser->findChild<QComboBox *>("icPinFilter");
     auto *notes=browser->findChild<QPushButton *>("icNotes");

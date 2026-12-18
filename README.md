@@ -257,6 +257,16 @@ Open **Test plan** and select a symptom for troubleshooting hints. A note appear
 | Atari | 800XL SALLY, ANTIC, GTIA and POKEY, plus 2600 6507 and RIOT |
 | Apple II Plus | 6502, 4116 DRAM and supporting 74LS logic |
 
+### Comparing a test point
+
+Choose **Test plan → Test points** on a supported board. DGscope selects the reference IC and highlights the physical pin. Choose a clock, supply or reset point from the list, or click a supported pin. Select the matching clock rate where multiple standards or operating modes are listed. Connect CH1 or CH2 to that pin and verify ground, the probe ratio and the actual board revision.
+
+The drawing illustrates the expected signal. It does not show the measured trace or specify a duty cycle. The comparison uses the latest scope measurements. The default tolerances of ±2% for clock frequency and ±5% for mean supply voltage are adjustable screening values. Reset checks use the released level only, with indicative low and high thresholds of 0.8 V and 2.0 V. Inspect the captured waveform to verify pulse length, clock gating, ripple and transitions. A discrepancy alone cannot identify a faulty chip.
+
+**Set scope** requests the displayed timebase, DC coupling, 2 V/div and zero offset on the selected enabled channel during RUN. It preserves the probe ratio and trigger settings. The timebase is shared by both channels. The app does not start acquisition or drive the circuit.
+
+[![C64 clock reference and measurement controls](docs/beta/ic-signals.png)](docs/beta/ic-signals.png)
+
 [![Fat Agnus PLCC-84 and Amiga 500 test plan](docs/beta/ic-agnus.png)](docs/beta/ic-agnus.png)
 
 Select **Retro computers** in the family filter or search for a device such as **MOS 6510**, **6502**, **Z80**, **6809**, **6522**, **8255A**, **2114** or **6116**. In the internal view, click a physical pin number in a group such as CLK, RESET, ADDR or DATA. Grouped pins share a function and can carry different signals.

@@ -1,6 +1,7 @@
 #include "icbrowser.h"
 #include "icdiagram.h"
 #include "icboards.h"
+#include "icsignal.h"
 #include <QCompleter>
 #include <QDialogButtonBox>
 #include <QPlainTextEdit>
@@ -1099,13 +1100,25 @@ IcBrowser::IcBrowser(QWidget *parent)
     planScroll->setFrameShape(QFrame::NoFrame);
     planScroll->setWidgetResizable(true);
     auto *planBody=new QWidget;
-    auto *plan=new QVBoxLayout(planBody);
+    auto *layoutPlan=new QVBoxLayout(planBody);
     planScroll->setWidget(planBody);
     planPage->addWidget(planScroll);
     auto *model=new QComboBox;
     model->setObjectName("icModel");
     model->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    plan->addWidget(model);
+    layoutPlan->addWidget(model);
+    auto *compare=new QPushButton;
+    compare->setObjectName("icCompare");
+    layoutPlan->addWidget(compare);
+    auto *guide=new QWidget;
+    auto *plan=new QVBoxLayout(guide);
+    plan->setContentsMargins(0,0,0,0);
+    layoutPlan->addWidget(guide);
+    auto *panel=new iccheck::SignalPanel(this);
+    layoutPlan->addWidget(panel);
+    layoutPlan->addStretch();
+    panel->hide();
+    panel->selectPin=[selector](int n) { selector->setCurrentIndex(n-1); };
     auto *position=note();
     position->setObjectName("icPosition");
     plan->addWidget(position);
@@ -1134,6 +1147,10 @@ IcBrowser::IcBrowser(QWidget *parent)
     auto showBoard=[=] {
         if (model->currentIndex()<0) return;
         const auto &board=icboards::boards().at(model->currentData().toInt());
+        panel->hide();
+        guide->show();
+        compare->setText(tr("Meetpunten · %1").arg(board.clockPart));
+        compare->setToolTip(tr("Open de referentiechip en de bijbehorende meetpunten."));
         const bool drive=board.family=="Commodore 1541" || board.family=="Commodore 1571" ||
                          board.family=="Commodore 1581";
         auto loc=board.positions.value(canvas->id);
@@ -1380,6 +1397,36 @@ IcBrowser::IcBrowser(QWidget *parent)
         list->setUpdatesEnabled(true);
         if(list->currentItem())list->scrollToItem(list->currentItem(),QAbstractItemView::PositionAtCenter);
     };
+    connect(compare,&QPushButton::clicked,this,[=] {
+        if (model->currentIndex()<0) return;
+        if (!panel->isHidden()) { showBoard(); return; }
+        const int chosen=model->currentData().toInt();
+        const auto &board=icboards::boards()[chosen];
+        if (canvas->id!=board.clockPart) {
+            // Navigate to the actual reference package before highlighting a physical pin.
+            const QSignalBlocker a(search),b(filter),c(revision),d(collection),e(packageFilter),
+                f(pinFilter),g(coverage),h(searchScope);
+            filter->setCurrentIndex(filter->findText(board.family));
+            updateRevisions();
+            revision->setCurrentIndex(revision->findData(chosen));
+            for (auto *option:{searchScope,collection,packageFilter,pinFilter,coverage})
+                option->setCurrentIndex(0);
+            search->setText(board.clockPart);
+            searchNow();
+        }
+        if (canvas->id!=board.clockPart || model->findData(chosen)<0) return;
+        model->setCurrentIndex(model->findData(chosen));
+        tabs->setCurrentIndex(3);
+        guide->hide();
+        panel->show();
+        compare->setText(tr("Terug naar meetplan"));
+        compare->setToolTip({});
+        panel->prepare(board,canvas->pins,channel->currentIndex());
+        remember();
+    });
+    connect(selector,&QComboBox::currentIndexChanged,this,[=](int index) {
+        if (index>=0 && panel->isVisible() && !panel->follow(index+1)) showBoard();
+    });
     connect(search,&QLineEdit::textChanged,this,searchNow);
     connect(searchScope,&QComboBox::currentIndexChanged,this,searchNow);
     connect(collection,&QComboBox::currentIndexChanged,this,searchNow);

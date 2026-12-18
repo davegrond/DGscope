@@ -1531,6 +1531,33 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
                 return m_online && m_meterMode == "SCOP" && m_modeWant.isEmpty()
                     ? m_meas->toolReading(c) : meas::Result{};
             };
+            m_database->scopeGuard = [this](int c,bool setting) -> QString {
+                if (c<0 || c>1 || !m_online || !m_pump || m_meterMode!="SCOP" || !m_modeWant.isEmpty())
+                    return tr("Geen actieve oscilloscoop");
+                if (!m_acqRunning || !m_view->hasFrame() || !m_view->frame().running)
+                    return tr("Start eerst de opname op de scope.");
+                if (m_bodeAct && m_bodeAct->isChecked()) return tr("Sluit eerst de Bode-meting.");
+                const auto &ch=m_lastState.ch[c];
+                const int needed=(1<<DeviceState::Disp)|(1<<DeviceState::Coup)|(1<<DeviceState::Prob);
+                if ((ch.known&needed)!=needed) return tr("Wachten op kanaalinstellingen…");
+                if (!ch.disp) return tr("Schakel het meetkanaal in.");
+                if (!setting && ch.ac) return tr("Gebruik DC-koppeling.");
+                if (setting && ch.prob!=1. && ch.prob!=10. && ch.prob!=100.)
+                    return tr("Controleer de probeverhouding.");
+                return {};
+            };
+            m_database->scopePreset = [this](int c,double seconds) {
+                if (!m_database->scopeGuard(c,true).isEmpty()) return;
+                QMetaObject::invokeMethod(m_pump,[pump=m_pump,c,seconds] {
+                    if (!pump->deviceRunning() || pump->autoScaling() || pump->idle()) return;
+                    const auto &ch=pump->deviceState().ch[c];
+                    if (!ch.disp || (ch.prob!=1. && ch.prob!=10. && ch.prob!=100.)) return;
+                    if (ch.ac) pump->setChannelValue(c+1,DeviceState::Coup,0.);
+                    pump->setChannelValue(c+1,DeviceState::Scal,2.);
+                    pump->setChannelValue(c+1,DeviceState::Offs,0.);
+                    pump->stepTimeScale(seconds);
+                },Qt::QueuedConnection);
+            };
             m_database->source = [this] {
                 return !m_online ? tr("Offline") : m_virtual ? tr("Virtuele meter") : m_port;
             };

@@ -1,4 +1,5 @@
 #include "ui/pcdecoderpanel.h"
+#include "ui/icbrowser.h"
 #include "tests/uartcapture.h"
 #include <QTableView>
 #include <QTabWidget>
@@ -196,6 +197,7 @@ int main(int argc, char **argv)
     const QCommandLineOption labOption(QStringLiteral("monitors"));
     const QCommandLineOption splashOption(QStringLiteral("splash"));
     const QCommandLineOption logoOption(QStringLiteral("splash-logo"));
+    const QCommandLineOption pointOption("points", "Show reference measurements in the board plan");
     const QCommandLineOption boardOption("board", "Select an IC family and display the test plan", "family");
     const QCommandLineOption chipOption("chip", "Select an IC for the diagram", "part");
     const QCommandLineOption gateOption(QStringLiteral("gates"));
@@ -218,7 +220,7 @@ int main(int argc, char **argv)
     const QCommandLineOption rippleOption({QStringLiteral("ripple")},
         QStringLiteral("Show the ripple overlay: a 100 mV ripple on a 5 V rail with its Vpp badge."));
     parser.addOptions({out, off, themeOption, languageOption, widthOption, heightOption, virtualOption,
-                       logicOption, rippleOption, triggerOption, cardsOption, spectrumOption, videoOption, ntscOption, labOption, lineOption, toolsetOption, decoderOption, terminalOption, boardOption, chipOption, gateOption, databaseOption, analyzerOption, splashOption, logoOption, tilesOption});
+                       logicOption, rippleOption, triggerOption, cardsOption, spectrumOption, videoOption, ntscOption, labOption, lineOption, toolsetOption, decoderOption, terminalOption, pointOption, boardOption, chipOption, gateOption, databaseOption, analyzerOption, splashOption, logoOption, tilesOption});
     parser.process(app);
 
     language::EnglishTranslator english;
@@ -543,6 +545,21 @@ int main(int argc, char **argv)
                 auto *details=dialog->findChild<QTabWidget *>("icDetails");
                 if (!details || !details->isTabVisible(3)) return 4;
                 details->setCurrentIndex(3);
+                if (parser.isSet(pointOption)) {
+                    auto *compare=dialog->findChild<QPushButton *>("icCompare");
+                    if (!compare) return 4;
+                    // Feed the reference view a synthetic clock through the normal measurement engine.
+                    auto *db=static_cast<IcBrowser *>(dialog);
+                    db->source=[] {return QStringLiteral("Simulator");};
+                    db->scopeGuard=[](int,bool) {return QString();};
+                    db->scopePreset={};
+                    db->scope=[](int) {
+                        int8_t samples[300];
+                        for (int i=0;i<300;++i) samples[i]=(i%60<30 ? -45 : 45);
+                        return meas::screenBasis(samples,300,59.1e6,0.,.05);
+                    };
+                    compare->click();
+                }
             }
             waitMs(100);
         }
