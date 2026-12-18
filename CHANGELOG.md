@@ -1,5 +1,10 @@
 # Changelog
 
+## DGscope 2.42 – 2026-12-18
+
+- Combine package and pin-count filters with family and text searches. Find common manufacturer markings such as DM74LS00N while keeping exact part matches first.
+- Save a local repair note per IC, retrieve annotated parts through With notes, and clear a note by saving empty text.
+
 ## DGscope 2.41 – 2026-12-18
 
 - Search within a family or across the offline IC catalogue. Combine a computer and a function such as C64 CIA or MSX PSG. Save favourites and revisit the last 20 parts.
