@@ -540,7 +540,8 @@ int main(int argc, char **argv)
                 search->setText(parser.value(chipOption));
             }
             if (!view->isTabEnabled(1)) return 4;
-            view->setCurrentIndex(1);
+            auto *functions=window.findChild<QComboBox *>("icFunction");
+            view->setCurrentIndex(functions && !functions->isHidden() ? 0 : 1);
             if (parser.isSet(boardOption)) {
                 auto *details=dialog->findChild<QTabWidget *>("icDetails");
                 if (!details || !details->isTabVisible(3)) return 4;

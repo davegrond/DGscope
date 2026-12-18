@@ -4172,6 +4172,47 @@ void checkLogicAnalyzer()
     browser->scope=oldReading;
     compareButton->click();
     family->setCurrentIndex(0);
+    QFile layouts(":/displays/controllers.json");
+    require(layouts.open(QIODevice::ReadOnly),"controller resource embedded");
+    const auto records=QJsonDocument::fromJson(layouts.readAll()).array();
+    QSet<QString> models;
+    for (auto record:records) {
+        const auto row=record.toArray();
+        const auto id=row.at(0).toString().toUpper();
+        const auto labels=row.at(4).toArray(), coords=row.at(7).toArray();
+        require(!id.isEmpty() && !models.contains(id) && row.size()==8,"unique mapped part");
+        models.insert(id);
+        require(!labels.isEmpty() && coords.size()==labels.size(),"one position per pin");
+        QSet<QPair<int,int>> points;
+        for (int i=0;i<coords.size();++i) {
+            const auto xy=coords[i].toArray();
+            require(!labels[i].toString().isEmpty() && xy.size()==2 && xy[0].isDouble() && xy[1].isDouble(),
+                    "named pad with coordinates");
+            points.insert({qRound(xy[0].toDouble()*1000),qRound(xy[1].toDouble()*1000)});
+        }
+        require(points.size()==coords.size(),"distinct controller pads");
+    }
+    require(models.size()>=1233,"controller catalogue coverage");
+    auto *functions=browser->findChild<QComboBox *>("icFunction");
+    search->setText("ESP32-DevKitC");
+    require(functions && pin->count()==38 && pin->itemText(0).contains("3V3"),"ESP32 header orientation");
+    search->setText("Arduino Nano ESP32");
+    require(pin->count()==30 && pin->itemText(1).contains("GPIO44"),"Nano ESP32 RX");
+    functions->setCurrentIndex(functions->findText("UART"));
+    require(functions->currentIndex()>0 && pin->currentText().contains("TX"),"select UART pin");
+    pin->setCurrentIndex(1);
+    view->setCurrentIndex(1);
+    require(view->currentIndex()==1 && pin->currentIndex()==1,"bottom view preserves physical pin");
+    view->setCurrentIndex(0);
+    search->setText("Raspberry Pi Pico 2 W");
+    require(functions->currentIndex()==0 && pin->count()==40 && pin->itemText(39).contains("VBUS"),
+            "Pico supply and reset function filter");
+    search->setText("Raspberry Pi 5");
+    require(pin->count()==40 && pin->itemText(2).contains("GPIO2"),"Pi BCM numbering");
+    search->setText("Teensy 4.1");
+    require(pin->count()==48 && pin->itemText(47).contains("VIN"),"Teensy rails");
+    search->setText("STM32F103C8Tx");
+    require(pin->count()==48 && pin->itemText(0).contains("VBAT"),"LQFP pin one");
     search->setText("A1200 Lisa");
     require(list->count()==1 && pin->count()==84,"AGA package");
     search->clear();

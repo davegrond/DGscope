@@ -198,6 +198,7 @@ app-shot: $(APPSHOT_TARGET)
 	./$(APPSHOT_TARGET) --out docs/beta/logic-analyzer.png --lang en --theme night --logic-analyzer
 	./$(APPSHOT_TARGET) --out docs/beta/ic-database.png --lang en --theme night --database
 	./$(APPSHOT_TARGET) --out docs/beta/ic-gates.png --lang en --theme night --gates
+	./$(APPSHOT_TARGET) --out docs/beta/ic-controllers.png --lang en --theme night --gates --chip ESP32-DevKitC
 	./$(APPSHOT_TARGET) --out docs/beta/ic-opamp.png --lang en --theme night --gates --chip LM358
 	./$(APPSHOT_TARGET) --out docs/beta/ic-timer.png --lang en --theme night --gates --chip NE555P
 	./$(APPSHOT_TARGET) --out docs/beta/ic-retro.png --lang en --theme night --gates --chip 6510
@@ -207,6 +208,7 @@ app-shot: $(APPSHOT_TARGET)
 	./$(APPSHOT_TARGET) --out docs/beta/nl/logic-analyzer.png --lang nl --theme night --logic-analyzer
 	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-database.png --lang nl --theme night --database
 	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-gates.png --lang nl --theme night --gates
+	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-controllers.png --lang nl --theme night --gates --chip ESP32-DevKitC
 	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-opamp.png --lang nl --theme night --gates --chip LM358
 	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-timer.png --lang nl --theme night --gates --chip NE555P
 	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-retro.png --lang nl --theme night --gates --chip 6510
@@ -271,7 +273,7 @@ $(VERSION_RC): core/version.h tools/version-rc.sh
 $(RES_OBJ): $(VERSION_RC) packaging/DGscope.ico
 	$(WINDRES) -I. -O coff -o $@ $<
 
-$(BUILD)/qrc_displays.cpp: ui/displays.qrc data/ic/chips.json data/ic/LICENSE.txt ui/pm5544.png android/shared/src/main/resources/dgscope-palettes.json ui/dial-cap.png ui/zoyi-segments.ttf ui/english.json ui/app-icon.png
+$(BUILD)/qrc_displays.cpp: ui/displays.qrc data/ic/chips.json data/ic/controllers.json data/ic/LICENSE.txt ui/pm5544.png android/shared/src/main/resources/dgscope-palettes.json ui/dial-cap.png ui/zoyi-segments.ttf ui/english.json ui/app-icon.png
 	@mkdir -p $(dir $@)
 	$(RCC) -name zoyi_displays $< -o $@
 

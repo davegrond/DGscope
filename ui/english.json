@@ -1955,5 +1955,15 @@
   "YM2413 · /IC (13) laag bij reset, daarna hoog.": "YM2413 · /IC (13) low during reset, then high.",
   "8372B (16) · Reset laag bij inschakelen, daarna hoog.": "8372B (16) · Reset low at power-up, then high.",
   "MC68008P (37) · Reset laag bij inschakelen, daarna hoog.": "MC68008P (37) · Reset low at power-up, then high.",
-  "MC68901FN (24) · Reset laag bij inschakelen, daarna hoog.": "MC68901FN (24) · Reset low at power-up, then high."
+  "MC68901FN (24) · Reset laag bij inschakelen, daarna hoog.": "MC68901FN (24) · Reset low at power-up, then high.",
+  "Microcontrollers": "Microcontrollers",
+  "Ontwikkelborden": "Development boards",
+  "Radiomodules": "Radio modules",
+  "Alle pinfuncties": "All pin functions",
+  "Bovenkant": "Top",
+  "Onderkant": "Bottom",
+  "ONDERAANZICHT": "BOTTOM VIEW",
+  "Bord- en chipindeling": "Board and chip layouts",
+  "Controleer de printversie en de pinfunctie in de firmware.": "Check the board revision and pin function in the firmware.",
+  "De nummers zijn posities in de tekening. Volg de opdruk op de print.": "Numbers are diagram positions. Follow the markings on the board."
 }

@@ -6,6 +6,16 @@ Rebuild with Python 3 and PyYAML. Extract the symbols directory from [Debian kic
 
 Each row contains part, package, description, datasheet URL, pin labels in numeric order starting at one, library and source tag. Only complete consecutive pin sets for supported two-row footprints and 44-, 52-, 68- and 84-pin PLCC packages are included. A footprint filter can supply a representative package. Some symbols use functional input/output labels where the source has unnamed pins. Always confirm the exact part, package, orientation and ratings with the manufacturer. URLs are references, may change, and do not imply endorsement.
 
+## Controllers and headers
+
+The separate CC BY-SA 4.0 collection in `controllers.json` is compiled into the same executable. See LICENSE.txt for the sources and exception. Rebuild from the repository root with Python 3 and `sexpdata`, the Debian KiCad 10.0.8-1 symbol and footprint trees and [Espressif libraries](https://github.com/espressif/kicad-libraries/tree/d5b68fd9269c639b3a60681e00b91df33b4db4a3).
+
+```sh
+python tools/import_controllers.py path/to/symbols path/to/footprints path/to/kicad-libraries
+```
+
+Rows contain model, layout, description, reference URL, pin labels, family, source and top-view pad coordinates in minimum-pitch units. K and E include variants adapted from the indicated libraries. D identifies manually mapped headers. Pin order corresponds to the label array. Board header positions can be diagram indices. Some boards expose additional test points or connectors outside the drawing. Chip counts include a separately numbered exposed pad when present. Bus labels are selected functions, subject to pin multiplexing and firmware.
+
 ## Checking links
 
 Run `python tools/check_ic_links.py` from the repository root to probe each unique URL once. This optional network check writes `build/ic-audit.jsonl` and never runs during application startup or a release. Each row lists the original URL, result, HTTP status or error, and redirect destination. A PDF signature confirms reachability only. Check the exact device, revision and package separately.

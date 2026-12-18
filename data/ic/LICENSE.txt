@@ -1,4 +1,16 @@
-DGscope IC catalogue, adapted from:
+controllers.json — DGscope controller layouts, CC BY-SA 4.0
+K — KiCad Community, symbols and footprints 10.0.8
+https://gitlab.com/kicad/libraries/kicad-symbols/-/tree/10.0.8
+https://gitlab.com/kicad/libraries/kicad-footprints/-/tree/10.0.8
+E — Espressif Systems, Espressif KiCad libraries
+https://github.com/espressif/kicad-libraries/tree/d5b68fd9269c639b3a60681e00b91df33b4db4a3
+K and E retain the KiCad exception below.
+D — DGscope board layouts based on the references linked in each row.
+Changes include matching symbols to pads, normalizing coordinates and pin
+names, adding aliases, mapping variants and selecting accessible headers.
+https://creativecommons.org/licenses/by-sa/4.0/
+
+chips.json — DGscope IC catalogue, adapted from:
 K — KiCad symbols 9.0.2, Copyright 2025 KiCad Community
 https://gitlab.com/kicad/libraries/kicad-symbols/-/tree/9.0.2
 C — ChipDB https://github.com/74hc595/chipdb

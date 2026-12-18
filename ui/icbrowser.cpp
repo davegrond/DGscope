@@ -1,5 +1,6 @@
 #include "icbrowser.h"
 #include "icdiagram.h"
+#include "iccontroller.h"
 #include "icboards.h"
 #include "icsignal.h"
 #include <QCompleter>
@@ -46,7 +47,11 @@ const QJsonArray &library()
     static const auto data=[] {
         QFile file(":/displays/chips.json");
         if (!file.open(QIODevice::ReadOnly)) return QJsonArray{};
-        return QJsonDocument::fromJson(file.readAll()).array();
+        auto rows=QJsonDocument::fromJson(file.readAll()).array();
+        QFile boards(":/displays/controllers.json");
+        if (boards.open(QIODevice::ReadOnly))
+            for (auto v:QJsonDocument::fromJson(boards.readAll()).array()) rows.append(v);
+        return rows;
     }();
     return data;
 }
@@ -55,7 +60,14 @@ const QVector<component::Profile> &profiles()
 {
     static const auto data=[] {
         QVector<component::Profile> result;
-        for (auto v:library()) result.append(component::profile(v.toArray()));
+        for (auto v:library()) {
+            const auto row=v.toArray();
+            if (row.size()==8) {
+                component::Profile board;
+                board.family=row[5].toString();
+                result.append(board);
+            } else result.append(component::profile(row));
+        }
         return result;
     }();
     return data;
@@ -167,6 +179,8 @@ public:
     component::Circuit circuit;
     component::Profile profile;
     icdiagram::Hits hits;
+    controller::Layout layout;
+    int functionFilter=-1;
     int inputCount() const
     {
         if (profile.multi()) return profile.units.first().size()-1;
@@ -194,6 +208,10 @@ public:
     bool plcc() const { return package.startsWith("PLCC-") && pins.size()%4==0 && !pins.isEmpty(); }
     qreal zoom() const
     {
+        if (layout.valid()) {
+            const auto s=layout.size();
+            return qBound(.85,qMin(width()/qreal(s.width()),height()/qreal(s.height())),1.6);
+        }
         if (plcc()) return qBound(0.8,qMin(width(),height())/600.,2.5);
         const int baseWidth = !mode && circuit.gates.isEmpty() ? 420 : 480;
         return qBound(0.86, qMin(width()/qreal(baseWidth), height()/qreal(pitch*pins.size()/2+112)), 2.5);
@@ -266,12 +284,13 @@ public:
     }
     void load(const QJsonArray &row,const component::Profile &part)
     {
+        layout.load(row);
         profile=part;
         id=row.at(0).toString();
         package=row.at(1).toString();
         pins.clear();
         for (auto v:row.at(4).toArray()) pins<<v.toString();
-        circuit=component::circuit(id,pins);
+        circuit=layout.valid() ? component::Circuit{} : component::circuit(id,pins);
         if (profile.multi()) {
             using component::Gate;
             circuit.type=profile.function=="NAND" ? Gate::Nand : profile.function=="NOR" ? Gate::Nor :
@@ -305,6 +324,7 @@ public:
     void adjustDrawing()
     {
         hits.clear();
+        if (layout.valid()) { setMinimumSize(layout.size()*.85); update(); return; }
         if (plcc()) { setMinimumSize(480,480); update(); return; }
         pitch=(!mode && circuit.gates.isEmpty()) ? qBound(30,770/qMax(1,int(pins.size())),54)
             : pins.size()<=8 ? 78 : pins.size()<=16 ? 70 : qBound(30,1100/qMax(1,int(pins.size())),54);
@@ -317,7 +337,7 @@ public:
     int top() const { return (drawingHeight()-pitch*pins.size()/2)/2; }
     int pin(QPoint pos) const
     {
-        if (plcc()) {
+        if (plcc() || layout.valid()) {
             for (const auto &hit:hits) if (hit.area.contains(pos)) return hit.pin;
             return 0;
         }
@@ -438,6 +458,10 @@ public:
         for (int x=mid%18;x<w;x+=18)
             for (int y=9;y<h;y+=18) p.drawPoint(x,y);
         if (pins.isEmpty()) return;
+        if (layout.valid()) {
+            layout.draw(p,w,h,id,pins,selected,mode==1,functionFilter,hits);
+            return;
+        }
         if (plcc()) { drawPlcc(p); return; }
         auto font=theme::sansFont();
         font.setPixelSize(11);
@@ -594,6 +618,9 @@ IcBrowser::IcBrowser(QWidget *parent)
     groups.sort();
     groups.removeAll("Retro");
     filter->addItem(tr("Retrocomputers"));
+    filter->addItem(tr("Microcontrollers"));
+    filter->addItem(tr("Ontwikkelborden"));
+    filter->addItem(tr("Radiomodules"));
     for (const auto &board:icboards::boards())
         if (filter->findText(board.family)<0) filter->addItem(board.family);
     filter->addItems({"74LS","74HC","74HCT","74xx","4000 CMOS"});
@@ -642,7 +669,7 @@ IcBrowser::IcBrowser(QWidget *parent)
 
     auto *coverage=new QComboBox;
     coverage->setObjectName("icCoverage");
-    coverage->addItems({tr("Alle weergaven"),tr("Met intern schema"),tr("Met live test"),tr("Functieblokken")});
+    coverage->addItems({tr("Alle weergaven"),tr("Met intern schema"),tr("Met live test"),tr("Functieblokken"),tr("Bord- en chipindeling")});
     auto *left=new QVBoxLayout;
     body->insertLayout(0,left);
     auto *searchScope=new QComboBox;
@@ -725,7 +752,22 @@ IcBrowser::IcBrowser(QWidget *parent)
     auto *selector=new QComboBox;
     selector->setObjectName("icPin");
     selector->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    auto *function=new QComboBox;
+    function->setObjectName("icFunction");
+    function->addItem(tr("Alle pinfuncties"),-1);
+    measure->addWidget(function);
     measure->addWidget(selector);
+    connect(function,&QComboBox::currentIndexChanged,this,[=](int index){
+        canvas->functionFilter=function->itemData(index).toInt();
+        canvas->update();
+        if (index>0) {
+            for (int i=0;i<canvas->layout.masks.size();++i)
+                if (canvas->layout.masks[i]&(1<<canvas->functionFilter)) {
+                    selector->setCurrentIndex(i);
+                    break;
+                }
+        }
+    });
     auto *pinInfo=note();
     measure->addWidget(pinInfo);
     auto *channel=new QComboBox;
@@ -993,7 +1035,10 @@ IcBrowser::IcBrowser(QWidget *parent)
         }
         canvas->update();
         const int row=qMin(index,int(canvas->pins.size())-index-1);
-        if (!canvas->plcc()) scroll->ensureVisible(canvas->width()/2,qRound(canvas->zoom()*(canvas->top()+row*canvas->pitch+canvas->pitch/2)),0,40);
+        if (canvas->layout.valid()) {
+            const auto pt=canvas->layout.pad(index,canvas->drawingWidth(),canvas->drawingHeight(),canvas->mode==1)*canvas->zoom();
+            scroll->ensureVisible(qRound(pt.x()),qRound(pt.y()),110,80);
+        } else if (!canvas->plcc()) scroll->ensureVisible(canvas->width()/2,qRound(canvas->zoom()*(canvas->top()+row*canvas->pitch+canvas->pitch/2)),0,40);
         const auto s=canvas->pins.value(index);
         const auto u=s.toUpper();
         QString text=tr("Controleer de functie in de datasheet.");
@@ -1071,6 +1116,11 @@ IcBrowser::IcBrowser(QWidget *parent)
                 text=tr("COM is de gemeenschappelijke kathode van de vrijloopdiodes.");
             else
                 text=tr("E is de gemeenschappelijke emitter van de uitgangstransistoren.");
+        }
+        if (canvas->layout.valid()) {
+            text=s+"\n"+tr("Controleer de printversie en de pinfunctie in de firmware.");
+            if (!canvas->layout.chip && canvas->layout.kind!="Module" && canvas->layout.kind!="GPIO")
+                text+="\n"+tr("De nummers zijn posities in de tekening. Volg de opdruk op de print.");
         }
         pinInfo->setText(text);
     });
@@ -1225,7 +1275,19 @@ IcBrowser::IcBrowser(QWidget *parent)
         const auto row=current();
         const int rowIndex=list->currentItem() ? list->currentItem()->data(Qt::UserRole).toInt() : -1;
         const int previousCount=canvas->inputCount();
+        const bool previousLayout=canvas->layout.valid();
         canvas->load(row, profiles().value(rowIndex));
+        const bool mapped=canvas->layout.valid();
+        if (mapped!=previousLayout) mode->setCurrentIndex(0);
+        const QSignalBlocker updatingFunction(function);
+        function->setVisible(mapped);
+        function->clear();
+        function->addItem(tr("Alle pinfuncties"),-1);
+        canvas->functionFilter=-1;
+        int available=0;
+        for (auto mask:canvas->layout.masks) available|=mask;
+        for (int i=0;i<controller::functions.size();++i)
+            if (available&(1<<i)) function->addItem(controller::functions[i],i);
         updateNotes();
         favorite->setEnabled(!row.isEmpty());
         favorite->setText(QSettings().value("ic/favorites").toStringList().contains(canvas->id)
@@ -1291,7 +1353,8 @@ IcBrowser::IcBrowser(QWidget *parent)
         shop->setEnabled(!row.isEmpty());
         const int gates=canvas->profile.multi() ? canvas->profile.units.size() : canvas->circuit.gates.size();
         if (row.isEmpty() || (!canvas->profile.live() && mode->currentIndex()==2)) mode->setCurrentIndex(0);
-        mode->setTabText(1,canvas->profile.drawing==component::Drawing::Ports ? tr("Functieblok") : tr("Intern schema"));
+        mode->setTabText(0,mapped ? tr("Bovenkant") : QString("Pinout"));
+        mode->setTabText(1,mapped ? tr("Onderkant") : canvas->profile.drawing==component::Drawing::Ports ? tr("Functieblok") : tr("Intern schema"));
         mode->setTabEnabled(1,!row.isEmpty());
         tabs->setTabEnabled(1,gates>0);
         if (readingPlan && model->count()) tabs->setCurrentIndex(3);
@@ -1330,6 +1393,24 @@ IcBrowser::IcBrowser(QWidget *parent)
         dialog.resize(720,520);dialog.exec();
     });
     auto searchNow=[=] {
+        // Cache aliases and pad names once instead of rebuilding them on each keystroke.
+        static const auto controllerTerms=[] {
+            QVector<QString> terms;
+            for (auto v:library()) {
+                const auto row=v.toArray();
+                QString names;
+                if (row.size()==8) {
+                    names=" "+row[0].toString().remove('-').remove(' ');
+                    for (auto p:row[4].toArray()) {
+                        const auto label=p.toString();
+                        names+=" "+label;
+                        if (label.startsWith("IO")) names+=" GP"+label;
+                    }
+                }
+                terms.append(names.toUpper());
+            }
+            return terms;
+        }();
         const QString query=search->text().trimmed().toUpper();
         QString key=query;
         // Preserve the exact manufacturer match ahead of a generic family hit.
@@ -1377,18 +1458,25 @@ IcBrowser::IcBrowser(QWidget *parent)
                 if (category>1 && part.family!=family && family!=series && icboards::boards()[index].family!=family) continue;
                 systems<<index;
             }
-            if (category>1 && part.family!=family && family!=series && systems.isEmpty()) continue;
+            const bool mapped=row.size()==8;
+            const auto package=row[1].toString().section('-',0,0);
+            const bool chip=package.endsWith("FP") || package.endsWith("FN");
+            if (category==2 && !(mapped && chip) && part.family!="MCU") continue;
+            if (category==3 && (!mapped || chip || package=="Module")) continue;
+            if (category==4 && (!mapped || package!="Module")) continue;
+            if (category>4 && part.family!=family && family!=series && systems.isEmpty()) continue;
             const int show=coverage->currentIndex();
             const bool ports=part.drawing==component::Drawing::Ports;
             if ((show==1 && ports) || (show==2 && !part.live()) ||
-                (show==3 && !ports)) continue;
+                (show==3 && (!ports || mapped)) || (show==4 && !mapped)) continue;
             int rank=id.compare(query,Qt::CaseInsensitive)==0?4:id.compare(key,Qt::CaseInsensitive)==0?3:
                 id.startsWith(key,Qt::CaseInsensitive)?2:id.contains(key,Qt::CaseInsensitive)?1:0;
             if (!key.isEmpty() && id.compare("MC"+key,Qt::CaseInsensitive)==0) rank=3;
             if (!rank && !key.isEmpty() && id.contains(key,Qt::CaseInsensitive)) rank=1;
             if (positionQuery || (!rank && !key.isEmpty())) {
-                const auto fields=QStringList{id,part.function,part.family,row.at(2).toString(),row.at(1).toString(),
+                auto fields=QStringList{id,part.function,part.family,row.at(2).toString(),row.at(1).toString(),
                     series,icboards::aliases(id),part.retro ? tr("Retrocomputers") : QString()}.join(' ').toUpper();
+                if (mapped) fields+=controllerTerms.at(i);
                 auto matches=[&](const icboards::Board *board) {
                     for (const auto &word:words) {
                         if (location.match(word).hasMatch()) {

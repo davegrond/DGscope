@@ -217,18 +217,28 @@ Choose **Auto** in the baud list to estimate baud rate and polarity in the termi
 
 ## IC database
 
-Select **Database** below **Toolset**. Search 4,308 part numbers offline by name or function. Click a numbered pin in the top view to highlight it and see the probe readings. Check the exact package, orientation and ratings against the manufacturer's datasheet before connecting anything. The top views cover two-row packages and square PLCC packages with 44, 52, 68 or 84 pins. Drawings are schematic. The catalogue links 3,681 entries to datasheets or reference manuals. Some cover a part family or a later revision, such as a 74LS A variant. Confirm the suffix and use the Mouser search for alternatives.
+Select **Database** below **Toolset**. Search 5,541 entries offline by name or function. Click a numbered pin in the top view to highlight it and see the probe readings. Check the exact package, orientation and ratings against the manufacturer's datasheet before connecting anything. The 4,308 classic IC layouts cover two-row packages and square PLCC packages with 44, 52, 68 or 84 pins. Drawings are schematic. The classic collection links 3,681 entries to datasheets or reference manuals. Some cover a part family or a later revision, such as a 74LS A variant. Confirm the suffix and use the Mouser search for alternatives.
 
 ![IC database with a 74HC00 and probe measurements](docs/beta/ic-database.png)
 
 - **Measure** shows the selected scope channel or the current multimeter reading. Move the probe yourself.
-- Filter by component family or diagram type. All 4,308 entries have a pinout. **Internal circuit** covers 2,211 parts with specific logic, analogue or functional diagrams. The other 2,097 have a **Function block** view that groups labelled pins by role, including address, data and GPIO. It does not infer internal wiring.
+- Filter by component family or diagram type. All entries have a pinout. **Internal circuit** covers 2,211 parts with specific logic, analogue or functional diagrams. Another 2,097 have a **Function block** view that groups labelled pins by role, including address, data and GPIO. It does not infer internal wiring.
 - **Internal circuit** includes 78 parts with live logic tests, 293 amplifier and comparator layouts, 29 timer layouts and 1,786 other diagrams. Examples include CMOS 4000 logic, small 74-series gates, multi-input gates, flip-flops, decoders, multiplexers, shift registers, optocouplers, isolators, current sensors, serial memory, octal bus transceivers, 74-series three-state buffers, 4066 switches, latches, linear regulators, RS-485 transceivers, PIC12 GPIO and voltage references. Numbers beside multi-input symbols refer to physical pins. Select a signal pin to see the associated stage. On an amplifier, click + or − to select the corresponding input, or click the triangle centre to select the output.
 - **Live test available** filters for supported buffers, inverters and gates with two to four inputs. For eight- and thirteen-input NAND gates, the Logic tab summarizes the truth table. Capturing all inputs and the output simultaneously would require more than eight channels. Click a gate or signal pin to highlight its connections. Yellow and blue mark inputs A and B. Green marks the expected output Y. Switch between gate shapes and rectangular IEC symbols. Supply ranges are family references, never measurements. Check the exact manufacturer and suffix before applying power. Drag the window edges to scale the drawing or double-click the title bar to maximize and restore it.
 - **Live test** compares the latest rolling Ulegqin buffer with the selected truth table. Connect the displayed inputs (A through D as applicable) and Y to distinct digital channels, then start **Continuous USB** in Ulegqin. A red result indicates a mismatch in the displayed buffer. Check wiring, input thresholds and settling time before suspecting a faulty chip. A dash means the combination has not been observed. A mixed result shows both levels.
 - **Check last capture** uses the last completed recording. The lookup and comparison assume that you connected the selected pins to the assigned channels.
 - **R / L / C** estimates an isolated component from the AC voltage ratio across a series reference resistor and the component. Use a single sine wave and a common ground. The estimate assumes an ideal component.
 - **Datasheet** opens the linked reference when available. **Find PDF** searches AllDataSheet when a reference is missing. **Mouser** searches by part number. External references may change. The embedded [KiCad, ChipDB and RetroLib data](data/ic/README.md) have [separate license terms](data/ic/LICENSE.txt).
+
+### Microcontrollers and development boards
+
+Use **Board and chip layouts** to browse 1,233 additional entries, each with a reference link. These include ESP32 and ESP8266 modules and boards, Arduino, Raspberry Pi GPIO headers and Pico, STM32, Teensy, AVR and PIC. Search for a model such as `ESP32-DevKitC` or combine a family and a pin label, for example `Pico GPIO26`.
+
+Switch between **Top** and **Bottom** to keep track of the same contact when turning the board over. Select a function such as UART, I²C or SPI to highlight matching labels. The firmware determines which functions are active. Board numbers can be diagram positions. Follow the silkscreen and verify the revision before probing. Drawings show the mapped headers and may omit auxiliary connectors and test pads.
+
+![ESP32 development board with colour-coded pins](docs/beta/ic-controllers.png)
+
+### IC diagram examples
 
 ![74HC00 internal circuit with the first NAND gate selected](docs/beta/ic-gates.png)
 

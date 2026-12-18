@@ -7,6 +7,7 @@
         <file alias="palettes.json">../android/shared/src/main/resources/dgscope-palettes.json</file>
         <file>phone.html</file>
         <file>app-icon.png</file>
+        <file alias="controllers.json">../data/ic/controllers.json</file>
         <file alias="chips.json">../data/ic/chips.json</file>
         <file alias="ic-license.txt">../data/ic/LICENSE.txt</file>
     </qresource>
