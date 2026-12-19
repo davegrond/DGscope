@@ -1,5 +1,12 @@
 # Changelog
 
+## DGscope 2.51 – 2026-12-19
+
+- The embossed scope symbol now forms the D in the toolbar wordmark, with a two-pixel gap before the G. Simulator moves between Single and Auto.
+- Launch Xgpro from the new Xgecu button on Windows. The first lookup saves the executable path. Change it or repeat detection in Connection → Xgecu settings.
+- Xgecu and Ulegqin check USB availability when opened. Retry, cancel, open Xgpro offline or explore the analyzer demo without hardware.
+- Refresh the screenshots and document the USB connection prompt and the developer handover.
+
 ## DGscope 2.50 – 2026-12-18
 
 - Inspect more detailed board drawings with plated contacts, connectors, shields and silkscreen. Selecting a contact on the underside keeps that side visible.
