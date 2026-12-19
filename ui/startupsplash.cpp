@@ -102,14 +102,34 @@ void emboss(QPainter &p, const QPainterPath &path, bool light, const QColor &fac
 }
 
 constexpr int logoSize = 32;
-constexpr int textStart = logoSize + 6;
+// The bezel is the D. Measure the G from its ink edge, excluding the font bearing.
+struct ToolbarMark {
+    QPainterPath initial, suffix;
+
+    ToolbarMark()
+    {
+        const QFont font = brandFont(24);
+        const QFontMetrics metrics(font);
+        const QRect ink = metrics.tightBoundingRect(QStringLiteral("Gscope"));
+        const int baseline = (logoSize - ink.height()) / 2 - ink.top() + 3;
+        initial.addText(0, baseline, font, "G");
+        const qreal start = logoSize + 2 - initial.boundingRect().left();
+        initial.translate(start, 0);
+        suffix.addText(start + metrics.horizontalAdvance("G"), baseline, font, "scope");
+    }
+};
+
+const ToolbarMark &toolbarMark()
+{
+    static const ToolbarMark mark;
+    return mark;
+}
 } // namespace
 
 ScopeBrand::ScopeBrand(QWidget *parent)
     : QLabel(QLatin1String(DGSCOPE_APP_NAME), parent)
 {
-    const QFontMetrics metrics(brandFont(24));
-    setFixedSize(textStart + metrics.horizontalAdvance(text()) + 3, logoSize);
+    setFixedSize(qCeil(toolbarMark().suffix.boundingRect().right()) + 3, logoSize);
 }
 
 void ScopeBrand::paintEvent(QPaintEvent *)
@@ -136,14 +156,9 @@ void ScopeBrand::paintEvent(QPaintEvent *)
         outline(mark.square, 6.6, blue);
         outline(mark.sine, 6.6, silver);
 
-        p.setFont(brandFont(24));
-        const QRect ink = p.fontMetrics().tightBoundingRect(text());
-        const int baseline = (height() - ink.height()) / 2 - ink.top() + 3;
-        QPainterPath initials, suffix;
-        initials.addText(textStart, baseline, p.font(), "DG");
-        suffix.addText(textStart + p.fontMetrics().horizontalAdvance("DG"), baseline, p.font(), "scope");
-        emboss(p, initials, light, silver);
-        emboss(p, suffix, light, blue);
+        const auto &word = toolbarMark();
+        emboss(p, word.initial, light, silver);
+        emboss(p, word.suffix, light, blue);
     }
     QPainter painter(this);
     painter.drawPixmap(0, 0, m_embossed);

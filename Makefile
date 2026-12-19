@@ -70,7 +70,7 @@ PRL_LIBS := $(shell sh prl-libs.sh $(QT_PREFIX) $(QT_LIBDIR) $(QT_PLUGINS) \
 QT_LIBS := $(QT_PLUGINS)/platforms/libqwindows.a $(QT_PLUGINS)/tls/libqschannelbackend.a \
     $(QT_PLUGINS)/imageformats/libqjpeg.a -L$(QT_LIBDIR) \
     -lQt6Widgets -lQt6SerialPort -lQt6Network -lQt6HttpServer -lQt6WebSockets \
-    $(PRL_LIBS) -lssl -lcrypto -ldbghelp -lbcrypt -lwinmm -lz
+    $(PRL_LIBS) -lssl -lcrypto -ldbghelp -lcfgmgr32 -lbcrypt -lwinmm -lz
 # -lbcrypt: MSYS2's static libcrypto calls BCryptGenRandom and its .prl
 # does not name bcrypt.
 
@@ -196,6 +196,7 @@ app-shot: $(APPSHOT_TARGET)
 	./$(APPSHOT_TARGET) --out docs/beta/decoder-pc.png --lang en --theme night --decoder
 	./$(APPSHOT_TARGET) --out docs/beta/nl/decoder-pc.png --lang nl --theme night --decoder
 	./$(APPSHOT_TARGET) --out docs/beta/logic-analyzer.png --lang en --theme night --logic-analyzer
+	./$(APPSHOT_TARGET) --out docs/beta/usb-connect.png --lang en --theme night --usb-connect
 	./$(APPSHOT_TARGET) --out docs/beta/ic-database.png --lang en --theme night --database
 	./$(APPSHOT_TARGET) --out docs/beta/ic-gates.png --lang en --theme night --gates
 	./$(APPSHOT_TARGET) --out docs/beta/ic-controllers.png --lang en --theme night --gates --chip ESP32-DevKitC
@@ -207,6 +208,7 @@ app-shot: $(APPSHOT_TARGET)
 	./$(APPSHOT_TARGET) --out docs/beta/ic-signals.png --lang en --theme night --gates --chip 6510 --board "Commodore 64" --points
 	./$(APPSHOT_TARGET) --out docs/beta/ic-driver.png --lang en --theme night --gates --chip ULN2003
 	./$(APPSHOT_TARGET) --out docs/beta/nl/logic-analyzer.png --lang nl --theme night --logic-analyzer
+	./$(APPSHOT_TARGET) --out docs/beta/nl/usb-connect.png --lang nl --theme night --usb-connect
 	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-database.png --lang nl --theme night --database
 	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-gates.png --lang nl --theme night --gates
 	./$(APPSHOT_TARGET) --out docs/beta/nl/ic-controllers.png --lang nl --theme night --gates --chip ESP32-DevKitC

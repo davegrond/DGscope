@@ -6,6 +6,7 @@
 #include "videopanel.h"
 #include "toolset.h"
 #include "logicanalyzer.h"
+#include "usbtools.h"
 #include "icbrowser.h"
 #include "paneldetail.h"
 
@@ -1430,8 +1431,6 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     });
     acqRow->addWidget(m_run, 1);
     acqRow->addWidget(m_arm, 1);
-    acqRow->addStretch(1);
-    acqRow->addWidget(m_autoscale, 1);
 
     m_generatorButton = iconButton(instrumentRow, "generatorButton", tr("Generator"),
         scopeIcon({{{1,8},{3,8},{5,3},{7,4},{9,12},{11,13},{13,8},{15,8}}}));
@@ -1469,7 +1468,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         InstrumentLed::onButton(button);
     }
     // Keep the measurement strip operable with the side panel collapsed.
-    const auto analysisKey = [&](QPushButton *source, const QIcon &icon) {
+    const auto analysisKey = [&](QPushButton *source, const QIcon &icon, QHBoxLayout *row) {
         auto *key = new ToolbarButton(icon, source->text(), instruments);
         panelKey(key, source->text());
         key->setToolTip(source->toolTip());
@@ -1480,10 +1479,10 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
         InstrumentLed::onButton(key);
         connect(key, &QPushButton::clicked, source, &QPushButton::click);
         connect(source, &QPushButton::toggled, key, &QPushButton::setChecked);
-        analysisRow->addWidget(key, 1);
+        row->addWidget(key, 1);
         return key;
     };
-    analysisKey(m_decoderButton, scopeIcon({{{1,12},{3,12},{3,4},{6,4},{6,12},{9,12},{9,4},{12,4},{12,12},{15,12}}}));
+    analysisKey(m_decoderButton, scopeIcon({{{1,12},{3,12},{3,4},{6,4},{6,12},{9,12},{9,4},{12,4},{12,12},{15,12}}}), analysisRow);
     auto *logicKey = new ToolbarButton(scopeIcon({
         {{1,4},{4,4},{4,1},{9,1},{9,4},{15,4}},
         {{1,9},{7,9},{7,6},{12,6},{12,9},{15,9}},
@@ -1495,25 +1494,49 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     logicKey->setCheckable(true);
     InstrumentLed::onButton(logicKey);
     analysisRow->addWidget(logicKey, 1);
-    connect(logicKey, &QPushButton::clicked, this, [this, logicKey](bool on) {
-        if (!m_logicAnalyzer) {
-            m_logicAnalyzer = new LogicAnalyzer(this);
-            connect(m_logicAnalyzer, &QDialog::finished, logicKey, [logicKey] {
-                logicKey->setChecked(false);
-            });
-        }
-        if (on) {
-            m_logicAnalyzer->show();
-            m_logicAnalyzer->raise();
-            m_logicAnalyzer->activateWindow();
-        } else {
-            m_logicAnalyzer->close();
-        }
+    m_logicKey = logicKey;
+    auto *usb = new UsbTools(this);
+    auto *xgecu = new ToolbarButton(scopeIcon({
+        {{4,2},{12,2},{12,14},{4,14},{4,2}}, {{7,2},{7,4},{9,4},{9,2}},
+        {{1,4},{4,4}},{{12,4},{15,4}},{{1,8},{4,8}},{{12,8},{15,8}},
+        {{1,12},{4,12}},{{12,12},{15,12}}}), QString(), instruments);
+    xgecu->setObjectName("panelXgecu");
+    xgecu->setAccessibleName(tr("Xgecu-programmer"));
+    xgecu->setToolTip(tr("Xgpro starten"));
+    panelKey(xgecu, "Xgecu");
+    analysisRow->addWidget(xgecu, 1);
+    auto *xgLed = InstrumentLed::onButton(xgecu, InstrumentLed::Accent::Active, false);
+#ifndef Q_OS_WIN
+    xgecu->setEnabled(false);
+    xgecu->setToolTip(tr("Xgpro vereist Windows."));
+#endif
+    usb->showAnalyzer = [this](bool demo) { showLogicAnalyzer(demo); };
+    usb->idle = [this, xgecu, xgLed, logicKey] {
+        xgLed->setLit(false);
+#ifdef Q_OS_WIN
+        xgecu->setEnabled(true);
+#endif
+        logicKey->setEnabled(true);
+        logicKey->setChecked(m_logicAnalyzer && m_logicAnalyzer->isVisible());
+    };
+    connect(xgecu, &QPushButton::clicked, this, [=] {
+        xgecu->setEnabled(false);
+        logicKey->setEnabled(false);
+        xgLed->setLit(true);
+        usb->open(UsbTools::Programmer);
+    });
+    connect(logicKey, &QPushButton::clicked, this, [=](bool on) {
+        if (!on && m_logicAnalyzer) { m_logicAnalyzer->close(); return; }
+        statusBar()->showMessage(tr("Zoeken naar FX2-apparaten…"), 3000);
+        logicKey->setEnabled(false);
+        xgecu->setEnabled(false);
+        usb->open(UsbTools::Analyzer);
     });
     instrumentRow->addWidget(toolKey, 1);
     for (int i = 0; i < 4; ++i)
         instrumentRow->setStretch(i, 1);
-    m_simulatorKey = analysisKey(m_virtualButton, m_virtualButton->icon());
+    m_simulatorKey = analysisKey(m_virtualButton, m_virtualButton->icon(), acqRow);
+    acqRow->addWidget(m_autoscale, 1);
     m_simulatorKey->setObjectName(QStringLiteral("panelSimulator"));
     panelKey(m_simulatorKey, QStringLiteral("Simulator"));
     auto *dbKey = new ToolbarButton(this);
@@ -1841,6 +1864,16 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     checkConnection->setToolTip(tr("Controleer poort, IDN, firmware, modus, klok en frames."));
     systemGrid->addWidget(checkConnection, 2, 0, 1, 3);
     connect(checkConnection, &QPushButton::clicked, this, &MainWindow::showConnectionCheck);
+    auto *xgecuSettings = new QPushButton(tr("Xgecu-instellingen"), systemPage);
+    xgecuSettings->setObjectName("xgecuSettingsButton");
+    systemGrid->addWidget(xgecuSettings, 3, 0, 1, 3);
+#ifndef Q_OS_WIN
+    xgecuSettings->hide();
+#endif
+    connect(xgecuSettings, &QPushButton::clicked, this, [this, usb] {
+        m_systemPopover->hide();
+        usb->settings();
+    });
     auto *viewPage = section(QString());
     auto *viewLayout = qobject_cast<QVBoxLayout *>(viewPage->layout());
     auto *viewTabs = new QHBoxLayout;
@@ -4040,6 +4073,23 @@ void MainWindow::setMeterMode(const QString &mode, bool refresh)
         const QString instrument = mode == QLatin1String("DMM") ? tr("Multimeter") : tr("Generator");
         setChipState(QStringLiteral("ok"), instrument.toUpper());
         m_statTrig->setText(QStringLiteral("<b>%1</b>").arg(m_chip->text()));
+    }
+}
+
+void MainWindow::showLogicAnalyzer(bool demo)
+{
+    if (!m_logicAnalyzer) {
+        m_logicAnalyzer = new LogicAnalyzer(this);
+        connect(m_logicAnalyzer, &QDialog::finished, this, [this] { m_logicKey->setChecked(false); });
+    }
+    m_logicKey->setChecked(true);
+    m_logicAnalyzer->show();
+    m_logicAnalyzer->raise();
+    m_logicAnalyzer->activateWindow();
+    if (demo) {
+        auto *rate = m_logicAnalyzer->findChild<QComboBox *>("logicRate");
+        if (rate->currentData().toInt() < 1000000) rate->setCurrentIndex(rate->findData(8000000));
+        m_logicAnalyzer->findChild<QPushButton *>("logicDemo")->click();
     }
 }
 

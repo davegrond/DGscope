@@ -66,6 +66,7 @@
 #include "ui/feedbackdialog.h"
 #include "ui/language.h"
 #include "ui/mainwindow.h"
+#include "ui/usbtools.h"
 #include "ui/startupsplash.h"
 #include "ui/paneldetail.h"
 #include "ui/scopeicons.h"
@@ -1501,6 +1502,13 @@ void checkFunctionPanels()
             "the readouts span the scope and the instrument panel");
     auto *audio = window.findChild<QLabel *>(QStringLiteral("scopeAudioVolumeValue"));
     auto *system = window.findChild<QWidget *>(QStringLiteral("scopeAcquisition"));
+    auto *sim = system->findChild<QPushButton *>("panelSimulator");
+    auto *automatic = system->findChild<QPushButton *>("scopeAutoscale");
+    auto *programmer = keys->findChild<QPushButton *>("panelXgecu");
+    auto *analyzer = keys->findChild<QPushButton *>("panelLogicAnalyzer");
+    require(sim && automatic && sim->x()<automatic->x() && sim->y()==automatic->y()
+            && programmer && analyzer && programmer->x()>analyzer->x() && programmer->y()==analyzer->y(),
+            "simulator in acquisition row and programmer next to Ulegqin");
     auto *time = window.findChild<QWidget *>(QStringLiteral("horiz"));
     auto *dial = window.findChild<QWidget *>(QStringLiteral("scopeScaleDial1"));
     require(audio && system && time && dial, "the responsive control stack is present");
@@ -3761,6 +3769,82 @@ void checkPhoneApi()
     std::puts("PASS: phone API pairs, serves the page and streams frames over WebSocket");
 }
 
+void checkUsbTools()
+{
+    using U = UsbTools;
+    require(U::scanResult("The following devices were found:\nfx2lafw:conn=3.7 - 8 channels\n",{},true)==U::Ready
+        && U::scanResult("No devices",{},true)==U::Missing
+        && U::scanResult({},"LIBUSB_ERROR_BUSY",false)==U::Busy
+        && U::scanResult({},"LIBUSB_ERROR_ACCESS",false)==U::Driver
+        && U::scanResult({}, {},false)==U::Failed, "sigrok scan distinguishes FX2 from errors");
+
+    QWidget parent;
+    QTemporaryDir dir;
+    QString file=dir.filePath("Test Xgpro.exe");
+    QFile stub(file);
+    require(stub.open(QIODevice::WriteOnly),"test Xgpro path");
+    stub.close();
+    QSettings prefs;
+    prefs.remove("external/xgecu");
+    int finds=0, launches=0, demos=0, opened=0;
+    U::Result result=U::Missing;
+    U usb(&parent,{[&] { ++finds; return file; },
+                   [&](U::Device) { return result; },
+                   [&](QString path) { require(path==file,"launch exact path"); ++launches; return true; }});
+    usb.showAnalyzer=[&](bool demo) { demo ? ++demos : ++opened; };
+    auto button=[&](const char *id) {
+        QPushButton *found=nullptr;
+        require(waitUntil([&] {
+            for (auto *b : parent.findChildren<QPushButton *>(id))
+                if (b->isVisible()) { found=b; return true; }
+            return false;
+        }),id);
+        return found;
+    };
+    usb.open(U::Programmer);
+    usb.open(U::Programmer);
+    button("usbCancel")->click();
+    require(finds==1 && launches==0 && prefs.value("external/xgecu").toString()==file,
+            "single discovery saved even if USB is absent");
+    usb.open(U::Programmer);
+    button("usbOffline")->click();
+    require(finds==1 && launches==1,"offline launch uses saved path");
+    usb.open(U::Programmer);
+    auto *retry=button("usbRetry");
+    result=U::Ready;
+    retry->click();
+    require(waitUntil([&]{return launches==2;}) && finds==1,"USB retry after plugging in");
+    prefs.setValue("external/xgecu",file+".missing");
+    usb.open(U::Programmer);
+    auto *save=button("xgecuSave");
+    require(!save->isEnabled() && finds==1,"missing saved executable opens settings directly");
+    button("xgecuFind")->click();
+    require(save->isEnabled() && finds==2,"manual rediscovery");
+    save->click();
+    require(waitUntil([&]{return launches==3;}),"resume after path repair");
+    usb.settings();
+    button("xgecuSave")->click();
+    require(launches==3,"global settings never launch software");
+    prefs.remove("external/xgecu");
+    file=dir.filePath("missing.exe");
+    usb.settings();
+    require(!button("xgecuSave")->isEnabled(),"empty first search opens settings");
+    parent.findChildren<QDialog *>("xgecuSettings").last()->reject();
+    usb.open(U::Programmer);
+    require(!button("xgecuSave")->isEnabled() && finds==3,"unsuccessful discovery is cached");
+    parent.findChildren<QDialog *>("xgecuSettings").last()->reject();
+    prefs.remove("external/xgecu");
+    result=U::NoCli;
+    usb.open(U::Analyzer);
+    require(button("usbCli")!=nullptr,"CLI picker available");
+    button("usbOffline")->click();
+    require(demos==1 && !opened,"analyzer demo without sigrok");
+    result=U::Ready;
+    usb.open(U::Analyzer);
+    require(waitUntil([&]{return opened==1;}),"attached analyzer opens without demo");
+    std::puts("PASS: external USB tools, settings, retry and offline modes");
+}
+
 void checkLogicAnalyzer()
 {
     logic::Capture record{QByteArray::fromHex("000180ff00"), 1000000, 2, "TEST"};
@@ -3791,7 +3875,7 @@ void checkLogicAnalyzer()
     MainWindow window(QString(), false, nullptr, false);
     auto *key = window.findChild<QPushButton *>("panelLogicAnalyzer");
     require(key && key->isEnabled() && key->text() == "ULEGQIN", "Ulegqin available without the scope");
-    key->click();
+    window.showLogicAnalyzer(false);
     auto *dialog = window.findChild<QDialog *>("logicAnalyzer");
     require(dialog && dialog->isVisible() && key->isChecked(), "logic analyzer opens");
     logic::Stream ring;
@@ -5488,6 +5572,7 @@ int main(int argc, char **argv)
     checkLissajous();
     checkXyDialog();
     checkBenchReport();
+    checkUsbTools();
     checkLogicAnalyzer();
     checkServerPage();
     checkVirtualGeneratorCoupling();

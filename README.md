@@ -133,7 +133,7 @@ On the system page, **Check connection** verifies the selected port, IDN, firmwa
 
 ### Try the virtual meter
 
-With no instrument connected, the empty plot offers **Start virtual meter** and the **Simulator** key with the CPU icon opens the virtual meter settings. Each channel gets a sine, square, triangle or sawtooth wave with its own amplitude, frequency, phase, DC level and AC/DC coupling. The display carries a **SIMULATION** tag and the meter's readouts and frequency counter follow the simulated signal.
+With no instrument connected, the empty plot offers **Start virtual meter** and the **Simulator** key between **Single** and **Auto** opens the virtual meter settings. Each channel gets a sine, square, triangle or sawtooth wave with its own amplitude, frequency, phase, DC level and AC/DC coupling. The display carries a **SIMULATION** tag and the meter's readouts and frequency counter follow the simulated signal.
 
 The virtual settings page can also couple CH1, CH2 or both to the generator output, after which that probe follows the generator's waveform, frequency, level and output state. The generator page itself is unchanged and uncoupling restores the channel's manual settings.
 
@@ -195,7 +195,7 @@ The PC tab supports UART, RS-232, RS-485, I²C, SPI, CAN and CAN FD, LIN, DMX512
 
 ### Logic Analyzer
 
-Select **Ulegqin** between Decoder and Simulator to inspect eight digital inputs (D0–D7) with the existing PC protocol decoders. Select a decoded byte to zoom in on its waveform and use cursors A and B to measure timing. The USB analyzer connects directly to the PC and uses its own clock, independent of CH1 and CH2. Drag the window edges to resize it or double-click the title bar to maximize or restore it. Protocol settings stay visible while the event list scrolls.
+Select **Ulegqin** between Decoder and Xgecu to inspect eight digital inputs (D0–D7) with the existing PC protocol decoders. Select a decoded byte to zoom in on its waveform and use cursors A and B to measure timing. The USB analyzer connects directly to the PC and uses its own clock, independent of CH1 and CH2. Drag the window edges to resize it or double-click the title bar to maximize or restore it. Protocol settings stay visible while the event list scrolls.
 
 **Hardware target** — [Ulegqin 8-channel USB Logic Analyzer, 24 MHz](https://www.amazon.nl/dp/B0GY87RSCN). DGscope requires a device recognized by sigrok’s `fx2lafw` driver. The sigrok demo driver has been tested up to 24 MS/s. Compatibility with this specific Ulegqin model still needs a physical test.
 
@@ -204,6 +204,16 @@ Select **Ulegqin** between Decoder and Simulator to inspect eight digital inputs
 1. For a physical capture use an eight-channel FX2 analyzer supported by [sigrok](https://sigrok.org/wiki/Fx2lafw). Install [sigrok-cli](https://sigrok.org/wiki/Downloads) with the matching firmware files. On Windows check the analyzer's USB driver in PulseView. Close PulseView before acquiring in DGscope. Select **sigrok-cli…** if the executable is outside the standard directories and PATH.
 2. Connect one analyzer, select **Find USB**, then choose the sample rate and depth. **Capture** normally reads one block. The software trigger accepts a block containing the selected edge and sets time zero at its first occurrence. A miss or short transfer leaves the previous capture on screen. Enable **Continuous USB** for a rolling buffer with adjustable pretrigger history. Stop manually to keep the latest samples or trigger on an edge, an eight-bit pattern, a short high pulse, a missing rising edge or a falling edge after an idle-high interval (UART start candidate). Durations are in samples. Decoding runs on the final block.
 3. **Demo** works offline. Try UART on D0 at 115200 baud, 8N1, or SPI mode 0 with D1 as CLK and D2 as DATA. Assign digital inputs in the PC decoder and select an event to zoom. Use the wheel to zoom, drag to pan, and left/right click to set A/B. **Samples CSV** exports all eight inputs and timestamps. The decoder has its own event export.
+
+When opened, Ulegqin scans for a compatible FX2 device. If **Connect USB Device** appears, connect the analyzer and retry, choose **Demo** for simulated samples or cancel. If sigrok-cli is missing, use the program picker.
+
+![USB connection prompt for the Ulegqin analyzer](docs/beta/usb-connect.png)
+
+### Xgecu programmer on Windows
+
+Select **Xgecu** to launch the installed Xgpro software. DGscope checks the installer registry entry, Start menu shortcut and common folders once. Change the saved executable under **Connection → Xgecu settings**. If the file is missing, the settings open automatically. Use **Detect automatically** to repeat the search.
+
+Each launch checks for the XGecu USB device identified by the WinUSB driver (`VID_A466&PID_0A53`). If it is unavailable, choose **Try again**, **Offline** to open Xgpro anyway, or **Cancel**. Programming and any subsequent prompts are handled by Xgpro.
 
 ### Terminal
 

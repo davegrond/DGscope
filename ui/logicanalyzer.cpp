@@ -22,9 +22,8 @@
 #include "backgroundtask.h"
 #include <atomic>
 #include "core/logiccsv.h"
-#include <QSettings>
 #include <QSplitter>
-#include <QStandardPaths>
+#include "usbtools.h"
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -200,22 +199,6 @@ protected:
     }
 };
 
-QString executable()
-{
-    const QString selected = QSettings().value("logic/cli").toString();
-    if (!selected.isEmpty() && QFileInfo(selected).isExecutable())
-        return selected;
-#ifdef Q_OS_WIN
-    for (const auto &path : {qEnvironmentVariable("LOCALAPPDATA") + "/DGscope/sigrok-cli/sigrok-cli.exe",
-                             qEnvironmentVariable("ProgramFiles") + "/sigrok/sigrok-cli/sigrok-cli.exe",
-                             qEnvironmentVariable("ProgramFiles(x86)") + "/sigrok/sigrok-cli/sigrok-cli.exe"}) {
-        if (QFileInfo(path).isExecutable())
-            return path;
-    }
-#endif
-    return QStandardPaths::findExecutable("sigrok-cli");
-}
-
 QByteArray demo(int rate, int count)
 {
     // D0 is asynchronous 8N1. D1/D2 carry a synchronous copy, MSB first.
@@ -326,7 +309,7 @@ class Session final : public QObject {
     }
     void launch(bool scan)
     {
-        const auto exe = executable();
+        const auto exe = UsbTools::sigrok();
         if (exe.isEmpty()) {
             message(tr("sigrok-cli ontbreekt. Kies het programma via ‘sigrok-cli…’."));
             return;
@@ -571,17 +554,8 @@ public:
         });
         connect(save, &QPushButton::clicked, this, [this] { exportData(); });
         connect(choose, &QPushButton::clicked, this, [this] {
-            const QString file = QFileDialog::getOpenFileName(view, tr("Kies sigrok-cli"), executable(),
-#ifdef Q_OS_WIN
-                "sigrok-cli (sigrok-cli.exe)"
-#else
-                "sigrok-cli (sigrok-cli)"
-#endif
-            );
-            if (!file.isEmpty()) {
-                QSettings().setValue("logic/cli", file);
-                message(file);
-            }
+            const auto file = UsbTools::chooseSigrok(view);
+            if (!file.isEmpty()) message(file);
         });
         timeout.setSingleShot(true);
         connect(&timeout, &QTimer::timeout, this, [this] { cancel(tr("USB-opname reageert niet.")); });

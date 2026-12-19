@@ -69,6 +69,8 @@ public slots:
 public:
     // The MCP button's right-click menu opens the server panel.
     void showServerDialog();
+    // Open directly for simulated inputs and documentation captures.
+    void showLogicAnalyzer(bool demo);
 
 signals:
     void wantVideoRecord(bool on);
@@ -330,6 +332,7 @@ private:
     VirtualDialog *m_virtualDialog = nullptr;
     QPushButton *m_simulatorKey = nullptr;
     class IcBrowser *m_database = nullptr;
+    QPushButton *m_logicKey = nullptr;
     class LogicAnalyzer *m_logicAnalyzer = nullptr;
     QPushButton *m_virtualButton = nullptr;
     InstrumentLed *m_virtualLed = nullptr;

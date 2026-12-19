@@ -27,6 +27,7 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QDialog>
+#include "ui/usbtools.h"
 #include <QPainter>
 #include <QSettings>
 #include <QSignalBlocker>
@@ -202,6 +203,7 @@ int main(int argc, char **argv)
     const QCommandLineOption chipOption("chip", "Select an IC for the diagram", "part");
     const QCommandLineOption gateOption(QStringLiteral("gates"));
     const QCommandLineOption databaseOption(QStringLiteral("database"));
+    const QCommandLineOption usbOption(QStringLiteral("usb-connect"));
     const QCommandLineOption analyzerOption(QStringLiteral("logic-analyzer"));
     const QCommandLineOption terminalOption(QStringLiteral("terminal"));
     const QCommandLineOption tilesOption(QStringLiteral("tiles"));
@@ -220,7 +222,7 @@ int main(int argc, char **argv)
     const QCommandLineOption rippleOption({QStringLiteral("ripple")},
         QStringLiteral("Show the ripple overlay: a 100 mV ripple on a 5 V rail with its Vpp badge."));
     parser.addOptions({out, off, themeOption, languageOption, widthOption, heightOption, virtualOption,
-                       logicOption, rippleOption, triggerOption, cardsOption, spectrumOption, videoOption, ntscOption, labOption, lineOption, toolsetOption, decoderOption, terminalOption, pointOption, boardOption, chipOption, gateOption, databaseOption, analyzerOption, splashOption, logoOption, tilesOption});
+                       logicOption, rippleOption, triggerOption, cardsOption, spectrumOption, videoOption, ntscOption, labOption, lineOption, toolsetOption, decoderOption, terminalOption, pointOption, boardOption, chipOption, gateOption, databaseOption, usbOption, analyzerOption, splashOption, logoOption, tilesOption});
     parser.process(app);
 
     language::EnglishTranslator english;
@@ -572,19 +574,26 @@ int main(int argc, char **argv)
         }
         image = dialog->grab().toImage();
     }
+    if (parser.isSet(usbOption)) {
+        // Use the real dialog without touching the workstation's USB devices.
+        UsbTools tools(&window, {{}, [](UsbTools::Device) { return UsbTools::Missing; }, {}});
+        tools.open(UsbTools::Analyzer);
+        for (int i = 0; i < 500 && !window.findChild<QDialog *>("usbConnect"); ++i)
+            waitMs(10);
+        auto *dialog = window.findChild<QDialog *>("usbConnect");
+        if (!dialog) return 4;
+        QApplication::processEvents();
+        image = dialog->grab().toImage();
+        dialog->reject();
+    }
     if (parser.isSet(analyzerOption)) {
-        auto *key = window.findChild<QPushButton *>("panelLogicAnalyzer");
-        if (!key)
-            return 4;
-        key->click();
+        window.showLogicAnalyzer(true);
         auto *dialog = window.findChild<QDialog *>("logicAnalyzer");
         if (!dialog)
             return 4;
-        auto *demo = dialog->findChild<QPushButton *>("logicDemo");
         auto *table = dialog->findChild<QTableView *>("pcEvents");
-        if (!demo || !table)
+        if (!table)
             return 4;
-        demo->click();
         QApplication::processEvents();
         for (int i = 0; i < 500 && table->model()->rowCount() < 3; ++i)
             waitMs(10);
