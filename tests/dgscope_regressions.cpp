@@ -3,6 +3,7 @@
 #include <tuple>
 #include "ui/icboards.h"
 #include "core/iccheck.h"
+#include "core/replaywave.h"
 #include <QPlainTextEdit>
 #include <QDialogButtonBox>
 #include "core/autobaud.h"
@@ -5415,6 +5416,23 @@ static void checkLinkMark()
 
 static void checkGeneratorSet()
 {
+    require(replay::tableSize(1000, 1000, 2, 1024, 6.25e6)==1000 &&
+            replay::tableSize(1000, 1000, 20, 255, 200e6)==255 &&
+            replay::tableSize(1000, 25000, 2, 1024, 6.25e6)==250 &&
+            replay::tableSize(1000, 4000000, 2, 1024, 6.25e6)==0, "replay table and rate limits");
+    for (int n : {200,255,1000}) for (float idle : {0.f,1.f}) {
+        QVector<float> samples(1000,idle);
+        for (int pos : {0,1,2,4,125,501,998,999}) {
+            samples[pos]=1-idle;
+            const auto codes=replay::encode(samples,n);
+            const int bin=((pos+1)*n-1)/1000;
+            require(codes.size()==2*n && qFromLittleEndian<quint16>(codes.constData()+2*bin)==(idle?0:4095),
+                    "replay preserves isolated pulses of either polarity");
+            samples[pos]=idle;
+        }
+    }
+    require(replay::encode({0.f,1.f},20).size()==40 && replay::encode({0.f,NAN},20).isEmpty(),
+            "short and invalid replay captures");
     MainWindow window(QString(), false, nullptr, false);
     auto *view = window.findChild<WaveView *>();
     auto *gen = window.findChild<QPushButton *>("generatorButton");

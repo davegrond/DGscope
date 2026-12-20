@@ -1,3 +1,4 @@
+#include "core/replaywave.h"
 #include "genpanel.h"
 #include "instrumentled.h"
 #include "core/framepump.h"
@@ -1196,9 +1197,7 @@ void GenPanel::setScopeCapture(const WaveFrame &capture)
             continue;
         m_capture[c].interval = channel.xinc;
         m_capture[c].volts = channel.v;
-        if (channel.isPeak())
-            for (int i = 0; i < channel.v.size(); ++i)
-                m_capture[c].volts[i] = 0.5f * (channel.v[i] + channel.vHi[i]);
+        m_capture[c].peak = channel.isPeak();
     }
     updateWaveSources();
 }
@@ -1305,29 +1304,38 @@ void GenPanel::replayCapture(int channel)
     if (!m_active || !m_replay[channel]->isEnabled() || samples.size() < 2)
         return;
 
-    if (!std::all_of(samples.cbegin(), samples.cend(), [](float sample) { return std::isfinite(sample); })) {
-        emit applyMessage(tr("De scope-opname bevat ongeldige meetpunten."));
+    if (capture.peak) {
+        emit applyMessage(tr("Piekopname zonder tijdvolgorde. Maak een ruwe opname voor afspelen."));
         return;
     }
-    const auto limits = std::minmax_element(samples.cbegin(), samples.cend());
-    const double minimum = *limits.first;
-    const double span = double(*limits.second) - minimum;
-    QByteArray codes(2 * kPresetPoints, '\0');
-    // Keep the time span, with a round-trip size that fits both supported meters.
-    for (int i = 0; i < kPresetPoints; ++i) {
-        const double position = double(i) * samples.size() / kPresetPoints;
-        const int first = int(position);
-        const int second = qMin(first + 1, int(samples.size()) - 1);
-        const double value = samples[first] + (position - first) * (double(samples[second]) - samples[first]);
-        const int code = span > 0.0 ? qBound(0, qRound((value - minimum) / span * 4095), 4095) : 2048;
-        qToLittleEndian<quint16>(code, codes.data() + 2 * i);
+    const auto limits = waveLimits(m_meterModel);
+    const double hz = 1.0 / (samples.size() * capture.interval);
+    const int points = replay::tableSize(int(samples.size()), hz, limits.minPoints,
+                                         limits.maxPoints, limits.nominalMaxRate);
+    if (!points) {
+        emit applyMessage(tr("Opnameduur valt buiten het bereik van de generator. Kies een andere tijdbasis."));
+        return;
+    }
+    const auto codes = replay::encode(samples, points);
+    if (codes.isEmpty()) {
+        emit applyMessage(tr("De scope-opname bevat ongeldige meetpunten."));
+        return;
     }
     selectDraftWave(codes, tr("Scope-opname CH%1").arg(channel + 1));
     if (m_sketchToggle->isChecked()) {
         m_sketch->setWave(codes, true);
         updateSketchControls();
     }
-    m_freq->setValue(1.0 / (samples.size() * capture.interval * kHzPerUnit[m_frequencyUnit]));
+    m_freq->setValue(hz / kHzPerUnit[m_frequencyUnit]);
+    const double actual = arbitraryFrequency(frequencyHz(), points);
+    if (points < samples.size()) {
+        emit applyMessage(tr("%1 naar %2 punten. Korte pulsen kunnen veranderen of samenvallen. Controleer de golfvorm voor SET.").arg(samples.size()).arg(points));
+        return;
+    }
+    if (std::abs(actual - hz) > hz * 0.001) {
+        emit applyMessage(tr("Frequentie afgerond naar %1 Hz. Controleer de golfvorm voor SET.").arg(actual, 0, 'g', 6));
+        return;
+    }
     emit applyMessage(tr("Opname herschaald naar het DAC-bereik. Gebruik SET om af te spelen."));
 }
 

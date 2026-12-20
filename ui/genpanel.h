@@ -67,6 +67,7 @@ private:
     void replayCapture(int channel);
     struct ReplayCapture {
         QVector<float> volts;
+        bool peak = false;
         double interval = 0.0;
     };
 
