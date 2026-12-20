@@ -1,5 +1,10 @@
 # Changelog
 
+## DGscope 2.54 – 2026-12-20
+
+- Scope replay adapts the DAC table to the meter, capture duration and nominal sample rate. Short positive and negative pulses between the old fixed sampling points are retained.
+- Replay warns about time resolution and frequency rounding. Peak envelopes require a new raw capture because their sample order is unknown.
+
 ## DGscope 2.53 – 2026-12-20
 
 - Browse the offline IC database by category, logic family, computer and board revision. Select Retro PCs or a family such as 74LSxxx directly and clear all filters with one click.
