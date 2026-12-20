@@ -1,5 +1,11 @@
 # Changelog
 
+## DGscope 2.57 – 2026-12-20
+
+- Search the offline IC database faster with precomputed part descriptions, aliases, controller pins and board keywords. Results still update immediately as you type.
+- Use the existing board index and populate pin labels in one batch when switching components.
+- Check multiple socket references on the same board and clear stale pin labels when a query returns no components.
+
 ## DGscope 2.56 – 2026-12-20
 
 - Look up 498 additional board positions across 21 existing profiles and three new Commodore 64 revisions (326298, 250441 and 250466).
