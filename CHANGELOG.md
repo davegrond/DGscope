@@ -1,5 +1,10 @@
 # Changelog
 
+## DGscope 2.52 – 2026-12-20
+
+- Generator SET now enables and verifies the output, returns to scope mode, resumes acquisition and runs AUTO. A stopped trace is replaced by the newly scaled signal without a separate button press.
+- The virtual meter now supports AUTO and reports the resulting scope settings. A regression test switches from a held trace to a square wave and then a sine wave at a different frequency.
+
 ## DGscope 2.51 – 2026-12-19
 
 - The embossed scope symbol now forms the D in the toolbar wordmark, with a two-pixel gap before the G. Simulator moves between Single and Auto.
