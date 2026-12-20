@@ -1,5 +1,11 @@
 # Changelog
 
+## DGscope 2.56 – 2026-12-20
+
+- Look up 498 additional board positions across 21 existing profiles and three new Commodore 64 revisions (326298, 250441 and 250466).
+- Search for Apple II grid locations such as Apple IIe B4. Other examples include VG8235 U38, 800XL U22 and A1200 U34.
+- Browse 5,650 offline entries including 25 additional chips and package variants. Check the PCB revision and markings where several alternatives share a position.
+
 ## DGscope 2.55 – 2026-12-20
 
 - Find chips by markings such as SN74ALS245N, 74F74N and SN74AHC244PWR. Search now handles more manufacturer prefixes, package endings and gate counts.
