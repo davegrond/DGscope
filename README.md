@@ -264,7 +264,7 @@ Open **Board info** for alternate functions, supply limits and startup notes whe
 
 Choose **Retro computers** or **Retro PCs**, then select the system and board revision. Select **74LSxxx** directly to browse a logic family. Use **In category** to narrow the results. **Entire database** searches across families, keeping your diagram and collection filters. Try `C64 CIA`, `MSX PSG` or `Atari RIOT`. Mark a favourite with the star. **Recently used** remembers the last 20 distinct selections on this computer when you click an entry, confirm a search or select a pin.
 
-Filter the list by package and pin count together, or enter a marked part such as `DM74LS00N`. An exact part number takes priority over a generic match. Confirm the suffix and package before use. **Add note** stores a private repair note for this part number in local settings. Select **With notes** to find annotated parts. Save an empty note to delete it.
+Filter the list by package and pin count together, or enter a marked part such as `DM74LS00N`, `SN74ALS245N`, `74F74N` or `SN74AHC244PWR`. An exact part number takes priority over a generic match. Confirm the suffix and package before use. **Add note** stores a private repair note for this part number in local settings. Select **With notes** to find annotated parts. Save an empty note to delete it.
 
 Choose a computer, then a model or board revision. Search for a location such as C64 U5, C64 U31 or 1581 U4. U31 on C64 250407-04 and 250425-01 identifies different clock circuits. **All models** shows the alternatives. The location index is partial. Check the printed assembly number and the exact device suffix before considering a replacement.
 

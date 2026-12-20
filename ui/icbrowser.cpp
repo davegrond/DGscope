@@ -1460,9 +1460,11 @@ IcBrowser::IcBrowser(QWidget *parent)
         QString key=query;
         // Preserve the exact manufacturer match ahead of a generic family hit.
         static const QRegularExpression maker(
-            R"(\b(?:(?:MOS|CSG)\s*(?=\d)|(?:SN|DM|HD|MC|TC|MM)\s*(?=74)|(?:CD|HEF|HCF|MC1)\s*(?=4\d)|MC(?=68)|(?:ZILOG|INTEL)\s+(?=[A-Z0-9])))");
+            R"(\b(?:(?:MOS|CSG)\s*(?=\d)|(?:SN|DM|HD|MC|TC|MM|F|M|GD|KM|IDT|CD)\s*-?\s*(?=74[0-9A-Z])|(?:CD|HEF|HCF|MC1)\s*(?=4\d)|MC(?=68)|(?:ZILOG|INTEL)\s+(?=[A-Z0-9])))");
         key.remove(maker);
-        static const QRegularExpression suffix(R"(\b(74(?:LS|HCT|HC)?\d{2,3}A?|4[05]\d\d)B?(?:N|P|D|E)\b)");
+        // Keep the full logic family, gate count and A revision.
+        // Remove package codes only at the end of a complete part token.
+        static const QRegularExpression suffix(R"(\b(74[A-Z]{0,6}(?:[1-4]G)?\d{2,5}A?|4[05]\d\d)B?(?:N|P|D|E|J|M|PW|DR|DTR|PWR|NSR|DBR|DGGR|DGV|DGG|DL|SO|DIP)\b)");
         key.replace(suffix,"\\1");
         const auto &data=library();
         // Avoid switching back to Pinout while replacing the search results.

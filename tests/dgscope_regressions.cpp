@@ -4416,6 +4416,18 @@ void checkLogicAnalyzer()
     require(!list->count() && !notes->isEnabled(),"exclude incompatible pin count");
     pinsFilter->setCurrentIndex(0);
     pkg->setCurrentIndex(0);
+    const QMap<QString,QString> markings={
+        {"SN74ALS245N","74ALS245"},{"74F74N","74F74"},{"DM74S00N","74S00"},
+        {"SN74LS125AN","74LS125A"},{"sn74ahc244pwr","74AHC244"},
+        {"SN74AHCT2G00D","74AHCT2G00"},{"HD 74LS00P","74LS00"},
+        {"SN74LV8153N","SN74LV8153N"},{"CD4011BE","4011"}};
+    for (auto it=markings.cbegin();it!=markings.cend();++it) {
+        search->setText(it.key());
+        require(list->currentItem() && list->currentItem()->text()==it.value(),"IC marking and exact package priority");
+    }
+    search->setText("74AS245N");
+    require(list->findItems("74ALS245",Qt::MatchExactly).isEmpty(),"never substitute another logic family");
+    search->setText("DM74LS00N");
     for (bool remove:{false,true}) {
         QTimer::singleShot(0,[remove] {
             auto *dialog=QApplication::activeModalWidget();
