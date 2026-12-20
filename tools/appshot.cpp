@@ -532,6 +532,9 @@ int main(int argc, char **argv)
             auto *view = dialog->findChild<QTabBar *>("icView");
             if (!view) return 4;
             if (parser.isSet(boardOption)) {
+                auto *category=dialog->findChild<QComboBox *>("icCategory");
+                if (!category) return 4;
+                category->setCurrentIndex(1); // Retro computers
                 auto *family=dialog->findChild<QComboBox *>("icFamily");
                 if (!family || family->findText(parser.value(boardOption))<0) return 4;
                 family->setCurrentIndex(family->findText(parser.value(boardOption)));

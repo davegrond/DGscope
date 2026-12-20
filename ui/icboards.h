@@ -14,6 +14,11 @@ struct Board {
     double mhz, alternate;
     QString reference() const {
         static const QHash<QString,QString> links={
+            {"IBM PC","https://markfixesstuff.com/wp-content/uploads/2026/10/Sams_IBM_5150.pdf#page=29"},
+            {"5160 (256-640 KB)","https://www.minuszerodegrees.net/manuals/IBM/IBM_5155_5160_Technical_Reference_6280089_MAR86.pdf#page=69"},
+            {"IBM XT","https://www.minuszerodegrees.net/manuals/IBM/IBM_5160_Technical_Reference_APR83.pdf#page=468"},
+            {"IBM AT","https://www.minuszerodegrees.net/manuals/IBM_5170_Technical_Reference_6280070_SEP85.pdf#page=114"},
+            {"Tandy 1000","https://www.lo-tech.co.uk/downloads/manuals/tandy/Tandy_1000_Technical_Reference_Manual.pdf#page=485"},
             {"A1000","https://amiga.net.au/files/Tech_Amiga/Commodore_Amiga_Computer_Model_1000_Assembly_and_Component_Level_Repair.pdf"},
             {"CDTV","https://amiga.net.au/files/Tech_Amiga/Commodore_CDTV_Servicemanual_%28pn-400403-01%29%281991-05%29_ocr.pdf"},
             {"Mega STE","https://wizztronics.com/wp-content/uploads/2024/03/Recovered-Mega-STe-Rev2-1.pdf"},
@@ -72,6 +77,154 @@ struct Board {
     }
 };
 
+// Sinclair service manual, IC tables on PDF pages 44 and 55. The 48K
+// overview is the union of revisions. IC27 replaces the discrete muxes.
+enum class SpectrumIssue { All, Two, Three, Four, Late };
+
+inline Board spectrum48(QString model, SpectrumIssue issue)
+{
+    const bool upper=model!="16K";
+    const bool all=issue==SpectrumIssue::All;
+    const bool discrete=issue!=SpectrumIssue::Late;
+    Board board{"ZX Spectrum",model,{}, "Z80 · CLK (6) ≈ 3,5 MHz.",
+        "Meet tijdens inschakelen op de Z80. /RESET (26) gaat van laag naar hoog.",
+        "De ULA kan de klok kort onderbreken. Bij lezen uit geheugen zijn /MREQ (19) en /RD (21) tegelijk laag.",
+        {},"Z80",6,3.5,0};
+    auto add=[&](const QString &part,const QString &locations) {
+        board.parts.append(part);
+        board.positions.insert(part,locations);
+    };
+    if (all || issue==SpectrumIssue::Two) {
+        add("5C102E","IC1");
+        add("5C112E","IC1");
+    }
+    if (issue!=SpectrumIssue::Two) add("6C001E","IC1");
+    add("Z80","IC2");
+    if (discrete) add("74LS157",upper ? "IC3,IC4,IC25,IC26" : "IC3,IC4");
+    add("uPD23128","IC5");
+    add("HN613128P","IC5");
+    add("MK4116N","IC6,IC7,IC8,IC9,IC10,IC11,IC12,IC13");
+    add("LM1889N","IC14");
+    if (upper) {
+        const QString bank="IC15,IC16,IC17,IC18,IC19,IC20,IC21,IC22";
+        add("4532",bank);
+        if (issue!=SpectrumIssue::Two) add("M3732",bank);
+        if (discrete) {
+            add("74LS32","IC23");
+            add("74LS00","IC24");
+        }
+        if (all || issue==SpectrumIssue::Four) {
+            add("74ALS32","IC23");
+            add("74ALS00","IC24");
+            add("74157","IC25,IC26");
+        }
+        if (all || issue==SpectrumIssue::Late) {
+            add("ZX8401","IC27");
+            add("74LS04","IC28");
+        }
+    }
+    return board;
+}
+
+inline Board located(Board board)
+{
+    board.parts=board.positions.keys();
+    board.parts.sort();
+    return board;
+}
+
+inline Board ibm5150(bool expanded)
+{
+    return located({"IBM PC",expanded ? "5150 (64-256 KB)" : "5150 (16-64 KB)",{},
+     "8088 · 19 ≈ 4,773 MHz",
+     "8088 (21) · RESET hoog bij inschakelen, daarna laag.",
+     "Bij lezen verwacht je lage pulsen op /RD (32) van de 8088.",
+     {
+        {"741","U1"},
+        {"8259A","U2"},
+        {"8088_Max_Mode","U3"},
+        {"8087","U4"},
+        {"74LS30","U5"},
+        {"8288","U6"},
+        {"74LS373","U7,U9,U10,U18"},
+        {"74LS245","U8,U12,U13,U14"},
+        {"8284","U11"},
+        {"74LS244","U15,U16,U17,U23"},
+        {"74LS670","U19"},
+        {"74LS322","U24"},
+        {"74LS175","U26"},
+        {"74LS02","U27,U50"},
+        {"2364","U29,U30,U31,U32,U33"},
+        {"8253","U34"},
+        {"8237","U35"},
+        {"8255A","U36"},
+        {expanded ? "MK4164N" : "MK4116N","U37,U38,U39,U40,U41,U42,U43,U44,U45,U53,U54,U55,U56,U57,U58,U59,U60,U61,U69,U70,U71,U72,U73,U74,U75,U76,U77,U85,U86,U87,U88,U89,U90,U91,U92,U93"},
+        {"74LS138","U46,U47,U48,U66"},
+        {"74S08","U49,U97"},
+        {"74LS04","U51,U83,U99"},
+        {"74LS00","U52"},
+        {"74LS158","U62,U79"},
+        {"74LS38","U63"},
+        {"74LS20","U64"},
+        {"74S138","U65"},
+        {"74LS74","U67,U96"},
+        {"74LS125A","U80"},
+        {"74S00","U81"},
+        {"74S74","U82"},
+        {"74LS10","U84"},
+        {"74S280","U94"},
+        {"SN75477","U95"},
+        {"74LS75","U98"}
+     },"8088_Max_Mode",19,4.773,0});
+}
+
+inline Board ibm5160(bool expanded)
+{
+    Board board{"IBM XT",expanded ? "5160 (256-640 KB)" : "5160 (64-256 KB)",{},
+     "8088 · 19 ≈ 4,773 MHz",
+     "8088 (21) · RESET hoog bij inschakelen, daarna laag.",
+     "Bij lezen verwacht je lage pulsen op /RD (32) van de 8088.",
+     {
+        {"8284","U1"},
+        {"74LS245","U2,U9,U15"},
+        {"8088_Max_Mode","U3"},
+        {"8087","U4"},
+        {"74LS373","U5,U7,U11"},
+        {"74LS244","U6,U12,U14,U16,U17,U41"},
+        {"8288","U8"},
+        {"74LS670","U10"},
+        {"74LS243","U13"},
+        {"27256","U18,U19"},
+        {"74S280","U20"},
+        {"74LS175","U21,U88"},
+        {"74LS04","U22,U71,U89"},
+        {"74LS27","U23"},
+        {"74LS00","U24,U74"},
+        {"8259A","U25"},
+        {"8253","U26"},
+        {"74LS322","U27"},
+        {"8237","U28"},
+        {"8255A","U29"},
+        {"41256","U30,U31,U32,U33,U34,U35,U36,U37,U38,U46,U47,U48,U49,U50,U51,U52,U53,U54"},
+        {"MK4164N","U59,U60,U61,U62,U63,U64,U65,U66,U67,U75,U76,U77,U78,U79,U80,U81,U82,U83"},
+        {"74LS158","U39,U40,U84"},
+        {"74LS138","U42,U43,U45"},
+        {"24S10","U44"},
+        {"74S08","U55,U87"},
+        {"74S138","U56"},
+        {"74LS20","U57"},
+        {"74LS32","U58"},
+        {"7407","U68"},
+        {"74S00","U69"},
+        {"74S74","U70"},
+        {"74LS10","U72"},
+        {"74LS74","U73,U86"},
+        {"SN75477","U85"}
+     },"8088_Max_Mode",19,4.773,0};
+    if (!expanded) board.positions["MK4164N"]=board.positions.take("41256")+","+board.positions.value("MK4164N");
+    return located(board);
+}
+
 inline const QVector<Board> &boards()
 {
     static const QVector<Board> table={
@@ -90,11 +243,11 @@ inline const QVector<Board> &boards()
          "Meet tijdens inschakelen op de Z80. /RESET (26) gaat van laag naar hoog.",
          "Verwacht lage pulsen op /M1 (27) bij het ophalen van instructies en op /IORQ (20) bij I/O.",
          {},"Z80",6,3.579545,0},
-        {"ZX Spectrum","48K",{"5C112E","6C001E","Z80","MK4116N","4532","74LS157","74LS32","74LS00"},
-         "Z80 · CLK (6) ≈ 3,5 MHz.",
-         "Meet tijdens inschakelen op de Z80. /RESET (26) gaat van laag naar hoog.",
-         "De ULA kan de klok kort onderbreken. Bij lezen uit geheugen zijn /MREQ (19) en /RD (21) tegelijk laag.",
-         {{"5C112E","IC1"},{"6C001E","IC1"},{"Z80","IC2"},{"MK4116N","IC6,IC7,IC8,IC9,IC10,IC11,IC12,IC13"},{"4532","IC15,IC16,IC17,IC18,IC19,IC20,IC21,IC22"}},"Z80",6,3.5,0},
+        spectrum48("48K",SpectrumIssue::All),
+        spectrum48("48K · Issue 2",SpectrumIssue::Two),
+        spectrum48("48K · Issue 3",SpectrumIssue::Three),
+        spectrum48("48K · Issue 4A / 4B",SpectrumIssue::Four),
+        spectrum48("48K · Issue 5 / 6A",SpectrumIssue::Late),
         {"Atari","800XL",{"6502C SALLY","ANTIC","GTIA","POKEY","MK4164N","74LS158","C061618","6520","74LS08","74LS138"},
          "SALLY · Φ0 (37) ≈ 1,773 MHz PAL / 1,790 MHz NTSC.",
          "Meet bij inschakelen op SALLY. /RES (40) gaat van laag naar hoog.",
@@ -235,21 +388,69 @@ inline const QVector<Board> &boards()
          "R65C02 (40) · Reset laag bij inschakelen, daarna hoog.",
          "Controleer Φ2 (39). Verwacht hoge pulsen op SYNC (7) bij het ophalen van instructies.",
          {},"R65C02",37,1.023,0},
-        {"IBM PC","5150",{"8088_Max_Mode","8253","8255A","8259A","8237","8284","8288","MK4116N","MK4164N"},
-         "8088 · 19 ≈ 4,773 MHz",
-         "8088 (21) · RESET hoog bij inschakelen, daarna laag.",
-         "Bij lezen verwacht je lage pulsen op /RD (32) van de 8088.",
-         {},"8088_Max_Mode",19,4.773,0},
-        {"IBM XT","5160",{"8088_Max_Mode","8253","8255A","8259A","8237","8284","8288","MK4164N","41256"},
-         "8088 · 19 ≈ 4,773 MHz",
-         "8088 (21) · RESET hoog bij inschakelen, daarna laag.",
-         "Bij lezen verwacht je lage pulsen op /RD (32) van de 8088.",
-         {},"8088_Max_Mode",19,4.773,0},
-        {"IBM AT","5170",{"8254","8259A","8237","41256","74LS245","74LS244","74LS373"},
+        ibm5150(false),
+        ibm5150(true),
+        ibm5160(false),
+        ibm5160(true),
+        located({"IBM AT","5170 (Type 2)",{},
          "8254 · 9 ≈ 1,193182 MHz",
          "Start koud en controleer de timer na de BIOS-initialisatie.",
          "Na initialisatie verwacht je periodieke pulsen op OUT0 (10) van de timer.",
-         {},"8254",9,1.193182,0},
+         {
+            {"27256","U27,U47"},
+            {"28S42","U72"},
+            {"4069","U108"},
+            {"41256","U2,U3,U8,U9,U14,U15,U20,U21,U24,U25,U29,U30,U34,U35,U40,U41,U44,U45"},
+            {"7407","U116"},
+            {"74ALS00","U94,U120"},
+            {"74ALS02","U91,U99"},
+            {"74ALS04","U81,U107,U121"},
+            {"74ALS08","U110"},
+            {"74ALS10","U98"},
+            {"74ALS138","U123"},
+            {"74ALS175","U127"},
+            {"74ALS244","U49,U75,U128"},
+            {"74ALS245","U5,U11,U38,U48,U65,U66,U102,U113"},
+            {"74ALS27","U84"},
+            {"74ALS573","U56,U60,U64,U73,U101,U112"},
+            {"74ALS74","U68,U90,U104,U105,U106,U109,U118"},
+            {"74F00","U96"},
+            {"74F08","U59,U92"},
+            {"74F10","U53,U58,U97"},
+            {"74F11","U70"},
+            {"74F139","U71"},
+            {"74F153","U132"},
+            {"74F158","U54,U55"},
+            {"74F174","U93,U119"},
+            {"74F175","U95,U100"},
+            {"74F20","U63"},
+            {"74F257","U129"},
+            {"74F280","U6,U12"},
+            {"74F32","U80"},
+            {"74F74","U51,U77,U86"},
+            {"74LS112","U88"},
+            {"74LS125A","U79"},
+            {"74LS245","U89"},
+            {"74LS51","U69,U85"},
+            {"74LS590","U32"},
+            {"74LS612","U124"},
+            {"74LS646","U67"},
+            {"74S288","U115"},
+            {"74S51","U62,U78"},
+            {"80286","U74"},
+            {"80287","U76"},
+            {"8042","U126"},
+            {"82284","U82"},
+            {"82288","U83"},
+            {"8237","U111,U122"},
+            {"8254","U103"},
+            {"8259A","U114,U125"},
+            {"8284","U18"},
+            {"HAL16L8","U87,U130"},
+            {"MC146818","U117"},
+            {"PE21213","U61"},
+            {"SN75477","U52"}
+         },"8254",9,1.193182,0}),
         {"BBC Micro","Model B",{"6502","MC6845","6522","MC6850","74LS244","74LS245","74LS138"},
          "6502 · 37 ≈ 2 MHz",
          "6502 (40) · Reset laag bij inschakelen, daarna hoog.",
@@ -265,11 +466,61 @@ inline const QVector<Board> &boards()
          "Z80 (26) · Reset laag bij inschakelen, daarna hoog.",
          "Verwacht lage pulsen op /M1 (27) bij het ophalen van instructies en op /IORQ (20) bij I/O.",
          {},"Z80",6,1.774,0},
-        {"Tandy 1000","1000",{"8253","8259A","8088_Max_Mode","8255A","MK4164N"},
+        located({"Tandy 1000","1000",{},
          "8253 · 9 ≈ 1,193182 MHz",
          "Start koud en controleer de timer na de BIOS-initialisatie.",
          "Na initialisatie verwacht je periodieke pulsen op OUT0 (10) van de timer.",
-         {},"8253",9,1.193182,0},
+         {
+            {"14529","U105"},
+            {"7407","U24"},
+            {"7416","U84"},
+            {"74ALS253","U72,U73,U74,U75"},
+            {"74F04","U5,U6,U44,U58"},
+            {"74F109","U15,U16,U23,U37,U47"},
+            {"74F161","U39"},
+            {"74LS00","U92"},
+            {"74LS02","U86"},
+            {"74LS04","U1,U40,U107,U109,U111"},
+            {"74LS05","U102"},
+            {"74LS08","U22,U70,U78,U117"},
+            {"74LS112","U30"},
+            {"74LS125A","U110"},
+            {"74LS138","U38,U79"},
+            {"74LS14","U85"},
+            {"74LS153","U90"},
+            {"74LS157","U89"},
+            {"74LS161","U31"},
+            {"74LS164","U91"},
+            {"74LS174","U100,U106"},
+            {"74LS195","U50"},
+            {"74LS244","U13,U18,U42,U43,U59,U60,U82,U113"},
+            {"74LS245","U14,U62,U97"},
+            {"74LS273","U71,U99"},
+            {"74LS32","U17,U51,U93,U98,U112"},
+            {"74LS373","U36,U41,U57,U61"},
+            {"74LS374","U35,U56"},
+            {"74LS38","U83"},
+            {"74LS74","U94,U104,U116"},
+            {"74LS86","U77"},
+            {"74S04","U29"},
+            {"74S260","U81"},
+            {"8041087","U108"},
+            {"8088_Min_Mode","U64"},
+            {"8253","U114"},
+            {"8255A","U101"},
+            {"8259A","U63"},
+            {"8284","U45"},
+            {"82S153","U46,U53,U80,U103"},
+            {"FDC9216","U69"},
+            {"LM339","U119"},
+            {"LM386","U118"},
+            {"MC6845","U88"},
+            {"MK4164N","U11,U12,U25,U26,U27,U28,U33,U34,U48,U49,U54,U55,U65,U66,U67,U68"},
+            {"SN76496","U96"},
+            {"Tandy-128K-ROM","U9,U10"},
+            {"Tandy-Video-Array","U76"},
+            {"uPD765A","U52"}
+         },"8253",9,1.193182,0}),
         {"Commodore 64","C64C · 250469 Rev. A",{"6526","74LS08","251913-01","901225-01","8500","8562","8565","8580","41464","4066","8701","7404","251715","2114"},
          "8500 · Φ0 (1) ≈ 0,985 MHz PAL / 1,023 MHz NTSC.",
          "Meet bij inschakelen op de 8500. /RES (40) gaat van laag naar hoog.",
@@ -335,11 +586,7 @@ inline const QVector<Board> &boards()
          "Z80 (26) · Reset laag bij inschakelen, daarna hoog.",
          "Controleer /M1 (27) en /RFSH (28) bij beeldopbouw. De ZX80 gebruikt losse TTL-logica.",
          {{"Z80","IC1"},{"2114","IC3,IC4"},{"74LS373","IC5"},{"74LS157","IC6,IC7,IC8"},{"74LS165","IC9"},{"74LS365","IC10"},{"74LS00","IC11,IC12"},{"74LS04","IC13"},{"74LS05","IC14,IC15"},{"74LS10","IC16"},{"74LS32","IC17"},{"74LS74","IC18,IC19"},{"74LS86","IC20"}},"Z80",6,3.25,0},
-        {"ZX Spectrum","16K",{"Z80","5C112E","6C001E","MK4116N"},
-         "Z80 · CLK (6) ≈ 3,5 MHz.",
-         "Meet tijdens inschakelen op de Z80. /RESET (26) gaat van laag naar hoog.",
-         "Controleer /MREQ (19) bij toegang tot het lage RAM. De bovenste geheugenbank ontbreekt bij de 16K.",
-         {{"Z80","IC2"},{"5C112E","IC1"},{"6C001E","IC1"},{"MK4116N","IC6,IC7,IC8,IC9,IC10,IC11,IC12,IC13"}},"Z80",6,3.5,0},
+        spectrum48("16K",SpectrumIssue::All),
         {"ZX Spectrum","+2",{"Z80","7C001","MK4164N","AY-3-8912"},
          "Z80 · 6 ≈ 3,5469 MHz",
          "Z80 (26) · Reset laag bij inschakelen, daarna hoog.",
@@ -485,13 +732,20 @@ inline const QHash<QString,QList<int>> &membership()
     return index;
 }
 
+inline bool retroPc(const QString &family)
+{
+    return family=="IBM PC" || family=="IBM XT" || family=="IBM AT" || family=="Tandy 1000";
+}
 inline QString series(const QString &id)
 {
-    if (id=="4203") return {};
-    if (id.startsWith("74HCT")) return "74HCT";
-    if (id.startsWith("74HC")) return "74HC";
-    if (id.startsWith("74LS")) return "74LS";
-    if (id.startsWith("74") && id.size()>2 && id[2].isDigit()) return "74xx";
+    if (id=="4203" || id=="741") return {};
+    const int start=id.startsWith("SN74") || id.startsWith("MC74") ? 2 : 0;
+    if (id.mid(start,2)=="74" && id.size()>start+2) {
+        int end=start+2;
+        while (end<id.size() && id[end].isLetter()) ++end;
+        if (end<id.size() && id[end].isDigit())
+            return end==start+2 ? QStringLiteral("74xx") : id.mid(start,end-start);
+    }
     if (id.size()==4 && (id.startsWith("40") || id.startsWith("45")) && id.toInt()) return "4000 CMOS";
     return {};
 }
@@ -502,6 +756,9 @@ inline QString aliases(const QString &id)
     if (id=="4203") return "Lisa AGA";
     if (id=="C061618") return "CO61618 MMU";
     if (id=="MK4164N" || id=="MK4116N") return "DRAM RAM geheugen";
+    if (id=="M3732") return "MSM3732 OKI DRAM RAM";
+    if (id=="4532") return "TMS4532 TI DRAM RAM";
+    if (id=="ZX8401") return "ZX84/01 ULA2";
     if (id=="8255A") return "PPI";
     if (id=="AY-3-8910") return "PSG";
     if (id=="TMS9918A" || id=="TMS9928A") return "VDP";

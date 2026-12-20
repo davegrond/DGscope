@@ -13,7 +13,7 @@ out.mkdir(parents=True, exist_ok=True)
 parts = {}
 # Known English manufacturer documentation and distributors only.
 domains = set("""
-spectrumforeveryone.com tautec-electronics.de amigawiki.org cselettronica.com valoroso.it 8bitclub.com alldatasheet.com allegromicro.com amiga.net.au ams.com analog.com atarimania.com
+cygnus.speccy.cz wakamatsu.co.jp minuszerodegrees.net lo-tech.co.uk spectrumforeveryone.com tautec-electronics.de amigawiki.org cselettronica.com valoroso.it 8bitclub.com alldatasheet.com allegromicro.com amiga.net.au ams.com analog.com atarimania.com
 atmel.com bitsavers.trailing-edge.com blog.3b2.sk broadcom.com datasheet.datasheetarchive.com
 digikey.com digikey.de diodes.com espressif.com fairchildsemi.com farnell.com
 files.serialport.org ftdichip.com ftp.whtech.com ftpmirror.your.org hansotten.file-hunter.com
@@ -201,7 +201,7 @@ agnus = ("RD13 RD12 RD11 RD10 RD9 RD8 RD7 RD6 RD5 RD4 RD3 RD2 RD1 RD0 VCC /RST /
          "MA0 MA1 MA2 MA3 MA4 MA5 MA6 MA7 MA8 /LDS /UDS /CASL /CASU /RAS1 /RAS0 VSS A19 A1 A2 A3 A4 A5 A6 A7 A8 A9 A10 A11 A12 A13 A14 A15 A16 A17 A18 /LP /VSY /CSY /HSY VSS RD15 RD14").split()
 for part, standard in [("8370","NTSC"),("8371","PAL")]:
     save(part, "PLCC", "Amiga Fat Agnus OCS " + standard, amiga+"#page=11", dict(enumerate(agnus,1)), "Retro", "D")
-for part in ("5C112E", "6C001E"):
+for part in ("5C102E", "5C112E", "6C001E"):
     dip(part,"Retro","ZX Spectrum 16K/48K ULA",
         "/CAS /WR /RD /WE A0 A1 A2 A3 A4 A5 A6 /INT VCC-L VCC-IO U V /Y D0 KB0 KB1 D1 D2 KB2 KB3 D3 KB4 D4 SOUND D5 D6 D7 CLK /IORQ /ROMCS /RAS A14 A15 /MREQ OSC GND",zx)
 dip("6502C SALLY","Retro","Atari XL/XE modified CPU with HALT",
@@ -226,7 +226,7 @@ for entry in (out/"retro.tsv").read_text(encoding="utf-8").splitlines():
         package_pins = labels.split()
         assert not any(k[0]==name.upper() for k in parts), name
         save(name, body, desc, reference, dict(enumerate(package_pins,1)),
-             "74xx" if name.startswith("74LS") else "Retro", "D")
+             "74xx" if name.startswith(("74LS","74S","74F","74ALS","7407","7416")) else "Retro", "D")
         assert (name.upper(),body+"-"+str(len(package_pins))) in parts, name
 
 overrides = json.loads((out/"links.json").read_text(encoding="utf-8"))

@@ -3923,6 +3923,8 @@ void checkLogicAnalyzer()
         const auto profile=component::profile(part);
         ++kinds[int(profile.drawing)];
         if (profile.retro) ++retroCount;
+        if (name=="uPD23128" || name=="HN613128P")
+            require(profile.function=="ROM" && pins.size()==28,"Spectrum ROM role and package");
         if (name=="6510" || name=="6502") {
             require(profile.retro && profile.stages.contains("CLK") && profile.stages.contains("RESET") &&
                 profile.units.at(profile.stages.indexOf("ADDR")).size()==16 &&
@@ -3999,8 +4001,8 @@ void checkLogicAnalyzer()
             kinds[int(component::Drawing::VoltageReference)]==94,"eight-pin diagram coverage");
     require(kinds[int(component::Drawing::BufferBank)]==12 && kinds[int(component::Drawing::SwitchBank)]==1,
             "buffer and switch diagrams");
-    require(supported==63 && kinds[int(component::Drawing::Ports)]==2097 &&
-            kinds[int(component::Drawing::Blocks)]==1066 && kinds[int(component::Drawing::Darlington)]==21,
+    require(supported==63 && kinds[int(component::Drawing::Ports)]==2142 &&
+            kinds[int(component::Drawing::Blocks)]==1089 && kinds[int(component::Drawing::Darlington)]==21,
             "published diagram coverage");
     require(component::expected(component::Gate::Xnor,1,1) && !component::expected(component::Gate::Xnor,1,0)
         && component::expected(component::Gate::Buffer,1,0),"XNOR and buffer truth tables");
@@ -4104,7 +4106,34 @@ void checkLogicAnalyzer()
     auto *reading=browser->findChild<QLabel *>("icReading");
     require(family && probe && reading && probe->count()==10,"IC probe selectors");
     search->clear();
-    family->setCurrentIndex(1);
+    auto *category=browser->findChild<QComboBox *>("icCategory");
+    require(category && !category->isEditable() && !family->isEditable(),"browse categories without typing");
+    const int totalParts=list->count();
+    category->setCurrentText("Retro-pc’s");
+    require(family->count()==5 && family->findText("IBM XT")>0 && family->findText("MSX")<0,
+            "retro PC systems are separate from home computers");
+    family->setCurrentText("IBM AT");
+    require(list->findItems("80286",Qt::MatchExactly).size()==1 &&
+            list->findItems("6510",Qt::MatchExactly).isEmpty(),"PC membership works without search");
+    auto *clearFilters=browser->findChild<QPushButton *>("icClearFilters");
+    require(clearFilters,"clear IC filters button");
+    search->setText("U74");
+    require(list->count()==1 && list->item(0)->text()=="80286","AT processor position");
+    search->clear();
+    family->setCurrentText("Tandy 1000");
+    search->setText("U64");
+    require(list->count()==1 && list->item(0)->text()=="8088_Min_Mode","Tandy bus mode");
+    clearFilters->click();
+    require(list->count()==totalParts && search->text().isEmpty() && family->isHidden(),
+            "reset restores all parts and removes the active system and search");
+    category->setCurrentText("Digitale logica");
+    family->setCurrentText("74HCxxx");
+    require(list->count()>20 && list->findItems("74HCT00",Qt::MatchExactly).isEmpty(),"74HC excludes 74HCT");
+    category->setCurrentText("74LSxxx");
+    require(list->count()>100 && family->isHidden(),"direct 74LS family with no search text");
+    for (int i=0;i<list->count();++i)
+        require(list->item(i)->text().startsWith("74LS"),"only 74LS results");
+    category->setCurrentIndex(1);
     require(list->count()>=retroCount && retroCount>100,"retro filter");
     search->setText("MOS 6510");
     require(pin->count()==40 && pin->itemText(39).contains("/RES"),"MOS alias");
@@ -4125,6 +4154,22 @@ void checkLogicAnalyzer()
     auto *star=browser->findChild<QPushButton *>("icFavorite");
     require(scope && model && icClockLabel && collection && star,"IC navigation");
     family->setCurrentIndex(family->findText("ZX Spectrum"));
+    auto *issues=browser->findChild<QComboBox *>("icRevision");
+    require(issues && issues->findText("48K · Issue 2")>0,"Spectrum issue selection");
+    issues->setCurrentText("48K · Issue 2");
+    search->setText("IC5");
+    require(list->count()==2 && list->findItems("uPD23128",Qt::MatchExactly).size()==1,"Spectrum ROM alternatives");
+    search->setText("IC23");
+    require(list->count()==1 && list->item(0)->text()=="74LS32","Issue 2 OR gate");
+    issues->setCurrentText("48K · Issue 4A / 4B");
+    require(list->count()==2 && list->findItems("74ALS32",Qt::MatchExactly).size()==1,"Issue 4 OR gate alternatives");
+    search->setText("IC27");
+    require(!list->count(),"early board has no ZX8401");
+    issues->setCurrentText("48K · Issue 5 / 6A");
+    require(list->count()==1 && list->item(0)->text()=="ZX8401","integrated memory control");
+    search->setText("IC3");
+    require(!list->count(),"late board omits discrete multiplexer");
+    issues->setCurrentIndex(0);
     search->setText("Z80");
     require(model->currentText().contains("48K") && icClockLabel->text().contains("3,5"),"Spectrum clock");
     family->setCurrentIndex(family->findText("MSX"));
@@ -4168,13 +4213,14 @@ void checkLogicAnalyzer()
     collection->setCurrentIndex(0);
     search->setText("C64 CIA");
     require(list->count() && list->currentItem()->text()=="6526","machine and function");
-    family->setCurrentIndex(family->findText("74LS"));
+    category->setCurrentText("74LSxxx");
     search->setText("244");
     require(list->count()==1 && list->currentItem()->text()=="74LS244","TTL subfamily");
-    family->setCurrentIndex(0);
+    category->setCurrentIndex(0);
     auto *rev=browser->findChild<QComboBox *>("icRevision");
     auto *posLabel=browser->findChild<QLabel *>("icPosition");
     require(rev && posLabel,"retro revision selector");
+    category->setCurrentIndex(1);
     family->setCurrentIndex(family->findText("Commodore 64"));
     search->setText("U31");
     rev->setCurrentIndex(rev->findText("C64 · 250407-04"));
@@ -4183,7 +4229,7 @@ void checkLogicAnalyzer()
     require(list->count()==2 && posLabel->text().contains("U31"),"C64 clock alternatives");
     search->setText("U1");
     require(list->count()==1 && list->currentItem()->text()=="6526","exact position excludes U10");
-    family->setCurrentIndex(0);
+    category->setCurrentIndex(0);
     search->setText("C64 U5");
     require(list->count()==1 && list->currentItem()->text()=="901225-01","C64 character ROM");
     auto *reference=browser->findChild<QPushButton *>("icBoardReference");
@@ -4256,7 +4302,7 @@ void checkLogicAnalyzer()
     browser->scopePreset=oldPreset;
     browser->scope=oldReading;
     compareButton->click();
-    family->setCurrentIndex(0);
+    category->setCurrentIndex(0);
     QFile layouts(":/displays/controllers.json");
     require(layouts.open(QIODevice::ReadOnly),"controller resource embedded");
     const auto records=QJsonDocument::fromJson(layouts.readAll()).array();
@@ -4324,6 +4370,26 @@ void checkLogicAnalyzer()
     for (const auto &board:icboards::boards()) {
         for (auto it=board.positions.cbegin();it!=board.positions.cend();++it)
             require(board.parts.contains(it.key()) && !it.value().isEmpty(),"board position resolves");
+        if (board.family=="ZX Spectrum" && board.model.startsWith("48K")) {
+            for (int i=1;i<=28;++i) {
+                const bool late=board.model.endsWith("6A");
+                const bool discrete=i==3 || i==4 || (i>=23 && i<=26);
+                const bool expected=board.model=="48K" || (late ? !discrete : i<=26);
+                bool present=false;
+                for (const auto &refs:board.positions) present|=refs.split(',').contains("IC"+QString::number(i));
+                require(present==expected,"Spectrum populated IC locations per revision");
+            }
+        }
+        if (icboards::retroPc(board.family)) {
+            QSet<QString> sockets;
+            for (const auto &refs:board.positions) for (const auto &ref:refs.split(',')) {
+                require(!ref.isEmpty() && !sockets.contains(ref),"unique PC socket within a revision");
+                sockets.insert(ref);
+            }
+            require(board.positions.size()==board.parts.size() && !board.reference().isEmpty(),"PC board documentation");
+            if (board.family=="IBM XT")
+                for (int i=1;i<=89;++i) require(sockets.contains("U"+QString::number(i)),"XT component map");
+        }
         require(board.parts.contains(board.clockPart) && board.mhz>0,"board reference");
         if (board.family=="Commodore MAX") require(board.mhz==1.023 && board.alternate==0,"NTSC MAX");
         else if (board.clockPart=="6510" || board.clockPart=="8500")
@@ -4393,7 +4459,7 @@ void checkLogicAnalyzer()
     }
     search->clear();
     filter->setCurrentIndex(2);
-    require(list->count()==supported+15,"live test catalogue filter");
+    require(list->count()==supported+16,"live test catalogue filter");
     filter->setCurrentIndex(3);
     require(list->count()==kinds[int(component::Drawing::Ports)],"functional block filter");
     icClose->click();

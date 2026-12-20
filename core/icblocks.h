@@ -188,6 +188,12 @@ inline void functionalBlocks(Profile &p,const QString &name,const QString &group
     if (name=="YM2149") { p.function="PSG"; return; }
     if (p.family=="Retro") {
         static const QMap<QString,QString> roles={
+            {"5C102E","ULA"},{"ZX8401","DRAM CTRL"},{"LM1889N","VIDEO"},{"M3732","DRAM"},
+            {"uPD23128","ROM"},{"HN613128P","ROM"},{"Tandy-128K-ROM","ROM"},{"2364","ROM"},
+            {"24S10","PROM"},{"28S42","PROM"},{"82S153","PLA"},{"HAL16L8","HAL"},
+            {"80286","CPU"},{"80287","FPU"},{"8042","KBD"},{"MC146818","RTC"},
+            {"82284","CLK"},{"82288","BUS CTRL"},{"SN76496","PSG"},{"FDC9216","DATA SEP"},
+            {"Tandy-Video-Array","VIDEO"},{"8041087","LPT"},{"PE21213","DELAY"},
             {"251715","PLA"},{"252535","PLA"},{"251913-01","ROM"},{"8722","MMU"},
             {"8721","PLA"},{"8564","VIC-IIe"},{"8566","VIC-IIe"},{"8563","VDC"},
             {"AY-3-8912","PSG"},{"8364PL","PAULA"},{"8520PL","CIA"},{"C025913","DMA"},

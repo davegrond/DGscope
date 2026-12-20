@@ -3,7 +3,6 @@
 #include "iccontroller.h"
 #include "icboards.h"
 #include "icsignal.h"
-#include <QCompleter>
 #include <QDialogButtonBox>
 #include <QPlainTextEdit>
 #include <QRegularExpression>
@@ -608,24 +607,63 @@ IcBrowser::IcBrowser(QWidget *parent)
     search->setObjectName("icSearch");
     search->setPlaceholderText(tr("Zoek op type, familie of functie…"));
     search->setClearButtonEnabled(true);
-    header->addWidget(search,2);
+    enum Category { All, Retro, RetroPC, Logic, Chips, Boards, Modules, Functions, Series };
+    auto *categoryBox=new QComboBox;
+    categoryBox->setObjectName("icCategory");
+    categoryBox->addItem(tr("Alle categorieën"),All);
+    categoryBox->addItem(tr("Retrocomputers"),Retro);
+    categoryBox->addItem(tr("Retro-pc’s"),RetroPC);
+    const QStringList quick{"74LS","74HC","74HCT","74xx","4000 CMOS"};
+    auto seriesLabel=[](const QString &name) {
+        return name.startsWith("74") && name!="74xx" ? name+"xxx" : name;
+    };
+    for (const auto &name:quick) {
+        categoryBox->addItem(seriesLabel(name),Series);
+        categoryBox->setItemData(categoryBox->count()-1,name,Qt::UserRole+1);
+    }
+    categoryBox->addItem(tr("Digitale logica"),Logic);
+    categoryBox->addItem(tr("Microcontrollers"),Chips);
+    categoryBox->addItem(tr("Ontwikkelborden"),Boards);
+    categoryBox->addItem(tr("Radiomodules"),Modules);
+    categoryBox->addItem(tr("IC-functies"),Functions);
+    categoryBox->setFixedWidth(188);
+    header->addWidget(categoryBox);
     auto *filter=new QComboBox;
-    filter->addItem(tr("Alle groepen"));
-    QStringList groups;
-    for (const auto &part:profiles())
-        if (!groups.contains(part.family)) groups<<part.family;
     filter->setObjectName("icFamily");
-    groups.sort();
-    groups.removeAll("Retro");
-    filter->addItem(tr("Retrocomputers"));
-    filter->addItem(tr("Microcontrollers"));
-    filter->addItem(tr("Ontwikkelborden"));
-    filter->addItem(tr("Radiomodules"));
-    for (const auto &board:icboards::boards())
-        if (filter->findText(board.family)<0) filter->addItem(board.family);
-    filter->addItems({"74LS","74HC","74HCT","74xx","4000 CMOS"});
-    filter->addItems(groups);
-    filter->setFixedWidth(190);
+    filter->setFixedWidth(188);
+    header->addWidget(filter);
+    auto groupOf=[](const QJsonArray &row, const QString &family) {
+        if (row.size()!=8) return family=="MCU" ? Chips : Functions;
+        const auto package=row[1].toString().section('-',0,0);
+        if (package=="Module") return Modules;
+        return package.endsWith("FP") || package.endsWith("FN") ? Chips : Boards;
+    };
+    QHash<int,QStringList> groups;
+    for (const auto &board:icboards::boards()) {
+        groups[Retro]<<board.family;
+        if (icboards::retroPc(board.family)) groups[RetroPC]<<board.family;
+    }
+    for (int i=0;i<library().size();++i) {
+        const auto row=library().at(i).toArray();
+        const auto &family=profiles().at(i).family;
+        const auto series=icboards::series(row[0].toString());
+        if (!series.isEmpty()) groups[Logic]<<series;
+        if (!family.isEmpty()) groups[groupOf(row,family)]<<family;
+    }
+    for (auto &names:groups) {
+        names.removeDuplicates();
+        names.sort(Qt::CaseInsensitive);
+    }
+    auto updateFamilies=[=] {
+        const QSignalBlocker block(filter);
+        const int group=categoryBox->currentData().toInt();
+        filter->clear();
+        filter->addItem(group==Retro || group==RetroPC ? tr("Alle systemen") : tr("Alle families"));
+        for (const auto &name:groups.value(group))
+            filter->addItem(group==Logic ? seriesLabel(name) : name,name);
+        filter->setVisible(filter->count()>1);
+    };
+    updateFamilies();
     auto *revision=new QComboBox;
     revision->setObjectName("icRevision");
     revision->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
@@ -636,20 +674,15 @@ IcBrowser::IcBrowser(QWidget *parent)
         revision->addItem(tr("Alle modellen"),-1);
         for (int i=0;i<icboards::boards().size();++i) {
             const auto &board=icboards::boards()[i];
-            if (board.family==filter->itemText(filter->currentIndex()))
+            if (board.family==filter->currentData().toString())
                 revision->addItem(board.model,i);
         }
         revision->setVisible(revision->count()>1);
     };
     updateRevisions();
-    filter->setEditable(true);
-    filter->setInsertPolicy(QComboBox::NoInsert);
-    filter->completer()->setFilterMode(Qt::MatchContains);
-    filter->completer()->setCaseSensitivity(Qt::CaseInsensitive);
-    header->addWidget(filter);
+    header->addWidget(search,1);
     auto *count=new QLabel;
     header->addWidget(count);
-    header->addStretch();
     auto *style=new QComboBox;
     style->setObjectName("icSymbols");
     style->addItems({tr("Poortvormen"),"IEC 60617"});
@@ -710,6 +743,9 @@ IcBrowser::IcBrowser(QWidget *parent)
     left->addWidget(coverage);
     left->addWidget(packageFilter);
     left->addWidget(pinFilter);
+    auto *clearFilters=new QPushButton(tr("Filters wissen"));
+    clearFilters->setObjectName("icClearFilters");
+    left->addWidget(clearFilters);
     left->addWidget(favorite);
     left->addWidget(notes);
     left->addWidget(list,1);
@@ -1236,7 +1272,7 @@ IcBrowser::IcBrowser(QWidget *parent)
             break;
         case 2:
             hint=drive ? tr("Controleer bij geheugenfouten RAM-selectie en busactiviteit van de drive.")
-                : board.family=="ZX Spectrum" && board.model=="48K" ? tr("Controleer bij blokken in beeld eerst het lage RAM (IC6–IC13), daarna het hoge RAM. Let op de 4532-bankvariant.")
+                : board.family=="ZX Spectrum" && board.model.startsWith("48K") ? tr("Controleer bij blokken in beeld eerst het lage RAM (IC6–IC13), daarna het hoge RAM. Let op de 4532-bankvariant.")
                 : board.family=="Commodore Amiga" ? tr("Controleer de videosynchronisatie en de RAS- en CAS-pulsen van Agnus of Alice vóór je RAM vervangt.")
                 : tr("Controleer bij beeldfouten de adreslijnen en RAM-selectie. Vergelijk datalijnen bij dezelfde geheugentoegang.");
             break;
@@ -1309,7 +1345,8 @@ IcBrowser::IcBrowser(QWidget *parent)
             if (!board.parts.contains(canvas->id)) continue;
             model->addItem(board.family+" · "+board.model,i);
             const auto query=search->text().trimmed();
-            const bool familyMatch=!searchScope->currentIndex() && filter->currentText()==board.family;
+            const bool familyMatch=!searchScope->currentIndex() && (filter->currentData().toString()==board.family
+                || (categoryBox->currentData().toInt()==RetroPC && !filter->currentIndex() && icboards::retroPc(board.family)));
             int rank=0;
             if (query.contains(board.family,Qt::CaseInsensitive)) ++rank;
             if (query.contains(board.model,Qt::CaseInsensitive)) rank+=5;
@@ -1433,8 +1470,9 @@ IcBrowser::IcBrowser(QWidget *parent)
         list->setUpdatesEnabled(false);
         list->clear();
         int best=0, score=-1;
-        const int category=searchScope->currentIndex() ? 0 : filter->currentIndex();
-        const auto family=filter->itemText(category);
+        const int category=searchScope->currentIndex() ? All : categoryBox->currentData().toInt();
+        const auto family=category==Series ? categoryBox->currentData(Qt::UserRole+1).toString()
+                                           : filter->currentData().toString();
         const int chosen=selectedBoard();
         revision->setEnabled(!searchScope->currentIndex());
         static const QRegularExpression location(R"(^(?:U[A-Z]?|UAB|IC|A20)\d+$)");
@@ -1459,20 +1497,23 @@ IcBrowser::IcBrowser(QWidget *parent)
             const auto series=icboards::series(id);
             const auto memberships=icboards::membership().value(id);
             if (chosen>=0 && !memberships.contains(chosen)) continue;
-            if (category==1 && !part.retro && memberships.isEmpty()) continue;
+            const bool mapped=row.size()==8;
+            const bool retro=category==Retro || category==RetroPC;
+            if (retro && !part.retro && memberships.isEmpty()) continue;
+            if (category==Logic || category==Series) {
+                if (family.isEmpty() ? (part.family!="Logic" && series.isEmpty()) : series!=family) continue;
+            } else if (category!=All && !retro) {
+                if (groupOf(row,part.family)!=category || (!family.isEmpty() && family!=part.family)) continue;
+            }
             QList<int> systems;
             for (int index:memberships) {
                 if (chosen>=0 && index!=chosen) continue;
-                if (category>1 && part.family!=family && family!=series && icboards::boards()[index].family!=family) continue;
+                const auto &system=icboards::boards()[index].family;
+                if (category==RetroPC && !icboards::retroPc(system)) continue;
+                if (retro && !family.isEmpty() && system!=family) continue;
                 systems<<index;
             }
-            const bool mapped=row.size()==8;
-            const auto package=row[1].toString().section('-',0,0);
-            const bool chip=package.endsWith("FP") || package.endsWith("FN");
-            if (category==2 && !(mapped && chip) && part.family!="MCU") continue;
-            if (category==3 && (!mapped || chip || package=="Module")) continue;
-            if (category==4 && (!mapped || package!="Module")) continue;
-            if (category>4 && part.family!=family && family!=series && systems.isEmpty()) continue;
+            if (retro && (category==RetroPC || !family.isEmpty()) && systems.isEmpty()) continue;
             const int show=coverage->currentIndex();
             const bool ports=part.drawing==component::Drawing::Ports;
             if ((show==1 && ports) || (show==2 && !part.live()) ||
@@ -1522,7 +1563,10 @@ IcBrowser::IcBrowser(QWidget *parent)
             // Navigate to the actual reference package before highlighting a physical pin.
             const QSignalBlocker a(search),b(filter),c(revision),d(collection),e(packageFilter),
                 f(pinFilter),g(coverage),h(searchScope);
-            filter->setCurrentIndex(filter->findText(board.family));
+            const QSignalBlocker categoryBlock(categoryBox);
+            categoryBox->setCurrentIndex(categoryBox->findData(Retro));
+            updateFamilies();
+            filter->setCurrentIndex(filter->findData(board.family));
             updateRevisions();
             revision->setCurrentIndex(revision->findData(chosen));
             for (auto *option:{searchScope,collection,packageFilter,pinFilter,coverage})
@@ -1543,17 +1587,31 @@ IcBrowser::IcBrowser(QWidget *parent)
     connect(selector,&QComboBox::currentIndexChanged,this,[=](int index) {
         if (index>=0 && panel->isVisible() && !panel->follow(index+1)) showBoard();
     });
+    connect(clearFilters,&QPushButton::clicked,this,[=] {
+        const QSignalBlocker blockSearch(search);
+        search->clear();
+        for (auto *option:{categoryBox,searchScope,collection,packageFilter,pinFilter,coverage}) {
+            const QSignalBlocker block(option);
+            option->setCurrentIndex(0);
+        }
+        updateFamilies();
+        updateRevisions();
+        searchNow();
+    });
     connect(search,&QLineEdit::textChanged,this,searchNow);
     connect(searchScope,&QComboBox::currentIndexChanged,this,searchNow);
     connect(collection,&QComboBox::currentIndexChanged,this,searchNow);
     connect(revision,&QComboBox::currentIndexChanged,this,searchNow);
-    connect(filter,&QComboBox::currentIndexChanged,this,[=] {
-        updateRevisions();
-        const QSignalBlocker changing(searchScope);
-        searchScope->setCurrentIndex(0);
-        searchNow();
-    });
-    connect(filter,&QComboBox::activated,this,[searchScope] { searchScope->setCurrentIndex(0); });
+    for (auto *box:{categoryBox,filter}) {
+        connect(box,&QComboBox::currentIndexChanged,this,[=] {
+            if (box==categoryBox) updateFamilies();
+            updateRevisions();
+            const QSignalBlocker changing(searchScope);
+            searchScope->setCurrentIndex(0);
+            searchNow();
+        });
+        connect(box,&QComboBox::activated,this,[searchScope] { searchScope->setCurrentIndex(0); });
+    }
     connect(favorite,&QPushButton::clicked,this,[=] {
         QSettings settings;
         auto ids=settings.value("ic/favorites").toStringList();
