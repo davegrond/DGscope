@@ -1,5 +1,11 @@
 # Changelog
 
+## DGscope 2.53 – 2026-12-20
+
+- Browse the offline IC database by category, logic family, computer and board revision. Select Retro PCs or a family such as 74LSxxx directly and clear all filters with one click.
+- Explore 73 additional pinouts, bringing the offline catalogue to 5,625 entries. The ZX Spectrum 48K profiles distinguish Issues 2, 3, 4A/4B and 5/6A, including ROM alternatives and the ZX8401.
+- Look up motherboard positions for the IBM PC, XT, AT Type 2 and original Tandy 1000. The Tandy now uses the 8088 minimum-mode pinout. Check the linked manuals for revision differences and optional sockets.
+
 ## DGscope 2.52 – 2026-12-20
 
 - Generator SET now enables and verifies the output, returns to scope mode, resumes acquisition and runs AUTO. A stopped trace is replaced by the newly scaled signal without a separate button press.
