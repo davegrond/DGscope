@@ -1,5 +1,10 @@
 # Changelog
 
+## DGscope 2.55 – 2026-12-20
+
+- Find chips by markings such as SN74ALS245N, 74F74N and SN74AHC244PWR. Search now handles more manufacturer prefixes, package endings and gate counts.
+- Exact catalogue names keep priority. The search preserves logic families and A revisions when removing a package suffix.
+
 ## DGscope 2.54 – 2026-12-20
 
 - Scope replay adapts the DAC table to the meter, capture duration and nominal sample rate. Short positive and negative pulses between the old fixed sampling points are retained.
