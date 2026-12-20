@@ -4002,8 +4002,8 @@ void checkLogicAnalyzer()
             kinds[int(component::Drawing::VoltageReference)]==94,"eight-pin diagram coverage");
     require(kinds[int(component::Drawing::BufferBank)]==12 && kinds[int(component::Drawing::SwitchBank)]==1,
             "buffer and switch diagrams");
-    require(supported==63 && kinds[int(component::Drawing::Ports)]==2142 &&
-            kinds[int(component::Drawing::Blocks)]==1089 && kinds[int(component::Drawing::Darlington)]==21,
+    require(supported==63 && kinds[int(component::Drawing::Ports)]==2162 &&
+            kinds[int(component::Drawing::Blocks)]==1093 && kinds[int(component::Drawing::Darlington)]==21,
             "published diagram coverage");
     require(component::expected(component::Gate::Xnor,1,1) && !component::expected(component::Gate::Xnor,1,0)
         && component::expected(component::Gate::Buffer,1,0),"XNOR and buffer truth tables");
@@ -4234,6 +4234,24 @@ void checkLogicAnalyzer()
     search->setText("C64 U5");
     require(list->count()==1 && list->currentItem()->text()=="901225-01","C64 character ROM");
     auto *reference=browser->findChild<QPushButton *>("icBoardReference");
+    search->setText("250466 U10");
+    require(list->count()==1 && list->currentItem()->text()=="41464","250466 U10 position");
+    search->setText("326298 U32");
+    require(list->count()==1 && list->currentItem()->text()=="MC4044","326298 U32 position");
+    search->setText("Apple IIe B4");
+    require(list->count()==1 && list->currentItem()->text()=="6502","Apple IIe B4 position");
+    search->setText("800XL U22");
+    require(list->count()==1 && list->currentItem()->text()=="POKEY","800XL U22 position");
+    search->setText("A1200 U34");
+    require(list->count()==1 && list->currentItem()->text()=="74LS166D","A1200 U34 position");
+    search->setText("VG8235 U38");
+    require(list->count()==1 && list->currentItem()->text()=="Z80","VG8235 U38 position");
+    search->setText("CPC464 IC103");
+    require(list->count()==1 && list->currentItem()->text()=="TMM23256P","CPC464 IC103 position");
+    search->setText("128K IC27");
+    require(list->count()==1 && list->currentItem()->text()=="ZX8401","128K IC27 position");
+    search->setText("NMS8255 IC166");
+    require(list->count()==1 && list->currentItem()->text()=="74LS245","NMS8255 IC166 position");
     search->setText("A4000 U890");
     require(list->count()==1 && list->currentItem()->text()=="RAMSEY" &&
             reference && reference->toolTip().contains("A4000"),"A4000 memory controller and manual");

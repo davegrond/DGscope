@@ -13,7 +13,7 @@ out.mkdir(parents=True, exist_ok=True)
 parts = {}
 # Known English manufacturer documentation and distributors only.
 domains = set("""
-cygnus.speccy.cz wakamatsu.co.jp minuszerodegrees.net lo-tech.co.uk spectrumforeveryone.com tautec-electronics.de amigawiki.org cselettronica.com valoroso.it 8bitclub.com alldatasheet.com allegromicro.com amiga.net.au ams.com analog.com atarimania.com
+pe1abr.nl cygnus.speccy.cz wakamatsu.co.jp minuszerodegrees.net lo-tech.co.uk spectrumforeveryone.com tautec-electronics.de amigawiki.org cselettronica.com valoroso.it 8bitclub.com alldatasheet.com allegromicro.com amiga.net.au ams.com analog.com atarimania.com
 atmel.com bitsavers.trailing-edge.com blog.3b2.sk broadcom.com datasheet.datasheetarchive.com
 digikey.com digikey.de diodes.com espressif.com fairchildsemi.com farnell.com
 files.serialport.org ftdichip.com ftp.whtech.com ftpmirror.your.org hansotten.file-hunter.com
@@ -226,7 +226,7 @@ for entry in (out/"retro.tsv").read_text(encoding="utf-8").splitlines():
         package_pins = labels.split()
         assert not any(k[0]==name.upper() for k in parts), name
         save(name, body, desc, reference, dict(enumerate(package_pins,1)),
-             "74xx" if name.startswith(("74LS","74S","74F","74ALS","7407","7416")) else "Retro", "D")
+             "74xx" if name.startswith(("74LS","74S","74F","74ALS","7407","7416","7406","7438","74HC")) else "Retro", "D")
         assert (name.upper(),body+"-"+str(len(package_pins))) in parts, name
 
 overrides = json.loads((out/"links.json").read_text(encoding="utf-8"))

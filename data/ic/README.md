@@ -58,7 +58,13 @@ Profiles group selected parts across regional variants. Always check the assembl
 
 ## System documentation in 2.48
 
-The 85 profiles cover 31 system families. The system documentation button opens an external reference for the model or its family. The reference index is in [icboards.h](../../ui/icboards.h). The selected package determines the physical pin numbers. Confirm its marking and the PCB revision before using a test plan.
+The 88 profiles cover 31 system families. The system documentation button opens an external reference for the model or its family. The reference index is in [icboards.h](../../ui/icboards.h). The selected package determines the physical pin numbers. Confirm its marking and the PCB revision before using a test plan.
+
+- C64 long boards use separate maps for 326298, 250407, 250425, 250441 and [250466](https://www.opencbm.org/doc/c64/hardware_reference_and_repair_guide/pcb/250466.html). The [service manual](https://myretrostore.co.uk/wp-content/uploads/2020/11/C64_Service_Manual_314001-02_1985_Sep.pdf) covers the early clock circuit. Parts sharing a socket can be production alternatives or regional variants.
+- [Amiga 500 schematics](https://www.amiga.net.au/files/Tech_Amiga/Commodore_A500_System_Schematics.pdf) distinguish the RAM configurations. The A600 and A1200 use separate surface-mount entries. Maps describe selected motherboard parts and exclude expansion boards.
+- The [128K](https://spectrumforeveryone.com/wp-content/uploads/2017/11/ZX-Spectrum-128-Service-Manual.pdf) and [grey +2](https://spectrumforeveryone.com/wp-content/uploads/2017/11/ZXSpectrum1282_ServiceManual.pdf) use different reference numbers. The 7C001 entry groups [compatible ULA markings](https://spectrumforeveryone.com/technical/zx-spectrum-ula-types/).
+- Use U references for the [VG-8235](https://hansotten.file-hunter.com/uploads/files/vg8235sm00.pdf#page=25) and IC references for the NMS 8250/8255. The [800XL](https://ezcontents.org/atari-800xl-bill-materials-bom), [130XE](https://www.atarimania.com/documents/130XE%20-%20Sams%20ComputerFacts.pdf) and [1040STF](https://markfixesstuff.com/wp-content/uploads/2026/11/Atari-1040STf-Schematic-1986.pdf) maps reflect the indicated revisions.
+- Include Apple in a global query for grid locations such as B4, or select the Apple II family. Check the [II Plus](https://vintageapple.org/apple_ii/pdf/Apple_II_Plus_IIe_Troubleshooting_%26_Repair_Guide_1984.pdf#page=83) and IIe separately.
 
 - Positions for the SX-64 refer to the CPU board. Its I/O board reuses some of the same locations. C128D and DCR have separate indexes.
 - The [A3000](https://www.amigawiki.org/dnl/schematics/A3000.pdf) and [A4000](https://www.amigawiki.org/dnl/schematics/A4000_Rb.pdf) have different CIA and Paula packages. Gayle and AA Gayle have distinct control lines. Their pinouts combine the control, supply, floppy and card sheets in the A600 and A1200 schematics.

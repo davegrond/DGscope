@@ -198,6 +198,7 @@ inline void functionalBlocks(Profile &p,const QString &name,const QString &group
             {"8721","PLA"},{"8564","VIC-IIe"},{"8566","VIC-IIe"},{"8563","VDC"},
             {"AY-3-8912","PSG"},{"8364PL","PAULA"},{"8520PL","CIA"},{"C025913","DMA"},
             {"C025914","SHIFTER"},{"MC68901","MFP"},{"C025912","MMU"},{"C025915","GLUE"},
+            {"TMM23256P","ROM"},{"MC4044","PLL"},{"MC1488","RS-232"},{"MC1489","RS-232"},
             {"7C001","ULA"},{"20RA043","GATE ARRAY"},
             {"FAT-BUSTER","BUSTER"},{"RAMSEY","RAMSEY"},{"4145F023A","GAYLE"},{"MC68901FN","MFP"},
             {"8372B","AGNUS"},{"4145R0F020","GAYLE"},{"2C210E","ULA"},

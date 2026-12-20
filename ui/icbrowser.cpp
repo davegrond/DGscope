@@ -1479,9 +1479,12 @@ IcBrowser::IcBrowser(QWidget *parent)
         revision->setEnabled(!searchScope->currentIndex());
         static const QRegularExpression location(R"(^(?:U[A-Z]?|UAB|IC|A20)\d+$)");
         const auto words=key.split(' ',Qt::SkipEmptyParts);
-        const bool positionQuery=std::any_of(words.cbegin(),words.cend(),[](const auto &w) {
-            return location.match(w).hasMatch();
-        });
+        const bool apple=key.contains("APPLE") || (category!=All && family=="Apple II");
+        const auto isLocation=[apple](const QString &word) {
+            static const QRegularExpression socket(R"(^[A-K](?:[1-9]|1[0-4])$)");
+            return location.match(word).hasMatch() || (apple && socket.match(word).hasMatch());
+        };
+        const bool positionQuery=std::any_of(words.cbegin(),words.cend(),isLocation);
         const int subset=collection->currentIndex();
         QSettings settings;
         const auto ids=settings.value(subset==1?"ic/favorites":"ic/recent").toStringList();
@@ -1530,7 +1533,7 @@ IcBrowser::IcBrowser(QWidget *parent)
                 if (mapped) fields+=controllerTerms.at(i);
                 auto matches=[&](const icboards::Board *board) {
                     for (const auto &word:words) {
-                        if (location.match(word).hasMatch()) {
+                        if (isLocation(word)) {
                             if (!board || !board->positions.value(id).split(',').contains(word)) return false;
                         } else if (!fields.contains(word) && (!board || !board->keywords().contains(word,Qt::CaseInsensitive))) return false;
                     }
