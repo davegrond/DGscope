@@ -4244,6 +4244,11 @@ void checkLogicAnalyzer()
     require(list->count()==1 && list->currentItem()->text()=="POKEY","800XL U22 position");
     search->setText("A1200 U34");
     require(list->count()==1 && list->currentItem()->text()=="74LS166D","A1200 U34 position");
+    search->setText("250466 U9 U10");
+    require(list->count()==1 && list->currentItem()->text()=="41464" && pin->count()==18,
+            "both locations belong to the selected DRAM");
+    search->setText("250466 U9 U17");
+    require(!list->count() && !pin->count(),"unrelated locations clear the previous pin list");
     search->setText("VG8235 U38");
     require(list->count()==1 && list->currentItem()->text()=="Z80","VG8235 U38 position");
     search->setText("CPC464 IC103");

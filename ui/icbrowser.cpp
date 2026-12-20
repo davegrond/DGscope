@@ -638,17 +638,45 @@ IcBrowser::IcBrowser(QWidget *parent)
         if (package=="Module") return Modules;
         return package.endsWith("FP") || package.endsWith("FN") ? Chips : Boards;
     };
+    // Build immutable search fields once per browser, in library order.
+    struct SearchEntry {
+        QString id, series, package, fields;
+        QList<int> boards;
+        int pins, category;
+        bool mapped;
+    };
+    QVector<SearchEntry> searchIndex;
+    searchIndex.reserve(library().size());
+    QStringList boardTerms;
     QHash<int,QStringList> groups;
     for (const auto &board:icboards::boards()) {
+        boardTerms<<board.keywords().toUpper();
         groups[Retro]<<board.family;
         if (icboards::retroPc(board.family)) groups[RetroPC]<<board.family;
     }
     for (int i=0;i<library().size();++i) {
         const auto row=library().at(i).toArray();
-        const auto &family=profiles().at(i).family;
-        const auto series=icboards::series(row[0].toString());
+        const auto &part=profiles().at(i);
+        const auto &family=part.family;
+        const auto id=row[0].toString();
+        const auto series=icboards::series(id);
+        const auto package=row[1].toString();
+        const auto pins=row[4].toArray();
+        const int category=groupOf(row,family);
+        auto fields=QStringList{id,part.function,family,row[2].toString(),package,
+            series,icboards::aliases(id),part.retro ? tr("Retrocomputers") : QString()}.join(' ');
+        if (row.size()==8) {
+            fields+=" "+QString(id).remove('-').remove(' ');
+            for (auto pin:pins) {
+                const auto label=pin.toString();
+                fields+=" "+label;
+                if (label.startsWith("IO")) fields+=" GP"+label;
+            }
+        }
+        searchIndex.append(SearchEntry{id,series,package.section('-',0,-2),fields.toUpper(),
+            icboards::membership().value(id),int(pins.size()),category,row.size()==8});
         if (!series.isEmpty()) groups[Logic]<<series;
-        if (!family.isEmpty()) groups[groupOf(row,family)]<<family;
+        if (!family.isEmpty()) groups[category]<<family;
     }
     for (auto &names:groups) {
         names.removeDuplicates();
@@ -722,10 +750,9 @@ IcBrowser::IcBrowser(QWidget *parent)
     pinFilter->addItem(tr("Pinnen"),0);
     QStringList packages;
     QList<int> counts;
-    for (auto v:library()) {
-        const auto row=v.toArray();
-        const auto type=row.at(1).toString().section('-',0,-2);
-        const int n=row.at(4).toArray().size();
+    for (const auto &entry:std::as_const(searchIndex)) {
+        const auto &type=entry.package;
+        const int n=entry.pins;
         if (!packages.contains(type)) packages<<type;
         if (!counts.contains(n)) counts<<n;
     }
@@ -1340,20 +1367,21 @@ IcBrowser::IcBrowser(QWidget *parent)
         const auto previous=model->currentData();
         model->clear();
         int preferred=0, priority=0;
-        for (int i=0;i<icboards::boards().size();++i) {
+        const auto query=search->text().trimmed();
+        const auto tokens=query.split(' ',Qt::SkipEmptyParts);
+        const auto boardIds=icboards::membership().value(canvas->id);
+        for (int i:boardIds) {
             const auto &board=icboards::boards()[i];
-            if (!board.parts.contains(canvas->id)) continue;
             model->addItem(board.family+" · "+board.model,i);
-            const auto query=search->text().trimmed();
             const bool familyMatch=!searchScope->currentIndex() && (filter->currentData().toString()==board.family
                 || (categoryBox->currentData().toInt()==RetroPC && !filter->currentIndex() && icboards::retroPc(board.family)));
             int rank=0;
             if (query.contains(board.family,Qt::CaseInsensitive)) ++rank;
             if (query.contains(board.model,Qt::CaseInsensitive)) rank+=5;
-            for (const auto &token:query.split(' ',Qt::SkipEmptyParts))
-                if (token.size()>=2 && board.keywords().contains(token,Qt::CaseInsensitive)) rank+=4;
+            for (const auto &token:tokens)
+                if (token.size()>=2 && boardTerms.at(i).contains(token,Qt::CaseInsensitive)) rank+=4;
             for (const auto &loc:board.positions.value(canvas->id).split(',',Qt::SkipEmptyParts))
-                if (query.split(' ').contains(loc,Qt::CaseInsensitive)) rank+=6;
+                if (tokens.contains(loc,Qt::CaseInsensitive)) rank+=6;
             if (familyMatch) rank+=100;
             if (i==selectedBoard()) rank+=200;
             if (rank>priority) { preferred=model->count(); priority=rank; }
@@ -1389,8 +1417,11 @@ IcBrowser::IcBrowser(QWidget *parent)
         const QSignalBlocker block(group);
         group->clear();
         selector->clear();
+        QStringList pinLabels;
+        pinLabels.reserve(canvas->pins.size());
         for(int i=0;i<canvas->pins.size();++i)
-            selector->addItem(QStringLiteral("Pin %1    %2").arg(i+1).arg(canvas->pins[i]));
+            pinLabels.append(QStringLiteral("Pin %1    %2").arg(i+1).arg(canvas->pins[i]));
+        selector->addItems(pinLabels);
         const auto url=QUrl(row.at(3).toString());
         sheet->setEnabled(!row.isEmpty());
         sheet->setText(url.isEmpty() ? tr("Zoek PDF ↗") : QString("Datasheet ↗"));
@@ -1438,24 +1469,6 @@ IcBrowser::IcBrowser(QWidget *parent)
         dialog.resize(720,520);dialog.exec();
     });
     auto searchNow=[=] {
-        // Cache aliases and pad names once instead of rebuilding them on each keystroke.
-        static const auto controllerTerms=[] {
-            QVector<QString> terms;
-            for (auto v:library()) {
-                const auto row=v.toArray();
-                QString names;
-                if (row.size()==8) {
-                    names=" "+row[0].toString().remove('-').remove(' ');
-                    for (auto p:row[4].toArray()) {
-                        const auto label=p.toString();
-                        names+=" "+label;
-                        if (label.startsWith("IO")) names+=" GP"+label;
-                    }
-                }
-                terms.append(names.toUpper());
-            }
-            return terms;
-        }();
         const QString query=search->text().trimmed().toUpper();
         QString key=query;
         // Preserve the exact manufacturer match ahead of a generic family hit.
@@ -1484,31 +1497,41 @@ IcBrowser::IcBrowser(QWidget *parent)
             static const QRegularExpression socket(R"(^[A-K](?:[1-9]|1[0-4])$)");
             return location.match(word).hasMatch() || (apple && socket.match(word).hasMatch());
         };
-        const bool positionQuery=std::any_of(words.cbegin(),words.cend(),isLocation);
+        QStringList positions, terms;
+        for (const auto &word:words)
+            (isLocation(word) ? positions : terms).append(word);
+        const bool positionQuery=!positions.isEmpty();
         const int subset=collection->currentIndex();
-        QSettings settings;
-        const auto ids=settings.value(subset==1?"ic/favorites":"ic/recent").toStringList();
-        settings.beginGroup("ic/notes");
-        const auto annotated=settings.childKeys();
+        QStringList ids, annotated;
+        if (subset==1 || subset==2)
+            ids=QSettings().value(subset==1?"ic/favorites":"ic/recent").toStringList();
+        if (subset==3) {
+            QSettings settings;
+            settings.beginGroup("ic/notes");
+            annotated=settings.childKeys();
+        }
         const int pinCount=pinFilter->currentData().toInt();
-        for(int i=0;i<data.size();++i) {
-            const auto row=data.at(i).toArray();
-            const auto id=row.at(0).toString();
+        const auto package=packageFilter->currentIndex() ? packageFilter->currentText() : QString();
+        const int show=coverage->currentIndex();
+        const auto mcKey="MC"+key;
+        for(int i=0;i<searchIndex.size();++i) {
+            const auto &entry=searchIndex.at(i);
+            const auto &id=entry.id;
             const auto &part=profiles().at(i);
             if ((subset==1 || subset==2) && !ids.contains(id)) continue;
             if (subset==3 && !annotated.contains(noteKey(id))) continue;
-            if (pinCount && row.at(4).toArray().size()!=pinCount) continue;
-            if (packageFilter->currentIndex() && row.at(1).toString().section('-',0,-2)!=packageFilter->currentText()) continue;
-            const auto series=icboards::series(id);
-            const auto memberships=icboards::membership().value(id);
+            if (pinCount && entry.pins!=pinCount) continue;
+            if (!package.isEmpty() && entry.package!=package) continue;
+            const auto &series=entry.series;
+            const auto &memberships=entry.boards;
             if (chosen>=0 && !memberships.contains(chosen)) continue;
-            const bool mapped=row.size()==8;
+            const bool mapped=entry.mapped;
             const bool retro=category==Retro || category==RetroPC;
             if (retro && !part.retro && memberships.isEmpty()) continue;
             if (category==Logic || category==Series) {
                 if (family.isEmpty() ? (part.family!="Logic" && series.isEmpty()) : series!=family) continue;
             } else if (category!=All && !retro) {
-                if (groupOf(row,part.family)!=category || (!family.isEmpty() && family!=part.family)) continue;
+                if (entry.category!=category || (!family.isEmpty() && family!=part.family)) continue;
             }
             QList<int> systems;
             for (int index:memberships) {
@@ -1519,28 +1542,25 @@ IcBrowser::IcBrowser(QWidget *parent)
                 systems<<index;
             }
             if (retro && (category==RetroPC || !family.isEmpty()) && systems.isEmpty()) continue;
-            const int show=coverage->currentIndex();
             const bool ports=part.drawing==component::Drawing::Ports;
             if ((show==1 && ports) || (show==2 && !part.live()) ||
                 (show==3 && (!ports || mapped)) || (show==4 && !mapped)) continue;
             int rank=id.compare(query,Qt::CaseInsensitive)==0?4:id.compare(key,Qt::CaseInsensitive)==0?3:
                 id.startsWith(key,Qt::CaseInsensitive)?2:id.contains(key,Qt::CaseInsensitive)?1:0;
-            if (!key.isEmpty() && id.compare("MC"+key,Qt::CaseInsensitive)==0) rank=3;
-            if (!rank && !key.isEmpty() && id.contains(key,Qt::CaseInsensitive)) rank=1;
+            if (!key.isEmpty() && id.compare(mcKey,Qt::CaseInsensitive)==0) rank=3;
             if (positionQuery || (!rank && !key.isEmpty())) {
-                auto fields=QStringList{id,part.function,part.family,row.at(2).toString(),row.at(1).toString(),
-                    series,icboards::aliases(id),part.retro ? tr("Retrocomputers") : QString()}.join(' ').toUpper();
-                if (mapped) fields+=controllerTerms.at(i);
-                auto matches=[&](const icboards::Board *board) {
-                    for (const auto &word:words) {
-                        if (isLocation(word)) {
-                            if (!board || !board->positions.value(id).split(',').contains(word)) return false;
-                        } else if (!fields.contains(word) && (!board || !board->keywords().contains(word,Qt::CaseInsensitive))) return false;
+                auto matches=[&](int board) {
+                    if (positionQuery) {
+                        if (board<0) return false;
+                        const auto refs=icboards::boards()[board].positions.value(id).split(',');
+                        for (const auto &pos:positions) if (!refs.contains(pos)) return false;
                     }
+                    for (const auto &term:terms)
+                        if (!entry.fields.contains(term) && (board<0 || !boardTerms.at(board).contains(term))) return false;
                     return true;
                 };
-                bool match=matches(nullptr);
-                for (int j:systems) if (!match && matches(&icboards::boards()[j])) match=true;
+                bool match=!positionQuery && matches(-1);
+                for (int j:systems) if (!match && matches(j)) match=true;
                 if (!match) continue;
             }
             if(query.isEmpty() && id=="74HC00" && subset!=2) rank=5;
@@ -1551,6 +1571,7 @@ IcBrowser::IcBrowser(QWidget *parent)
             if (subset==2) while (position && ids.indexOf(list->item(position-1)->text())>ids.indexOf(id)) --position;
             list->insertItem(position,item);
             item->setData(Qt::UserRole,i);
+            const auto row=data.at(i).toArray();
             item->setToolTip(id+" · "+row.at(1).toString()+" · "+row.at(2).toString());
         }
         count->setText(QString::number(list->count())+" / "+QString::number(data.size()));
