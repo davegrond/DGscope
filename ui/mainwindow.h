@@ -91,6 +91,7 @@ signals:
     void wantFirmwareWrite(const QString &cmd, const QByteArray &data);
     void wantSet(const QString &cmd);                       // FramePump::sendCommand
     void wantPumpStart(); // 5: the scope pump runs only in SCOP mode
+    void wantGeneratorScopeStart();
     void wantPumpStop();  // the meter left SCOP mode on the same link
     void wantOpenVirtual(); // ScpiClient::openVirtual
     void wantVirtualSource(int channel, const VirtualSource &source);
@@ -178,9 +179,10 @@ private:
     bool m_leaving = false;   // SYST:PAR OFF queued, port not closed yet
     bool m_forceQuit = false; // quit's 4 s fallback ran out
     void updateInstrumentButtons();
-    void requestMeterMode(const QString &mode);
+    void requestMeterMode(const QString &mode, bool generatorSet = false);
     void showInstrumentPanel();
     QString m_modeWant;       // requested mode, including across a USB reconnect
+    bool m_generatorSetPending = false;
     QElapsedTimer m_modeWantClock;
     QElapsedTimer m_frameClock; // since the last scope frame, for the link mark
     class QTimer *m_liveTimer = nullptr; // 500 ms: feed the link mark

@@ -742,7 +742,7 @@
   "Schermopname opgeslagen als %1 en naar het klembord gekopieerd": "Screenshot saved as %1 and copied to the clipboard",
   "Schermopname van de meter opslaan": "Save meter screenshot",
   "Schermopname van het scherm op de meter (Ctrl+P)": "Capture the meter display (Ctrl+P)",
-  "Pas de instellingen toe, zet de uitgang aan en keer terug naar de oscilloscoop.": "Apply the settings, enable the output, and return to the oscilloscope.",
+  "Zet de uitgang aan met deze instellingen en start de oscilloscoop met automatische schaling.": "Enable the output with these settings and run the oscilloscope with automatic scaling.",
   "Schrijf elke nieuwe meetwaarde naar een CSV-bestand": "Write each new reading to a CSV file",
   "Scope-opname CH%1": "CH%1 scope capture",
   "Scopebediening": "Scope controls",

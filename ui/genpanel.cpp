@@ -620,7 +620,7 @@ GenPanel::GenPanel(QWidget *parent, bool compact, bool embeddedPreview)
     m_apply->setObjectName(QStringLiteral("generatorSet"));
     m_apply->setMinimumWidth(76);
     m_apply->setProperty("mainAction", true);
-    m_apply->setToolTip(tr("Pas de instellingen toe, zet de uitgang aan en keer terug naar de oscilloscoop."));
+    m_apply->setToolTip(tr("Zet de uitgang aan met deze instellingen en start de oscilloscoop met automatische schaling."));
     connect(m_apply, &QPushButton::clicked, this, [this] { apply(true, true); });
     m_applyTimer = new QTimer(this);
     m_applyTimer->setSingleShot(true);
@@ -747,6 +747,7 @@ GenPanel::GenPanel(QWidget *parent, bool compact, bool embeddedPreview)
     auto *output = compact ? signal : makeCard(tr("Uitgang"), left);
 
     m_out = new QPushButton(tr("Uitgang onbekend"), this);
+    m_out->setObjectName(QStringLiteral("generatorOutput"));
     m_out->setCheckable(true);
     m_out->setMinimumHeight(compact ? 22 : 34);
     connect(m_out, &QPushButton::clicked, this,
@@ -1471,7 +1472,7 @@ void GenPanel::apply(bool returnToScope, bool outputOn)
     const bool outputPaused = !m_steps.isEmpty() && m_outOn;
     if (outputPaused)
         m_steps.prepend({TOut, QStringLiteral("0")});
-    if (outputOn != (m_outOn && !outputPaused))
+    if (returnToScope || outputOn != (m_outOn && !outputPaused))
         m_steps.enqueue({TOut, outputOn ? QStringLiteral("1") : QStringLiteral("0")});
     if (m_steps.isEmpty()) {
         finishApply();

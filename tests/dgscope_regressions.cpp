@@ -5347,6 +5347,60 @@ static void checkLinkMark()
     std::puts("PASS: the link mark says live, old or no link");
 }
 
+static void checkGeneratorSet()
+{
+    MainWindow window(QString(), false, nullptr, false);
+    auto *view = window.findChild<WaveView *>();
+    auto *gen = window.findChild<QPushButton *>("generatorButton");
+    auto *set = window.findChild<QPushButton *>("generatorSet");
+    auto *out = window.findChild<QPushButton *>("generatorOutput");
+    auto *shape = window.findChild<QComboBox *>("generatorShape");
+    auto *freq = window.findChild<QDoubleSpinBox *>("generatorFrequency");
+    auto *unit = window.findChild<QComboBox *>("generatorFrequencyUnit");
+    require(view && gen && set && out && shape && freq && unit, "generator SET controls");
+    window.startVirtualMeter();
+    require(waitUntil([&] { return view->hasFrame() && gen->isEnabled(); }), "scope ready for SET");
+    VirtualSource src;
+    src.generatorCoupled = true;
+    window.wantVirtualSource(1, src);
+    window.wantRunStop(false);
+    require(waitUntil([&] { return !view->frame().running; }), "hold the previous trace before SET");
+    int starts = 0;
+    QObject::connect(&window, &MainWindow::wantGeneratorScopeStart, &window, [&] { ++starts; });
+    for (int pass = 0; pass < 2; ++pass) {
+        gen->click();
+        require(waitUntil([&] {
+            return set->isEnabled() && out->property("cls").toString() ==
+                   (pass ? QStringLiteral("primary") : QString()) && out->text().endsWith(pass ? "AAN" : "UIT");
+        }), "generator reads the previous output state");
+        shape->setCurrentIndex(shape->findData(pass ? "SIN" : "SQU"));
+        unit->setCurrentIndex(0);
+        const double hz = pass ? 4000 : 2000;
+        freq->setValue(hz);
+        set->click();
+        require(waitUntil([&] {
+            const auto &f = view->frame();
+            return starts == pass + 1 && view->hasFrame() && f.running && f.settled && f.ch[0].valid
+                   && std::abs(f.scal - 0.4 / hz) < 1e-10;
+        }), "SET enables the output, resumes acquisition and scales the new signal");
+        const auto &samples = view->frame().ch[0].v;
+        const auto limits = std::minmax_element(samples.begin(), samples.end());
+        require(!samples.empty() && *limits.second - *limits.first > 0.1, "SET displays live generator data");
+        const double mid = (*limits.first + *limits.second) / 2;
+        const double band = (*limits.second - *limits.first) / 4;
+        const int middle = std::count_if(samples.begin(), samples.end(),
+                                         [&](double y) { return std::abs(y - mid) < band; });
+        require(pass ? middle > samples.size() / 5 : middle < samples.size() / 10,
+                "SET replaces the displayed waveform without manual AUTO");
+    }
+    gen->click();
+    require(waitUntil([&] { return out->isEnabled() && out->isChecked(); }), "SET left the output on");
+    gen->click();
+    require(waitUntil([&] { return view->hasFrame() && !set->isEnabled(); }) && starts == 2,
+            "closing the generator normally does not request another AUTO");
+    std::puts("PASS: generator SET enables output, runs and scales fresh square and sine captures");
+}
+
 static void checkLinkMarkInStatusBar()
 {
     MainWindow window(QString(), false, nullptr, false);
@@ -5568,6 +5622,7 @@ int main(int argc, char **argv)
     checkPhoneApi();
     checkOpenServer();
     checkLinkMark();
+    checkGeneratorSet();
     checkLinkMarkInStatusBar();
     checkLissajous();
     checkXyDialog();

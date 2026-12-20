@@ -114,6 +114,17 @@ void FramePump::setPoints(int points)
     m_points = qMax(0, points); // applied at the next context send
 }
 
+void FramePump::startAfterGenerator()
+{
+    if (!m_client || m_active)
+        return;
+    // Resume even a held acquisition. Keep startup probes ahead of AUTO:
+    // autoScale() cancels queued pump work and invalidates its replies.
+    m_client->submit(QStringLiteral("RUN"), 0, false, false, false, QString(), true);
+    m_autoAfterGenerator = true;
+    start();
+}
+
 void FramePump::start()
 {
     if (!m_client || m_active)
@@ -199,6 +210,7 @@ void FramePump::stop()
         return;
     if (m_bode.active)
         endBode(tr("Verbinding onderbroken tijdens Bode. Controleer de generatoruitgang op de meter."), false);
+    m_autoAfterGenerator = false;
     m_active = false;
     if (m_client) // the link may stay up (DMM/GEN): no queued scope traffic after this
         m_client->dropPumpWork();
@@ -489,6 +501,7 @@ void FramePump::autoScale()
                           && (cs.known & (1 << DeviceState::Offs));
         m_autoKeepDiv[c] = m_autoKeepOn[c] ? cs.offs / cs.scal : 0.0;
     }
+    m_autoAfterGenerator = false;
     m_autoScaling = true;
     emit autoScaleState(true, false);
     ++m_gen;
@@ -868,8 +881,12 @@ void FramePump::onText(qint64 cookieV, const QString &cmd, const QString &answer
     if (step == SDisp) {
         m_chOn[ch - 1] = answer.startsWith(QLatin1Char('1')) || answer == QLatin1String("ON")
                           || answer == QLatin1String("on");
-        if (++m_dispGot == 2)
-            sendSetup(m_setupQuiet);
+        if (++m_dispGot == 2) {
+            if (m_autoAfterGenerator)
+                autoScale();
+            else
+                sendSetup(m_setupQuiet);
+        }
     } else if (step == SScal || step == RScal) {
         const double v = answer.toDouble();
         if (v > 0.0) {

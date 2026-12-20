@@ -1342,7 +1342,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(m_gen, &GenPanel::wantRequest, this, &MainWindow::wantRequest);
     connect(m_gen, &GenPanel::wantSet, this, &MainWindow::wantSet);
     connect(m_gen, &GenPanel::returnToScope, this,
-            [this] { requestMeterMode(QStringLiteral("SCOP")); });
+            [this] { requestMeterMode(QStringLiteral("SCOP"), true); });
     connect(m_gen, &GenPanel::applyMessage, this, [this](const QString &message) {
         statusBar()->showMessage(message, 6000);
     });
@@ -2341,6 +2341,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     connect(m_client, &ScpiClient::resynced, m_pump, &FramePump::onResynced);
     // 5: the pump starts once SYST:MODE? says SCOP (setMeterMode).
     connect(this, &MainWindow::wantPumpStart, m_pump, &FramePump::start);
+    connect(this, &MainWindow::wantGeneratorScopeStart, m_pump, &FramePump::startAfterGenerator);
     connect(this, &MainWindow::wantPumpStop, m_pump, &FramePump::stop);
     connect(this, &MainWindow::wantOpenVirtual, m_client, &ScpiClient::openVirtual);
     connect(this, &MainWindow::wantVirtualSource, m_client, &ScpiClient::setVirtualSource);
@@ -2736,7 +2737,7 @@ MainWindow::MainWindow(const QString &autoPort, bool verbose, QWidget *parent, b
     m_modeTimer = new QTimer(this);
     m_modeTimer->setSingleShot(true);
     connect(m_modeTimer, &QTimer::timeout, this, [this] {
-        if (m_online && m_meterMode.isEmpty())
+        if (m_online && m_meterMode.isEmpty() && !m_generatorSetPending)
             setMeterMode(QStringLiteral("SCOP"));
     });
     auto *cleanKey = new QShortcut(QKeySequence(Qt::Key_F11), this);
@@ -3161,7 +3162,7 @@ void MainWindow::updateInstrumentButtons()
     }
 }
 
-void MainWindow::requestMeterMode(const QString &mode)
+void MainWindow::requestMeterMode(const QString &mode, bool generatorSet)
 {
     if (!m_online || m_userClose || m_leaving || !m_modeWant.isEmpty()
         || m_analysis->sweepBusy() || m_gen->applying())
@@ -3174,6 +3175,7 @@ void MainWindow::requestMeterMode(const QString &mode)
     if (mode == QLatin1String("GEN") && m_meterMode == QLatin1String("SCOP") && m_view->hasFrame())
         m_gen->setScopeCapture(m_view->frame());
 
+    m_generatorSetPending = generatorSet;
     m_modeWant = mode;
     m_modeWantClock.start();
     m_scopeNotice->setText(tr("De meter wisselt van modus…"));
@@ -3712,8 +3714,10 @@ void MainWindow::onClosed()
     if (m_parTried && !m_parKnown)
         m_parOurs = true; // an unanswered ON (it can re-enumerate the meter): ours on the next link
     m_parallel = m_parTried = m_parKnown = m_leaving = false;
-    if (m_userClose)
+    if (m_userClose) {
+        m_generatorSetPending = false;
         m_modeWant.clear();
+    }
     m_dmm->setPrefixed(false);
     m_scopeNotice->setVisible(!m_modeWant.isEmpty());
     updateInstrumentButtons();
@@ -3866,7 +3870,7 @@ void MainWindow::onPumpReply(int tag, const QString &text, const QByteArray &raw
             setMeterMode(QStringLiteral("DMM"));
         else if (t.startsWith(QLatin1String("GEN")))
             setMeterMode(QStringLiteral("GEN"));
-        else
+        else if (!m_generatorSetPending || t == QLatin1String("SCOP"))
             setMeterMode(QStringLiteral("SCOP"));
     } else if (tag == 5) {
         // The 2 s poll: only a clear answer moves the page (a NAN or a stray line does not).
@@ -4037,6 +4041,8 @@ void MainWindow::setMeterMode(const QString &mode, bool refresh)
     if (mode == QLatin1String("GEN") && m_modeWant.isEmpty()
         && m_meterMode == QLatin1String("SCOP") && m_view->hasFrame())
         m_gen->setScopeCapture(m_view->frame());
+    const bool afterSet = m_generatorSetPending && m_modeWant == QLatin1String("SCOP");
+    m_generatorSetPending = false;
     m_modeWant.clear();
     const bool scope = mode == QLatin1String("SCOP");
     const bool modeChanged = mode != m_meterMode;
@@ -4067,7 +4073,10 @@ void MainWindow::setMeterMode(const QString &mode, bool refresh)
     updateLowerPanels();
     m_scopeNotice->hide();
     if (scope) {
-        emit wantPumpStart();
+        if (afterSet)
+            emit wantGeneratorScopeStart();
+        else
+            emit wantPumpStart();
     } else {
         emit wantPumpStop(); // the link may have stayed up: no scope traffic in DMM/GEN
         const QString instrument = mode == QLatin1String("DMM") ? tr("Multimeter") : tr("Generator");

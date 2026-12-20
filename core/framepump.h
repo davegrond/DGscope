@@ -123,6 +123,7 @@ signals:
 
 public slots:
     void start();
+    void startAfterGenerator();
     void stop();
     // Incoming client signals (same-thread wiring; cookie-routed).
     void onText(qint64 cookie, const QString &cmd, const QString &answer);
@@ -290,6 +291,7 @@ private:
     unsigned m_gen = 0;
     int m_points = 4000;
     bool m_chOn[2] = {true, true};
+    bool m_autoAfterGenerator = false;
     int m_dispGot = 0;
     int m_setupMask = 0;   // 1=scal 2=pos 4=base -> sendWindow()
     // Optional Auto Setup behaviour: put each channel's 0 V line back where

@@ -1323,7 +1323,41 @@ void VirtualMeter::handleLine(const QString &line)
             m_roll = arg != QLatin1String("0");
         return;
     }
-    if (cmd == QLatin1String("ACQ:SETT") || cmd == QLatin1String("ACQ:CONT")) {
+    if (cmd == QLatin1String("AUTOSCALE") && !query) {
+        // Fit roughly four periods and five vertical divisions. Prefer a
+        // connected generator over the independent demo signal.
+        int source = 0;
+        for (int i = 0; i < 2; ++i) {
+            Channel &ch = m_ch[i];
+            const SourceMetrics signal = sourceMetrics(i + 1);
+            if (!ch.disp || !signal.live || signal.frequency <= 0 || signal.max <= signal.min)
+                continue;
+            ch.vdiv = qBound(0.001, (signal.max - signal.min) / 5.0, 100.0);
+            ch.offs = (ch.ac ? signal.mean : 0.0) - (signal.min + signal.max) / 2;
+            if (!source || (ch.src.generatorCoupled && !m_ch[source - 1].src.generatorCoupled))
+                source = i + 1;
+        }
+        if (source) {
+            m_trigSrc = source;
+            m_trigLevel = -m_ch[source - 1].offs;
+            m_scal = qBound(1e-8, 0.4 / sourceMetrics(source).frequency, 10.0);
+            m_pos = 50;
+            lockTrigger();
+        }
+        return;
+    }
+    if (cmd == QLatin1String("ACQ:SETT") && query) {
+        QStringList fields{number(m_scal), QStringLiteral("EDGE"), QStringLiteral("CHAN%1").arg(m_trigSrc),
+                           m_rising ? QStringLiteral("POS") : QStringLiteral("NEG"), number(m_trigLevel),
+                           QString::number(int(m_nrej)), number(m_pos), {}, {}, {}};
+        for (const Channel &ch : m_ch)
+            fields << QString::number(int(ch.disp)) << (ch.ac ? QStringLiteral("AC") : QStringLiteral("DC"))
+                   << number(ch.prob) << number(ch.vdiv) << number(ch.offs);
+        fields << QStringLiteral("EDGE");
+        text(fields.join(QLatin1Char('|')));
+        return;
+    }
+    if (cmd == QLatin1String("ACQ:CONT")) {
         text(QStringLiteral("NAN"));
         return;
     }
