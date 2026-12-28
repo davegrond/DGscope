@@ -1,5 +1,9 @@
 # Changelog
 
+## DGscope 2.59 – 2026-12-28
+
+The Android panel is now available in Dutch and English. Choose a language under **Settings → System → Language** to switch on the spot. DGscope remembers the choice, and uses the phone's language on first launch when it is Dutch or English.
+
 ## DGscope 2.58 – 2026-12-28
 
 The Android panel is now available in Dutch and English. Choose a language under **Settings → System → Language** to switch on the spot. DGscope remembers the choice, and uses the phone's language on first launch when it is Dutch or English.
