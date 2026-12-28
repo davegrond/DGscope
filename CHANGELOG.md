@@ -1,5 +1,9 @@
 # Changelog
 
+## DGscope 2.58 – 2026-12-28
+
+The Android panel is now available in Dutch and English. Choose a language under **Settings → System → Language** to switch on the spot. DGscope remembers the choice, and uses the phone's language on first launch when it is Dutch or English.
+
 ## DGscope 2.57 – 2026-12-20
 
 - Search the offline IC database faster with precomputed part descriptions, aliases, controller pins and board keywords. Results still update immediately as you type.
