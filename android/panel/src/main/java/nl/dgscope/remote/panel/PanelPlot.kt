@@ -1,5 +1,6 @@
 package nl.dgscope.remote.panel
 
+import nl.dgscope.remote.panelText
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -571,9 +572,9 @@ fun PanelPlot(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
-                Text("HISTORY", color = ScopeColors.Accent, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                Text(formatValue(back.age, "s") + " ago", color = ScopeColors.Text, fontSize = 11.sp, lineHeight = 13.sp, fontFamily = FontFamily.Monospace)
-                Text("seq " + back.frame.seq, color = ScopeColors.TextDim, fontSize = 9.sp, lineHeight = 11.sp, fontFamily = FontFamily.Monospace)
+                Text(panelText("HISTORY"), color = ScopeColors.Accent, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                Text(panelText(formatValue(back.age, "s") + " ago"), color = ScopeColors.Text, fontSize = 11.sp, lineHeight = 13.sp, fontFamily = FontFamily.Monospace)
+                Text(panelText("seq " + back.frame.seq), color = ScopeColors.TextDim, fontSize = 9.sp, lineHeight = 11.sp, fontFamily = FontFamily.Monospace)
             }
         } else if (timeView) {
             // Each channel owns a corner: CH1 at the top left and CH2 at the
@@ -600,7 +601,7 @@ fun PanelPlot(
                 when (view) {
                     PlotView.Spectrum -> {
                         Text(
-                            "FFT CH$selectedChannel",
+                            panelText("FFT CH$selectedChannel"),
                             color = ScopeColors.Accent,
                             fontSize = 10.sp,
                             lineHeight = 12.sp,
@@ -608,7 +609,7 @@ fun PanelPlot(
                             fontFamily = FontFamily.Monospace,
                         )
                         Text(
-                            "PEAK " + formatValue(fft?.peakHz, "Hz"),
+                            panelText("PEAK " + formatValue(fft?.peakHz, "Hz")),
                             color = ScopeColors.Text,
                             fontSize = 11.sp,
                             lineHeight = 13.sp,
@@ -624,7 +625,7 @@ fun PanelPlot(
                     }
                     PlotView.Math -> {
                         Text(
-                            "MATH " + mathKind.label,
+                            panelText("MATH " + mathKind.label),
                             color = ScopeColors.Run,
                             fontSize = 10.sp,
                             lineHeight = 12.sp,
@@ -632,7 +633,7 @@ fun PanelPlot(
                             fontFamily = FontFamily.Monospace,
                         )
                         Text(
-                            "Vpp " + formatValue(math?.vpp, "V"),
+                            panelText("Vpp " + formatValue(math?.vpp, "V")),
                             color = ScopeColors.Text,
                             fontSize = 11.sp,
                             lineHeight = 13.sp,
@@ -652,10 +653,10 @@ fun PanelPlot(
         }
         if (view != PlotView.Time) {
             Text(
-                if (view == PlotView.Spectrum)
+                panelText(if (view == PlotView.Spectrum)
                     "Hann · 0–" + formatValue(fftViewHz, "Hz") + " · tap: " + (if (fftDb) "lin" else "dB")
                 else
-                    "tap: next math · CH1+CH2, CH1−CH2, −CH1",
+                    "tap: next math · CH1+CH2, CH1−CH2, −CH1"),
                 color = ScopeColors.TextDim,
                 fontSize = 9.sp,
                 lineHeight = 11.sp,
@@ -675,15 +676,15 @@ fun PanelPlot(
                 verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
                 Text(
-                    "ΔT " + formatValue(markerTime, "s") + " · 1/ΔT " +
-                        formatValue(markerTime?.takeIf { it != 0.0 }?.let { 1.0 / abs(it) }, "Hz"),
+                    panelText("ΔT " + formatValue(markerTime, "s") + " · 1/ΔT " +
+                        formatValue(markerTime?.takeIf { it != 0.0 }?.let { 1.0 / abs(it) }, "Hz")),
                     color = ScopeColors.Accent,
                     fontSize = 9.sp,
                     lineHeight = 11.sp,
                     fontFamily = FontFamily.Monospace,
                 )
                 Text(
-                    "ΔV CH1 " + formatValue(delta1, "V") + " · CH2 " + formatValue(delta2, "V"),
+                    panelText("ΔV CH1 " + formatValue(delta1, "V") + " · CH2 " + formatValue(delta2, "V")),
                     color = ScopeColors.Accent,
                     fontSize = 9.sp,
                     lineHeight = 11.sp,
@@ -693,7 +694,7 @@ fun PanelPlot(
         }
         if (back != null) {
             Text(
-                "tap: back to live",
+                panelText("tap: back to live"),
                 color = ScopeColors.TextDim,
                 fontSize = 9.sp,
                 lineHeight = 11.sp,
@@ -721,7 +722,7 @@ private fun ChannelReadout(
         verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
         Text(
-            "Vpp " + formatValue(values?.get("vpp"), "V"),
+            panelText("Vpp " + formatValue(values?.get("vpp"), "V")),
             color = ink,
             fontSize = 10.sp,
             lineHeight = 12.sp,
@@ -729,7 +730,7 @@ private fun ChannelReadout(
             fontFamily = FontFamily.Monospace,
         )
         Text(
-            "RMS " + formatValue(values?.get("vrms"), "V"),
+            panelText("RMS " + formatValue(values?.get("vrms"), "V")),
             color = ink,
             fontSize = 10.sp,
             lineHeight = 12.sp,
@@ -737,7 +738,7 @@ private fun ChannelReadout(
             fontFamily = FontFamily.Monospace,
         )
         Text(
-            scopeReading(values?.get("frequency"), "Hz"),
+            panelText(scopeReading(values?.get("frequency"), "Hz")),
             color = ink,
             fontSize = 10.sp,
             lineHeight = 12.sp,

@@ -1,5 +1,6 @@
 package nl.dgscope.remote.panel
 
+import nl.dgscope.remote.panelText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -102,7 +103,7 @@ fun PanelDmm(
                 val digits = minOf(maxWidth.value / 6.4f, maxHeight.value * 0.6f, 68f) /
                     LocalDensity.current.fontScale
                 when {
-                    dmm?.health == 6 -> Text("OL", color = ScopeColors.Warning, fontFamily = PanelMono, fontSize = digits.sp)
+                    dmm?.health == 6 -> Text(panelText("OL"), color = ScopeColors.Warning, fontFamily = PanelMono, fontSize = digits.sp)
                     else -> SegmentValue(formatReading(value, unit), ink,
                         figureSize = digits.sp, unitSize = (digits * 0.42f).sp)
                 }

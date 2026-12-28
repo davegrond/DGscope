@@ -48,7 +48,7 @@ import org.json.JSONObject
  * the dialogs live in their own files.
  */
 @Composable
-fun PanelApp(preview: Boolean = false) {
+fun PanelApp(preview: Boolean, language: String, onLanguage: (String) -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("dgscope", Context.MODE_PRIVATE) }
     var host by remember { mutableStateOf(prefs.getString("host", "").orEmpty()) }
@@ -565,6 +565,8 @@ fun PanelApp(preview: Boolean = false) {
 
         if (showSettings) {
             PanelSettingsOverlay(
+        language = language,
+        onLanguage = onLanguage,
                 host = host,
                 update = update,
                 checking = checkingVersion,

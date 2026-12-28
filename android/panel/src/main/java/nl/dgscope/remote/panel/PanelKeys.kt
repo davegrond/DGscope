@@ -1,5 +1,6 @@
 package nl.dgscope.remote.panel
 
+import nl.dgscope.remote.panelText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -141,7 +142,7 @@ internal fun KeyCard(
         modifier.fillMaxHeight().panelBezel(8.dp).padding(horizontal = 5.dp, vertical = 4.dp),
     ) {
         Text(
-            title, Modifier.height(14.dp).padding(start = 1.dp),
+            panelText(title), Modifier.height(14.dp).padding(start = 1.dp),
             color = ScopeColors.TextDim, fontSize = 9.sp, lineHeight = 11.sp,
             fontWeight = FontWeight.Bold, letterSpacing = 1.15.sp,
         )

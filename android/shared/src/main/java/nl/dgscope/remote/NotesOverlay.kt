@@ -109,7 +109,7 @@ fun ChalkBoard(onDone: () -> Unit, modifier: Modifier = Modifier) {
             ChalkKey("✎", tool == ChalkTool.Chalk) { tool = ChalkTool.Chalk }
             ChalkKey("⌫", tool == ChalkTool.Eraser) { tool = ChalkTool.Eraser }
             ChalkKey("×", false) { strokes = emptyList() }
-            Text("chalk · eraser", color = ScopeColors.TextDim, fontSize = 9.sp, modifier = Modifier.padding(horizontal = 3.dp))
+            Text(panelText("chalk · eraser"), color = ScopeColors.TextDim, fontSize = 9.sp, modifier = Modifier.padding(horizontal = 3.dp))
             ChalkKey("DONE", false, width = 70.dp) { onDone() }
         }
     }
@@ -127,7 +127,7 @@ private fun ChalkKey(text: String, on: Boolean, width: Dp = 38.dp, onClick: () -
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = if (on) Color.White else ScopeColors.Text, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(panelText(text), color = if (on) Color.White else ScopeColors.Text, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
 }
 

@@ -61,6 +61,8 @@ fun ScopeKey(
     icon: (@Composable (Color) -> Unit)? = null,
     badge: String? = null,
 ) {
+    val label = panelText(text)
+    val badgeLabel = badge?.let { panelText(it) }
     val haptic = LocalHapticFeedback.current
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
@@ -88,7 +90,7 @@ fun ScopeKey(
             .clip(shape)
             .background(fill)
             .border(1.dp, edge, shape)
-            .semantics { if (icon != null) contentDescription = text }
+            .semantics { if (icon != null) contentDescription = label }
             .clickable(
                 interactionSource = interactions,
                 indication = null,
@@ -106,7 +108,7 @@ fun ScopeKey(
             Box(Modifier.size(height * 0.8f)) { icon(ink) }
         } else {
             Text(
-                text,
+                label,
                 color = ink,
                 fontSize = fontSize,
                 fontWeight = FontWeight.Bold,
@@ -115,9 +117,9 @@ fun ScopeKey(
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
         }
-        if (badge != null) {
+        if (badgeLabel != null) {
             Text(
-                badge,
+                badgeLabel,
                 color = ink,
                 fontSize = 7.sp,
                 lineHeight = 8.sp,

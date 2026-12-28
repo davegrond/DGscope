@@ -1,5 +1,6 @@
 package nl.dgscope.remote.panel
 
+import nl.dgscope.remote.panelText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -51,7 +52,7 @@ fun PanelHeader(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            if (virtual && fallback) "OFFLINE" else "DGscope", color = ScopeColors.Text, fontSize = 19.sp, lineHeight = 23.sp,
+            panelText(if (virtual && fallback) "OFFLINE" else "DGscope"), color = ScopeColors.Text, fontSize = 19.sp, lineHeight = 23.sp,
             fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
         )
         Row(
@@ -65,13 +66,13 @@ fun PanelHeader(
         ) {
             Box(Modifier.size(5.dp).clip(CircleShape).background(ink))
             Text(
-                when {
+                panelText(when {
                     virtual -> "VIRTUAL"
                     !state.connected -> "NO LINK"
                     mode == MeterMode.Dmm -> "DMM"
                     mode == MeterMode.Gen -> "GEN"
                     else -> "LIVE"
-                },
+                }),
                 color = ink, fontSize = 9.sp, lineHeight = 12.sp,
                 fontFamily = PanelMono, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp,
                 maxLines = 1, softWrap = false,

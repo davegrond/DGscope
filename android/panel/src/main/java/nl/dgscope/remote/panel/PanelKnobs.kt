@@ -1,5 +1,6 @@
 package nl.dgscope.remote.panel
 
+import nl.dgscope.remote.panelText
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -220,7 +221,7 @@ internal fun RowScope.PanelKnob(
                 }
             }
         }
-        Text(label, color = ScopeColors.Text, fontSize = 8.7.sp, lineHeight = 10.sp,
+        Text(panelText(label), color = ScopeColors.Text, fontSize = 8.7.sp, lineHeight = 10.sp,
             fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp, maxLines = 1, softWrap = false)
         val shape = RoundedCornerShape(4.dp)
         Box(

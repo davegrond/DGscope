@@ -47,6 +47,8 @@ fun PanelConnectOverlays(
  */
 @Composable
 fun PanelSettingsOverlay(
+    language: String,
+    onLanguage: (String) -> Unit,
     host: String,
     update: AppUpdate?,
     checking: Boolean,
@@ -62,6 +64,8 @@ fun PanelSettingsOverlay(
     val prefs = remember { context.getSharedPreferences("dgscope", Context.MODE_PRIVATE) }
 
     PanelSettings(
+        language = language,
+        onLanguage = onLanguage,
         host = host,
         version = remember { UpdateCheck.installed(context) },
         update = update,

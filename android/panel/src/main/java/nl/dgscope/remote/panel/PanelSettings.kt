@@ -1,5 +1,6 @@
 package nl.dgscope.remote.panel
 
+import nl.dgscope.remote.panelText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +52,8 @@ import nl.dgscope.remote.ScopeKey
 /** Tabs stay visible even when large accessibility fonts require scrolling. */
 @Composable
 fun PanelSettings(
+    language: String,
+    onLanguage: (String) -> Unit,
     host: String,
     version: String,
     update: AppUpdate?,
@@ -78,7 +81,7 @@ fun PanelSettings(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "SETTINGS",
+                    panelText("SETTINGS"),
                     color = ScopeColors.Text,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
@@ -105,7 +108,7 @@ fun PanelSettings(
                             .selectable(active, role = Role.Tab) { tab = index },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(label, color = if (active) ScopeColors.KeyOnText else ScopeColors.Text,
+                        Text(panelText(label), color = if (active) ScopeColors.KeyOnText else ScopeColors.Text,
                             fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1)
                     }
                 }
@@ -146,10 +149,23 @@ fun PanelSettings(
                             }
                         }
                         else -> {
+                            Block("LANGUAGE") {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    for ((code, name) in listOf("nl" to "Nederlands", "en" to "English")) {
+                                        ScopeKey(
+                                            name,
+                                            onClick = { onLanguage(code) },
+                                            active = language == code,
+                                            height = 40.dp,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                            }
                             // Link: the address of the PC, or a code from its screen.
                             Block("LINK") {
                                 Text(
-                                    host.ifEmpty { "No address yet" },
+                                    panelText(host.ifEmpty { "No address yet" }),
                                     color = ScopeColors.Text,
                                     fontSize = 12.sp,
                                     fontFamily = FontFamily.Monospace,
@@ -178,18 +194,18 @@ fun PanelSettings(
                             Block("ABOUT") {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        "This app: $version",
+                                        panelText("This app: $version"),
                                         color = ScopeColors.Text,
                                         fontSize = 12.sp,
                                         fontFamily = FontFamily.Monospace,
                                     )
                                     Spacer(Modifier.weight(1f))
                                     Text(
-                                        when {
+                                        panelText(when {
                                             checking -> "Checking…"
                                             update != null -> "New: ${update.latest}"
                                             else -> "Latest version"
-                                        },
+                                        }),
                                         color = if (!checking && update != null) ScopeColors.Channel1 else ScopeColors.TextDim,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
@@ -225,7 +241,7 @@ fun PanelSettings(
                                 }
                                 if (installNote != null) {
                                     Text(
-                                        installNote,
+                                        panelText(installNote),
                                         color = ScopeColors.Channel1,
                                         fontSize = 11.sp,
                                         lineHeight = 14.sp,
@@ -252,7 +268,7 @@ private fun Block(title: String, content: @Composable () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            title,
+            panelText(title),
             color = ScopeColors.TextDim,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
@@ -277,7 +293,7 @@ private fun LevelRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            title,
+            panelText(title),
             color = ScopeColors.Text,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
@@ -293,7 +309,7 @@ private fun LevelRow(
             modifier = Modifier.width(48.dp),
         )
         Text(
-            "$percent%",
+            panelText("$percent%"),
             color = ScopeColors.Text,
             fontSize = 12.sp,
             fontFamily = FontFamily.Monospace,
@@ -342,7 +358,7 @@ private fun ThemeSwatch(
             Bar(palette.accent, Modifier.weight(1f))
         }
         Text(
-            palette.name,
+            panelText(palette.name),
             color = palette.text,
             fontSize = 9.sp,
             fontWeight = FontWeight.Bold,
@@ -369,7 +385,7 @@ private fun ChannelColourRow(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            title,
+            panelText(title),
             color = ink,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,

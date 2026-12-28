@@ -1,5 +1,6 @@
 package nl.dgscope.remote.panel
 
+import nl.dgscope.remote.panelText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -78,11 +79,12 @@ internal fun PanelControlKey(
     val gradient = if (pressed) listOf(lower, upper) else listOf(upper, lerp(upper, lower, 0.73f), lower)
     val labelInk = if (autoscale) Color.White else if (active) accent else ScopeColors.Text
 
+    val spokenLabel = panelText(description)
     Box(
         modifier
             .then(if (enabled) Modifier else Modifier.alpha(0.44f))
             .semantics {
-                contentDescription = description
+                contentDescription = spokenLabel
                 if (active) selected = true
             }
             .clickable(
@@ -134,7 +136,7 @@ internal fun PanelControlKey(
                 }
                 if (label != null) {
                     Text(
-                        label, color = labelInk, fontWeight = FontWeight.Bold,
+                        panelText(label), color = labelInk, fontWeight = FontWeight.Bold,
                         fontSize = if (channel) 12.sp else 8.5.sp,
                         lineHeight = if (channel) 15.sp else 10.sp, letterSpacing = 0.25.sp,
                         maxLines = 1, softWrap = false,

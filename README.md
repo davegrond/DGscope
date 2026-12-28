@@ -29,6 +29,8 @@ If the PC is unavailable at startup or the link drops, the app switches to its o
 
 ### Using the front panel
 
+Choose Nederlands or English under **Settings → System → Language**. The app remembers your choice and switches immediately.
+
 The scope, multimeter and generator share a recessed screen, illuminated keys and a strip of digital readouts. Tap **GEN** or **DMM** to switch instruments. Tap **SCOPE** or use Android Back to return. The help key explains the controls for the active instrument.
 
 <table>

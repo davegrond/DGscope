@@ -52,14 +52,14 @@ fun ConnectPanel(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                "Connect to DGscope",
+                panelText("Connect to DGscope"),
                 color = ScopeColors.Text,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                "Turn on the server on the PC: System, then Server. Scan the code on " +
-                    "that page, or type the address of the PC.",
+                panelText("Turn on the server on the PC: System, then Server. Scan the code on " +
+                    "that page, or type the address of the PC."),
                 color = ScopeColors.TextDim,
                 fontSize = 11.sp,
             )
@@ -76,7 +76,7 @@ fun ConnectPanel(
             OutlinedTextField(
                 value = host,
                 onValueChange = onHostChange,
-                label = { Text("Address") },
+                label = { Text(panelText("Address")) },
                 placeholder = { Text("192.168.1.142:8731") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),

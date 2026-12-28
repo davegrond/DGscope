@@ -149,13 +149,13 @@ fun ScanPanel(onCode: (String) -> Unit, onClose: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
-                "Scan the code on the PC",
+                panelText("Scan the code on the PC"),
                 color = ScopeColors.Text,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                "System, then Server, on the PC. The app connects at once.",
+                panelText("System, then Server, on the PC. The app connects at once."),
                 color = ScopeColors.TextDim,
                 fontSize = 11.sp,
             )
@@ -168,8 +168,8 @@ fun ScanPanel(onCode: (String) -> Unit, onClose: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    message ?: if (granted) "No camera on this device."
-                    else "Allow the camera to scan the code.",
+                    panelText(message ?: if (granted) "No camera on this device."
+                    else "Allow the camera to scan the code."),
                     color = ScopeColors.TextDim,
                     fontSize = 12.sp,
                 )
@@ -199,7 +199,7 @@ fun ScanPanel(onCode: (String) -> Unit, onClose: () -> Unit) {
         ) {
             message?.let { text ->
                 Text(
-                    text,
+                    panelText(text),
                     color = ScopeColors.Text,
                     fontSize = 12.sp,
                     modifier = Modifier

@@ -1,6 +1,16 @@
 package nl.dgscope.remote.panel
 
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.os.LocaleList
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalResources
+import java.util.Locale
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -49,8 +59,25 @@ class MainActivity : ComponentActivity() {
             ScopeColors.setChannel2(null)
         }
         setContent {
-            DgscopeTheme {
-                PanelApp(preview != null)
+            val configuration = LocalConfiguration.current
+            var language by remember {
+                mutableStateOf(prefs.getString("language", null)?.takeIf { it == "nl" || it == "en" }
+                    ?: if (configuration.locales[0].language == "nl") "nl" else "en")
+            }
+            val localized = remember(configuration, language) {
+                Configuration(configuration).apply { setLocales(LocaleList(Locale.forLanguageTag(language))) }
+            }
+            val localizedResources = remember(localized) { createConfigurationContext(localized).resources }
+            CompositionLocalProvider(
+                LocalConfiguration provides localized,
+                LocalResources provides localizedResources,
+            ) {
+                DgscopeTheme {
+                    PanelApp(preview != null, language) { chosen ->
+                        prefs.edit().putString("language", chosen).apply()
+                        language = chosen
+                    }
+                }
             }
         }
     }

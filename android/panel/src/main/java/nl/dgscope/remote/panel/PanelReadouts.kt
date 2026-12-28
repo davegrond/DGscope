@@ -1,5 +1,6 @@
 package nl.dgscope.remote.panel
 
+import nl.dgscope.remote.panelText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -76,7 +77,7 @@ internal fun PanelScopeScreen(
             }
             if (!notice.isNullOrBlank()) {
                 Text(
-                    notice,
+                    panelText(notice),
                     Modifier.align(Alignment.TopCenter).padding(top = 9.dp)
                         .fillMaxWidth(0.58f)
                         .clip(RoundedCornerShape(4.dp))
@@ -147,7 +148,7 @@ private fun rateText(value: Double): String =
 @Composable
 internal fun StripText(text: String, ink: Color = ScopeColors.TextDim) {
     Text(
-        text, color = ink, fontSize = 9.sp, lineHeight = 11.sp, fontFamily = PanelMono,
+        panelText(text), color = ink, fontSize = 9.sp, lineHeight = 11.sp, fontFamily = PanelMono,
         maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
     )
 }
@@ -164,7 +165,7 @@ private fun TimeScale(span: Double) {
                     i < 2 -> compactPanelReading(time, "s").replace('-', '−')
                     else -> "+" + compactPanelReading(time, "s")
                 }
-                Text(label, color = ScopeColors.TextDim, fontSize = 8.sp, lineHeight = 10.sp,
+                Text(panelText(label), color = ScopeColors.TextDim, fontSize = 8.sp, lineHeight = 10.sp,
                     fontFamily = PanelMono, maxLines = 1, softWrap = false)
             }
         },
@@ -211,7 +212,7 @@ fun PanelReadings(state: RemoteState, selected: Int) {
                 Box(Modifier.width(39.dp), contentAlignment = Alignment.Center) {
                     val shape = RoundedCornerShape(4.dp)
                     Text(
-                        "CH$channel",
+                        panelText("CH$channel"),
                         Modifier.clip(shape)
                             .background(lerp(ScopeColors.Background, ink, 0.14f))
                             .border(1.dp, lerp(ScopeColors.PanelEdge, ink, if (channel == selected) 0.6f else 0.4f), shape)

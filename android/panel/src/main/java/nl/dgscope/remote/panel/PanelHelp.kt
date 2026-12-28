@@ -1,5 +1,6 @@
 package nl.dgscope.remote.panel
 
+import nl.dgscope.remote.panelText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -142,9 +143,9 @@ fun PanelHelp(mode: MeterMode, onClose: () -> Unit) {
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("HELP", color = ScopeColors.Text, fontSize = 18.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+                Text(panelText("HELP"), color = ScopeColors.Text, fontSize = 18.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "Every key per section, and what it does.",
+                    panelText("Every key per section, and what it does."),
                     color = ScopeColors.TextDim,
                     fontSize = 8.sp,
                     lineHeight = 10.sp,
@@ -199,7 +200,7 @@ private fun HelpCard(group: HelpGroup) {
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Text(
-            group.title,
+            panelText(group.title),
             color = ScopeColors.TextDim,
             fontSize = 8.sp,
             lineHeight = 9.sp,
@@ -231,7 +232,7 @@ private fun HelpRow(entry: HelpEntry) {
                 PanelGlyph(entry.icon, ScopeColors.Text, Modifier.fillMaxSize(0.7f))
             else
                 Text(
-                    entry.short,
+                    panelText(entry.short),
                     color = ScopeColors.Text,
                     fontSize = 8.sp,
                     lineHeight = 10.sp,
@@ -241,7 +242,7 @@ private fun HelpRow(entry: HelpEntry) {
         }
         Column(Modifier.weight(1f)) {
             Text(
-                entry.name,
+                panelText(entry.name),
                 color = ScopeColors.Text,
                 fontSize = 9.5.sp,
                 lineHeight = 11.sp,
@@ -249,7 +250,7 @@ private fun HelpRow(entry: HelpEntry) {
                 maxLines = 1,
             )
             Text(
-                entry.text,
+                panelText(entry.text),
                 color = ScopeColors.TextDim,
                 fontSize = 9.sp,
                 lineHeight = 11.5.sp,

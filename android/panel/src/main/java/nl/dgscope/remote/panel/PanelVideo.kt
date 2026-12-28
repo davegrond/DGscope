@@ -1,5 +1,6 @@
 package nl.dgscope.remote.panel
 
+import nl.dgscope.remote.panelText
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.activity.compose.BackHandler
@@ -87,7 +88,7 @@ fun PanelVideo(host: String, close: () -> Unit) {
                 }, height = 38.dp, fontSize = 11.sp, modifier = Modifier.weight(1f))
             }
         }
-        Text(status, color = ScopeColors.Text, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
+        Text(panelText(status), color = ScopeColors.Text, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
         image?.let { Image(it, "Composite video", modifier = Modifier.fillMaxSize()) }
     }
 }

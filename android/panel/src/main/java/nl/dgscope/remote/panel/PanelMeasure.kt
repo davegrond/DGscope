@@ -1,5 +1,6 @@
 package nl.dgscope.remote.panel
 
+import nl.dgscope.remote.panelText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -58,9 +59,9 @@ fun PanelMeasure(
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("MEASURE", color = ScopeColors.Text, fontSize = 18.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+                Text(panelText("MEASURE"), color = ScopeColors.Text, fontSize = 18.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "Both channels, from the meter.",
+                    panelText("Both channels, from the meter."),
                     color = ScopeColors.TextDim,
                     fontSize = 8.sp,
                     lineHeight = 10.sp,
@@ -103,7 +104,7 @@ private fun ChannelMeasures(channel: Int, values: Map<String, Double>?) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
-            "CH$channel",
+            panelText("CH$channel"),
             color = ScopeColors.ActiveText,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
@@ -122,7 +123,7 @@ private fun ChannelMeasures(channel: Int, values: Map<String, Double>?) {
 @Composable
 private fun MeasureValue(label: String, value: String, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, color = ScopeColors.TextDim, fontSize = 8.sp, lineHeight = 10.sp)
+        Text(panelText(label), color = ScopeColors.TextDim, fontSize = 8.sp, lineHeight = 10.sp)
         Text(
             value,
             color = ScopeColors.Text,
@@ -154,7 +155,7 @@ private fun SetupMeasures(
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Text(
-            "SETUP",
+            panelText("SETUP"),
             color = ScopeColors.TextDim,
             fontSize = 8.sp,
             lineHeight = 9.sp,
@@ -184,7 +185,7 @@ private fun SetupMeasures(
 private fun SetupLine(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            label,
+            panelText(label),
             color = ScopeColors.TextDim,
             fontSize = 9.sp,
             lineHeight = 12.sp,
