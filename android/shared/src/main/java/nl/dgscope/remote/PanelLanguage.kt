@@ -20,7 +20,6 @@ fun panelText(text: String): String {
 }
 
 private val dutchLabels = mapOf(
-    "SETTINGS" to "INSTELLINGEN",
     "CLOSE" to "SLUITEN",
     "THEMES" to "THEMA’S",
     "THEME" to "THEMA",
